@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { BODIES, LOOKS, drawBody, entityLight, handOver, plump, type Body, type BodyKey, type Motion } from './entity/body.ts';
+import { BODIES, LOOKS, collar, drawBody, entityLight, handOver, plump, type Body, type BodyKey, type Motion } from './entity/body.ts';
 import { calm, critter, CRITTERS, drawCritter, type CritterKey } from './entity/birds.ts';
+import { Worn, tie } from './entity/collar.ts';
 import { SPECIES } from './entity/species.ts';
 import type { PartLight } from './render/fur.ts';
 import type { HandState } from './render/hand.ts';
@@ -33,7 +34,7 @@ engine.cam.yaw = num('yaw', 0);
 engine.cam.pitch = num('pitch', 0);
 engine.cam.fov = num('fov', 72);
 engine.sky.setTime(num('time', 0.4));
-const shown: object[] = [], carried: object[] = [];
+const shown: object[] = [], carried: object[] = [], worn: Worn[] = [];
 if (q.has('lineup')) {
   const each = (now: number, f: (k: BodyKey, body: Body, m: Motion, root: THREE.Matrix4, light: PartLight, i: number) => void) => {
     const keys = (q.get('lineup') || Object.keys(BODIES).join()).split(',') as BodyKey[], dist = num('dist', 4), gap = num('gap', 1.6), c = engine.cam, L = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
@@ -45,7 +46,8 @@ if (q.has('lineup')) {
       f(k, LOOKS[k]?.[num('coat', i) % LOOKS[k]!.length] ?? BODIES[k], m, new THREE.Matrix4().makeRotationY(c.yaw + num('turn', 0.6)).setPosition(x, y + num('off', 0) + (1 - full) * SPECIES[k].h * 0.5, z).scale(new THREE.Vector3().setScalar((SPECIES[k].scale ?? 1) * full)), entityLight(world.lightAt(Math.floor(x), y, Math.floor(z)), L), i);
     });
   };
-  engine.fur.collect = (f) => each(f.now, (k, body, m, root, light, i) => drawBody(engine.fur, body, m, root, light, 1, 0, 1, () => [0.05, 0.33, 0.36], (shown[i] ??= {}), SPECIES[k].h));
+  engine.fur.collect = (f) => each(f.now, (k, body, m, root, light, i) => { const dye = (): [number, number, number] => (q.has('dyed') ? [0.05, 0.33, 0.36] : [0.62, 0.17, 0.07]); drawBody(engine.fur, body, m, root, light, 1, 0, 1, dye, (shown[i] ??= {}), SPECIES[k].h); collar(engine.fur, body, m, (worn[i] ??= new Worn()), light, SPECIES[k].scale ?? 1, dye, shown[i]!, SPECIES[k].h, f.now); });
+  engine.cords.collect.push((f) => worn.forEach((w, i) => tie(engine.cords, f, w, i)));
   engine.boxes.collect.push((f) => { const all = q.get('with')?.split(','); if (all) each(f.now, (_k, body, m, root, light, i) => handOver(engine.boxes, body, m, root, all[i % all.length]!, light, (carried[i] ??= {}))); });
 }
 if (q.has('small')) {

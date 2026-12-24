@@ -15,13 +15,19 @@ import { inSight } from './worldview.ts';
 interface Solver { memory: WebAssembly.Memory; cords(): number; cord_input(s: number): number; cord_output(s: number): number; cord_noise(s: number): number; cord_advance(s: number, ropes: number): void }
 /** Sizes shared with native/src/lib.rs and rope.rs. */
 const SLOTS = 48, LINKS = 24, FREE = LINKS - 1, HEAD = 8, FACES = 24, RECORD = FACES + FREE * 8;
-const ITERATIONS = 12;
+const ITERATIONS = 12, MID = (LINKS / 2) * 3;
 /** Metres up to which ropes swing, and up to which they are seen. */
 const REACH = 34, SEEN = 90;
 /** The shortest time step, for ropes close by and for the others or many at once. */
 const OFTEN = 1 / 75, SELDOM = 1 / 38;
 /** Around every node the blocks this close are looked at. */
 const NEAR = 0.4;
+/** Metres up to which bands swing, how many times larger the solver gets to see them, for it knows ropes and not threads, and how many slots they leave to the ropes. */
+const BANDS = 15, LARGER = 3, SPARE = 24;
+/** With more bands than that they are simulated less often. */
+const MANY = 9;
+/** Seconds after which a band that was tight before swings freely. */
+const EASE = 0.5;
 /** Pieces between two nodes. */
 const SMOOTH = [3, 2, 1];
 
@@ -38,8 +44,24 @@ export interface Twine {
   bend: number;
 }
 export const HEMP: Twine = { radius: 0.021, look: 0, weight: 9.81, air: 0.9, rub: 9, bend: 0.4 };
+/** What a collar is made of, as the solver sees it, and how much of the way its wearer goes it feels: all of it would blow it off a dog that runs. */
+const COLLAR: Twine = { radius: 0.05, look: 0, weight: 14, air: 1.2, rub: 0, bend: 0.4 }, FELT = 0.3;
 export const LINE: Twine = { radius: 0.0035, look: 1, weight: 3.2, air: 3.5, rub: 9, bend: 0.06 };
 
+/** A rope that lies around something that moves. */
+interface Band {
+  /** Where it would be if it was tight, both ends included, and which way is out of what it lies around. */
+  path: Float64Array; out: Float32Array;
+  radius: number; hue: Hue; part: number; light: PartLight; dist: number;
+  /** How far its middle hung away from there in the last picture. */
+  swing: THREE.Vector3;
+  /** Its length, its place in the solver or -1, and the seconds it has had that. */
+  length: number; slot: number; age: number; seen: boolean;
+  /** How far the free nodes were from their places on the path at the last step and at the one before, and where the middle of the path was. */
+  off: Float32Array; was: Float32Array; mid: THREE.Vector3;
+  due: number; step: number;
+}
+export type Hue = readonly [number, number, number];
 interface Cord {
   slot: number;
   /** The free nodes at the last step and at the one before, and both ends at the last step, relative to the origin. */
@@ -60,20 +82,20 @@ const FLOATS = 32, SIDES = 10, ATTRS = ['aP0', 'aP1', 'aN0', 'aN1', 'aT0', 'aT1'
 const VS = /* glsl */ `
 in vec4 aP0, aP1; // both ends of a piece in render space, and the radius there
 in vec4 aN0, aN1; // a direction across the rope that does not twist, and how many metres along the rope this is
-in vec4 aT0, aT1; // the direction of the rope; what it is made of; seed
+in vec4 aT0, aT1; // the direction of the rope; what it is made of, and from 2 on its colour; seed
 in vec4 aAmb;     // sky, warm, cool, radius of the pattern
-in vec4 aBounce;
+in vec4 aBounce;  // and what it moves with
 uniform float uPix;
 #ifdef SHADOW
 uniform mat4 uShadowVP;
 #endif
-out vec3 vN, vT; out vec2 vAt; flat out vec4 vAmb; flat out vec3 vBounce; flat out vec2 vMade;
+out vec3 vN, vT; out vec2 vAt; flat out vec4 vAmb; flat out vec3 vBounce; flat out vec2 vMade; flat out float vPart;
 const vec2 QUAD[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));
 void main() {
   int side = gl_VertexID / 6; vec2 q = QUAD[gl_VertexID - side * 6]; float turn = (float(side) + q.x) / ${SIDES}.0, a = turn * 2.0 * PI;
   vec3 p = mix(aP0.xyz, aP1.xyz, q.y), t = normalize(mix(aT0.xyz, aT1.xyz, q.y)), n = mix(aN0.xyz, aN1.xyz, q.y); n = normalize(n - t * dot(n, t)); vec3 b = cross(t, n);
   float r = mix(aP0.w, aP1.w, q.y);
-  vN = n * cos(a) + b * sin(a); vT = t; vAt = vec2(turn, mix(aN0.w, aN1.w, q.y)); vAmb = aAmb; vBounce = aBounce.rgb; vMade = vec2(aT0.w, aT1.w);
+  vN = n * cos(a) + b * sin(a); vT = t; vAt = vec2(turn, mix(aN0.w, aN1.w, q.y)); vAmb = aAmb; vBounce = aBounce.rgb; vMade = vec2(aT0.w, aT1.w); vPart = aBounce.w;
 #ifdef SHADOW
   gl_Position = uShadowVP * vec4(p + vN * r, 1.0); gl_Position.z = max(gl_Position.z, -gl_Position.w);
 #else
@@ -81,11 +103,11 @@ void main() {
 #endif
 }`;
 const FS = /* glsl */ `
-in vec3 vN, vT; in vec2 vAt; flat in vec4 vAmb; flat in vec3 vBounce; flat in vec2 vMade;
+in vec3 vN, vT; in vec2 vAt; flat in vec4 vAmb; flat in vec3 vBounce; flat in vec2 vMade; flat in float vPart;
 layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;
 void main() {
   vec3 N = normalize(vN), T = normalize(vT), C = cross(T, N), n = N, alb = vec3(0.62, 0.60, 0.54); float ao = 1.0, rough = 0.45;
-  if (vMade.x < 0.5) { // three strands laid around each other; the yarns they are spun from run along the rope
+  if (abs(vMade.x - 1.0) > 0.5) { // three strands laid around each other; the yarns they are spun from run along the rope
     float R = vAmb.w, slant = 0.72, lay = 2.0 * PI * R / slant, across = (vAt.x + vAt.y / lay) * 3.0, u = fract(across) * 2.0 - 1.0, strand = floor(across);
     float fine = sat(1.6 - fwidth(across) * 2.6), yarn = vAt.x * 21.0 + vnoise(vec2(vAt.y * 9.0 + vMade.y * 31.0, strand * 3.7)) * 0.9, thin = sat(1.5 - fwidth(yarn) * 1.8);
     float round = sqrt(max(1.0 - u * u * 0.97, 0.0)), y = fract(yarn) * 2.0 - 1.0; vec3 G2 = normalize(C + T * slant);
@@ -93,10 +115,13 @@ void main() {
     float hair = vnoise(vec2(yarn * 3.0 + strand * 11.0, vAt.y * 55.0 + vMade.y * 17.0)), stain = vnoise(vec2(vAt.y * 3.1 + vMade.y * 90.0, 4.0));
     ao = mix(0.72, 0.24 + 0.76 * smoothstep(0.05, 0.75, round), fine) * mix(1.0, 0.80 + 0.20 * sqrt(max(1.0 - y * y, 0.0)), thin);
     alb = mix(vec3(0.33, 0.215, 0.098), vec3(0.62, 0.455, 0.245), 0.30 + 0.55 * mix(0.5, hair, thin) + 0.22 * (stain - 0.5)); alb *= mix(0.86, 0.72 + 0.34 * round, fine); rough = 0.88;
+    if (vMade.x > 1.5) { vec3 dye = mod(floor((vMade.x - 2.0) / vec3(16384.0, 128.0, 1.0)), 128.0) / 127.0; alb = dye * dye * alb.g / 0.33; } // the hemp shows through as light and dark
   }
-  vec3 li = indirect(n, vAmb.x, vBounce, vAmb.y, vAmb.z) * alb * ao; oAlbedo = vec4(sqrt(sat(alb)), sat(vAmb.x * ao)); oNormal = packNR(n, rough, C_SOLID); oLight = li; oPart = 0.0;
+  vec3 li = indirect(n, vAmb.x, vBounce, vAmb.y, vAmb.z) * alb * ao; oAlbedo = vec4(sqrt(sat(alb)), sat(vAmb.x * ao)); oNormal = packNR(n, rough, C_SOLID); oLight = li; oPart = vPart / 255.0;
 }`;
 
+/** A colour as one number, for the shader. */
+const dyed = (c: Hue): number => 2 + c.reduce((n, v) => n * 128 + Math.round(Math.sqrt(Math.min(1, Math.max(0, v))) * 127), 0);
 /** Where the nodes of a rope of this length would hang if nothing moved. */
 export function hang(a: P3, b: P3, length: number, out: Float32Array, ox = 0, oy = 0, oz = 0) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, sag = 0.43 * Math.sqrt(Math.max(0, length * length - dx * dx - dy * dy - dz * dz));
@@ -158,6 +183,7 @@ export class Cords implements Layer {
   private buffer: THREE.InstancedInterleavedBuffer | null = null;
   private frame!: FrameInfo;
   private readonly cords = new Map<number, Cord>();
+  private readonly bands = new Map<number, Band>();
   private readonly free = Array.from({ length: SLOTS }, (_, i) => SLOTS - 1 - i);
   private solver: Solver | null = null;
   private stage = 0;
@@ -204,13 +230,31 @@ export class Cords implements Layer {
     }
     c.a = a; c.b = b; c.want = length; c.twine = twine; c.dist = dist; c.unseen = -1;
   }
+  /**
+   * Announces a dyed rope that lies around something that moves, like a neck. `path` says for every node where it is in
+   * the world while the rope is tight, and `out` which way is out there: it swings around that as far as its length
+   * lets it, which is `loose` times that of the path, but never gets inside. Returns how far its middle hung away from
+   * the path in the last picture.
+   */
+  band(id: number, path: Float64Array, out: Float32Array, loose: number, radius: number, hue: Hue, part: number, light: PartLight): THREE.Vector3 {
+    const { eye } = this.frame, dist = Math.hypot(path[MID]! - eye.x, path[MID + 1]! - eye.y, path[MID + 2]! - eye.z);
+    let b = this.bands.get(id);
+    if (!b) this.bands.set(id, (b = { path, out, radius, hue, part, light, dist, swing: new THREE.Vector3(), length: 0, slot: -1, age: 0, seen: true, off: new Float32Array(FREE * 3), was: new Float32Array(FREE * 3), mid: new THREE.Vector3(), due: 0, step: 1 }));
+    b.path = path; b.out = out; b.radius = radius; b.hue = hue; b.part = part; b.light = light; b.dist = dist; b.seen = true; b.length = 0;
+    for (let i = 3; i <= LINKS * 3; i += 3) b.length += Math.hypot(path[i]! - path[i - 3]!, path[i + 1]! - path[i - 2]!, path[i + 2]! - path[i - 1]!) * loose;
+    if (dist > BANDS) this.loosen(b);
+    else if (b.slot < 0 && this.solver && this.free.length > SPARE) { b.slot = this.free.pop()!; b.age = b.due = 0; b.step = 1; b.off.fill(0); b.was.fill(0); }
+    return b.swing;
+  }
+  /** Lets go of its place in the solver. */
+  private loosen(b: Band) { if (b.slot >= 0) this.free.push(b.slot); b.slot = -1; b.swing.set(0, 0, 0); }
   /** Draws a rope along these points, which does not move by itself: knots and coils. */
-  coil(points: readonly P3[], radius: number, light: PartLight, seed = 0) {
+  coil(points: readonly P3[], radius: number, light: PartLight, seed = 0, hue?: Hue, part = 0) {
     const f = this.frame, m = points[0]!;
     if (points.length < 2 || !inSight(f, m.x - f.origin.x - 1, m.y - 1, m.z - f.origin.z - 1, m.x - f.origin.x + 1, m.y + 1, m.z - f.origin.z + 1)) return;
     const c = new Float32Array(points.length * 3);
     points.forEach((p, i) => { c[i * 3] = p.x - f.origin.x; c[i * 3 + 1] = p.y; c[i * 3 + 2] = p.z - f.origin.z; });
-    this.tube(c, points.length, 1, radius, 0, seed, () => light);
+    this.tube(c, points.length, 1, radius, hue ? dyed(hue) : 0, seed, () => light, part);
   }
 
   begin(f: FrameInfo) { this.frame = f; }
@@ -222,10 +266,15 @@ export class Cords implements Layer {
       c.unseen += f.dt;
       this.cords.delete(id); this.free.push(c.slot);
     }
+    for (const [id, b] of this.bands) {
+      if (!b.seen) { this.loosen(b); this.bands.delete(id); }
+      b.seen = false; b.due += f.dt; b.age += f.dt;
+    }
     this.move(f.dt);
     for (const [id, c] of this.cords) this.draw(c, id);
+    for (const [id, b] of this.bands) this.drape(b, id);
     this.flush();
-    this.stats.ropes = this.cords.size;
+    this.stats.ropes = this.cords.size + this.bands.size;
     this.stats.ms += (performance.now() - t - this.stats.ms) * 0.1;
   }
   shadow(c: CascadeView): THREE.Scene | null { return c.index < 2 && this.meshes[1]!.visible ? this.shadowScene : null; }
@@ -244,7 +293,7 @@ export class Cords implements Layer {
   private pin(c: Cord) { const e = c.ends; e[0] = c.a.x - c.ox; e[1] = c.a.y - c.oy; e[2] = c.a.z - c.oz; e[3] = c.b.x - c.ox; e[4] = c.b.y - c.oy; e[5] = c.b.z - c.oz; }
 
   private move(dt: number) {
-    const s = this.solver, get = (x: number, y: number, z: number) => this.world.get(x, y, z), near = [...this.cords.values()].filter((c) => c.dist < REACH).length, list: Cord[] = [];
+    const s = this.solver, get = (x: number, y: number, z: number) => this.world.get(x, y, z), near = [...this.cords.values()].filter((c) => c.dist < REACH).length, list: Cord[] = [], bands = [...this.bands.values()].filter((b) => b.slot >= 0);
     if (!s) { for (const c of this.cords.values()) this.rest(c); return; }
     const input = new Float32Array(s.memory.buffer, s.cord_input(this.stage), HEAD + RECORD * SLOTS), w = G.uWind.value;
     for (const c of this.cords.values()) {
@@ -268,11 +317,37 @@ export class Cords implements Layer {
       c.step = c.fresh ? 1 : c.due; c.due = 0; c.fresh = false;
       list.push(c);
     }
-    if (!list.length) return;
+    // what lies around something is seen from there, so that it only feels a part of the way that goes
+    const lie = bands.filter((b) => {
+      if (!this.sees(b)) return false;
+      if (b.due > 0.3) b.age = b.due; // it was out of sight, and starts anew
+      return b.age === b.due || b.due >= (b.dist < 6 && bands.length <= MANY ? OFTEN : SELDOM) - 0.0015;
+    });
+    lie.forEach((b, n) => {
+      const i = HEAD + (list.length + n) * RECORD, { path: p, out: o } = b, fresh = b.age === b.due, mx = p[MID]!, my = p[MID + 1]!, mz = p[MID + 2]!, end = LINKS * 3, T = COLLAR, f = LARGER * (fresh ? 0 : FELT);
+      input.fill(0, i, i + RECORD);
+      input[i] = b.slot; input[i + 1] = fresh ? 1 : 0; input[i + 2] = fresh ? 0 : b.due; input[i + 3] = b.length * LARGER;
+      input[i + 4] = (p[0]! - mx) * LARGER; input[i + 5] = (p[1]! - my) * LARGER; input[i + 6] = (p[2]! - mz) * LARGER;
+      input[i + 7] = (p[end]! - mx) * LARGER; input[i + 8] = (p[end + 1]! - my) * LARGER; input[i + 9] = (p[end + 2]! - mz) * LARGER;
+      input[i + 10] = (mx - b.mid.x) * f; input[i + 11] = (my - b.mid.y) * f; input[i + 12] = (mz - b.mid.z) * f;
+      input[i + 13] = wrap(Math.floor(mx)); input[i + 14] = Math.floor(my); input[i + 15] = wrap(Math.floor(mz));
+      input[i + 16] = T.weight; input[i + 17] = T.air; input[i + 18] = T.rub; input[i + 19] = T.bend;
+      for (let k = 0; k < FREE; k++) {
+        const j = k * 3 + 3, a = i + FACES + k * 8, nx = o[j]!, ny = o[j + 1]!, nz = o[j + 2]!;
+        input[a] = nx; input[a + 1] = ny; input[a + 2] = nz; input[a + 3] = (nx * (p[j]! - mx) + ny * (p[j + 1]! - my) + nz * (p[j + 2]! - mz)) * LARGER; input[a + 7] = -1e3;
+      }
+      b.mid.set(mx, my, mz); b.step = fresh ? 1 : b.due; b.due = 0;
+    });
+    if (!list.length && !lie.length) return;
     input[0] = w.w; input[1] = w.x; input[2] = w.y; input[3] = w.z; input[4] = ITERATIONS;
-    s.cord_advance(this.stage, list.length);
+    s.cord_advance(this.stage, list.length + lie.length);
     const out = new Float32Array(s.memory.buffer, s.cord_output(this.stage), SLOTS * FREE * 3);
     list.forEach((c, i) => { c.was.set(c.x); c.x.set(out.subarray(i * FREE * 3, (i + 1) * FREE * 3)); });
+    lie.forEach((b, n) => {
+      const at = (list.length + n) * FREE * 3;
+      b.was.set(b.off);
+      for (let j = 0; j < FREE * 3; j++) b.off[j] = out[at + j]! / LARGER - (b.path[j + 3]! - b.path[MID + (j % 3)]!);
+    });
   }
 
   // ------------------------------------------------------------ drawing
@@ -297,6 +372,28 @@ export class Cords implements Layer {
       return { sky: a.sky + (b.sky - a.sky) * k, warm: a.warm + (b.warm - a.warm) * k, cool: a.cool + (b.cool - a.cool) * k, r: a.r + (b.r - a.r) * k, g: a.g + (b.g - a.g) * k, b: a.b + (b.b - a.b) * k };
     });
   }
+  private sees({ path: p }: Band) { const { origin: o } = this.frame, x = p[MID]! - o.x, y = p[MID + 1]!, z = p[MID + 2]! - o.z; return inSight(this.frame, x - 1.5, y - 1.5, z - 1.5, x + 1.5, y + 1.5, z + 1.5); }
+  /** Draws a band where it is by now: as far from its path as it was at the last step, or as it will be by the next. */
+  private drape(b: Band, id: number) {
+    const f = this.frame, o = f.origin, p = this.curve, { path, out, off, was } = b, every = b.dist < 9 ? 1 : b.dist < 24 ? 2 : 4;
+    if (!this.sees(b)) return;
+    // it settles before it may be seen to swing, and swings less the further away it is
+    const w = b.slot < 0 ? 0 : smoothstep(EASE * 0.4, EASE, b.age) * (1 - smoothstep(BANDS * 0.75, BANDS, b.dist)), ahead = Math.min(1, b.due / b.step) * 0.9, most = b.length * 0.16;
+    let n = 0;
+    for (let k = 0; k <= LINKS; k += every) {
+      const i = k * 3, j = i - 3, free = w > 0 && k > 0 && k < LINKS;
+      let x = 0, y = 0, z = 0;
+      if (free) {
+        const go = (a: number) => (off[j + a]! + (off[j + a]! - was[j + a]!) * ahead) * w;
+        x = go(0); y = go(1); z = go(2);
+        const inside = Math.min(0, x * out[i]! + y * out[i + 1]! + z * out[i + 2]!), far = Math.hypot(x, y, z) / most, k2 = far > 1e-3 ? Math.tanh(far) / far : 1;
+        x = (x - out[i]! * inside) * k2; y = (y - out[i + 1]! * inside) * k2; z = (z - out[i + 2]! * inside) * k2;
+      }
+      if (i === MID) b.swing.set(x, y, z);
+      p[n++] = path[i]! - o.x + x; p[n++] = path[i + 1]! + y; p[n++] = path[i + 2]! - o.z + z;
+    }
+    this.tube(p, n / 3, 1, b.radius, dyed(b.hue), Math.abs(id * 0.6180339) % 1, () => b.light, b.part);
+  }
   /** The light at a place, for things as thin as this. */
   light(x: number, y: number, z: number): PartLight {
     const { sky, block, warm = block, cool = 0 } = this.world.lightAt(Math.floor(x), Math.floor(y + 0.2), Math.floor(z)), s = smoothstep(0, 1, sky / 15) * 0.6 + (sky / 15) * 0.4, b = Math.sqrt(0.21 * s);
@@ -304,7 +401,7 @@ export class Cords implements Layer {
   }
 
   /** A smooth tube through points in render space. */
-  private tube(p: Float32Array, count: number, parts: number, radius: number, look: number, seed: number, light: (at: number) => PartLight) {
+  private tube(p: Float32Array, count: number, parts: number, radius: number, look: number, seed: number, light: (at: number) => PartLight, no = 0) {
     const at = (i: number, j: number) => { // the ends go on straight
       if (i < 0) return 2 * p[j]! - p[3 + j]!;
       if (i >= count) return 2 * p[(count - 1) * 3 + j]! - p[(count - 2) * 3 + j]!;
@@ -329,14 +426,14 @@ export class Cords implements Layer {
           n1.normalize();
           const from = along;
           along += tmp.set(q[0]!, q[1]!, q[2]!).distanceTo(p0);
-          this.piece(q, radius, look, seed, from, along, l);
+          this.piece(q, radius, look, seed, from, along, l, no);
         }
         first = false;
         p0.set(q[0]!, q[1]!, q[2]!); t0.copy(t1); n0.copy(n1);
       }
     }
   }
-  private piece(q: number[], r: number, look: number, seed: number, s0: number, s1: number, l: PartLight) {
+  private piece(q: number[], r: number, look: number, seed: number, s0: number, s1: number, l: PartLight, part: number) {
     if ((this.n + 1) * FLOATS > this.data.length) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; this.buffer = null; }
     const d = this.data, i = this.n++ * FLOATS;
     d[i] = p0.x; d[i + 1] = p0.y; d[i + 2] = p0.z; d[i + 3] = r;
@@ -346,7 +443,7 @@ export class Cords implements Layer {
     d[i + 16] = t0.x; d[i + 17] = t0.y; d[i + 18] = t0.z; d[i + 19] = look;
     d[i + 20] = t1.x; d[i + 21] = t1.y; d[i + 22] = t1.z; d[i + 23] = seed;
     d[i + 24] = l.sky; d[i + 25] = l.warm; d[i + 26] = l.cool; d[i + 27] = r;
-    d[i + 28] = l.r; d[i + 29] = l.g; d[i + 30] = l.b; d[i + 31] = 0;
+    d[i + 28] = l.r; d[i + 29] = l.g; d[i + 30] = l.b; d[i + 31] = part;
   }
   private flush() {
     for (const m of this.meshes) m.visible = this.n > 0;

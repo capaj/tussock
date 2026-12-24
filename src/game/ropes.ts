@@ -1,3 +1,4 @@
+import { hitch, tie } from '../entity/collar.ts';
 import { Mob } from '../entity/mobs.ts';
 import { Ride } from '../entity/rides.ts';
 import { Post, type End } from '../entity/tethers.ts';
@@ -14,6 +15,7 @@ const around = (a: number) => HALF / Math.pow(Math.abs(Math.cos(a)) ** 7 + Math.
 
 /** Ties the ropes of the world to what is in the picture. `hand` says where somebody holds theirs. */
 export function drawRopes(g: Stage, f: FrameInfo, cords: Cords, k: number, hand: (who: Person) => P3) {
+  for (const m of g.mobs.list) tie(cords, f, m.worn, m.id);
   const posts = new Map<string, Post>();
   const at = (e: End, other: End): P3 => {
     if (e instanceof Post) {
@@ -25,6 +27,7 @@ export function drawRopes(g: Stage, f: FrameInfo, cords: Cords, k: number, hand:
       return { x: x - Math.sin(yaw) * c, y: y + 0.42 + Math.sin(pitch) * BOW, z: z - Math.cos(yaw) * c };
     }
     if (!(e instanceof Mob)) return hand(e);
+    if (e.worn.seen === f.now) return hitch(e.worn, g.tethers.place(other));
     if (e.knotted === f.now) return e.knot;
     const m = e.body;
     return { x: m.px + (m.x - m.px) * k, y: m.py + (m.y - m.py) * k + m.h * 0.8, z: m.pz + (m.z - m.pz) * k };

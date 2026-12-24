@@ -15,7 +15,8 @@ import * as B from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
-import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, drawBody, entityLight, handOver, knotOf, plump, type BodyKey, type Motion } from './body.ts';
+import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, entityLight, handOver, knotOf, plump, type BodyKey, type Motion } from './body.ts';
+import { Worn } from './collar.ts';
 import { bare } from './flesh.ts';
 import { Comers, FAUNA, HERDS, HOMELY, LATER, LATEST, NEWEST } from './comers.ts';
 import { adapt, beats, cadence, PACE, print, rhythm } from './gait.ts';
@@ -225,6 +226,8 @@ export class Mob {
   tilt = 0; tiltPrev = 0;
   /** Where a rope around its neck was drawn last. */
   readonly knot = new THREE.Vector3();
+  /** Its collar in the last picture. */
+  readonly worn = new Worn();
   knotted = -1;
 
   constructor(game: Stage, kind: MobKey, x: number, y: number, z: number, young = false, seed = game.rng.next()) {
@@ -1325,6 +1328,7 @@ export class Mobs {
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
       if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d);
       drawBody(fur, body, motion, root, entityLight(l, light), k * full, m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0, 1, dyeColor, m, b.h, !!on?.hidden);
+      if (!on?.hidden) collar(fur, body, motion, m.worn, light, k * full, dyeColor, m, b.h, f.now);
       knotOf(m.kind, body, m.knot);
       m.knotted = f.now;
       if (m.aim && m.spec.swims && !m.dead) this.beam(m, m.aim, fur, alpha, f.now);

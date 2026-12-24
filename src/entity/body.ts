@@ -15,7 +15,8 @@ import { BANDIT_BODIES, BANDIT_LOOKS } from './bodies/bandits.ts';
 import { FOLK_BODIES, FOLK_LOOKS } from './bodies/folk.ts';
 import { GIANT_BODIES } from './bodies/giants.ts';
 import { GOLEM_BODIES, GOLEM_LOOKS } from './bodies/golems.ts';
-import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, trot, type Body, type Bone, type Motion, type Piece, type Set, type V3 } from './flesh.ts';
+import { nape, wear, type Worn } from './collar.ts';
+import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, trot, type Band, type Body, type Bone, type Motion, type Piece, type Set, type V3 } from './flesh.ts';
 
 export * from './flesh.ts';
 export { HORSE_COATS } from './bodies/steeds.ts';
@@ -159,8 +160,6 @@ function wolf([R, T, W, D]: [V3, V3, V3, V3]): Body {
   b.add(both((s) => ({ bone: head, at: [s * 0.0935, 0.081, 0.178], skin: bare([0.016, 0.009, 0.010], [0.95, 0.34, 0.05], { glow: 3, rough: 0.2 }), tag: 'gleam' })));
   b.add(both((s) => ({ bone: head, at: [s * 0.078, 0.200, 0.030], tilt: [-0.12, s * -0.12, s * -0.12], skin: coat([0.038, 0.062, 0.017], 0.024, D, T, { ...f, density: 330, comb: [0, 0.5, 0] }) })));
   b.add(both((s) => ({ bone: head, at: [s * 0.078, 0.192, 0.047], tilt: [-0.12, s * -0.12, s * -0.12], skin: coat([0.022, 0.044, 0.006], 0.018, P0, W, { ...f, comb: [0, 0.5, 0.2] }) })));
-  // the collar sits where the neck is thinnest
-  b.put(head, 0, -0.036, -0.004, bare([0.192, 0.162, 0.024], [0.6, 0.6, 0.6], { layer: mat('leather'), wool: 3, round: 0.02 }), [0.28, 0, 0], 'collar').put(head, 0, -0.222, 0.068, forged([0.028, 0.034, 0.008], BRASS), [0.28, 0, 0], 'tame');
   for (const [i, l] of legs.entries()) b.put(l, 0, -0.175, 0, coat([0.036, 0.185, 0.042], 0.024, R, T, { ...f, density: 320, pattern: 1 })).put(l, 0, -0.392, 0.022, coat([0.044, 0.026, 0.062], 0.014, P0, W, { ...f, density: 320 })).put(l, 0, -0.03, i < 2 ? 0 : -0.012, coat([0.050, 0.080, 0.064], 0.045, R, T, { ...f, comb: [0, -0.6, -0.3] }));
   b.put(tail, 0, 0, -0.16, coat([0.046, 0.046, 0.165], 0.088, R, T, { ...f, density: 215, comb: [0, -0.15, -0.85], round: 0.035 })).put(tail, 0, 0, -0.325, coat([0.036, 0.036, 0.030], 0.080, D, D, { ...f, comb: [0, -0.1, -0.8] }));
   const plate = (bone: number, x: number, y: number, z: number, h: V3, k = 1, tilt?: V3) => b.put(bone, x, y, z, bare(h, tone('leather', 0.40 * k, 0.185 * k, 0.125 * k).color as V3, { layer: mat('leather'), wool: 3.2, rough: 0.5, round: Math.min(...h) * 0.5 }), tilt, 'saddle');
@@ -171,7 +170,9 @@ function wolf([R, T, W, D]: [V3, V3, V3, V3]): Body {
   }
   plate(body, 0, 0.004, 0.440, [0.105, 0.120, 0.018], 0.9, [-0.22, 0, 0]); plate(head, 0, 0.196, 0.050, [0.072, 0.014, 0.078], 1, [0.10, 0, 0]); plate(head, 0, 0.140, 0.186, [0.062, 0.040, 0.012], 0.8, [-0.5, 0, 0]);
   for (const s of [1, -1]) b.put(body, s * 0.128, -0.172, 0.140, tan([0.010, 0.158, 0.022], 0.6), [0, 0, s * -0.92], 'saddle').put(body, s * 0.264, 0.085, 0.140, forged([0.010, 0.018, 0.018], BRASS), undefined, 'saddle');
-  return { ...b, knot: { bone: head, at: [0, 0.10, -0.06] }, pose: (m, set) => {
+  // the collar sits where the neck is thinnest
+  const band: Band = { bone: head, at: [0, -0.045, 0.004], tilt: [-0.50, 0, 0], half: [0.176, 0.187], round: 0.110, flare: 0.25, lag: [0.5, 0.92], radius: 0.0175, tag: [0.026, 0.032, 0.006] };
+  return { ...b, band, knot: nape(band), pose: (m, set) => {
     const sit = m.graze, up = 1 - sit, wet = m.swell, w = Math.sin(m.time * 42) * 0.30 * wet, joy = m.bliss ?? 0, beat = Math.sin(m.time * 17), rub = Math.sin(m.time * 4.2 + m.seed * 6), wag = (m.tame ? Math.sin(m.time * (7 + 7 * m.mood)) * (0.25 + 0.4 * m.mood) : Math.sin(m.time * 1.3 + m.seed * 8) * 0.12) * (1 - joy) + beat * 0.85 * joy;
     // a hand on its head: it leans into that with closed eyes, and everything behind wags along
     set(body, m.air * -0.05 - 0.66 * sit, beat * 0.055 * joy, w + rub * 0.035 * joy, 0, Math.abs(Math.sin(m.stride * 5.2)) * 0.030 * m.gait * up + breath(m) - 0.155 * sit, -0.03 * sit);
@@ -273,13 +274,10 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
   const no = fur.movers.of(who, pool, (body.used ??= usedBones(body.pieces)), tall), shut = m.shut || (m.time * 0.27) % 1 < 0.035;
   body.pieces.forEach((p, i) => {
     const { tag } = p;
-    if ((tag === 'saddle' && !m.saddled) || ((tag === 'tame' || tag === 'collar') && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut)) return;
+    if ((tag === 'saddle' && !m.saddled) || (tag === 'tame' && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut)) return;
     place(p, pool);
     let skin = p.skin;
-    if (tag === 'collar' || tag === 'rug') { // each body has one of its own size
-      const hue = tag === 'rug' ? m.dye : m.collar; let of = DYED.get(p); if (!of) DYED.set(p, (of = []));
-      skin = of[hue] ??= (tag === 'rug' ? woven : dyed)(p.skin, dye(hue) ?? [0.6, 0.6, 0.6]);
-    }
+    if (tag === 'rug') { let of = RUGS.get(p); if (!of) RUGS.set(p, (of = [])); skin = of[m.dye] ??= woven(p.skin, dye(m.dye) ?? [0.6, 0.6, 0.6]); }
     if (p.tag === 'coat' && (m.sheared || m.dye >= 0)) {
       const key = (m.sheared ? 100 : 0) + m.dye + 1, cache = (COATS[key] ??= {});
       skin = cache[i + p.bone * 64] ??= makeCoat(p.skin, m.sheared, m.dye >= 0 ? dye(m.dye) : null);
@@ -287,9 +285,13 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
     fur.add(local, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone]);
   });
 }
-const DYED = new WeakMap<Piece, Skin[]>();
+const RUGS = new WeakMap<Piece, Skin[]>();
 const woven = (s: Skin, c: [number, number, number]): Skin => { const { color } = tone('wool', c[0] * s.root[0], c[1] * s.root[1], c[2] * s.root[2]); return { ...s, root: color as V3, tip: color as V3 }; };
-const dyed = (s: Skin, c: [number, number, number]): Skin => { const { color } = tone('leather', c[0] * 0.9, c[1] * 0.9, c[2] * 0.9); return { ...s, root: color as V3, tip: color as V3 }; };
+/** Puts a tame creature's collar on. After `drawBody`, whose bones it hangs on. */
+export function collar(fur: FurRenderer, body: Body, m: Motion, worn: Worn, light: PartLight, scale: number, dye: (i: number) => [number, number, number] | null, who: object, tall: number, now: number) {
+  const { band } = body;
+  if (band && m.tame) wear(worn, band, pool, body.bones[band.bone]!.parent, fur, light, scale, dye(m.collar) ?? [0.6, 0.6, 0.6], fur.movers.of(who, pool, body.used!, tall)[band.bone]!, m.seed, now);
+}
 const thing = new THREE.Matrix4(), shift = new THREE.Matrix4();
 /** Draws what a creature holds. `who` lets the picture stay sharp while it moves. */
 export function handOver(boxes: BoxRenderer, body: Body, m: Motion, root: THREE.Matrix4, key: string, light: PartLight, who: object) {

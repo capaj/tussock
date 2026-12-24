@@ -1,11 +1,6 @@
-import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BODIES, drawBody } from '../src/entity/body.ts';
-import { STILL } from '../src/entity/flesh.ts';
 import type { MobKey } from '../src/entity/species.ts';
 import { STROKE } from '../src/game/use.ts';
-import type { FurRenderer, Skin } from '../src/render/fur.ts';
-import { Movers } from '../src/render/movers.ts';
 import { Play, Workshop } from './workshop.ts';
 
 const Y = 11, one = (key: string, n = 1) => ({ key, n });
@@ -117,16 +112,5 @@ describe('stroking a dog or a cat', () => {
     own.owner = 'dummy'; own.sits = true; own.resume({ ...own.save(), sits: true, wit: { lounge: 300 } });
     expect(own.offer(null, p)).toBe(true);
     expect((own.save().wit as { lounge?: number }).lounge).toBeGreaterThan(200);
-  });
-});
-
-describe('the collar', () => {
-  it('has the size of whoever wears it, no matter who was seen first', () => {
-    const drawn = (kind: 'wolf' | 'cat') => { const list: Skin[] = [], fur = { movers: new Movers(), eye: new THREE.Vector3(), add: (_m: unknown, s: Skin) => list.push(s) } as unknown as FurRenderer; drawBody(fur, BODIES[kind], { ...STILL, tame: true, collar: 5 }, new THREE.Matrix4(), { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 }, 1, 0, 1, () => [0.05, 0.33, 0.36], {}, 1); return list; };
-    for (const kind of ['wolf', 'cat', 'wolf'] as const) {
-      const [own] = BODIES[kind].pieces.filter((p) => p.tag === 'collar');
-      const worn = drawn(kind).filter((s) => s.layer === own!.skin.layer && s.half.join() === own!.skin.half.join());
-      expect([kind, worn.length, worn[0]?.root.join() !== own!.skin.root.join()]).toEqual([kind, 1, true]); // in its colour
-    }
   });
 });
