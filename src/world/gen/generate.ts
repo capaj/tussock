@@ -1,0 +1,244 @@
+import { Rng, hash3, smoothstep } from '../../core/math.ts';
+import * as B from '../blocks.ts';
+import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
+import { TREE_CELL, TREE_REACH, TreeKind, growTree, nestOn, newSite, treeShape, treeSite, type NestSite } from './trees.ts';
+import { placeHomestead } from './structures.ts';
+
+export const CS = 32;
+export const CS2 = CS * CS;
+export const CV = CS2 * WORLD_H;
+/** Voxels are stored as vertical runs, so a whole column is contiguous. */
+export const cidx = (x: number, y: number, z: number) => (((z << 5) | x) << 8) | y;
+
+export interface GenResult { blocks: Uint16Array; biomes: Uint8Array; climate: Uint8Array; maxY: number }
+
+const M = 34; // columns are sampled with a one block border so slopes are known at the edges
+const LY = WORLD_H / 4 + 1;
+
+/** Surface climate as a byte: 0 = parched, 128 = temperate, 255 = lush. Drives grass and leaf colour. */
+export const climateByte = (temp: number, moist: number) => Math.max(0, Math.min(255, Math.round(128 + moist * 210 - Math.max(0, temp) * 170 - Math.max(0, -temp - 0.2) * 60)));
+
+/** Rock strata of the canyon lands, a fixed sequence of bands shifted by a gentle fold. */
+export function strata(y: number, fold: number): number {
+  const b = (((y + fold) % 27) + 27) % 27;
+  if (b < 3) return B.OCHRE;
+  if (b < 4) return B.SANDSTONE;
+  if (b > 14 && b < 17) return B.OCHRE;
+  return B.REDROCK;
+}
+
+export function generateChunk(t: Terrain, cx: number, cz: number): GenResult {
+  const X0 = cx * CS, Z0 = cz * CS;
+  const blocks = new Uint16Array(CV), biomes = new Uint8Array(CS2), climate = new Uint8Array(CS2);
+  const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M);
+  const c = newColumn();
+  let maxH = 0, maxCrag = 0;
+  for (let z = 0; z < M; z++) for (let x = 0; x < M; x++) {
+    t.sample(X0 + x - 0.5, Z0 + z - 0.5, c);
+    const k = z * M + x;
+    H[k] = c.h; crag[k] = c.crag; bio[k] = c.biome; temp[k] = c.temp; mst[k] = c.moist; bed[k] = c.bed;
+    if (c.h > maxH) maxH = c.h;
+    if (c.crag > maxCrag) maxCrag = c.crag;
+  }
+  const n = t.detail;
+
+  // 3D fields on a 4 block lattice, read back with trilinear interpolation
+  const L = 9, topL = Math.min(LY, Math.ceil((maxH + maxCrag) / 4) + 2);
+  const fc = new Float32Array(L * L * LY), f1 = new Float32Array(L * L * LY), f2 = new Float32Array(L * L * LY);
+  for (let k = 0; k < L; k++) for (let i = 0; i < L; i++) {
+    const wx = X0 + i * 4, wz = Z0 + k * 4, o = (k * L + i) * LY;
+    for (let j = 0; j < topL; j++) {
+      const wy = j * 4;
+      if (maxCrag > 0.3 && wy > 50) fc[o + j] = 0.75 * n.n3(wx / 21, wy / 13, wz / 21) + 0.45 * n.n3(wx / 9.5 + 40, wy / 8, wz / 9.5);
+      const squash = wy < 20 ? (20 - wy) * 0.004 : 0;
+      f1[o + j] = n.n3(wx / 52 + 7, wy / 27, wz / 52) + squash;
+      f2[o + j] = Math.max(n.n3(wx / 50 - 31, wy / 25 + 9, wz / 50 + 77) * 1, -1);
+    }
+  }
+  const lat = (f: Float32Array, x: number, y: number, z: number) => {
+    const i = x >> 2, j = y >> 2, k = z >> 2, u = (x & 3) / 4, v = (y & 3) / 4, w = (z & 3) / 4;
+    const a = (k * L + i) * LY + j, b = a + LY, d = a + L * LY, e = d + LY;
+    const y0 = (f[a]! * (1 - u) + f[b]! * u) * (1 - w) + (f[d]! * (1 - u) + f[e]! * u) * w;
+    const y1 = (f[a + 1]! * (1 - u) + f[b + 1]! * u) * (1 - w) + (f[d + 1]! * (1 - u) + f[e + 1]! * u) * w;
+    return y0 + (y1 - y0) * v;
+  };
+
+  let maxY = SEA;
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+    const k = (z + 1) * M + x + 1, h = H[k]!, cr = crag[k]!, biome = bio[k]!, wx = X0 + x, wz = Z0 + z;
+    const slope = Math.max(Math.abs(H[k + 1]! - H[k - 1]!), Math.abs(H[k + M]! - H[k - M]!)) * 0.5;
+    const base = cidx(x, 0, z);
+    biomes[z * CS + x] = biome;
+    climate[z * CS + x] = climateByte(temp[k]!, mst[k]!);
+    const dither = (hash3(wx, 3, wz, t.seed) & 255) / 255;
+    const fold = biome === Biome.Canyon ? Math.round(4 * n.n2(wx / 120, wz / 120) + 1.2 * n.n2(wx / 17, wz / 17)) : 0;
+    const snowAt = t.snowline(wx, wz, temp[k]!);
+    const patch = n.n2(wx / 17 + 31, wz / 17);
+    // the lowest ground around this column: tunnels must not break through the side of a lake
+    let low = h;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) low = Math.min(low, H[k + j * M + i]!);
+    const wetland = low < SEA;
+    const scan = Math.max(SEA, Math.min(WORLD_H - 2, Math.ceil(h + cr * 1.2) + 1)); // deep water has to fill up to the surface
+    let depth = 0;
+    let open = true; // still under open sky
+    let carved = false; // tunnels that reach daylight stay dry, whatever their depth
+    for (let y = scan; y >= 0; y--) {
+      let solid = y < h;
+      if (cr > 0.3 && y > h - cr * 1.3 - 1) solid = y < h + lat(fc, x, y, z) * cr;
+      if (solid && y > 3) {
+        // winding tunnels where two fields are both near zero, plus rare wide halls deep down
+        const roof = h - y;
+        if (roof > (bed[k]! > 0.02 || h < SEA + 2 ? 9 : 1.5) && (!wetland || y < low - 4)) {
+          const a = lat(f1, x, y, z), b = lat(f2, x, y, z);
+          const w = 0.0075 + 0.012 * smoothstep(60, 14, y);
+          if (a * a + b * b < w || (y < 44 && a > 0.56 - smoothstep(30, 10, y) * 0.08)) { solid = false; carved = true; }
+        }
+      }
+      if (!solid) {
+        if (open && !carved && y < SEA) blocks[base + y] = y === SEA - 1 && temp[k]! < -0.36 ? B.ICE : B.WATER;
+        else if (y < 10) blocks[base + y] = B.MAGMA;
+        if (depth > 0) depth = 0;
+        continue;
+      }
+      let v: number;
+      if (biome === Biome.Canyon && y > 42) {
+        v = strata(y, fold);
+        if (depth === 0 && open && slope < 1.4) v = patch > 0.12 ? B.TURF : B.REDSAND;
+        else if (depth < 3 && open && slope < 1.2) v = patch > 0.12 ? B.DIRT : B.REDSAND;
+      } else {
+        v = y < 34 + 5 * n.n2(wx / 40, wz / 40) ? B.SLATE : B.STONE;
+        if (open && depth < 5) {
+          const wet = y < SEA + 1;
+          if (wet && y < SEA - 1) v = depth < 3 ? (patch > 0.35 ? B.CLAY : patch < -0.25 || biome === Biome.Taiga ? B.GRAVEL : B.SAND) : v;
+          else switch (biome) {
+            case Biome.Dunes: v = depth < 4 ? B.SAND : B.SANDSTONE; break;
+            case Biome.Beach: case Biome.Ocean: v = depth < 3 ? (temp[k]! < -0.2 ? B.GRAVEL : B.SAND) : B.SANDSTONE; break;
+            case Biome.Marsh: v = depth === 0 ? (patch > 0.3 ? B.CLAY : B.TURF) : depth < 4 ? B.DIRT : v; break;
+            default: {
+              const steep = slope > 1.35 + dither * 0.5 || (cr > 1.8 && slope > 0.9);
+              if (y > snowAt) v = slope > 2.1 + dither ? v : depth < 3 ? B.SNOW : v;
+              else if (steep) { if (depth === 0 && patch > 0.3 && slope < 2.6) v = B.MOSS; }
+              else if (y > snowAt - 26 - dither * 10) v = depth < 2 ? (patch > 0.1 ? B.TURF : patch < -0.3 ? B.GRAVEL : B.STONE) : v;
+              else if (depth < 4) {
+                const floor = biome === Biome.Taiga ? (patch > -0.05 ? B.LITTER : B.TURF) : biome === Biome.Snowfield ? B.SNOWTURF : biome === Biome.Maple && patch > 0.18 ? B.LITTER : B.TURF;
+                v = depth === 0 ? floor : B.DIRT;
+              }
+            }
+          }
+          if (depth > 0 && v === B.TURF) v = B.DIRT;
+        }
+      }
+      if (y < 3 && (y === 0 || (hash3(wx, y, wz, t.seed) & 3) >= y)) v = B.ROOTROCK;
+      blocks[base + y] = v;
+      if (y > maxY) maxY = y;
+      depth++;
+      if (depth > 6) open = false;
+    }
+  }
+
+  placeOres(blocks, new Rng(hash3(cx, 11, cz, t.seed)));
+  placeHomestead(t, cx, cz, blocks);
+
+  // trees may lean in from neighbouring chunks, so look past the border
+  const site = newSite(), nests: NestSite[] = [];
+  const lo = (v: number) => Math.floor((v - TREE_REACH) / TREE_CELL), hi = (v: number) => Math.floor((v + CS + TREE_REACH) / TREE_CELL);
+  for (let j = lo(Z0); j <= hi(Z0); j++) for (let i = lo(X0); i <= hi(X0); i++) {
+    if (!treeSite(t, i, j, site).ok) continue;
+    const ox = site.x - X0, oz = site.z - Z0, oy = site.y;
+    if (ox >= 0 && oz >= 0 && ox < CS && oz < CS) { // the neighbours count on this tree, so it always gets its soil
+      const at = cidx(ox, oy - 1, oz), g = B.idOf(blocks[at]!);
+      if (g !== B.TURF && g !== B.LITTER && g !== B.SNOWTURF && g !== B.DIRT && g !== B.MOSS) blocks[at] = B.DIRT;
+    }
+    const shape = treeShape(site.kind, site.seed, site.big), nest = nestOn(t, site, shape);
+    if (nest) nests.push(nest);
+    growTree(shape, site.seed, (x, y, z) => {
+      const px = ox + x, pz = oz + z, py = oy + y;
+      return px < 0 || pz < 0 || px >= CS || pz >= CS || py >= WORLD_H ? 0 : blocks[cidx(px, py, pz)]!;
+    }, (x, y, z, v) => {
+      const px = ox + x, pz = oz + z, py = oy + y;
+      if (px < 0 || pz < 0 || px >= CS || pz >= CS || py >= WORLD_H - 1) return;
+      blocks[cidx(px, py, pz)] = v;
+      if (py > maxY) maxY = py;
+      if (site.kind === TreeKind.Bush) return;
+      if (y === 0 && B.idOf(blocks[cidx(px, py - 1, pz)]!) === B.TURF) blocks[cidx(px, py - 1, pz)] = B.DIRT;
+    });
+  }
+
+  decorate(t, X0, Z0, blocks, biomes, temp);
+  for (const q of nests) {
+    const free = (x: number, z: number) => { if (x < 0 || z < 0 || x >= CS || z >= CS || q.y >= WORLD_H - 1) return -1; const at = cidx(x, q.y, z), id = B.idOf(blocks[at]!); return id === B.AIR || B.IS_LEAF[id] ? at : -1; };
+    const at = free(q.x - X0, q.z - Z0), front = free(q.x - X0 + [0, 1, 0, -1][q.f]!, q.z - Z0 + [1, 0, -1, 0][q.f]!);
+    if (at >= 0) blocks[at] = B.withHoney(B.voxel(B.BEE_NEST, q.f), q.honey);
+    if (front >= 0) blocks[front] = B.AIR; // no twigs before the door
+  }
+  for (let i = 0; i < CS2; i++) for (let y = WORLD_H - 1; y > maxY; y--) if (blocks[(i << 8) | y]) { maxY = y; break; }
+  return { blocks, biomes, climate, maxY };
+}
+
+const VEINS: [block: number, tries: number, size: number, lo: number, hi: number][] = [
+  [B.COAL_ORE, 46, 13, 20, 150], [B.COPPER_ORE, 26, 9, 12, 92], [B.IRON_ORE, 34, 8, 5, 72], [B.AURORITE_ORE, 7, 5, 4, 20],
+  [B.GRAVEL, 7, 26, 8, 90], [B.DIRT, 7, 26, 20, 100], [B.BASALT, 7, 30, 4, 40], [B.CLAY, 3, 20, 30, 62],
+  [B.THRUM_ORE, 16, 8, 4, 30], // last, so that worlds already begun keep every vein they had
+];
+
+function placeOres(blocks: Uint16Array, r: Rng) {
+  for (const [ore, tries, size, y0, y1] of VEINS) for (let i = 0; i < tries; i++) {
+    let x = r.int(0, 31), z = r.int(0, 31), y = r.int(y0, y1);
+    for (let k = 0; k < size; k++) {
+      const at = cidx(x, y, z), id = blocks[at]!;
+      if (id === B.STONE || id === B.SLATE || id === B.REDROCK) blocks[at] = ore;
+      const d = r.int(0, 5);
+      if (d === 0 && x < 31) x++; else if (d === 1 && x > 0) x--; else if (d === 2 && z < 31) z++;
+      else if (d === 3 && z > 0) z--; else if (d === 4 && y < y1) y++; else if (y > 2) y--;
+    }
+  }
+}
+
+function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biomes: Uint8Array, temp: Float32Array) {
+  const n = t.detail;
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+    const wx = X0 + x, wz = Z0 + z, base = cidx(x, 0, z), h = hash3(wx, 5, wz, t.seed);
+    const p = (h & 0xffff) / 65535, q = ((h >>> 16) & 0xffff) / 65535;
+    let y = WORLD_H - 2, under = false;
+    for (; y > 1; y--) {
+      const id = B.idOf(blocks[base + y]!);
+      if (id === B.AIR) continue;
+      if (B.IS_LEAF[id]) { under = true; continue; }
+      if (B.TREE_TRUNKS.has(id)) { under = true; continue; }
+      break;
+    }
+    const ground = B.idOf(blocks[base + y]!), biome = biomes[z * CS + x]!;
+    if (blocks[base + y + 1] !== B.AIR) { decorateCaves(blocks, base, y - 6, h); continue; }
+    const put = (v: number) => { blocks[base + y + 1] = v; };
+    if (ground === B.TURF) {
+      const meadow = biome === Biome.Meadow || biome === Biome.Blossom || biome === Biome.Birchwood;
+      const lush = n.n2(wx / 23 + 3, wz / 23 - 8) + 0.5 * n.n2(wx / 7, wz / 7);
+      const bloom = n.n2(wx / 38 - 60, wz / 38 + 12);
+      const shore = y <= SEA && n.n2(wx / 9 + 90, wz / 9) > 0.12;
+      if (shore && p < 0.5) put(B.REED);
+      else if (biome === Biome.Marsh) { if (p < 0.22) put(B.REED); else if (p < 0.5) put(B.TALLGRASS); }
+      else if (under && q > 0.985) put(B.MUSHROOM);
+      else if (q > 0.996 && (biome === Biome.Broadleaf || biome === Biome.Maple || biome === Biome.Birchwood)) put(B.voxel(B.BERRYBUSH, 3));
+      else if (p < (meadow ? 0.055 : 0.018) * (0.25 + 2.6 * smoothstep(0.0, 0.55, bloom))) {
+        const species = Math.floor(((n.n2(wx / 64 + 11, wz / 64 + 4) * 0.5 + 0.5) * 5.2 + q * 1.6) % B.FLOWERS.length);
+        put(B.voxel(B.FLOWER, species));
+      } else if (p > 1 - (0.05 + 0.34 * smoothstep(0.05, 0.75, lush)) * (biome === Biome.Canyon ? 0.4 : 1)) put(biome === Biome.Broadleaf && q > 0.55 ? B.FERN : B.TALLGRASS);
+    } else if (ground === B.LITTER) {
+      if (p < 0.12) put(B.FERN); else if (p > 0.988) put(B.MUSHROOM); else if (p > 0.982) put(B.voxel(B.BERRYBUSH, 3));
+    } else if (ground === B.SAND && biome === Biome.Dunes) {
+      if (p < 0.006) { blocks[base + y + 1] = B.CACTUS; if (q > 0.3) blocks[base + y + 2] = B.CACTUS; if (q > 0.75) blocks[base + y + 3] = B.CACTUS; } else if (p > 0.985) put(B.DRYGRASS);
+    } else if (ground === B.REDSAND) { if (p > 0.965) put(B.DRYGRASS); }
+    else if (ground === B.SAND && y <= SEA && y >= SEA - 1 && p < 0.08 && temp[(z + 1) * M + x + 1]! > -0.2) put(B.REED);
+    decorateCaves(blocks, base, y - 6, h);
+  }
+}
+
+/** Crystal clusters on cave floors. */
+function decorateCaves(blocks: Uint16Array, base: number, from: number, h: number) {
+  if ((h >>> 3) % 9 !== 0) return;
+  for (let y = Math.min(from, 60); y > 10; y--) {
+    if (blocks[base + y] !== B.AIR) continue;
+    const g = blocks[base + y - 1]!;
+    if ((g === B.STONE || g === B.SLATE || g === B.BASALT) && ((h >>> 7) + y * 7) % 13 === 0) blocks[base + y] = y < 46 ? B.GLOWCRYSTAL : B.MUSHROOM;
+  }
+}

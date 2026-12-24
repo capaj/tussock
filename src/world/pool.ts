@@ -1,0 +1,66 @@
+import type { Job } from './jobs.ts';
+
+type Send = Job extends infer J ? (J extends Job ? Omit<J, 'id'> : never) : never;
+interface Pending { make: () => { job: Send; transfer: Transferable[] } | null; done: (r: never) => void; priority: () => number }
+
+/** What a worker has to be able to do; browsers and servers each have their own kind. */
+export interface Helper { onmessage: ((e: { data: { id: number; r: never } }) => void) | null; onerror: ((e: { message: string }) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void; terminate(): unknown }
+const inBrowser = (): Helper => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as unknown as Helper;
+
+/** Priority queue over a set of web workers. Inputs are built only when a worker is free, so they are never stale. */
+export class WorkerPool {
+  private readonly workers: { w: Helper; busy: number }[] = [];
+  private readonly calls = new Map<number, (r: never) => void>();
+  private readonly queue: Pending[] = [];
+  private next = 1;
+  private readonly depth = 2;
+
+  constructor(size: number, hire: () => Helper = inBrowser) {
+    for (let i = 0; i < size; i++) {
+      const w = hire();
+      const slot = { w, busy: 0 };
+      w.onmessage = (e) => {
+        slot.busy--;
+        const cb = this.calls.get(e.data.id);
+        this.calls.delete(e.data.id);
+        cb?.(e.data.r);
+      };
+      w.onerror = (e) => console.error('world worker failed:', e.message);
+      this.workers.push(slot);
+    }
+  }
+
+  get pending() { return this.queue.length + this.calls.size; }
+
+  /** Lower priority values run first; the function is re-evaluated each time work is handed out. */
+  submit<R>(make: Pending['make'], done: (r: R) => void, priority: () => number) {
+    this.queue.push({ make, done: done as (r: never) => void, priority });
+  }
+
+  /** Hands out work. Called once per frame with a cap so that building inputs stays cheap. */
+  pump(limit = 6) {
+    let given = 0;
+    while (given < limit && this.queue.length) {
+      const slot = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a));
+      if (slot.busy >= this.depth) return;
+      let best = 0, bp = Infinity;
+      for (let i = 0; i < this.queue.length; i++) { const p = this.queue[i]!.priority(); if (p < bp) { bp = p; best = i; } }
+      const p = this.queue[best]!;
+      this.queue[best] = this.queue[this.queue.length - 1]!;
+      this.queue.pop();
+      const built = p.make();
+      if (!built) continue;
+      const id = this.next++;
+      this.calls.set(id, p.done);
+      slot.busy++;
+      slot.w.postMessage({ ...built.job, id }, built.transfer);
+      given++;
+    }
+  }
+
+  dispose() {
+    for (const s of this.workers) s.w.terminate();
+    this.queue.length = 0;
+    this.calls.clear();
+  }
+}

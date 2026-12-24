@@ -1,0 +1,250 @@
+import { seedFromText } from '../core/math.ts';
+import { KEYS, TOUCHES } from '../game/controls.ts';
+import type { Fitting } from '../game/fitting.ts';
+import type { Mode } from '../game/player.ts';
+import type { WorldInfo } from '../game/save.ts';
+import type { Settings } from '../game/settings.ts';
+import { button, h } from './dom.ts';
+import { logo } from './logo.ts';
+import { nearby, togetherSheet } from './company.ts';
+import { Looks, type Wardrobe } from './looks.ts';
+import { canFill, fill } from './touch.ts';
+import type { Ticket } from '../net/join.ts';
+import type { Found } from '../net/wire.ts';
+
+/** What the menus can ask the program to do. */
+export interface Host extends Wardrobe {
+  settings: Settings;
+  /** Where the player stands behind the title. */
+  readonly stage: Fitting | null;
+  changed(): void;
+  worlds(): Promise<WorldInfo[]>;
+  play(id: string): void;
+  create(o: { name: string; seed: number; mode: Mode; peaceful: boolean }): void;
+  remove(id: string): Promise<void>;
+  resume(): void;
+  quit(): void;
+  /** Goes to a server. */
+  join(t: Ticket): void;
+  /** Name of the server the player is on. */
+  away: string | null;
+  /** The world shown behind the title, if it is one of the player's. */
+  current: WorldInfo | null;
+  /** Set when the browser draws with something slow. */
+  warning: string | null;
+  tier(): string;
+}
+
+const ago = (t: number) => { const m = (Date.now() - t) / 60000; return m < 2 ? 'just now' : m < 90 ? `${Math.round(m)} minutes ago` : m < 36 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
+const describe = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.peaceful ? 'Peaceful survival' : 'Survival'}, day ${w.days + 1}, played ${ago(w.played)}`;
+const A = ['Fern', 'Lark', 'Moss', 'Heron', 'Bracken', 'Amber', 'Thistle', 'Rowan', 'Silver', 'Otter', 'Mallow', 'Sorrel', 'Curlew', 'Juniper'], Z = ['hollow', 'moor', 'water', 'fell', 'reach', 'holt', 'combe', 'garth', 'meadow', 'stead', 'ridge', 'mere'];
+const pick = (l: string[]) => l[Math.floor(Math.random() * l.length)]!;
+
+/** Any text works as a seed; plain numbers are taken literally. */
+const seedOf = (text: string) => (text.trim() ? seedFromText(text) : (Math.random() * 4294967296) >>> 0);
+
+export function choice<T extends string>(options: [T, string][], now: T, act: (v: T) => void): HTMLElement {
+  const w = h('div', 'pick');
+  w.setAttribute('role', 'radiogroup');
+  const mark = (v: T) => { for (const b of w.children) { const on = (b as HTMLElement).dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
+  for (const [v, name] of options) { const b = button(name, '', () => { mark(v); act(v); }); b.dataset.v = v; b.setAttribute('role', 'radio'); w.append(b); }
+  mark(now);
+  return w;
+}
+const fingers = () => document.documentElement.classList.contains('touch');
+const row = (label: string, ...kids: Node[]) => h('label', 'row', h('span', '', label), ...kids);
+function slider(label: string, min: number, max: number, step: number, value: number, show: (v: number) => string, act: (v: number) => void): HTMLElement {
+  const i = h('input'), o = h('output', '', show(value));
+  i.type = 'range'; i.min = String(min); i.max = String(max); i.step = String(step); i.value = String(value);
+  i.addEventListener('input', () => { o.textContent = show(Number(i.value)); act(Number(i.value)); });
+  return row(label, i, o);
+}
+
+export function settingsSheet(host: Host, back: () => void): HTMLElement {
+  const s = host.settings, set = <K extends keyof Settings>(k: K, v: Settings[K]) => { s[k] = v; host.changed(); }, pct = (v: number) => `${Math.round(v * 100)}%`;
+  const note = h('p', 'note', ''), tell = () => { note.textContent = s.quality === 'auto' ? `Automatic picks what keeps the game fluid. Right now: ${host.tier()}` : 'Resolution still adapts a little to keep the game fluid'; };
+  tell();
+  const sheet = h('div', 'panel sheet', h('h2', '', 'Settings'),
+    h('div', 'row', h('span', '', 'Picture'), choice([['auto', 'Auto'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], s.quality, (v) => { set('quality', v); setTimeout(tell, 60); })), note,
+    slider('Field of view', 55, 105, 1, s.fov, (v) => `${v}°`, (v) => set('fov', v)),
+    slider(fingers() ? 'Turning speed' : 'Mouse speed', 0.2, 3, 0.05, s.sensitivity, pct, (v) => set('sensitivity', v)),
+    slider('Interface size', 0.7, 1.5, 0.05, s.scale, pct, (v) => set('scale', v)),
+    slider('Volume', 0, 1, 0.02, s.master, pct, (v) => set('master', v)),
+    slider('Effects', 0, 1, 0.02, s.effects, pct, (v) => set('effects', v)),
+    slider('Nature', 0, 1, 0.02, s.ambient, pct, (v) => set('ambient', v)),
+    slider('Music', 0, 1, 0.02, s.music, pct, (v) => set('music', v)),
+    h('div', 'row', h('span', '', 'View sway'), choice([['on', 'On'], ['off', 'Off']], s.bobbing ? 'on' : 'off', (v) => set('bobbing', v === 'on'))),
+    fingers() && h('div', 'row', h('span', '', 'Climb blocks'), choice([['on', 'By itself'], ['off', 'With a jump']], s.hop ? 'on' : 'off', (v) => set('hop', v === 'on'))),
+    h('div', 'row', h('span', '', 'Up and down'), choice([['off', 'Normal'], ['on', 'Inverted']], s.invert ? 'on' : 'off', (v) => set('invert', v === 'on'))),
+    h('div', 'row', h('span', '', 'Frame rate'), choice([['off', 'Hidden'], ['on', 'Shown']], s.fps ? 'on' : 'off', (v) => set('fps', v === 'on'))),
+    h('div', 'acts', button('Done', 'btn main', back)));
+  return sheet;
+}
+export function helpSheet(back: () => void): HTMLElement {
+  const k = h('div', 'keys');
+  for (const [a, b] of fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
+  return h('div', 'panel sheet', h('h2', '', 'Controls'), k, h('p', 'note', 'Punch a tree for logs, turn them into planks, build a workbench. Stone needs a pick. Be under a roof with a light before it gets dark.'), h('div', 'acts', button('Done', 'btn main', back)));
+}
+export function newWorldSheet(host: Host, back: () => void): HTMLElement {
+  const name = h('input', 'text'), seed = h('input', 'text');
+  let mode: Mode = 'survival', peaceful = false;
+  name.value = pick(A) + pick(Z);
+  name.maxLength = 40;
+  seed.placeholder = 'Leave empty for a surprise';
+  const about = h('p', 'note', ''), night = h('div', 'row', h('span', '', 'Nights'), choice([['wild', 'Dangerous'], ['calm', 'Peaceful']], 'wild', (v) => { peaceful = v === 'calm'; }));
+  const tell = () => { about.textContent = mode === 'survival' ? 'Gather, craft, eat, and get through the night.' : 'Fly, build with everything, and take no harm.'; night.style.visibility = mode === 'survival' ? '' : 'hidden'; };
+  tell();
+  const go = () => host.create({ name: name.value.trim() || 'Nameless', seed: seedOf(seed.value), mode, peaceful });
+  for (const i of [name, seed]) i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  return h('div', 'panel sheet', h('h2', '', 'New world'), row('Name', name), h('div', 'gap'), h('div', 'row', h('span', '', 'Play'), choice([['survival', 'Survival'], ['creative', 'Creative']], mode, (v) => { mode = v; tell(); })), night, row('Seed', seed), about, h('div', 'acts', button('Back', 'btn', back), button('Create', 'btn main', go)));
+}
+export function worldsSheet(host: Host, back: () => void, fresh: () => void): HTMLElement {
+  const list = h('div', 'worlds', h('p', 'note', 'Looking for your worlds'));
+  const show = async () => {
+    const all = await host.worlds().catch(() => null);
+    if (!all) { list.replaceChildren(h('p', 'note', 'This browser does not let the game store worlds. Private windows often do that.')); return; }
+    if (!all.length) { list.replaceChildren(h('p', 'note', 'No worlds yet.')); return; }
+    list.replaceChildren(...all.map((w) => {
+      const pic = h('div', 'pic'), what = button('', 'what', () => host.play(w.id));
+      if (w.picture) pic.style.backgroundImage = `url(${w.picture})`;
+      what.append(h('b', '', w.name), h('small', '', describe(w)));
+      let sure = false;
+      const bin = button('Delete', 'bin', () => { if (!sure) { sure = true; bin.textContent = 'Really delete?'; setTimeout(() => { sure = false; bin.textContent = 'Delete'; }, 3000); return; } void host.remove(w.id).then(show); });
+      return h('div', 'world', pic, what, bin);
+    }));
+  };
+  void show();
+  return h('div', 'panel sheet', h('h2', '', 'Your worlds'), list, h('div', 'acts', button('Back', 'btn', back), button('New world', 'btn main', fresh)));
+}
+
+/** A menu that swaps its sheet in and out while keeping the same backdrop. */
+export function titleMenu(host: Host, news = ''): HTMLElement {
+  const { stage } = host, root = h('div', 'menu scrim'), list = h('div', 'list'), column = h('div', 'column', logo(), h('p', 'tag', 'Wild country, block by block'), list);
+  /** What Esc does. */
+  let back: (() => void) | null = null;
+  const home = () => { back = null; root.replaceChildren(column, figure, foot); root.className = 'menu scrim'; list.replaceChildren(...items()); };
+  const show = (sheet: HTMLElement) => { back = home; root.className = 'menu dark'; root.replaceChildren(sheet); };
+  /** The player steps forward and changes. `after` is what follows. */
+  const change = (after: () => void = home) => {
+    if (!stage) return;
+    const done = () => { looks.close(); after(); }, looks = new Looks(host, stage, done);
+    stage.begin(true);
+    back = done; root.className = 'menu'; root.replaceChildren(looks.el);
+  };
+  const together = (to?: Found) => show(togetherSheet(host, home, to, (sheet, after) => change(() => { show(sheet); after(); })));
+  root.addEventListener('back', () => back?.());
+  // whoever stands there can be clicked as well
+  const figure = button('', 'figure', () => change());
+  figure.append(h('span', '', 'Your look'));
+  figure.hidden = true;
+  const follow = () => {
+    if (!root.isConnected) return;
+    requestAnimationFrame(follow);
+    if (!stage || !column.isConnected) return;
+    stage.clear(column.getBoundingClientRect().right / innerWidth, 1);
+    const f = stage.frame;
+    figure.hidden = !f;
+    if (f) (['left', 'top', 'width', 'height'] as const).forEach((k, i) => { figure.style[k] = `${(f[i]! * 100).toFixed(2)}%`; });
+  };
+  requestAnimationFrame(follow);
+  const worlds = () => show(worldsSheet(host, home, fresh)), fresh = () => show(newWorldSheet(host, home));
+  const items = () => {
+    const c = host.current, out: HTMLElement[] = [];
+    if (host.warning) out.push(h('div', 'warnbox', host.warning));
+    if (news) out.push(h('div', 'warnbox', news));
+    if (c) { const b = button(`Continue in ${c.name}`, 'btn main', () => host.play(c.id)); b.append(h('small', '', describe(c))); out.push(b, button('Your worlds', 'btn', worlds)); }
+    out.push(button('New world', c ? 'btn' : 'btn main', fresh), button('Play together', 'btn', () => together()), button('Your look', 'btn', () => change()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(home))), nearby(host, together));
+    return out;
+  };
+  const foot = h('div', 'foot', 'Surface scans by Poly Haven (CC0)');
+  home();
+  return root;
+}
+export function pauseMenu(host: Host): HTMLElement {
+  const root = h('div', 'menu dark'), full = () => (document.fullscreenElement ? 'Leave full screen' : 'Full screen');
+  const home = () => {
+    const screen = button(full(), 'btn', () => { void toggleFull().then(() => { screen.textContent = full(); }); });
+    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', button('Back to the world', 'btn main', () => host.resume()), button('Settings', 'btn', () => root.replaceChildren(settingsSheet(host, home))), button('Controls', 'btn', () => root.replaceChildren(helpSheet(home))), canFill() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())), host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.')));
+  };
+  home();
+  return root;
+}
+async function toggleFull() {
+  if (document.fullscreenElement) { await fill(false); return; }
+  await fill(true);
+  // full screen allows keeping Ctrl+W and friends to ourselves, and Esc: it closes windows, held down it still leaves full screen
+  await (navigator as { keyboard?: { lock(k: string[]): Promise<void> } }).keyboard?.lock(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyN', 'KeyT']).catch(() => {});
+}
+export function deathMenu(cause: string, days: number, back: () => void, quit: () => void, away = false): HTMLElement {
+  const again = button('Get up again', 'btn main', back), root = h('div', 'menu dead', h('div', '', h('h1', '', 'You fell'), h('p', '', `Undone by ${cause} on day ${days + 1}. Your things lie where you fell.`), h('div', 'list', again, button(away ? 'Leave' : 'Save and quit', 'btn', quit))));
+  again.disabled = true;
+  setTimeout(() => { again.disabled = false; }, 700); // no accidental click in the heat of the moment
+  return root;
+}
+
+/** What there is to know about a line that is gone. */
+export interface Gone {
+  why: string;
+  /** The server they were on. */
+  where: string;
+  /** The server itself ended it, so the player decides whether to go back. */
+  shown: boolean;
+  /** `away`: nobody answered for a while. `page`: whoever sent this page is there as well, so it can be loaded again. */
+  again(away: boolean, page: boolean): void;
+  title(): void;
+}
+/** The line is gone. The page may have come from the server too, so nothing is loaded before somebody answers again. Then it goes back in by itself. */
+export function lostMenu({ why, where, shown, again, title }: Gone): HTMLElement {
+  let gone = false, away = false, page = true, alone = 0, busy = false, timer = 0;
+  const go = () => { if (!gone) { gone = true; again(away, page); } }, back = button('Go back in', 'btn main', go), home = button('To the title', 'btn', title), state = h('p', 'note', 'Waiting for an answer');
+  const root = h('div', 'menu dark', h('div', 'panel sheet', h('h2', '', 'You are on your own'), h('p', '', why), state, h('div', 'acts', home, back)));
+  back.disabled = home.disabled = true;
+  const answers = (url: string, o: RequestInit) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(3000), ...o }).then((r) => r.ok || r.type === 'opaque', () => false);
+  const knock = async () => {
+    if (busy || gone) return;
+    busy = true;
+    clearTimeout(timer);
+    let server = false;
+    [page, server] = await Promise.all([answers(location.href, { method: 'HEAD' }), answers(`http://${where}/lan`, { mode: 'no-cors' })]);
+    busy = false;
+    if (!root.isConnected) return;
+    away ||= !server;
+    // the page may have come from somebody who does not return. The server has one of its own
+    alone = server && !page ? alone + 1 : 0;
+    const open = server && (page || alone > 2);
+    home.disabled = !page;
+    back.disabled = !open;
+    state.textContent = !server ? 'Your things are safe on the server. Leave this page open: it goes back in by itself as soon as the server runs again.' : shown ? 'The server is there.' : 'Going back in';
+    if (open && !shown) go(); else timer = window.setTimeout(() => void knock(), 1500);
+  };
+  timer = window.setTimeout(() => void knock(), 300);
+  // the clocks of pages that nobody looks at run slowly
+  const look = () => { if (!document.hidden && root.isConnected) void knock(); };
+  document.addEventListener('visibilitychange', look);
+  addEventListener('online', look);
+  return root;
+}
+
+const TIPS = [
+  'Drumlins grow their wool back once they have grazed.', 'A torch keeps night creatures from appearing nearby.', 'Carry a torch in your left hand: it lights the way while the right one digs, and you can put it up without changing tools.', 'Tilled soil dries out unless water is within four blocks.',
+  'Craglings throw what they are made of. Keep something solid between you and them.', 'Aurorite glows faintly. Look for it deep down, with an iron pick.', 'Two springs side by side make a third between them.',
+  'Sneak at the edge of a cliff and you will not step off.', 'Puffcaps are only curious. One that notices you comes along for a moment, and then goes its own way.', 'Bone meal turns bare turf into a meadow.', 'Old homesteads still have a crate worth opening.',
+  'The little house on the compass above the slots is where you wake up.', 'In company every dot on the compass is somebody else, in the colour they wear. The list of players takes you to them.', 'A mirror shows you what is coming up from behind. Use it, and you can change how you look.',
+  'Bookshelves around a rune table make its offers stronger.', 'An alembic tells what each ingredient turns a brew into.', 'A whetstone takes runes off again and sets their experience free.', 'Milk ends every effect, good or bad.', 'A flask bursts where it lands. Healing helps a friend as well.', 'An anvil mends a tool with what it is made of, and gives it a name.',
+  'Give a wolf bones until hearts rise: then it is your ally for good. A click with an empty hand makes it sit or follow.', 'Wolves hunt at night and leave people alone by day. One that smells a bone in your hand forgets about hunting.', 'A few apples win a wild horse over. Climbing onto it until it stops throwing you off works too.', 'A saddle turns a horse or a pig around: it goes where you look.', 'Tie a rope to a fence and your animals are still there in the morning.', 'A boat on a rope follows a horse along the shore.',
+  'Nothing that lives here ever breaks or takes a block. What you have built stays as it is.', 'Whatever is out to harm you catches fire in the sun. Sometimes it is enough to close the door and wait.', 'Spiders climb walls. A roof keeps them out until the sun has seen to them.', 'Whoever goes three nights without sleep gets visitors from above.', 'Never look a lankin in the face.',
+  'Brocks live deep down and leave those alone who wear something made of copper. For copper ingots they swap things.', 'Magma is solid ground for an ember heron, and with a saddle it takes you along.', 'What a dirge throws at you can be struck back.', 'A delver sees nothing and hears everything. Sneak.',
+  'Fish win a cat over, and seeds a parrot.', 'Settlers buy what you have too much of and sell for pennies. Those you have helped ask for less.', 'Four blocks of iron in the shape of a T with a lantern on top begin to move, and so do two blocks of snow with a flower pot.', 'Give a pixie something and it brings you more of the same.', 'On a camel, hold the jump key and let go: it crosses a dozen blocks in a single bound.',
+  'Dragons circle the highest summits of the High Fells. They warn whoever comes up there, but only once.', 'Three soot skulls over a campfire wake somebody who would have liked to go on sleeping.',
+];
+export class Loading {
+  readonly el: HTMLElement;
+  private readonly bar = h('b');
+  private readonly step = h('p');
+  constructor() { this.el = h('div', 'load', logo(), h('div', 'line', this.bar), this.step, h('p', 'hint', pick(TIPS))); }
+  set(share: number, text: string) { this.bar.style.width = `${Math.round(share * 100)}%`; this.step.textContent = text; }
+  finish() { this.el.classList.add('out'); setTimeout(() => this.el.remove(), 800); }
+  /** Leaves only the backdrop. */
+  clear() { this.el.replaceChildren(); }
+  fail(text: string) { this.step.textContent = text; }
+}

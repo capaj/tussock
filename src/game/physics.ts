@@ -1,0 +1,385 @@
+import * as B from '../world/blocks.ts';
+
+/** x0 y0 z0 x1 y1 z1 in blocks, relative to the voxel. */
+export type Box = readonly [number, number, number, number, number, number];
+export type Get = (x: number, y: number, z: number) => number;
+
+// ------------------------------------------------------------------ shapes
+
+const FULL: Box[] = [[0, 0, 0, 1, 1, 1]], NONE: Box[] = [];
+const px = (a: number, b: number, c: number, d: number, e: number, f: number): Box => [a / 16, b / 16, c / 16, d / 16, e / 16, f / 16];
+/** Same quarter turns as the block models: facing 0 = +z, 1 = +x, 2 = -z, 3 = -x. */
+const turn = (b: Box, facing: number): Box => {
+  let [x0, y0, z0, x1, y1, z1] = b;
+  for (let i = 0; i < facing; i++) [x0, z0, x1, z1] = [z0, 1 - x1, z1, 1 - x0];
+  return [x0, y0, z0, x1, y1, z1];
+};
+
+/** Turns a box authored towards +z to any side, as the block models do. */
+const aimed = (b: Box, d: number): Box => { const [x0, y0, z0, x1, y1, z1] = b; return d === 2 ? [x0, z0, 1 - y1, x1, z1, 1 - y0] : d === 3 ? [x0, 1 - z1, y0, x1, 1 - z0, y1] : turn(b, [1, 3, 0, 0, 0, 2][d] ?? 0); };
+const stuck = (s: number, b: Box): Box => { const a = aimed(b, s & 7); return s & 16 && (s & 6) === 2 ? turn(a, 1) : a; };
+/** Panes and gratings reach over to what is next to them. */
+function pane(get: Get, x: number, y: number, z: number, half: number): Box[] {
+  const [a, b, c, d] = B.paneArms((dx, dy, dz) => get(x + dx, y + dy, z + dz)), all = !a && !b && !c && !d, m = 0.5 - half, n = 0.5 + half, out: Box[] = [[m, 0, m, n, 1, n]];
+  if (a || all) out.push([n, 0, m, 1, 1, n]);
+  if (b || all) out.push([0, 0, m, m, 1, n]);
+  if (c || all) out.push([m, 0, n, n, 1, 1]);
+  if (d || all) out.push([m, 0, 0, n, 1, m]);
+  return out;
+}
+/** Hinged on one side: flat on the floor or under the ceiling, or folded up. */
+const hatch = (s: number): Box => turn(s & 4 ? px(0, 0, 0, 16, 16, 3) : s & 8 ? px(0, 13, 0, 16, 16, 16) : px(0, 0, 0, 16, 3, 16), s & 3);
+
+const solidCache = new Map<number, Box[]>(), pickCache = new Map<number, Box[]>();
+
+function fence(get: Get, x: number, y: number, z: number, top: number): Box[] {
+  const out: Box[] = [[0.375, 0, 0.375, 0.625, top, 0.625]], [a, b, c, d] = B.fenceArms((dx, dy, dz) => get(x + dx, y + dy, z + dz));
+  if (a) out.push([0.625, 0.3, 0.4, 1, top, 0.6]);
+  if (b) out.push([0, 0.3, 0.4, 0.375, top, 0.6]);
+  if (c) out.push([0.4, 0.3, 0.625, 0.6, top, 1]);
+  if (d) out.push([0.4, 0.3, 0, 0.6, top, 0.375]);
+  return out;
+}
+function wall(get: Get, x: number, y: number, z: number, top: number): Box[] {
+  const link = (dx: number, dy: number, dz: number) => get(x + dx, y + dy, z + dz), arms = B.wallArms(link), [a, b, c, d] = arms, low = top > 1 ? top : 0.89;
+  if (B.postless(arms, link(0, 1, 0))) return [a ? [0, 0, 0.3, 1, low, 0.7] : [0.3, 0, 0, 0.7, low, 1]];
+  const out: Box[] = [[0.25, 0, 0.25, 0.75, top, 0.75]];
+  if (a) out.push([0.75, 0, 0.3, 1, low, 0.7]);
+  if (b) out.push([0, 0, 0.3, 0.25, low, 0.7]);
+  if (c) out.push([0.3, 0, 0.75, 0.7, low, 1]);
+  if (d) out.push([0.3, 0, 0, 0.7, low, 0.25]);
+  return out;
+}
+
+function solidShape(v: number): Box[] {
+  const id = v & 255, s = v >> 8;
+  if (id === B.TILLED || id === B.PATH) return [px(0, 0, 0, 16, 15, 16)];
+  if (id === B.CRATE) return [px(1, 0, 1, 15, 14, 15)];
+  if (id === B.LANTERN) return [s & 1 ? px(4, 3, 4, 12, 14, 12) : px(4, 0, 4, 12, 11, 12)];
+  if (B.DOORS.has(id)) return [turn(px(0, 0, 0, 16, 16, 3), ((s & 3) + (s & 4 ? 1 : 0)) & 3)];
+  if (id === B.MIRROR) return [turn(px(1, 0, 0.5, 15, 16, 3.6), s & 3)];
+  if (id === B.REPEATER || id === B.COMPARATOR) return [px(0, 0, 0, 16, 2, 16)];
+  if ((id === B.PISTON || id === B.STICKY_PISTON) && s & 8) return [aimed(px(0, 0, 0, 16, 16, 12), s & 7)];
+  if (id === B.PISTON_HEAD) return [aimed(px(0, 0, 12, 16, 16, 16), s & 7), aimed(px(6, 6, 0, 10, 10, 12), s & 7)];
+  if (id === B.HOPPER) return [px(0, 10, 0, 16, 16, 16), px(4, 4, 4, 12, 10, 12)];
+  if (id === B.DAYLIGHT) return [px(0, 0, 0, 16, 6, 16)];
+  if (B.HATCHES.has(id)) return [hatch(s)];
+  if (B.GATES.has(id)) return s & 4 ? [] : [turn([0, 0, 0.375, 1, 1.5, 0.625], s & 3)];
+  if (id === B.CAMPFIRE) return [px(0, 0, 0, 16, 7, 16)];
+  if (id === B.BED) return [px(0, 0, 0, 16, 9, 16)];
+  if (id === B.COMPOSTER) return [px(0, 0, 0, 16, 2 + Math.min(7, s & 15) * 1.75, 16), px(0, 0, 0, 16, 16, 2), px(0, 0, 14, 16, 16, 16), px(0, 0, 2, 2, 16, 14), px(14, 0, 2, 16, 16, 14)];
+  if (id === B.POT) return [px(5, 0, 5, 11, 6, 11)];
+  if (id === B.CAKE) return [px(1 + s * 2, 0, 1, 15, 7.2, 15)];
+  if (id === B.RUNE_TABLE) return [px(0, 0, 0, 16, 12, 16)];
+  if (id === B.ANVIL) return [turn(px(2, 0, 1.6, 14, 4, 14.4), s & 3), turn(px(5.4, 4, 4.4, 10.6, 9, 11.6), s & 3), turn(px(3.4, 9, 1, 12.6, 15, 16), s & 3)];
+  if (id === B.WHETSTONE) return [turn(px(1.6, 0, 3, 14.4, 15.8, 13), s & 3)];
+  if (id === B.STILL) return [px(1, 0, 1, 15, 2, 15), px(4.6, 2, 4.6, 11.4, 15, 11.4)];
+  if (id === B.CACTUS) return [px(2, 0, 2, 14, 16, 14)];
+  if (B.SLABS.includes(id)) return [s & 1 ? px(0, 8, 0, 16, 16, 16) : px(0, 0, 0, 16, 8, 16)];
+  if (B.STAIRS.includes(id)) return s & 4 ? [px(0, 8, 0, 16, 16, 16), turn(px(0, 0, 0, 16, 8, 8), s & 3)] : [px(0, 0, 0, 16, 8, 16), turn(px(0, 8, 0, 16, 16, 8), s & 3)];
+  return FULL;
+}
+
+/** What bodies bump into. */
+export function solidBoxes(get: Get, x: number, y: number, z: number, v: number): Box[] {
+  const id = v & 255;
+  if (!B.SOLID[id]) return NONE;
+  if (B.KIND[id] !== 2) return FULL;
+  if (B.FENCES.has(id)) return fence(get, x, y, z, 1.5);
+  if (B.WALLS.has(id)) return wall(get, x, y, z, 1.5);
+  if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
+  let s = solidCache.get(v);
+  if (!s) solidCache.set(v, (s = solidShape(v)));
+  return s;
+}
+
+function pickShape(v: number): Box[] {
+  const id = v & 255, s = v >> 8;
+  if (B.GATES.has(id)) return [turn(px(0, 4, 6, 16, 16, 10), s & 3)];
+  switch (id) {
+    case B.TALLGRASS: case B.FERN: case B.DRYGRASS: return [px(2, 0, 2, 14, 13, 14)];
+    case B.FLOWER: return [px(4, 0, 4, 12, 11, 12)];
+    case B.MUSHROOM: return [px(4, 0, 4, 12, 7, 12)];
+    case B.SAPLING: return [px(2, 0, 2, 14, 13, 14)];
+    case B.WHEAT: return [px(0, 0, 0, 16, 3 + s * 1.7, 16)];
+    case B.BERRYBUSH: return [px(1, 0, 1, 15, 6 + (s & 3) * 3, 15)];
+    case B.REED: return [px(2, 0, 2, 14, 16, 14)];
+    case B.TORCH: return [s === 0 ? px(6, 0, 6, 10, 11.4, 10) : turn(px(6, 3, 0, 10, 14.4, 4.5), s - 1)];
+    case B.LADDER: return [turn(px(0, 0, 0, 16, 16, 3), s & 3)];
+    case B.THRUM_TORCH: return [(s & 7) === 0 ? px(6, 0, 6, 10, 11.6, 10) : turn(px(6, 3, 0, 10, 14.6, 4.5), (s & 7) - 1)];
+    case B.DUST: return [px(0, 0, 0, 16, 1, 16)];
+    case B.LEVER: return [stuck(s, px(5, 3, 0, 11, 13, 7))];
+    case B.STONE_BUTTON: case B.WOOD_BUTTON: return [stuck(s, px(5, 6, 0, 11, 10, 2))];
+    case B.STONE_PLATE: case B.WOOD_PLATE: case B.COPPER_PLATE: case B.IRON_PLATE: return [px(1, 0, 1, 15, 1.2, 15)];
+    case B.RAIL: case B.DRIVE_RAIL: case B.SENSOR_RAIL: case B.TRIGGER_RAIL: return [px(0, 0, 0, 16, (s & 15) > 1 && (s & 15) < 6 ? 8 : 2.4, 16)];
+    case B.SIGN: return [s & 16 ? turn(px(0, 3.7, 0, 16, 13, 2), s & 3) : px(3, 0, 3, 13, 16, 13)];
+    case B.CARPET: return [px(0, 0, 0, 16, 1, 16)];
+    case B.POT: return [px(4.6, 0, 4.6, 11.4, s ? 14 : 6, 11.4)];
+    case B.STILL: return [px(1, 0, 1, 15, 15.4, 15)];
+    case B.GLOWCRYSTAL: return [px(3, 0, 3, 13, 13, 13)];
+    case B.SNOW_LAYER: return [px(0, 0, 0, 16, 2, 16)];
+    default: return solidCache.get(v) ?? solidShape(v);
+  }
+}
+
+/** What the crosshair can point at. */
+export function pickBoxes(get: Get, x: number, y: number, z: number, v: number): Box[] {
+  const id = v & 255, k = B.KIND[id];
+  if (k === 0 || k === 4) return NONE;
+  if (k === 1 || k === 5) return FULL;
+  if (B.FENCES.has(id)) return fence(get, x, y, z, 1);
+  if (B.WALLS.has(id)) return wall(get, x, y, z, 1);
+  if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
+  let s = pickCache.get(v);
+  if (!s) pickCache.set(v, (s = pickShape(v)));
+  return s;
+}
+
+// ------------------------------------------------------------------ rays
+
+/** Face numbers follow the mesher: +x -x +y -y +z -z. */
+export const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
+export interface Hit { x: number; y: number; z: number; v: number; face: number; t: number; /** Where on the block it was hit, 0..1. */ fx: number; fy: number; fz: number }
+
+/** Distance to a box, or Infinity; the face it enters through is left in `entered`. */
+let entered = 0;
+export function rayBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
+  let near = -Infinity, far = Infinity, f = 0;
+  const axis = (o: number, d: number, a: number, b: number, k: number) => {
+    if (Math.abs(d) < 1e-9) { if (o < a || o > b) far = -Infinity; return; }
+    const t0 = ((d > 0 ? a : b) - o) / d, t1 = ((d > 0 ? b : a) - o) / d;
+    if (t0 > near) { near = t0; f = k + (d > 0 ? 1 : 0); }
+    if (t1 < far) far = t1;
+  };
+  axis(ox, dx, x0, x1, 0); axis(oy, dy, y0, y1, 2); axis(oz, dz, z0, z1, 4);
+  if (near > far || far < 0) return Infinity;
+  entered = f;
+  return Math.max(near, 0);
+}
+
+/** First block along a unit direction. With `fluid`, still water and magma count as well. */
+export function raycast(get: Get, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, fluid = false): Hit | null {
+  let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+  const sx = Math.sign(dx), sy = Math.sign(dy), sz = Math.sign(dz);
+  const ix = sx ? Math.abs(1 / dx) : Infinity, iy = sy ? Math.abs(1 / dy) : Infinity, iz = sz ? Math.abs(1 / dz) : Infinity;
+  let tx = sx ? (sx > 0 ? x + 1 - ox : ox - x) * ix : Infinity, ty = sy ? (sy > 0 ? y + 1 - oy : oy - y) * iy : Infinity, tz = sz ? (sz > 0 ? z + 1 - oz : oz - z) * iz : Infinity;
+  for (let t = 0; t <= reach;) {
+    const v = get(x, y, z);
+    if (v) {
+      let best = Infinity, face = 0;
+      const boxes = fluid && B.KIND[v & 255] === 4 && v >> 8 === 0 ? FULL : pickBoxes(get, x, y, z, v);
+      for (const b of boxes) { const d = rayBox(ox, oy, oz, dx, dy, dz, x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); if (d < best) { best = d; face = entered; } }
+      if (best <= reach) return { x, y, z, v, face, t: best, fx: ox + dx * best - x, fy: oy + dy * best - y, fz: oz + dz * best - z };
+    }
+    if (tx <= ty && tx <= tz) { x += sx; t = tx; tx += ix; } else if (ty <= tz) { y += sy; t = ty; ty += iy; } else { z += sz; t = tz; tz += iz; }
+  }
+  return null;
+}
+/** The world without grass, flowers, torches and whatever else gives way. */
+export const solids = (get: Get): Get => (x, y, z) => { const v = get(x, y, z); return B.SOLID[v & 255] ? v : 0; };
+/** Nothing solid between two points. */
+export function clear(get: Get, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
+  return l < 1e-4 || !raycast(solids(get), ax, ay, az, dx / l, dy / l, dz / l, l);
+}
+
+// ------------------------------------------------------------------ fluids
+
+const TOP = 14.2 / 16;
+/** Height of the surface inside a fluid cell, as drawn. */
+export function fluidLevel(get: Get, x: number, y: number, z: number, v: number): number {
+  if ((get(x, y + 1, z) & 255) === (v & 255)) return 1;
+  const s = v >> 8;
+  return s & 8 ? 1 : s === 0 ? TOP : Math.max(0.12, TOP * (1 - (s & 7) / 8));
+}
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/** Direction a current pushes in. */
+export function current(get: Get, x: number, y: number, z: number, v: number): [number, number] {
+  const id = v & 255, h = fluidLevel(get, x, y, z, v);
+  let fx = 0, fz = 0;
+  for (const [dx, dz] of SIDES) {
+    const n = get(x + dx, y, z + dz);
+    let d = 0;
+    if ((n & 255) === id) d = h - fluidLevel(get, x + dx, y, z + dz, n);
+    else if (!B.SOLID[n & 255]) { const u = get(x + dx, y - 1, z + dz); if ((u & 255) === id) d = 0.8; }
+    fx += dx * d; fz += dz * d;
+  }
+  const l = Math.hypot(fx, fz);
+  return l > 1e-3 ? [fx / l, fz / l] : [0, 0];
+}
+
+// ------------------------------------------------------------------ moving bodies
+
+/** A box shaped body. Positions in blocks (feet, centred), velocities in blocks per tick of 1/20 s. */
+export class Mover {
+  x = 0; y = 0; z = 0;
+  px = 0; py = 0; pz = 0;
+  vx = 0; vy = 0; vz = 0;
+  w: number;
+  h: number;
+  onGround = false;
+  hitSide = false;
+  /** Blocks of water or magma above the feet. */
+  wet = 0;
+  hot = 0;
+  ladder = false;
+  /** Distance fallen since the last footing. */
+  fallen = 0;
+  /** Set for the tick in which it hit the ground: how far it fell. */
+  landed = 0;
+  constructor(w: number, h: number) { this.w = w; this.h = h; }
+  put(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = this.fallen = 0; }
+}
+
+const near: number[] = [];
+function gather(get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  near.length = 0;
+  for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let y = Math.floor(y0) - 1; y <= Math.floor(y1); y++) {
+    const v = get(x, y, z);
+    if (!v || !B.SOLID[v & 255]) continue;
+    for (const b of solidBoxes(get, x, y, z, v)) near.push(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]);
+  }
+}
+const EPS = 1e-6;
+/** How far a box may travel along an axis (0 x, 1 y, 2 z) before touching something gathered earlier. */
+function sweep(a: Float64Array, axis: number, d: number): number {
+  if (!d) return 0;
+  const u = (axis + 1) % 3, w = (axis + 2) % 3;
+  for (let i = 0; i < near.length; i += 6) {
+    if (a[u + 3]! <= near[i + u]! + EPS || a[u]! >= near[i + u + 3]! - EPS || a[w + 3]! <= near[i + w]! + EPS || a[w]! >= near[i + w + 3]! - EPS) continue;
+    if (d > 0) { const g = near[i + axis]! - a[axis + 3]!; if (g > -EPS * 8 && g < d) d = Math.max(0, g); } else { const g = near[i + axis + 3]! - a[axis]!; if (g < EPS * 8 && g > d) d = Math.min(0, g); }
+  }
+  return d;
+}
+const shift = (a: Float64Array, axis: number, d: number) => { a[axis]! += d; a[axis + 3]! += d; };
+const A = new Float64Array(6), C = new Float64Array(6);
+const place = (m: Mover) => { const r = m.w / 2; A[0] = m.x - r; A[1] = m.y; A[2] = m.z - r; A[3] = m.x + r; A[4] = m.y + m.h; A[5] = m.z + r; };
+
+/** Gets a body out of what it only just touches, because its place was rounded on the way. False if it is really stuck. */
+export function ease(get: Get, b: Mover, h: number): boolean {
+  const G = 0.01;
+  for (const dy of [0, G]) for (const dx of [0, G, -G]) for (const dz of [0, G, -G]) {
+    if (!free(get, b.x + dx, b.y + dy, b.z + dz, b.w, h)) continue;
+    if (dx || dy || dz) b.put(b.x + dx, b.y + dy, b.z + dz);
+    return true;
+  }
+  return false;
+}
+/** Is the space free for a body of this size? */
+export function free(get: Get, x: number, y: number, z: number, w: number, h: number): boolean {
+  const r = w / 2;
+  gather(get, x - r, y, z - r, x + r, y + h, z + r);
+  for (let i = 0; i < near.length; i += 6) if (x + r > near[i]! + EPS && x - r < near[i + 3]! - EPS && y + h > near[i + 1]! + EPS && y < near[i + 4]! - EPS && z + r > near[i + 2]! + EPS && z - r < near[i + 5]! - EPS) return false;
+  return true;
+}
+
+/** Moves a body, sliding along what it hits and climbing steps no higher than `step`. */
+export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, step = 0, careful = false) {
+  if (careful && m.onGround && dy <= 0) { // sneaking never walks off an edge
+    const grounded = (x: number, z: number) => !free(get, m.x + x, m.y - 0.6, m.z + z, m.w, 0.55);
+    const less = (v: number) => (Math.abs(v) < 0.05 ? 0 : v - Math.sign(v) * 0.05);
+    while (dx && !grounded(dx, 0)) dx = less(dx);
+    while (dz && !grounded(0, dz)) dz = less(dz);
+    while (dx && dz && !grounded(dx, dz)) { dx = less(dx); dz = less(dz); }
+  }
+  place(m);
+  gather(get, Math.min(A[0]!, A[0]! + dx), Math.min(A[1]!, A[1]! + dy) - 0.01, Math.min(A[2]!, A[2]! + dz), Math.max(A[3]!, A[3]! + dx), Math.max(A[4]!, A[4]! + dy) + step, Math.max(A[5]!, A[5]! + dz));
+  const xFirst = Math.abs(dx) > Math.abs(dz);
+  const go = (box: Float64Array, up: number): [number, number, number] => {
+    const my = sweep(box, 1, up); shift(box, 1, my);
+    let mx = 0, mz = 0;
+    if (xFirst) { mx = sweep(box, 0, dx); shift(box, 0, mx); }
+    mz = sweep(box, 2, dz); shift(box, 2, mz);
+    if (!xFirst) { mx = sweep(box, 0, dx); shift(box, 0, mx); }
+    return [mx, my, mz];
+  };
+  C.set(A);
+  let [mx, my, mz] = go(C, dy);
+  const landing = dy < 0 && my !== dy;
+  if (step > 0 && (m.onGround || landing) && (mx !== dx || mz !== dz)) {
+    const S = new Float64Array(A), [sx, sy, sz] = go(S, step), down = sweep(S, 1, -sy + Math.min(0, dy));
+    if (sx * sx + sz * sz > mx * mx + mz * mz + 1e-7) { mx = sx; mz = sz; my = sy + down; }
+  }
+  m.x += mx; m.y += my; m.z += mz;
+  m.hitSide = Math.abs(mx - dx) > 1e-7 || Math.abs(mz - dz) > 1e-7;
+  const down = dy < 0 && my > dy + 1e-7;
+  m.landed = 0;
+  if (my < 0) m.fallen -= my;
+  if (down) { m.landed = m.fallen; m.fallen = 0; }
+  m.onGround = down;
+  if (Math.abs(mx - dx) > 1e-7) m.vx = 0;
+  if (Math.abs(mz - dz) > 1e-7) m.vz = 0;
+  if (Math.abs(my - dy) > 1e-7 && (down || dy > 0)) m.vy = 0;
+}
+
+/** Finds out what a body stands in; currents push it along. */
+export function sense(get: Get, m: Mover, push = 0.014) {
+  const r = m.w / 2 - 0.001;
+  let wet = 0, hot = 0, fx = 0, fz = 0;
+  for (let z = Math.floor(m.z - r); z <= Math.floor(m.z + r); z++) for (let x = Math.floor(m.x - r); x <= Math.floor(m.x + r); x++) for (let y = Math.floor(m.y); y <= Math.floor(m.y + m.h - 0.001); y++) {
+    const v = get(x, y, z), id = v & 255;
+    if (B.KIND[id] !== 4) continue;
+    const top = y + fluidLevel(get, x, y, z, v) - m.y;
+    if (top <= 0) continue;
+    if (id === B.WATER) wet = Math.max(wet, top); else hot = Math.max(hot, top);
+    const [cx, cz] = current(get, x, y, z, v);
+    fx += cx; fz += cz;
+  }
+  m.wet = wet; m.hot = hot;
+  const l = Math.hypot(fx, fz);
+  if (l > 0) { m.vx += (fx / l) * push; m.vz += (fz / l) * push; }
+  m.ladder = (get(Math.floor(m.x), Math.floor(m.y), Math.floor(m.z)) & 255) === B.LADDER;
+}
+
+export interface Drive {
+  /** Wanted direction on the ground, length up to 1. */
+  wx: number;
+  wz: number;
+  /** Ground speed attribute, 0.1 = walking player. */
+  speed: number;
+  /** Control while airborne. */
+  air: number;
+  jump: boolean;
+  sneak: boolean;
+  step: number;
+  /** Level of the runes that make water easier to wade through. */
+  stride?: number;
+  /** Sinks through the air like a feather. */
+  drift?: boolean;
+}
+
+/** One tick of ordinary movement: walking, falling, swimming, climbing. */
+export function travel(get: Get, m: Mover, d: Drive) {
+  m.px = m.x; m.py = m.y; m.pz = m.z;
+  sense(get, m);
+  if (m.wet > 0.25 || m.hot > 0.25) {
+    // boots with the right runes find a footing in water
+    const drag = m.wet > 0.25 ? 0.8 : 0.5, k = m.wet > 0.25 ? (Math.min(3, d.stride ?? 0) / 3) * (m.onGround ? 1 : 0.5) : 0, push = 0.02 * (d.speed / 0.1) * (1 - k) + d.speed * k, slow = drag - 0.254 * k;
+    m.vx += d.wx * push; m.vz += d.wz * push;
+    if (d.jump) m.vy += 0.04; else if (d.sneak) m.vy -= 0.04;
+    const y0 = m.y;
+    moveBy(get, m, m.vx, m.vy, m.vz, d.step);
+    m.vx *= slow; m.vy *= drag; m.vz *= slow;
+    m.vy -= d.drift && m.vy <= 0 ? 0.004 : 0.02;
+    m.fallen = 0;
+    if (m.hitSide && free(get, m.x + m.vx, m.y - m.y + y0 + m.vy + 0.6, m.z + m.vz, m.w, m.h)) m.vy = 0.3; // climbs out over the bank
+    return;
+  }
+  const under = get(Math.floor(m.x), Math.floor(m.y - 0.2), Math.floor(m.z)) & 255, slip = m.onGround ? B.BLOCKS[under]!.slip || 0.6 : 1;
+  const accel = m.onGround ? (d.speed * 0.21600002) / (slip * slip * slip) : d.air;
+  m.vx += d.wx * accel; m.vz += d.wz * accel;
+  if (m.ladder) {
+    m.vx = Math.max(-0.15, Math.min(0.15, m.vx)); m.vz = Math.max(-0.15, Math.min(0.15, m.vz));
+    m.vy = Math.max(m.vy, -0.15);
+    if (d.sneak && m.vy < 0) m.vy = 0;
+    m.fallen = 0;
+  }
+  moveBy(get, m, m.vx, m.vy, m.vz, d.step, d.sneak);
+  if (m.ladder && (m.hitSide || d.jump)) m.vy = 0.2;
+  if (d.drift) m.fallen = m.landed = 0;
+  m.vy = (m.vy - (d.drift && m.vy <= 0 ? 0.01 : 0.08)) * 0.98;
+  const f = slip * 0.91;
+  m.vx *= f; m.vz *= f;
+  if (Math.abs(m.vx) < 0.003) m.vx = 0;
+  if (Math.abs(m.vz) < 0.003) m.vz = 0;
+}

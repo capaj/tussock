@@ -1,0 +1,82 @@
+import type { Game } from '../game/game.ts';
+import { h, svg } from './dom.ts';
+import { dot, seen } from './heading.ts';
+import { lineOf, metres, wayTo } from './way.ts';
+
+const ARROW = '<path d="M12 3l7.500 17L12 16.200 4.500 20z"/>', BARS = [0, 1, 2, 3].map((i) => `<path d="M${2 + i * 5.4} ${17 - i * 5}h3.600V22H${2 + i * 5.4}z"/>`).join('');
+/** From how many people on they stand in two columns. */
+const MANY = 11;
+
+interface Row { id: number; el: HTMLButtonElement; arrow: SVGSVGElement; where: HTMLElement; line: HTMLElement; ms: HTMLElement; seen: string; /** Nothing keeps the player from going there. */ open: boolean }
+
+/** Everybody who is here, how far off they are and how good their line is. Choosing somebody takes the player there. */
+export class Roll {
+  readonly el: HTMLElement;
+  private readonly head = h('h3');
+  private readonly list = h('div', 'rows');
+  private readonly note = h('p', 'note');
+  private readonly game: Game;
+  private readonly go: (id: number) => void;
+  private rows: Row[] = [];
+  private names = '';
+  private chosen = 0;
+  private renewed = -Infinity;
+
+  constructor(game: Game, go: (id: number) => void, close: () => void) {
+    this.game = game; this.go = go;
+    this.el = h('div', 'company', h('div', 'panel roll', this.head, this.list, this.note));
+    // on mousedown, like the windows: whatever comes later would already meet the world
+    this.el.addEventListener('mousedown', (e) => { e.preventDefault(); if (e.target === this.el) close(); });
+    this.update(0);
+  }
+
+  /** Four times a second is enough for the eye. */
+  update(now: number) {
+    if (now - this.renewed < 250) return;
+    this.renewed = now;
+    const g = this.game, link = g.link!, { names, all, looks } = link.peers, p = g.player, key = JSON.stringify([...names].map(([id, name]) => [id, name, looks.get(id)?.top]));
+    if (key !== this.names) { this.names = key; this.build(); }
+    for (const r of this.rows) {
+      const q = all.get(r.id), ms = link.pings.get(r.id) ?? -1, w = q && wayTo(p.body, g.engine.cam.yaw, q.at);
+      const where = r.id === link.id ? 'you' : !q || !w ? 'on the way here' : q.dead ? 'has fallen' : !seen(q) ? 'hidden' : q.now.asleep ? `${metres(w.away)}, asleep` : metres(w.away), turn = q && w && seen(q) ? Math.round(w.off) : null;
+      const fresh = `${where}/${turn}/${ms}`;
+      if (fresh === r.seen) continue;
+      r.seen = fresh;
+      r.where.textContent = where;
+      r.arrow.style.visibility = turn === null ? 'hidden' : '';
+      if (turn !== null) r.arrow.style.transform = `rotate(${turn}deg)`;
+      r.ms.textContent = ms < 0 ? '…' : `${ms} ms`;
+      r.line.className = `wire l${lineOf(ms)}`;
+      r.open = !!q && !q.dead;
+      r.el.classList.toggle('shut', !r.open);
+    }
+  }
+  private build() {
+    const g = this.game, link = g.link!, me = link.id, all = [...link.peers.names].sort(([a, m], [b, n]) => Number(b === me) - Number(a === me) || m.localeCompare(n)), was = this.rows[this.chosen]?.id;
+    this.rows = all.map(([id, name]) => {
+      const el = h('button', id === me ? 'one me' : 'one'), arrow = svg('0 0 24 24', ARROW, 'point'), where = h('span'), ms = h('em'), line = h('span', 'wire', svg('0 0 24 24', BARS), ms), r: Row = { id, el, arrow, where, line, ms, seen: '', open: false };
+      el.type = 'button';
+      el.tabIndex = -1; // the space bar goes on jumping
+      el.append(dot(link.peers.badge(id)), h('b', '', name), h('span', 'where', arrow, where), line, h('span', 'go', id === me ? '' : 'Go there'));
+      if (id !== me) el.addEventListener('click', () => { if (r.open) this.go(id); });
+      return r;
+    });
+    this.list.replaceChildren(...this.rows.map((r) => r.el));
+    this.list.style.setProperty('--rows', String(Math.ceil(all.length / 2)));
+    this.list.classList.toggle('many', all.length >= MANY);
+    this.head.textContent = `${link.welcome.world}, ${all.length} here`;
+    this.note.textContent = all.length < 2 ? 'Nobody else is here yet' : g.use.touch ? 'Tap somebody to go there' : 'Click somebody to go there, or choose with the arrow keys and Enter';
+    this.choose(Math.max(0, this.rows.findIndex((r) => r.id === was)));
+  }
+  private choose(i: number) { this.chosen = i; this.rows.forEach((r, k) => r.el.classList.toggle('on', k === i && r.id !== this.game.link!.id)); if (i) this.rows[i]?.el.scrollIntoView({ block: 'nearest' }); }
+
+  /** Arrow keys and Enter. Returns false for all others. */
+  key(code: string): boolean {
+    const n = this.rows.length - 1, step = code === 'ArrowDown' ? 1 : code === 'ArrowUp' ? -1 : 0;
+    if (step) { if (n > 0) this.choose(this.chosen ? ((this.chosen - 1 + step + n) % n) + 1 : step > 0 ? 1 : n); return true; } // the first one is the player
+    if (code !== 'Enter' && code !== 'NumpadEnter') return false;
+    const r = this.chosen ? this.rows[this.chosen] : null;
+    if (r?.open) this.go(r.id);
+    return true;
+  }
+}

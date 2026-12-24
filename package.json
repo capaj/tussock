@@ -1,0 +1,35 @@
+{
+  "name": "tussock",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tussock: a voxel survival sandbox with cinematic, physically based rendering in the browser",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "vite",
+    "build": "bun check && vite build",
+    "preview": "vite preview",
+    "server": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/start.ts",
+    "binary": "vite build --logLevel warn && node tools/binary.mjs",
+    "typecheck": "bun check",
+    "test": "vitest run",
+    "wasm": "cd native && cargo build --release --target wasm32-unknown-unknown --target-dir ../.cache/native && cp ../.cache/native/wasm32-unknown-unknown/release/nedo_fur.wasm ../src/render/coat.wasm",
+    "textures": "python3 tools/build_textures.py && node tools/encode.mjs",
+    "shot": "node tools/shot.mjs",
+    "bench": "node tools/bench.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

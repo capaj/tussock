@@ -1,0 +1,362 @@
+import { MATERIALS, mat } from '../data/materials.ts';
+import { ITEMS } from '../game/items.ts';
+import { BREWS, EFFECT, type Brew } from '../game/potions.ts';
+import { SPECIES, type MobKey } from '../entity/species.ts';
+import * as B from '../world/blocks.ts';
+
+export type V3 = [number, number, number];
+/** One box of an item, in sixteenths of a block. */
+export interface ItemBox {
+  from: V3;
+  to: V3;
+  tex: number | number[];
+  /** Multiplies the texture; linear. */
+  color?: V3;
+  glow?: number;
+  /** Turn about the centre of the box: x, then y, then z. */
+  rot?: V3;
+  /** Texture repeats per block relative to the world. */
+  scale?: number;
+}
+/** How an item sits in the hand, in a slot and on the ground. */
+export type Pose = 'block' | 'flat' | 'tool' | 'plant' | 'lamp';
+export interface ItemModel { boxes: ItemBox[]; pose: Pose }
+
+/** Multiplier that brings a texture to a wanted average colour. */
+export const tone = (tex: string, r: number, g: number, b: number): Pick<ItemBox, 'tex' | 'color'> => { const m = MATERIALS[mat(tex)]!.mean; return { tex: mat(tex), color: [r / m[0]!, g / m[1]!, b / m[2]!] }; };
+const box = (from: V3, to: V3, look: Partial<ItemBox> & Pick<ItemBox, 'tex'>, rot?: V3): ItemBox => ({ from, to, scale: 2, ...look, ...(rot ? { rot } : {}) });
+const wood = { tex: mat('pine_planks') }, pale = { tex: mat('birch_planks') }, iron = { tex: mat('metal'), color: [1.85, 1.86, 1.92] as V3 }, copper = { tex: mat('metal'), color: [2.7, 1.16, 0.6] as V3 };
+const leather = tone('leather', 0.17, 0.08, 0.035), cream = tone('plaster', 0.8, 0.7, 0.5);
+
+/** Colours of the shared palette, as the block shader applies them. */
+const TINT: Record<number, V3> = { 1: [0.95, 0.5, 0.3], 2: [0.78, 0.79, 0.82], 3: [0.21, 0.41, 0.135], 4: [0.085, 0.2, 0.06], 5: [0.62, 0.4, 0.2], 6: [0.27, 0.28, 0.31], 7: [2.15, 0.6, 0.025], 8: [1.05, 0.46, 0.05], 9: [1.25, 0.3, 0.16] };
+TINT[B.SILVER] = [0.62, 0.67, 0.65];
+TINT[B.POLISHED] = [0.82, 0.4, 0.21];
+B.DYES.forEach((d, i) => { TINT[10 + i] = [d[2] / 0.72, d[3] / 0.72, d[4] / 0.72]; });
+
+const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {
+  wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, aurorite: { tex: mat('crystal'), color: [0.42, 1.3, 1.0], scale: 1.2 },
+};
+
+function toolBoxes(kind: string, head: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] {
+  const handle = (top: number, w = 0.85): ItemBox[] => [box([8 - w, -1, 8 - w], [8 + w, top, 8 + w], wood), box([8 - w - 0.22, 0, 8 - w - 0.22], [8 + w + 0.22, 3.6, 8 + w + 0.22], leather)];
+  switch (kind) {
+    case 'pick': return [...handle(14), box([6.2, 12.2, 6.3], [9.8, 15.4, 9.7], head), box([2.2, 12.9, 6.9], [6.6, 15, 9.1], head, [0, 0, 0.16]), box([9.4, 12.9, 6.9], [13.8, 15, 9.1], head, [0, 0, -0.16]), box([-0.9, 11.7, 7.3], [3, 13.6, 8.7], head, [0, 0, 0.42]), box([13, 11.7, 7.3], [16.9, 13.6, 8.7], head, [0, 0, -0.42])];
+    case 'axe': return [...handle(15.4), box([6.4, 10.4, 6.6], [9.6, 14.6, 9.4], head), box([9.2, 10, 7], [12.6, 15, 9], head), box([12.2, 8.8, 7.4], [14, 16, 8.6], head), box([4.6, 11.4, 7], [6.6, 13.6, 9], head)];
+    case 'shovel': return [...handle(11), box([6.6, 9.6, 6.9], [9.4, 11.6, 9.1], head), box([5.1, 11, 7.35], [10.9, 16.6, 8.65], head), box([6.1, 16.2, 7.5], [9.9, 17.8, 8.5], head)];
+    case 'hoe': return [...handle(14.6), box([6.6, 13, 6.7], [9.6, 15.2, 9.3], head), box([2.2, 13.3, 7], [7, 14.9, 9], head), box([1.4, 10.6, 7.1], [3, 14.7, 8.9], head, [0, 0, -0.12])];
+    default: return [ // blade
+      box([7.15, -2.2, 7.15], [8.85, 2.4, 8.85], leather), box([6.8, -3.4, 6.8], [9.2, -1.8, 9.2], head), box([4.4, 2.2, 6.9], [11.6, 3.6, 9.1], head), box([6.7, 3.4, 7.45], [9.3, 15.2, 8.55], head), box([7.7, 3.6, 7.2], [8.3, 13.8, 8.8], { ...head, color: head.color ? [head.color[0] * 0.6, head.color[1] * 0.6, head.color[2] * 0.6] : [0.6, 0.6, 0.6] }), box([7.15, 14.6, 7.55], [8.85, 16.6, 8.45], head), box([7.55, 16.4, 7.62], [8.45, 17.8, 8.38], head)];
+  }
+}
+/** A bow drawn 0..1. The string is on the +x side. */
+export function bowBoxes(draw: number): ItemBox[] {
+  const yew = tone('pine_planks', 0.36, 0.13, 0.035), out: ItemBox[] = [box([7, 5.2, 7], [9, 10.8, 9], leather)], k = draw;
+  const seg = (ax: number, ay: number, bx: number, by: number, w: number, look: typeof yew) => { const l = Math.hypot(bx - ax, by - ay), x = (ax + bx) / 2, y = (ay + by) / 2; out.push(box([x - w, y - l / 2 - w * 0.55, 8 - w * 0.9], [x + w, y + l / 2 + w * 0.55, 8 + w * 0.9], look, [0, 0, Math.atan2(ax - bx, by - ay)])); };
+  const limb: [number, number][] = [[8, 2], [8.25 + 0.3 * k, 4.6 - 0.1 * k], [9.1 + 1.0 * k, 7 - 0.4 * k], [10.4 + 2.0 * k, 9.0 - 1.0 * k], [10.9 + 2.6 * k, 10.0 - 1.4 * k]], nock = 10.7 + 6 * k;
+  for (const s of [1, -1]) {
+    limb.slice(1).forEach(([x, y], i) => { const [px, py] = limb[i]!; seg(px, 8 + py * s, x, 8 + y * s, [0.8, 0.68, 0.55, 0.46][i]!, yew); });
+    const [tx, ty] = limb[4]!;
+    seg(tx, 8 + (ty - 0.5) * s, nock, 8, 0.1, cream);
+  }
+  return out;
+}
+export const arrowBoxes = (): ItemBox[] => [box([7.55, 0, 7.55], [8.45, 14, 8.45], pale), box([7.1, 13.6, 7.3], [8.9, 15.4, 8.7], { tex: mat('slate'), scale: 3 }), box([7.5, 15, 7.6], [8.5, 16.6, 8.4], { tex: mat('slate'), scale: 3 }), box([6.8, 0.6, 7.9], [9.2, 3.4, 8.1], tone('plaster', 0.62, 0.14, 0.06)), box([7.9, 0.6, 6.8], [8.1, 3.4, 9.2], tone('plaster', 0.72, 0.66, 0.52))];
+
+const FLOWER: V3[] = [[0.72, 0.05, 0.02], [0.09, 0.17, 0.75], [0.85, 0.85, 0.8], [0.9, 0.62, 0.03], [0.34, 0.12, 0.58], [0.75, 0.16, 0.45]];
+const leafy = (r = 0.09, g = 0.2, b = 0.025) => tone('moss', r, g, b);
+function blossom(c: V3, eye: V3): ItemBox[] {
+  const p = tone('plaster', ...c), e = tone('plaster', ...eye);
+  return [box([7.6, 0, 7.6], [8.4, 10.5, 8.4], leafy()), box([8.2, 2.6, 7.4], [11.6, 3.2, 8.6], leafy(), [0, 0, 0.5]), box([4.4, 4.4, 7.4], [7.8, 5, 8.6], leafy(), [0, 0, -0.5]), box([6.9, 10.6, 6.9], [9.1, 12, 9.1], e), ...[0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * Math.PI * 2, x = 8 + Math.cos(a) * 2.7, z = 8 + Math.sin(a) * 2.7; return box([x - 1.7, 10.7, z - 1.15], [x + 1.7, 11.3, z + 1.15], p, [0, -a, 0.28]); })];
+}
+const spike = (c: V3): ItemBox[] => [box([7.6, 0, 7.6], [8.4, 15, 8.4], leafy()), ...Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, r = 1.9 * (1 - i / 13), y = 7 + i * 0.95; return box([8 + Math.cos(a) * r - 0.9, y, 8 + Math.sin(a) * r - 0.9], [8 + Math.cos(a) * r + 0.9, y + 1.3, 8 + Math.sin(a) * r + 0.9], tone('plaster', ...c), [0, a, 0.3]); })];
+const sapling = (leaf: string, bark: string): ItemBox[] => { const l = { tex: mat(leaf), scale: 1.5 }; return [box([7.3, 0, 7.3], [8.7, 7, 8.7], { tex: mat(bark) }), box([4.6, 5, 4.6], [11.4, 9.4, 11.4], l), box([5.8, 9, 5.8], [10.2, 12.4, 10.2], l), box([2.9, 4, 6.4], [5.4, 6.4, 8.8], l), box([10.2, 6, 7.4], [12.6, 8.2, 9.8], l)]; };
+const tuft = (c: V3, n = 9, h = 11): ItemBox[] => Array.from({ length: n }, (_, i) => { const a = i * 2.399, r = 0.6 + Math.sqrt(i / n) * 3.6, x = 8 + Math.cos(a) * r, z = 8 + Math.sin(a) * r, k = h * (0.75 + 0.35 * ((i * 0.37) % 1)); return box([x - 0.42, 0, z - 0.2], [x + 0.42, k, z + 0.2], tone('moss', c[0], c[1], c[2]), [Math.sin(a) * 0.3, a, -Math.cos(a) * 0.3]); });
+const chop = (meat: V3, rim: V3, bone = true): ItemBox[] => [box([3.4, 5, 6.6], [12.4, 11.6, 9.4], tone('clay', ...rim)), box([4.4, 5.9, 6.2], [11.4, 10.8, 9.8], tone('clay', ...meat)), box([10.6, 7, 6.5], [13.6, 12.6, 9.5], tone('clay', ...rim), [0, 0, 0.35]), ...(bone ? [box([1, 3.4, 7.3], [4.6, 5, 8.7], cream, [0, 0, 0.75]), box([0.1, 2, 7.1], [1.9, 3.8, 8.9], cream)] : [])];
+/** A plucked bird on its back, its legs towards whoever looks at it. */
+const fowl = (skin: V3, rim: V3): ItemBox[] => {
+  const s = { ...tone('plaster', ...skin), scale: 1 }, r = { ...tone('plaster', ...rim), scale: 1 }, leg = (d: number): ItemBox[] => {
+    const at = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: typeof s, rx = 0, rz = 0) => box([8 + Math.min(d * x0, d * x1), y0, z0], [8 + Math.max(d * x0, d * x1), y1, z1], look, [rx, 0, rz * d]);
+    return [at(1.8, 3.6, 9.2, 5.6, 8.2, 13, r, 0.25), at(2.6, 5.8, 11.2, 5.2, 9.2, 14.4, s, 0.5, -0.12), at(3.6, 8.4, 13, 4.9, 12, 14.3, cream as typeof s, 0.35, -0.2), at(3.8, 11.4, 13.2, 5.9, 12.9, 15.3, cream as typeof s, 0.35, -0.2), at(5, 4.6, 3.6, 6.6, 7.4, 9, r, 0.1, 0.2)];
+  };
+  return [box([3.2, 2.4, 3], [12.8, 7.8, 11], s), box([4, 7.4, 3.4], [12, 9.6, 10.2], s), box([4, 1.8, 4], [12, 2.8, 10.4], r), box([5.2, 9.2, 4.2], [10.8, 10.7, 9.2], r), box([5.6, 3.6, 1.8], [10.4, 7.6, 3.4], r), ...leg(1), ...leg(-1)];
+};
+const nugget = (look: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => [box([4.2, 3.4, 5.2], [10.6, 9, 10.8], look, [0.2, 0.4, 0.15]), box([7.6, 5.6, 4.8], [12.6, 10.6, 9.6], look, [0.3, -0.3, 0.3]), box([5.6, 7.8, 6.6], [9.8, 12, 10.6], look, [-0.2, 0.6, -0.3])];
+const ingot = (look: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => [box([2.4, 5, 5], [13.6, 7.4, 11], look), box([3.2, 7.2, 5.8], [12.8, 9.2, 10.2], look)];
+const pail = (fill?: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => [
+  box([3.4, 2, 3.4], [12.6, 3, 12.6], iron), box([3, 2.6, 3], [4, 12.4, 13], iron), box([12, 2.6, 3], [13, 12.4, 13], iron), box([4, 2.6, 3], [12, 12.4, 4], iron), box([4, 2.6, 12], [12, 12.4, 13], iron),
+  box([2.6, 11.6, 2.6], [13.4, 12.6, 3.6], iron), box([2.6, 11.6, 12.4], [13.4, 12.6, 13.4], iron), box([2.6, 11.6, 3.6], [3.6, 12.6, 12.4], iron), box([12.4, 11.6, 3.6], [13.4, 12.6, 12.4], iron),
+  box([2.4, 12, 7.6], [3.2, 16.6, 8.4], iron, [0, 0, -0.3]), box([12.8, 12, 7.6], [13.6, 16.6, 8.4], iron, [0, 0, 0.3]), box([4, 16.2, 7.5], [12, 17.2, 8.5], wood), ...(fill ? [box([4, 9.4, 4], [12, 10.8, 12], fill)] : [])];
+const armorBoxes = (slot: number, look: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => {
+  if (slot === 0) return [box([3, 9, 3], [13, 13.4, 13], look), box([3, 5, 3], [13, 9.2, 5], look), box([3, 4, 5], [4.8, 9.2, 13], look), box([11.2, 4, 5], [13, 9.2, 13], look), box([7.3, 5.2, 12.2], [8.7, 9.6, 13.4], look), box([6.9, 13, 4], [9.1, 14.6, 12.4], look)];
+  if (slot === 1) return [box([4, 1.6, 5], [12, 13, 11], look), box([1.4, 9, 5.4], [4.4, 14, 10.6], look), box([11.6, 9, 5.4], [14.6, 14, 10.6], look), box([5.2, 4, 10.6], [7.7, 11.4, 11.8], look), box([8.3, 4, 10.6], [10.8, 11.4, 11.8], look), box([3.8, 1.2, 4.8], [12.2, 2.8, 11.2], leather)];
+  if (slot === 2) return [box([3.6, 11, 5], [12.4, 14, 11], look), box([3.6, 1.4, 5.2], [7.6, 11.4, 10.8], look), box([8.4, 1.4, 5.2], [12.4, 11.4, 10.8], look), box([3.4, 12, 4.8], [12.6, 13, 11.2], leather)];
+  return [box([2.6, 2, 5.6], [6.8, 10, 10], look), box([9.2, 2, 5.6], [13.4, 10, 10], look), box([2.6, 2, 9.4], [6.8, 5, 13], look), box([9.2, 2, 9.4], [13.4, 5, 13], look), box([2.4, 9.4, 5.4], [7, 10.6, 10.2], leather), box([9, 9.4, 5.4], [13.6, 10.6, 10.2], leather)];
+};
+
+const trout = (back: V3, belly: V3): ItemBox[] => { const b = tone('clay', ...back), w = tone('clay', ...belly); return [box([3.4, 6.4, 6.8], [12, 9.8, 9.2], b), box([3.8, 5, 7], [11.4, 6.8, 9], w), box([1.6, 6, 7], [4, 9, 9], b), box([11.4, 6.4, 7.3], [13.6, 8.8, 8.7], b), box([13, 7.6, 7.6], [15.6, 10.8, 8.4], b, [0, 0, 0.3]), box([13, 4.4, 7.6], [15.6, 7.6, 8.4], b, [0, 0, -0.3]), box([6.4, 9.4, 7.6], [9.6, 11.4, 8.4], b, [0, 0, -0.2]), box([2.4, 7.6, 6.7], [3.2, 8.4, 9.3], { tex: mat('slate') })]; };
+
+// ------------------------------------------------------------------ boats and carts, around their own middle, the front towards -z
+
+function boatBoxes(wood: string): ItemBox[] {
+  const hull = { tex: mat(wood), scale: 1 }, rim = { tex: mat('pine_planks'), scale: 1 }, tar = { tex: mat('pine_bark'), scale: 1.4 }, out: ItemBox[] = [
+    box([-7.5, 0, -11], [7.5, 1.6, 11], tar), box([-1, -0.8, -14], [1, 1, 11], tar), box([-8.6, 1, -12.6], [8.6, 4.4, 12.6], hull),
+    box([-4.7, 2, -18.2], [4.7, 11, -16.4], hull), box([-6.2, 1.6, -16.6], [6.2, 4.4, -12.4], hull), box([-7.5, 1.7, -14.4], [7.5, 4.3, -12.4], hull), box([-6.9, 1.8, -15.4], [6.9, 4.2, -14.2], hull), box([-8.8, 1.8, 12.4], [8.8, 10.6, 14.4], hull), box([-9.4, 10, 12.1], [9.4, 11.6, 14.8], rim),
+    box([-4.9, 10.4, -18.9], [4.9, 12.2, -16], rim), box([-1, 11.6, -19.6], [1, 15, -17.4], rim),
+    box([-8.6, 6.4, -1.6], [8.6, 7.8, 3.2], rim), box([-8.6, 6.4, 6.6], [8.6, 7.8, 11], rim), box([-7.6, 4.4, -9], [7.6, 4.9, -6.6], rim), box([-7.6, 4.4, -4.8], [7.6, 4.9, -3], rim),
+  ];
+  for (const s of [1, -1]) {
+    const side = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, look: typeof hull, turn = 0) => out.push(box([Math.min(s * x0, s * x1), y0, z0], [Math.max(s * x0, s * x1), y1, z1], look, turn ? [0, s * turn, 0] : undefined));
+    side(8.4, 10, 1.8, 6.4, -11.8, 12.8, hull); side(9, 10.6, 6, 10.4, -11.8, 12.8, hull); side(8.8, 11.2, 10, 11.6, -11.6, 14.6, rim);
+    side(6, 7.6, 1.9, 10.4, -17.6, -10.8, hull, 0.62); side(5.6, 8, 10, 11.7, -17.9, -10.8, rim, 0.62);
+    side(8, 8.9, 4.4, 9.9, -7.4, -6.2, rim); side(8, 8.9, 4.4, 9.9, 4.2, 5.4, rim); side(9.4, 11, 11.4, 13, -1, 1.6, rim);
+  }
+  return out;
+}
+/** Turns about the rowlock; the blade is on the +x side. */
+const oarBoxes = (): ItemBox[] => [box([-9, -0.55, -0.55], [17, 0.55, 0.55], { tex: mat('pine_planks'), scale: 1 }), box([-9.6, -0.8, -0.8], [-5.4, 0.8, 0.8], leather), box([16, -0.35, -1.9], [24, 0.35, 1.9], { tex: mat('pine_planks'), scale: 1 }), box([-0.8, -0.8, -0.9], [0.8, 0.9, 0.9], leather)];
+function cartBoxes(load: 'crate' | 'kiln' | 'hopper' | 'keg' | null, lit: boolean): ItemBox[] {
+  const tub = { tex: mat('metal'), color: [0.62, 0.64, 0.7] as V3, scale: 1.2 }, dark = { tex: mat('metal'), color: [0.27, 0.28, 0.31] as V3 }, out: ItemBox[] = [
+    box([-6.6, 2.4, -9], [6.6, 4, 9], dark), box([-7.2, 3.8, -9.8], [7.2, 5.4, 9.8], tub), box([-8, 5, -10.4], [-6.7, 13, 10.4], tub), box([6.7, 5, -10.4], [8, 13, 10.4], tub), box([-6.8, 5, -10.4], [6.8, 13, -9.1], tub), box([-6.8, 5, 9.1], [6.8, 13, 10.4], tub),
+    box([-8.7, 12.4, -11.1], [8.7, 13.9, -9.4], dark), box([-8.7, 12.4, 9.4], [8.7, 13.9, 11.1], dark), box([-8.7, 12.4, -9.4], [-7, 13.9, 9.4], dark), box([7, 12.4, -9.4], [8.7, 13.9, 9.4], dark), box([-1.4, 3, -12.4], [1.4, 5, -9], dark), box([-1.4, 3, 9], [1.4, 5, 12.4], dark),
+  ];
+  for (const s of [1, -1]) for (const z of [-6, 6]) { const w = (a: number): ItemBox => box([s * 5.3 - 0.75, 0.2, z - 2.2], [s * 5.3 + 0.75, 4.6, z + 2.2], dark, [a, 0, 0]); out.push(w(0), w(0.785), box([s * 5.9 - 0.8, 1.5, z - 0.9], [s * 5.9 + 0.8, 3.3, z + 0.9], copper)); }
+  for (const s of [1, -1]) for (const z of [-7.4, 0, 7.4]) out.push(box([s * 8 - 0.5, 5.6, z - 0.7], [s * 8 + 0.5, 12.4, z + 0.7], dark));
+  if (load) { const id = load === 'crate' ? B.CRATE : load === 'kiln' ? B.KILN : load === 'keg' ? B.BLAST_KEG : B.HOPPER, k = load === 'hopper' ? 0.8 : 0.78, y = load === 'hopper' ? 5.6 : 5.5; for (const b of voxelBoxes(B.voxel(id, load === 'kiln' && lit ? B.KILN_LIT_STATE : load === 'hopper' ? 3 : 0))) out.push({ ...b, from: [(b.from[0] - 8) * k, b.from[1] * k + y, (b.from[2] - 8) * k], to: [(b.to[0] - 8) * k, b.to[1] * k + y, (b.to[2] - 8) * k] }); }
+  return out;
+}
+export interface RideModel { body: ItemBox[]; oar?: ItemBox[] }
+const rides = new Map<string, RideModel>();
+let paddle: ItemBox[] | null = null;
+/** What a boat or a cart looks like. */
+/** The crate in the stern of a boat. */
+const freight = (): ItemBox[] => voxelBoxes(B.CRATE).map((b) => ({ ...b, scale: (b.scale ?? 1) * 1.3, from: [(b.from[0] - 8) * 0.76, 4.4 + b.from[1] * 0.76, 5.6 + (b.from[2] - 8) * 0.76], to: [(b.to[0] - 8) * 0.76, 4.4 + b.to[1] * 0.76, 5.6 + (b.to[2] - 8) * 0.76] }));
+export function rideModel(kind: string, lit: boolean): RideModel {
+  const key = lit ? `${kind}!` : kind;
+  let m = rides.get(key);
+  if (!m) rides.set(key, (m = kind.endsWith('_boat') ? { body: [...boatBoxes(`${kind.split('_')[0]}_planks`), ...(kind.includes('crate') ? freight() : [])], oar: (paddle ??= oarBoxes()) } : { body: cartBoxes(kind === 'cart' ? null : (kind.slice(0, -5) as 'crate'), lit) }));
+  return m;
+}
+const pane = { tex: mat('metal'), color: [1.5, 1.95, 2.1] as V3 };
+/** A round bottle with something in it, and a cork. */
+const bottle = (fill: V3): ItemBox[] => {
+  const drink = tone('plaster', ...fill), deep = tone('plaster', fill[0] * 0.55, fill[1] * 0.55, fill[2] * 0.55), top = tone('plaster', Math.min(1, fill[0] * 1.4 + 0.08), Math.min(1, fill[1] * 1.4 + 0.08), Math.min(1, fill[2] * 1.4 + 0.08));
+  return [
+    box([5, 1, 5], [11, 2, 11], pane), box([4, 1.9, 4], [12, 3.6, 12], deep), box([3.5, 3.5, 3.5], [12.5, 7.2, 12.5], drink), box([3.5, 3.5, 3.5], [12.5, 7.2, 12.5], drink, [0, 0.785, 0]), box([4.6, 7.1, 4.6], [11.4, 7.8, 11.4], top),
+    box([4.6, 7.7, 4.6], [11.4, 8.9, 11.4], pane), box([6.3, 8.8, 6.3], [9.7, 12.6, 9.7], pane), box([5.8, 12.4, 5.8], [10.2, 13.3, 10.2], pane), box([6.7, 13.2, 6.7], [9.3, 15, 9.3], wood), box([4.2, 3.2, 12.4], [5.3, 7.4, 12.75], pane), box([12.4, 3.2, 4.2], [12.75, 7.4, 5.3], pane),
+  ];
+};
+/** A flask made to burst: slender, in a net of twine, sealed with wax. */
+const flask = (fill: V3): ItemBox[] => {
+  const drink = tone('plaster', ...fill), deep = tone('plaster', fill[0] * 0.55, fill[1] * 0.55, fill[2] * 0.55), net = tone('thatch', 0.62, 0.5, 0.28), wax = tone('plaster', 0.5, 0.06, 0.04);
+  return [
+    box([5.4, 0.8, 5.4], [10.6, 2, 10.6], deep), box([4.2, 1.9, 4.2], [11.8, 5.6, 11.8], drink), box([4.2, 1.9, 4.2], [11.8, 5.6, 11.8], drink, [0, 0.785, 0]), box([5, 5.5, 5], [11, 8, 11], drink), box([5.9, 7.9, 5.9], [10.1, 9.8, 10.1], pane), box([6.8, 9.7, 6.8], [9.2, 13, 9.2], pane), box([6.3, 12.8, 6.3], [9.7, 14.4, 9.7], wax), box([6.7, 14.2, 6.7], [9.3, 15.2, 9.3], wax),
+    ...[0, 0.785].map((a) => box([3.9, 3.4, 3.9], [12.1, 4.1, 12.1], net, [0, a, 0])), box([4.7, 6.4, 4.7], [11.3, 7, 11.3], net), ...[[7.6, 11.9], [7.6, 3.7]].map(([x, z]) => box([x!, 1.2, z!], [x! + 0.8, 8, z! + 0.4], net)), ...[11.9, 3.7].map((x) => box([x, 1.2, 7.6], [x + 0.4, 8, 8.4], net)),
+  ];
+};
+const brewBoxes = (b: Brew): ItemBox[] => {
+  const c = EFFECT[b.effect].color as V3, y = b.vessel === 'potion' ? 9.6 : 10.4, r = b.vessel === 'potion' ? 2.2 : 1.7;
+  return [...(b.vessel === 'potion' ? bottle(c) : flask(c)), ...(b.grade === 'long' ? [box([8 - r, y, 8 - r], [8 + r, y + 1.3, 8 + r], { tex: mat('thrum'), glow: 24, scale: 1.4 })] : b.grade === 'strong' ? [box([8 - r, y, 8 - r], [8 + r, y + 1, 8 + r], copper), box([7, y - 2, 8 + r], [9, y + 1.6, 9.2 + r], { tex: mat('crystal'), glow: 4 }, [0, 0, 0.785])] : [])];
+};
+/** The same, small enough for a slot. */
+const packed = (kind: string): ItemBox[] => {
+  const m = rideModel(kind, false), k = m.oar ? 0.5 : 0.68, y = m.oar ? 4.6 : 2.4;
+  return m.body.map((b) => ({ ...b, scale: (b.scale ?? 1) / k, from: [8 + b.from[0] * k, y + b.from[1] * k, 8 + b.from[2] * k], to: [8 + b.to[0] * k, y + b.to[1] * k, 8 + b.to[2] * k] }));
+};
+
+const special: Record<string, () => ItemBox[]> = {
+  stick: () => [box([7.2, 0, 7.2], [8.8, 16, 8.8], { tex: mat('oak_bark'), scale: 1.5 })],
+  coal: () => nugget({ tex: mat('basalt'), color: [0.5, 0.5, 0.52], scale: 3 }),
+  charcoal: () => nugget({ tex: mat('pine_bark'), color: [0.22, 0.2, 0.2], scale: 3 }),
+  raw_copper: () => nugget({ ...tone('stone', 0.45, 0.2, 0.09), scale: 3 }),
+  raw_iron: () => nugget({ ...tone('stone', 0.5, 0.33, 0.24), scale: 3 }),
+  copper_ingot: () => ingot(copper),
+  iron_ingot: () => ingot(iron),
+  aurorite: () => { const c = { tex: mat('crystal'), color: [1, 1.2, 1.2] as V3, glow: 4 }; return [box([5.4, 3, 5.4], [10.6, 11, 10.6], c, [0, 0.78, 0]), box([6.6, 10.6, 6.6], [9.4, 14.4, 9.4], c, [0, 0.78, 0]), box([6.9, 1, 6.9], [9.1, 3.4, 9.1], c, [0, 0.78, 0])]; },
+  crystal_shard: () => { const c = { tex: mat('crystal'), glow: 4 }; return [box([6.4, 2, 6.8], [9.4, 13, 9.2], c, [0, 0.3, -0.4]), box([9, 2, 7], [11, 8, 9], c, [0, 0.2, 0.5])]; },
+  flint: () => [box([5, 3, 7], [10.6, 10.4, 9], { tex: mat('slate'), color: [0.8, 0.8, 0.85], scale: 3 }, [0, 0, 0.35]), box([6.6, 8.8, 7.2], [9.8, 13, 8.8], { tex: mat('slate'), color: [0.8, 0.8, 0.85], scale: 3 }, [0, 0, 0.2])],
+  clay_lump: () => [box([4, 4, 4.6], [12, 9.6, 11.4], { tex: mat('clay'), scale: 1 }), box([5.4, 9, 5.8], [10.8, 11.8, 10.4], { tex: mat('clay'), scale: 1 })],
+  fired_brick: () => [box([2.4, 5, 5], [13.6, 10, 11], tone('clay', 0.42, 0.13, 0.07))],
+  twine: () => { const t = tone('thatch', 0.62, 0.5, 0.28); return [box([4, 4, 5.4], [12, 12, 10.6], { ...t, scale: 3 }), box([3, 5.4, 6.2], [13, 10.6, 9.8], { ...t, scale: 3 }), box([12, 3, 7.6], [13, 7, 8.6], t, [0, 0, 0.3])]; },
+  rope: () => {
+    const t = { ...tone('thatch', 0.6, 0.46, 0.25), scale: 3 }, coil = (r: number, z: number, x = 8, y = 8.6, n = 12) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, l = r * Math.tan(Math.PI / n) + 0.35, cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r; return box([cx - 0.95, cy - l, z - 0.95], [cx + 0.95, cy + l, z + 0.95], t, [0, 0, a]); });
+    return [...coil(4.9, 7.1), ...coil(4.5, 8.9, 8.3, 8.3), box([6.6, 2.4, 5.6], [9.4, 5.6, 10.4], { ...t, color: [t.color![0] * 0.7, t.color![1] * 0.7, t.color![2] * 0.7] }), box([9, 0.4, 7.2], [10.7, 4.4, 8.9], t, [0, 0, 0.5]), box([10.4, -0.6, 7], [12, 1.6, 8.7], t, [0, 0, 1.0])];
+  },
+  saddle: () => {
+    const h = tone('leather', 0.30, 0.125, 0.045), dark = tone('leather', 0.15, 0.062, 0.025), felt = { ...tone('wool', 0.36, 0.05, 0.035), scale: 1.5 };
+    return [
+      box([2, 7.2, 3.4], [14, 8.4, 12.6], felt), box([2.4, 3.2, 12], [13.6, 8.2, 12.9], felt), box([2.4, 3.2, 3.1], [13.6, 8.2, 4], felt),
+      box([3.2, 8.2, 4.8], [12.8, 10, 11.2], h), box([4.4, 9.6, 5.4], [10.8, 10.7, 10.6], h), box([1.9, 9, 4.6], [4.3, 13, 11.4], h, [0, 0, 0.28]), box([10.8, 9.2, 5.6], [13, 12.4, 10.4], h, [0, 0, -0.3]), box([11.5, 12, 7.1], [13.7, 13.8, 8.9], dark),
+      box([4.6, 3.6, 12.6], [11, 9.2, 13.5], h, [0.06, 0, 0]), box([4.6, 3.6, 2.5], [11, 9.2, 3.4], h, [-0.06, 0, 0]), box([7.2, 1.6, 13.3], [8.4, 8.4, 13.9], dark),
+      box([6.2, 1.2, 12.9], [9.4, 1.9, 15], iron), box([6.0, 0.6, 13.3], [6.7, 3.4, 14.4], iron), box([8.9, 0.6, 13.3], [9.6, 3.4, 14.4], iron), box([6.2, -0.4, 12.9], [9.4, 0.5, 15], iron),
+    ];
+  },
+  hide: () => { const h = tone('leather', 0.36, 0.17, 0.07); return [box([4, 2, 7.2], [12, 14, 8.8], h), box([1.6, 9.6, 7.3], [4.6, 13.4, 8.7], h, [0, 0, 0.3]), box([11.4, 9.6, 7.3], [14.4, 13.4, 8.7], h, [0, 0, -0.3]), box([2.2, 2.4, 7.3], [4.8, 6, 8.7], h, [0, 0, -0.3]), box([11.2, 2.4, 7.3], [13.8, 6, 8.7], h, [0, 0, 0.3])]; },
+  bone: () => [box([7, 3, 7], [9, 13, 9], cream), box([5.6, 12, 6.9], [8, 14.8, 9.1], cream), box([8, 12, 6.9], [10.4, 14.8, 9.1], cream), box([5.6, 1.2, 6.9], [8, 4, 9.1], cream), box([8, 1.2, 6.9], [10.4, 4, 9.1], cream)],
+  bone_meal: () => [box([4, 3, 4], [12, 6, 12], cream), box([5.4, 5.8, 5.4], [10.8, 8.4, 10.8], cream), box([6.8, 8.2, 6.8], [9.4, 10, 9.4], cream)],
+  spore_dust: () => { const s = tone('sand', 0.52, 0.3, 0.1); return [box([4, 3, 4], [12, 5.4, 12], s), box([5.2, 5.2, 5.4], [10.6, 7.8, 10.8], s), box([7, 7.6, 6.6], [9.4, 9.6, 9.2], s)]; },
+  wheat: () => { const s = tone('thatch', 0.72, 0.5, 0.16); return [...Array.from({ length: 7 }, (_, i) => { const a = (i - 3) * 0.13; return box([8 + (i - 3) * 0.95 - 0.35, 1, 7.4 + (i % 2) * 0.7], [8 + (i - 3) * 0.95 + 0.35, 11, 8.1 + (i % 2) * 0.7], s, [0, 0, -a]); }), ...Array.from({ length: 7 }, (_, i) => { const a = (i - 3) * 0.13; return box([8 + (i - 3) * 1.65 - 0.9, 10, 7.1 + (i % 2) * 0.7], [8 + (i - 3) * 1.65 + 0.9, 15, 8.7 + (i % 2) * 0.7], { ...s, scale: 3 }, [0, 0, -a]); }), box([4.8, 4.4, 6.8], [11.2, 5.8, 9.4], leather)]; },
+  bowl: () => [box([4, 4, 4], [12, 5.4, 12], wood), box([2.8, 5, 2.8], [4.4, 9, 13.2], wood), box([11.6, 5, 2.8], [13.2, 9, 13.2], wood), box([4.4, 5, 2.8], [11.6, 9, 4.4], wood), box([4.4, 5, 11.6], [11.6, 9, 13.2], wood)],
+  stew: () => [...special.bowl!(), box([4.4, 5.4, 4.4], [11.6, 8, 11.6], tone('clay', 0.34, 0.17, 0.06)), box([5.4, 7.8, 6], [7.6, 9, 8.2], tone('plaster', 0.6, 0.42, 0.24)), box([8.4, 7.8, 8], [10.4, 9, 10], tone('plaster', 0.6, 0.42, 0.24)), box([8.8, 7.8, 5.4], [10, 8.6, 6.6], leafy())],
+  apple: () => { const r = tone('plaster', 0.62, 0.05, 0.025); return [box([4, 3.4, 4], [12, 10.4, 12], r), box([5, 2.6, 5], [11, 11.4, 11], r), box([7.6, 11, 7.6], [8.4, 14, 8.4], wood), box([8.4, 12, 7.2], [11.4, 12.7, 9], leafy(), [0, 0, 0.35])]; },
+  berries: () => { const b = tone('plaster', 0.2, 0.02, 0.09); return [...[[5, 4, 6], [8.4, 3.4, 7.4], [6.6, 6.6, 8], [9.4, 6.8, 5.6], [6.4, 5.4, 4.4]].map(([x, y, z]) => box([x!, y!, z!], [x! + 3.4, y! + 3.4, z! + 3.4], b, [0.2, 0.4, 0.1])), box([7.6, 9.4, 7.6], [8.4, 13, 8.4], leafy(0.12, 0.16, 0.03)), box([8, 11, 6.6], [12, 11.7, 9.4], leafy(), [0, 0, 0.3])]; },
+  bread: () => { const c = tone('clay', 0.5, 0.24, 0.075), t = tone('clay', 0.7, 0.42, 0.17); return [box([2, 3.6, 4.6], [14, 9, 11.4], c), box([2.8, 8.4, 5.4], [13.2, 10.6, 10.6], c), ...[4, 7.2, 10.4].map((x) => box([x, 10, 5.8], [x + 1.3, 11.1, 10.2], t, [0, 0.4, 0]))]; },
+  berry_tart: () => [box([2.6, 4, 2.6], [13.4, 7.4, 13.4], tone('clay', 0.6, 0.33, 0.12)), box([4, 7, 4], [12, 8, 12], tone('plaster', 0.22, 0.02, 0.09)), ...[4.4, 7.4, 10.4].flatMap((x) => [box([x, 7.8, 3.4], [x + 1.2, 8.6, 12.6], tone('clay', 0.68, 0.42, 0.17)), box([3.4, 7.8, x], [12.6, 8.6, x + 1.2], tone('clay', 0.68, 0.42, 0.17))])],
+  raw_mutton: () => chop([0.62, 0.13, 0.11], [0.75, 0.5, 0.42]), roast_mutton: () => chop([0.36, 0.14, 0.05], [0.26, 0.1, 0.035]),
+  raw_beef: () => chop([0.55, 0.06, 0.05], [0.72, 0.42, 0.34], false), roast_beef: () => chop([0.3, 0.1, 0.035], [0.19, 0.07, 0.025], false),
+  raw_pork: () => chop([0.76, 0.27, 0.24], [0.84, 0.6, 0.53], false), roast_pork: () => chop([0.52, 0.26, 0.11], [0.36, 0.13, 0.04], false),
+  raw_hare: () => chop([0.68, 0.24, 0.2], [0.7, 0.32, 0.27]), roast_hare: () => chop([0.45, 0.2, 0.07], [0.36, 0.15, 0.05]),
+  raw_poultry: () => fowl([0.84, 0.46, 0.34], [0.9, 0.58, 0.42]), roast_poultry: () => fowl([0.46, 0.16, 0.035], [0.6, 0.25, 0.06]),
+  fried_egg: () => { const w = { ...tone('plaster', 0.88, 0.87, 0.83), scale: 1 }, y = tone('ice', 1.0, 0.42, 0.015); return [box([2.4, 4.4, 6.9], [13.2, 11.4, 8], w), box([4, 3, 6.9], [11.4, 13, 8], w), box([10.4, 3.6, 6.95], [13.8, 7.4, 7.85], w, [0, 0, 0.4]), box([2, 8.4, 6.95], [5.2, 12, 7.85], w, [0, 0, 0.3]), box([5.7, 5.6, 7.9], [10.5, 10.4, 9.2], y), box([6.4, 5, 7.9], [9.8, 11, 9], y), box([6.8, 6.6, 9.1], [9.4, 9.4, 9.8], y), box([6.3, 9.2, 9.1], [7.3, 9.9, 9.4], w)]; },
+  egg: () => { const s = { ...tone('plaster', 0.86, 0.57, 0.34), scale: 1 }; return [box([5.4, 2.6, 5.4], [10.6, 11.4, 10.6], s), box([4.7, 3.6, 4.7], [11.3, 9.6, 11.3], s), box([4.4, 4.4, 5.6], [11.6, 8.6, 10.4], s), box([5.6, 4.4, 4.4], [10.4, 8.6, 11.6], s), box([6.2, 11.2, 6.2], [9.8, 12.9, 9.8], s), box([6.3, 1.9, 6.3], [9.7, 2.8, 9.7], s)]; },
+  feather: () => {
+    const vane = { ...tone('plaster', 0.84, 0.82, 0.78), scale: 1 }, tip = { ...tone('plaster', 0.5, 0.46, 0.42), scale: 1 }, quill = tone('plaster', 0.72, 0.6, 0.38), n = 15, bend = (y: number) => 8 + ((y - 9) / 8) ** 2 * 1.1 - 0.4;
+    return Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1), y = 3.2 + t * 12.4, w = 0.7 + 2.5 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)) ** 0.8 * (1 - t * 0.25), x = bend(y), look = i > n - 4 ? tip : vane;
+      return [box([x - w * 1.12, y, 7.82 + (i % 2) * 0.08], [x + 0.1, y + 1.02, 8.1 + (i % 2) * 0.08], look, [0, 0, -0.62]), box([x - 0.1, y, 7.82 + (i % 2) * 0.08], [x + w * 0.86, y + 1.02, 8.1 + (i % 2) * 0.08], look, [0, 0, 0.62]), box([x - 0.2, y - 0.3, 7.7], [x + 0.2, y + 0.9, 8.3], quill)];
+    }).flat().concat(box([bend(1) - 0.2, -0.4, 7.72], [bend(1) + 0.24, 3.2, 8.28], quill, [0, 0, 0.12]));
+  },
+  honeycomb: () => { const c = { tex: mat('comb'), scale: 1 }, h = tone('ice', 0.86, 0.43, 0.03); return [box([2.8, 4.2, 6.6], [13.2, 11.8, 9.4], c), box([4.2, 2.6, 6.6], [11.4, 13.6, 9.4], c), box([10.6, 10, 6.7], [12.6, 13, 9.3], c), box([5.6, 0.6, 7.2], [6.8, 3, 8.8], h), box([5.4, -0.4, 7], [7, 0.9, 9], h), box([9.4, 1.6, 7.3], [10.2, 3, 8.7], h)]; },
+  honey: () => { const lid = { ...tone('wool', 0.62, 0.44, 0.2), scale: 1.5 }; return [...bottle([0.86, 0.4, 0.02]).slice(0, -3), box([6, 13, 6], [10, 14.5, 10], lid), box([5.3, 12.6, 5.3], [10.7, 13.3, 10.7], lid, [0, 0.4, 0]), box([4.2, 3.2, 12.4], [5.3, 7.4, 12.75], pane), box([12.4, 3.2, 4.2], [12.75, 7.4, 5.3], pane), box([6.4, 4.2, 12.4], [9.8, 6.8, 12.8], tone('plaster', 0.85, 0.78, 0.6))]; },
+  seeds: () => [[6, 4, 6], [9, 5.4, 7], [7, 7.4, 8.4], [10, 8.4, 8], [5, 9, 7], [8, 10.4, 6.6]].map(([x, y, z], i) => box([x!, y!, z!], [x! + 1.5, y! + 2.4, z! + 1.3], tone('thatch', 0.5, 0.42, 0.13), [0, i, 0.4 + i * 0.5])),
+  reed: () => [6.1, 8.1, 10].flatMap((x, i) => {
+    const z = 7.5 + (i % 2) * 1.3, h = [11.6, 9.4, 10.6][i]!, green = tone('moss', 0.12, 0.23, 0.045);
+    return [
+      box([x - 0.32, 0, z - 0.32], [x + 0.32, h, z + 0.32], tone('moss', 0.24, 0.29, 0.09)), box([x - 0.2, 2.5 + i, z - 0.45], [x + 0.2, 9 + i, z + 0.45], green, [0, i * 2.1, -0.62]), box([x - 0.2, 4 + i, z - 0.4], [x + 0.2, 9.6 + i * 0.4, z + 0.4], green, [0, i * 2.1 + 0.6, 0.66]),
+      ...Array.from({ length: 6 }, (_, k) => box([x - 0.75 + k * 0.1, h - 0.6 + k * 0.8, z - 0.26], [x + 0.75 - k * 0.1, h + 0.7 + k * 0.8, z + 0.26], tone('thatch', 0.36, 0.23, 0.15), [0.1, k * 1.25, 0.22])),
+    ];
+  }),
+  mushroom: () => [box([6.8, 1, 6.8], [9.2, 7, 9.2], cream), box([3.6, 6.4, 3.6], [12.4, 9.4, 12.4], tone('clay', 0.5, 0.08, 0.03)), box([5.2, 9.2, 5.2], [10.8, 11.2, 10.8], tone('clay', 0.5, 0.08, 0.03)), box([5, 9.3, 5.6], [6.6, 9.9, 7.2], cream), box([9.6, 9.3, 8.6], [11, 9.9, 10], cream), box([7.4, 11.1, 7], [8.8, 11.6, 8.4], cream)],
+  tallgrass: () => tuft([0.13, 0.24, 0.03]), drygrass: () => tuft([0.42, 0.32, 0.1], 8, 9), fern: () => [...tuft([0.05, 0.16, 0.02], 7, 8), ...tuft([0.07, 0.2, 0.025], 5, 12)],
+  shears: () => [box([6.8, 6.4, 7.4], [8.6, 15.6, 8.1], iron, [0, 0, 0.16]), box([7.4, 6.4, 7.9], [9.2, 15.6, 8.6], iron, [0, 0, -0.16]), box([4.4, 1, 7.2], [7.4, 2.4, 8.8], leather), box([4.2, 2, 7.2], [5.6, 6, 8.8], leather, [0, 0, -0.15]), box([6.4, 2, 7.2], [7.6, 6.8, 8.8], leather), box([8.6, 1, 7.2], [11.6, 2.4, 8.8], leather), box([10.4, 2, 7.2], [11.8, 6, 8.8], leather, [0, 0, 0.15]), box([8.4, 2, 7.2], [9.6, 6.8, 8.8], leather)],
+  bow: () => bowBoxes(0),
+  arrow: arrowBoxes,
+  bucket: () => pail(),
+  milk_bucket: () => pail(tone('plaster', 0.9, 0.88, 0.82)),
+  vial: () => [box([4.2, 1, 4.2], [11.8, 1.8, 11.8], pane), ...[0, 0.785].flatMap((a) => [[3.6, 3.6], [11.7, 3.6], [3.6, 11.7], [11.7, 11.7]].map(([x, z]) => { const c = Math.cos(a), s = Math.sin(a), dx = x! + 0.35 - 8, dz = z! + 0.35 - 8, px = 8 + dx * c + dz * s, pz = 8 + dz * c - dx * s; return box([px - 0.35, 1.7, pz - 0.35], [px + 0.35, 7.6, pz + 0.35], pane, [0, a, 0]); })), box([3.9, 7.5, 3.9], [12.1, 8.2, 12.1], pane, [0, 0.785, 0]), box([4.6, 7.7, 4.6], [11.4, 8.9, 11.4], pane), box([6.3, 8.8, 6.3], [9.7, 12.6, 9.7], pane), box([5.8, 12.4, 5.8], [10.2, 13.3, 10.2], pane), box([6.7, 13.2, 6.7], [9.3, 15, 9.3], wood)],
+  water_vial: () => bottle([0.06, 0.24, 0.42]),
+  potion_base: () => bottle([0.4, 0.33, 0.27]),
+  bitter_paste: () => [...special.bowl!(), box([4.4, 5.4, 4.4], [11.6, 7.6, 11.6], tone('moss', 0.12, 0.09, 0.02)), box([5.6, 7.4, 5.6], [10.4, 9.2, 10.4], tone('moss', 0.16, 0.13, 0.03)), box([7, 9, 7], [9.2, 10.4, 9.2], tone('moss', 0.2, 0.17, 0.04)), box([5, 7.4, 9], [6.6, 8.6, 10.6], tone('clay', 0.5, 0.08, 0.03)), box([9.6, 7.4, 5], [11, 8.4, 6.4], tone('clay', 0.5, 0.08, 0.03))],
+  aurora_apple: () => { const r = { tex: mat('crystal'), color: [0.5, 1.5, 1.15] as V3, scale: 1.2 }, g = { tex: mat('crystal'), glow: 4 }; return [box([4, 3.4, 4], [12, 10.4, 12], r), box([5, 2.6, 5], [11, 11.4, 11], r), box([7.6, 11, 7.6], [8.4, 14, 8.4], wood), box([8.4, 12, 7.2], [11.4, 12.7, 9], leafy(), [0, 0, 0.35]), box([6, 7, 11.7], [7.6, 9.6, 12.3], g, [0, 0, 0.4]), box([11.7, 5, 6], [12.3, 7.4, 7.4], g, [0.4, 0, 0])]; },
+  rune_book: () => { const c = tone('leather', 0.16, 0.07, 0.34), d = tone('leather', 0.1, 0.04, 0.22), g = { tex: mat('crystal'), color: [1.5, 0.9, 2] as V3, glow: 4 }; return [box([3, 2, 5.6], [12.4, 14, 6.8], c), box([3, 2, 9.4], [12.4, 14, 10.6], c), box([2.4, 2, 5.6], [3.8, 14, 10.6], d), box([3.8, 2.5, 6.8], [11.8, 13.5, 9.4], tone('plaster', 0.8, 0.72, 0.55)), box([7.6, 5, 10.5], [8.4, 11.4, 10.9], g), box([5.6, 9.2, 10.5], [8, 10, 10.9], g, [0, 0, 0.7]), box([8, 9.2, 10.5], [10.4, 10, 10.9], g, [0, 0, -0.7]), ...[[3, 2], [11.2, 2], [3, 12.8], [11.2, 12.8]].map(([x, y]) => box([x!, y!, 10.4], [x! + 1.2, y! + 1.2, 10.9], copper))]; },
+  water_bucket: () => pail(tone('ice', 0.05, 0.25, 0.42)),
+  magma_bucket: () => pail({ tex: mat('basalt'), glow: 2 }),
+  thrum_dust: () => { const g = { tex: mat('thrum'), glow: 24, scale: 1.4 }; return [box([4, 3, 4], [12, 5.2, 12], g), box([5.2, 5, 5.4], [10.6, 7.4, 10.8], g), box([7, 7.2, 6.6], [9.4, 9.2, 9.2], g), box([2.6, 3, 9], [4.6, 4.2, 11], g), box([11.4, 3, 5], [13.4, 4.4, 7], g)]; },
+  lever: () => [box([5, 0, 4], [11, 3, 12], { tex: mat('rubble') }), box([6.4, 2.6, 6], [9.6, 3.6, 10], { tex: mat('metal'), color: [0.27, 0.28, 0.31] }), box([7.2, 2.4, 7.2], [8.8, 12.6, 8.8], wood, [0, 0, -0.5]), box([9.4, 11, 6.8], [11.8, 13.4, 9.2], leather, [0, 0, -0.5])],
+  stone_button: () => [box([3, 5, 6], [13, 11, 10], { tex: mat('ashlar') })],
+  wood_button: () => [box([3, 5, 6], [13, 11, 10], { tex: mat('oak_planks') })],
+  glass_pane: () => { const g = { tex: mat('ice'), scale: 1 }; return [box([0, 0, 7.4], [16, 1, 8.6], g), box([0, 15, 7.4], [16, 16, 8.6], g), box([0, 1, 7.4], [1, 15, 8.6], g), box([15, 1, 7.4], [16, 15, 8.6], g), box([4, 7, 7.7], [5, 14, 8.1], g, [0, 0, -0.7]), box([7, 5, 7.7], [8, 14.5, 8.1], g, [0, 0, -0.7])]; },
+  iron_bars: () => { const m = { tex: mat('metal'), color: [0.34, 0.35, 0.39] as V3 }; return [...[1, 4.2, 7.4, 10.6, 13.8].map((x) => box([x, 0, 7.4], [x + 1.2, 16, 8.6], m)), box([0, 1.4, 7.5], [16, 2.6, 8.5], m), box([0, 13.4, 7.5], [16, 14.6, 8.5], m)]; },
+  resin: () => { const r = tone('ice', 0.72, 0.3, 0.03); return [box([4.4, 3, 4.8], [11.6, 9.4, 11.2], r), box([5.4, 8.8, 5.8], [10.4, 11.6, 10.2], r), box([6.8, 11, 7], [9, 13.4, 9], r)]; },
+  paper: () => { const c = tone('plaster', 0.82, 0.76, 0.6); return [box([3, 2, 7.4], [13, 14, 8], c, [0, 0.1, 0.06]), box([3.6, 2.6, 8.1], [13.6, 14.6, 8.6], c, [0, -0.06, -0.05]), ...[11.4, 9.4, 7.4, 5.4].map((y) => box([5, y, 8.6], [y === 5.4 ? 9 : 11.8, y + 0.5, 8.75], tone('plaster', 0.2, 0.16, 0.12)))]; },
+  book: () => [box([3, 2, 5.6], [12.4, 14, 6.8], tone('leather', 0.36, 0.06, 0.045)), box([3, 2, 9.4], [12.4, 14, 10.6], tone('leather', 0.36, 0.06, 0.045)), box([2.4, 2, 5.6], [3.8, 14, 10.6], tone('leather', 0.24, 0.04, 0.03)), box([3.8, 2.5, 6.8], [11.8, 13.5, 9.4], tone('plaster', 0.8, 0.72, 0.55)), box([5, 9, 10.5], [10.4, 11.4, 10.8], { tex: mat('metal'), color: [2.7, 1.16, 0.6] })],
+  firesteel: () => [box([3, 9.4, 7], [12, 11.4, 9], iron), box([2.6, 5.4, 7], [4.6, 11, 9], iron), box([10.6, 5.4, 7], [12.6, 11, 9], iron), box([5.6, 2, 6.8], [11, 6.6, 9.2], { tex: mat('slate'), color: [0.8, 0.8, 0.85], scale: 3 }, [0, 0, 0.3])],
+  rod: () => [box([7.3, -1, 7.3], [8.7, 9, 8.7], leather), box([7.45, 8.6, 7.45], [8.55, 16, 8.55], wood), box([7.6, 15.6, 7.6], [8.4, 21, 8.4], wood), box([8.4, 3, 7], [10.4, 5.4, 9], iron), box([8.3, 20.4, 7.9], [12, 20.6, 8.1], cream, [0, 0, -0.5]), box([11.4, 13, 7.92], [11.56, 19.6, 8.08], cream), box([10.8, 11, 7.3], [12.2, 13.2, 8.7], tone('plaster', 0.7, 0.08, 0.04))],
+  shield: () => { const p = { tex: mat('oak_planks'), scale: 1.4 }; return [box([2.4, 3, 7], [13.6, 15, 8.6], p), box([3.8, 0.4, 7], [12.2, 3.2, 8.6], p), box([1.8, 13.8, 6.8], [14.2, 15.4, 9], iron), box([1.8, 3, 6.8], [3, 13.8, 9], iron), box([13, 3, 6.8], [14.2, 13.8, 9], iron), box([3.2, -0.2, 6.8], [12.8, 1, 9], iron), box([6, 6.4, 8.4], [10, 10.4, 10.2], iron), box([6.8, 7.2, 9.8], [9.2, 9.6, 11], copper), box([6.6, 5, 5.6], [9.4, 11, 7.1], leather)]; },
+  clock: () => [box([3, 3, 6.4], [13, 13, 9], copper), box([4, 2.2, 6.8], [12, 13.8, 8.6], copper), box([2.2, 4, 6.8], [13.8, 12, 8.6], copper), box([4.2, 8, 8.8], [11.8, 11.8, 9.2], tone('plaster', 0.3, 0.55, 0.85)), box([4.2, 4.2, 8.8], [11.8, 8, 9.2], tone('plaster', 0.05, 0.06, 0.16)), box([8.4, 9, 9.2], [10.6, 11.2, 9.5], tone('plaster', 1.0, 0.72, 0.1)), box([5.4, 5, 9.2], [7.2, 6.8, 9.5], cream), box([7.6, 7.6, 9.2], [8.4, 8.4, 10], iron), box([7.7, 12.8, 7], [8.3, 15.6, 8.4], copper)],
+  raw_trout: () => trout([0.32, 0.34, 0.2], [0.72, 0.62, 0.42]), roast_trout: () => trout([0.3, 0.13, 0.045], [0.48, 0.24, 0.09]),
+  raw_char: () => trout([0.62, 0.2, 0.12], [0.8, 0.42, 0.28]), roast_char: () => trout([0.42, 0.14, 0.05], [0.56, 0.24, 0.09]),
+  glass: () => { const g = { tex: mat('ice'), scale: 1 }, e: ItemBox[] = []; for (const a of [0, 15]) for (const b of [0, 15]) e.push(box([a, b, 0], [a + 1, b + 1, 16], g), box([a, 1, b], [a + 1, 15, b + 1], g), box([1, a, b], [15, a + 1, b + 1], g)); e.push(box([5, 8, 15.2], [6, 14, 15.6], g, [0, 0, -0.7]), box([15.2, 6, 5], [15.6, 13, 6], g, [0.7, 0, 0])); return e; },
+};
+
+for (const b of BREWS.values()) special[b.key] = () => brewBoxes(b);
+
+// ------------------------------------------------------------------ what creatures leave behind, and what holds them
+
+type Look = Partial<ItemBox> & Pick<ItemBox, 'tex'>;
+const plain = (r: number, g: number, b: number, o: Partial<ItemBox> = {}): Look => ({ ...tone('plaster', r, g, b), scale: 1, ...o });
+const glassy = (r: number, g: number, b: number, o: Partial<ItemBox> = {}): Look => ({ ...tone('ice', r, g, b), scale: 1, ...o });
+/** Something round about a middle, as wide and as tall as that. */
+const ball = (x: number, y: number, z: number, w: number, h: number, look: Look): ItemBox[] => ([[1, 0.5, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 1], [0.82, 0.82, 0.42], [0.82, 0.42, 0.82], [0.42, 0.82, 0.82], [0.68, 0.68, 0.68]] as const).map(([a, b, c]) => box([x - a * w, y - b * h, z - c * w], [x + a * w, y + b * h, z + c * w], look));
+const linear = (c: number): V3 => [16, 8, 0].map((s) => Math.max(0.004, (((c >> s) & 255) / 255) ** 2.2)) as V3;
+const verdigris: Look = { tex: mat('metal'), color: [0.55, 1.4, 1.25] }, silver: Look = { tex: mat('metal'), color: [2.5, 2.6, 2.7] }, soot = tone('basalt', 0.045, 0.043, 0.05), dark = plain(0.012, 0.012, 0.015);
+/** An egg in the colours of whoever comes out of it. */
+const spawnEgg = (kind: MobKey): ItemBox[] => {
+  const [a, b] = SPECIES[kind].egg ?? [0x9a8f7c, 0x4a4238], ground = plain(...linear(a)), spot = plain(...linear(b));
+  return [
+    ...ball(8, 7.2, 8, 5.2, 6, ground), box([6.2, 12.4, 6.2], [9.8, 13.9, 9.8], ground),
+    box([5.7, 8.2, 12.6], [8.2, 10.6, 13.5], spot, [0, 0, 0.2]), box([8.9, 4.4, 12.4], [10.5, 6, 13.4], spot, [0, 0, -0.3]), box([4.2, 4.2, 11.4], [5.8, 6, 12.6], spot, [0, 0, 0.4]), box([10, 9, 11.3], [12, 10.8, 12.6], spot, [0, 0, 0.3]),
+    box([12.6, 6.6, 7], [13.5, 9.2, 9.4], spot, [0.25, 0, 0]), box([11.5, 3.4, 9.6], [12.7, 5, 11.2], spot, [0.4, 0, 0]), box([11.4, 10.2, 5.4], [12.7, 11.8, 7], spot, [0.2, 0, 0]), box([12.5, 3.6, 5], [13.3, 5, 6.4], spot, [0.6, 0, 0]),
+    box([6.9, 13.4, 7.6], [9.1, 14.2, 9.5], spot, [0, 0.4, 0]), box([4.6, 11.6, 8.6], [6.2, 12.6, 10.4], spot, [0, 0.2, 0]),
+  ];
+};
+/** A fish that puts its head out of a bucket. */
+const caught = (back: V3, belly: V3, fin: V3, wide = 1.3, stripe?: V3): ItemBox[] => {
+  const b = tone('clay', ...back), w = tone('clay', ...belly), f = tone('clay', ...fin);
+  return [...pail(tone('ice', 0.05, 0.25, 0.42)), ...([
+    [[5.4, 8.8, 8 - wide], [9.2, 15.6, 8 + wide], b], [[6.1, 15, 8 - wide * 0.8], [8.8, 17, 8 + wide * 0.8], b], [[8.8, 9.4, 7.9 - wide * 0.7], [10.2, 15.2, 8.1 + wide * 0.7], w], [[3.4, 10.4, 7.6], [5.8, 14.2, 8.4], f], [[6.6, 11, 8 + wide], [8.8, 12.6, 8.9 + wide], f],
+    [[6.6, 14.4, 7.9 + wide], [7.8, 15.6, 8.3 + wide], dark], ...(stripe ? [[[5.3, 12.4, 7.9 - wide], [9.4, 13.4, 8.1 + wide], tone('clay', ...stripe)], [[5.3, 9.8, 7.9 - wide], [9.4, 10.6, 8.1 + wide], tone('clay', ...stripe)]] : []),
+  ] as [V3, V3, Look][]).map(([a, c, look]) => box(a, c, look, [0, 0, 0]))];
+};
+Object.assign(special, {
+  rotten_meat: () => [...chop([0.4, 0.15, 0.08], [0.34, 0.3, 0.13], false), box([5.2, 8.6, 9.5], [7.2, 10.2, 10.1], plain(0.2, 0.26, 0.08)), box([8.6, 6.4, 9.5], [10.6, 7.6, 10.1], plain(0.2, 0.26, 0.08)), box([8.2, 9.4, 9.6], [9.4, 10.4, 10], dark), box([1.6, 4.2, 7.3], [4.4, 5.8, 8.7], cream, [0, 0, 0.6])],
+  spider_eye: () => [...ball(8, 8, 8, 4.8, 4.8, glassy(0.42, 0.012, 0.02)), box([5.9, 6, 12.2], [10.1, 10.2, 13], glassy(0.7, 0.04, 0.02, { glow: 2 })), box([6.9, 6.6, 12.8], [9.1, 9.6, 13.3], dark), box([9.2, 9.2, 13], [10.2, 10.2, 13.5], plain(0.95, 0.9, 0.9)), ...[[3.4, 4.4, 0.5], [5.4, 2.4, 0.2], [2.4, 7, 0.9]].map(([x, y, a]) => box([x! - 0.5, y! - 2.6, 5], [x! + 0.5, y! + 1.4, 6], plain(0.3, 0.04, 0.05), [0, 0, a!]))],
+  reef_fish: () => { const o = tone('clay', 0.88, 0.28, 0.03), w = tone('clay', 0.85, 0.83, 0.78), d = tone('clay', 0.05, 0.05, 0.07); return [box([3, 5, 6.8], [12, 10.8, 9.2], o), box([4, 4, 7], [10.6, 11.8, 9], o), box([1.6, 6, 7], [3.4, 9.6, 9], o), box([4.8, 3.9, 6.6], [6.2, 11.9, 9.4], w), box([8.6, 3.9, 6.6], [9.9, 11.9, 9.4], w), box([4.4, 4, 6.7], [4.8, 11.8, 9.3], d), box([9.9, 4, 6.7], [10.3, 11.8, 9.3], d), box([12, 6.4, 7.2], [13.4, 9.4, 8.8], w), box([13, 4.6, 7.5], [15.4, 11, 8.5], o), box([5.4, 11.6, 7.6], [10.4, 13.6, 8.4], o, [0, 0, -0.15]), box([6, 2.2, 7.6], [8.6, 4.2, 8.4], o, [0, 0, 0.3]), box([2.6, 7.9, 9], [3.8, 9.1, 9.5], dark)]; },
+  pufferfish: () => { const y = plain(0.88, 0.56, 0.06), w = plain(0.88, 0.84, 0.72), o = plain(0.62, 0.32, 0.03), spikes = [[4, 11.6, 8], [8, 13, 8], [11.8, 11.4, 8], [5.4, 12, 11.4], [10.4, 12, 11], [12.6, 8.4, 9.6], [3.2, 8.2, 10.4], [12.4, 5, 11]].map(([x, h, z]) => box([x! - 0.4, h! - 0.9, z! - 0.4], [x! + 0.4, h! + 1, z! + 0.4], o, [(z! - 8) * 0.12, 0, (8 - x!) * 0.16])); return [...ball(8, 7.8, 8, 4.9, 4.9, y), box([4.6, 3.2, 4.6], [11.4, 6, 11.8], w), box([5.8, 2.6, 5.8], [10.2, 4, 10.4], w), box([4.9, 8.4, 12.1], [6.6, 10.1, 12.9], plain(0.95, 0.95, 0.92)), box([9.4, 8.4, 12.1], [11.1, 10.1, 12.9], plain(0.95, 0.95, 0.92)), box([5.4, 8.7, 12.7], [6.3, 9.8, 13.2], dark), box([9.7, 8.7, 12.7], [10.6, 9.8, 13.2], dark), box([6.9, 6.2, 12.7], [9.1, 7.6, 13.5], o), box([1.8, 6.4, 7], [3.6, 9, 8], o, [0, 0, 0.3]), box([12.4, 6.4, 7], [14.2, 9, 8], o, [0, 0, -0.3]), ...spikes]; },
+  snowball: () => ball(8, 7.6, 8, 4.9, 4.9, { tex: mat('snow'), scale: 2 }),
+  flicker_pearl: () => [...ball(8, 7.8, 8, 4.7, 4.7, glassy(0.03, 0.2, 0.26)), ...ball(7.4, 8.4, 9.2, 3.8, 3.8, glassy(0.1, 0.58, 0.6)), box([5.7, 9.6, 12.2], [7.3, 11.2, 13.1], plain(0.85, 1, 1)), box([9.6, 5.4, 12], [10.8, 6.6, 12.8], glassy(0.42, 0.14, 0.75))],
+  gust: () => [...bottle([0.5, 0.68, 0.74]), ...[[4.6, 0], [5.6, 0.5], [6.6, -0.4]].map(([y, a]) => box([3.2, y!, 3.2], [12.8, y! + 0.5, 12.8], plain(0.95, 0.98, 1), [0, a!, 0.06])), box([6.4, 4.4, 12.4], [9.2, 5, 13], plain(0.95, 0.98, 1), [0, 0, 0.5])],
+  kite_membrane: () => { const skin = tone('leather', 0.055, 0.08, 0.2), rib = tone('plaster', 0.36, 0.42, 0.5); return [box([2.4, 4.6, 7.6], [7.4, 11.4, 8.3], skin, [0, 0, 0.12]), box([6.8, 3.6, 7.7], [11, 11.8, 8.4], skin, [0, 0, -0.1]), box([10, 5.6, 7.6], [13.8, 11.4, 8.3], skin, [0, 0, -0.3]), box([4.2, 2.6, 7.7], [6.4, 5.4, 8.2], skin, [0, 0, 0.4]), ...[[2.6, 0.32], [6.8, 0.05], [10.8, -0.28]].map(([x, a]) => box([x!, 3, 7.4], [x! + 0.8, 13, 8.7], rib, [0, 0, a!])), box([2, 11.4, 7.2], [13.8, 12.7, 8.9], rib, [0, 0, -0.06])]; },
+  ember_rod: () => [box([7, -1, 7], [9, 15, 9], glassy(1, 0.36, 0.03, { glow: 8 })), box([6.7, 1, 6.7], [9.3, 2.6, 9.3], tone('basalt', 0.12, 0.05, 0.03)), box([6.7, 6.4, 6.7], [9.3, 7.6, 9.3], tone('basalt', 0.12, 0.05, 0.03)), box([6.7, 11.4, 6.7], [9.3, 12.8, 9.3], tone('basalt', 0.12, 0.05, 0.03)), box([7.4, 14.8, 7.4], [8.6, 16.6, 8.6], glassy(1, 0.7, 0.2, { glow: 12 }))],
+  magma_cream: () => [...ball(8, 7.4, 8, 4.8, 4.4, glassy(0.95, 0.27, 0.02, { glow: 5 })), box([4, 8.6, 5], [7.6, 11.6, 8.8], tone('basalt', 0.1, 0.05, 0.03)), box([8.6, 3.6, 10.4], [12, 6.6, 12.6], tone('basalt', 0.1, 0.05, 0.03)), box([10.4, 8.2, 6], [12.9, 10, 9.4], tone('basalt', 0.1, 0.05, 0.03)), box([4.4, 4.6, 11], [6.6, 6.6, 12.9], glassy(1, 0.62, 0.1, { glow: 8 }))],
+  tear: () => { const t = glassy(0.58, 0.84, 0.96); return [...ball(8, 5.8, 8, 4, 4, t), box([5.8, 8.4, 5.8], [10.2, 10.8, 10.2], t), box([6.6, 10.4, 6.6], [9.4, 12.8, 9.4], t), box([7.4, 12.6, 7.4], [8.6, 15.2, 8.6], t), box([5.6, 5.4, 11.4], [6.9, 7.8, 12.4], plain(1, 1, 1))]; },
+  soot_skull: () => { const e = glassy(1, 0.3, 0.02, { glow: 9 }), t = tone('basalt', 0.13, 0.125, 0.13); return [box([3.4, 5, 3.4], [12.6, 13, 12], soot), box([4.2, 12.6, 4.2], [11.8, 13.8, 11.4], soot), box([4.2, 2.6, 5], [11.8, 5.4, 12.2], soot), box([4.6, 7.4, 11.7], [7.2, 10, 12.3], dark), box([8.8, 7.4, 11.7], [11.4, 10, 12.3], dark), box([5.4, 8, 12.1], [6.6, 9.2, 12.6], e), box([9.4, 8, 12.1], [10.6, 9.2, 12.6], e), box([7.4, 5.8, 11.8], [8.6, 7.2, 12.3], dark), ...[4.8, 6.4, 8, 9.6].map((x) => box([x, 3.4, 12], [x + 1.1, 5.2, 12.6], t))]; },
+  ink: () => [...ball(8, 6.8, 8, 4.8, 4.4, tone('ice', 0.02, 0.022, 0.04)), box([6.2, 10.4, 6.2], [9.8, 12.4, 9.8], tone('ice', 0.03, 0.03, 0.055)), box([5.6, 12, 5.6], [10.4, 13.2, 10.4], leather), box([5.4, 7.6, 11.9], [6.8, 9.2, 12.7], plain(0.36, 0.4, 0.5))],
+  glow_ink: () => [...ball(8, 6.8, 8, 4.8, 4.4, glassy(0.03, 0.72, 0.62, { glow: 7 })), box([6.2, 10.4, 6.2], [9.8, 12.4, 9.8], glassy(0.02, 0.4, 0.36, { glow: 3 })), box([5.6, 12, 5.6], [10.4, 13.2, 10.4], leather), box([5.4, 7.6, 11.9], [6.8, 9.2, 12.7], plain(0.8, 1, 0.96, { glow: 9 }))],
+  nautilus_shell: () => { const c = plain(0.84, 0.74, 0.6), s = plain(0.5, 0.17, 0.08), n = 15; return [...Array.from({ length: n }, (_, i) => { const t = i / (n - 1), a = -1.9 + t * 7.4, r = 5.4 * (1 - t * 0.8), w = 2.9 * (1 - t * 0.62), x = 8 + Math.cos(a) * r, y = 7.8 + Math.sin(a) * r; return box([x - w, y - w, 8 - w * 0.95], [x + w, y + w, 8 + w * 0.95], i % 2 && i > 2 ? s : c, [0, 0, a]); }), box([4.2, 1.6, 6.6], [7.4, 4.4, 9.4], plain(0.3, 0.12, 0.08))]; },
+  limpet_shell: () => { const a = tone('slate', 0.36, 0.22, 0.42), b = tone('slate', 0.52, 0.38, 0.55); return [...[0, 0.785].flatMap((q) => [box([2.4, 2.4, 2.4], [13.6, 4.8, 13.6], a, [0, q, 0]), box([3.6, 4.6, 3.6], [12.4, 7.2, 12.4], b, [0, q, 0]), box([5, 7, 5], [11, 9.6, 11], a, [0, q, 0]), box([6.3, 9.4, 6.3], [9.7, 11.6, 9.7], b, [0, q, 0])]), box([7, 11.4, 7], [9, 12.8, 9], plain(0.8, 0.74, 0.8))]; },
+  scute: () => { const g = tone('leather', 0.13, 0.27, 0.05), d = tone('leather', 0.07, 0.15, 0.03), l = tone('leather', 0.26, 0.42, 0.1); return [0, 1.047, 2.094].map((a) => box([2.8, 5, 7], [13.2, 11, 8.4], d, [0, 0, a])).concat([0, 1.047, 2.094].map((a) => box([4, 5.7, 8.2], [12, 10.3, 9.2], g, [0, 0, a])), [box([6.2, 6.4, 9], [9.8, 9.8, 9.8], l, [0, 0, 0.5])]); },
+  plate: () => { const p = tone('leather', 0.42, 0.2, 0.14), d = tone('leather', 0.26, 0.11, 0.075); return [box([3, 3.4, 7], [13, 6, 9], p), box([2.6, 6.2, 7.4], [13.4, 8.8, 9.6], d), box([3, 9, 7], [13, 11.6, 9], p), box([4.4, 11.8, 6.8], [11.6, 13.2, 8.6], d), ...[4.2, 7.3, 10.4].map((x) => box([x, 6.8, 9.4], [x + 1.4, 8.2, 10.2], p))]; },
+  penny: () => { const r = silver, e: Look = { tex: mat('metal'), color: [1.35, 1.42, 1.5] }; return [...[0, 0.524, 1.047, 1.571, 2.094, 2.618].map((a) => box([2.6, 6.5, 7.1], [13.4, 9.5, 8.7], r, [0, 0, a])), box([4.6, 4.6, 8.6], [11.4, 11.4, 9], e, [0, 0, 0.785]), box([4.6, 4.6, 8.6], [11.4, 11.4, 9], e), ...[-0.5, -0.24, 0, 0.24, 0.5].map((a) => box([7.7 - a * 4, 5.2, 8.9], [8.4 - a * 4, 10.8 - Math.abs(a) * 3, 9.5], r, [0, 0, a])), box([5.4, 4.8, 8.9], [10.6, 5.6, 9.5], r)]; },
+  goat_horn: () => { const h = tone('leather', 0.36, 0.27, 0.17), d = tone('leather', 0.2, 0.14, 0.09), n = 9; return [...Array.from({ length: n }, (_, i) => { const t = i / (n - 1), a = 0.1 + t * 2.3, r = 5.6, w = 2.6 * (1 - t * 0.78), x = 8 + Math.cos(a) * r - 1, y = 4.4 + Math.sin(a) * r; return box([x - w, y - 1.15, 8 - w], [x + w, y + 1.15, 8 + w], i % 2 ? d : h, [0, 0, a]); }), box([9.6, 2.4, 5], [15.4, 4, 11], copper, [0, 0, 0.1])]; },
+  dry_lilt: () => { const w = { ...tone('wool', 0.42, 0.4, 0.36), scale: 1.4 }, d = plain(0.07, 0.06, 0.055); return [box([3.4, 5, 3.4], [12.6, 13, 12.6], w), box([4.2, 12.6, 4.2], [11.8, 13.8, 11.8], w), box([2.9, 6.4, 4.4], [13.1, 11.6, 11.6], w), box([4.8, 8.8, 12.4], [7, 9.4, 13], d, [0, 0, -0.2]), box([9, 8.8, 12.4], [11.2, 9.4, 13], d, [0, 0, 0.2]), box([7, 6.8, 12.4], [9, 7.3, 13], d), ...[[4.4, 4.6], [7.4, 5.2], [10.4, 4.6], [4.6, 10], [7.6, 10.6], [10.6, 10]].map(([x, z], i) => box([x!, 1.4 + (i % 3) * 0.6, z!], [x! + 1.2, 5.4, z! + 1.2], w, [0, 0, (i % 2 ? 1 : -1) * 0.12]))]; },
+  dragon_heart: () => { const c: Look = { tex: mat('crystal'), color: [2.4, 0.42, 1.7], glow: 7, scale: 1.2 }, s = tone('slate', 0.035, 0.03, 0.055); return [box([5, 3.6, 5], [11, 11, 11], c, [0, 0.785, 0]), box([5.4, 4, 5.4], [10.6, 12.4, 10.6], c), box([6.6, 12, 6.6], [9.4, 14.6, 9.4], c, [0, 0.4, 0]), box([4.2, 1.6, 4.2], [11.8, 4.6, 11.8], s), box([3.4, 3.6, 6.6], [5, 8.6, 9.4], s, [0, 0, 0.16]), box([11, 3.6, 6.6], [12.6, 8.6, 9.4], s, [0, 0, -0.16]), box([6.6, 3.6, 11], [9.4, 8, 12.6], s, [0.16, 0, 0]), box([6.6, 3.6, 3.4], [9.4, 8.8, 5], s, [-0.16, 0, 0])]; },
+  trout_bucket: () => caught([0.32, 0.34, 0.2], [0.72, 0.62, 0.42], [0.24, 0.25, 0.14]), char_bucket: () => caught([0.62, 0.2, 0.12], [0.8, 0.42, 0.28], [0.44, 0.13, 0.08], 1.5), reef_bucket: () => caught([0.88, 0.28, 0.03], [0.88, 0.34, 0.06], [0.88, 0.28, 0.03], 1, [0.85, 0.83, 0.78]),
+  puffer_bucket: () => { const y = plain(0.88, 0.56, 0.06); return [...pail(tone('ice', 0.05, 0.25, 0.42)), ...ball(8, 12.6, 8, 3.4, 3.4, y), box([5.4, 13, 10.6], [6.8, 14.4, 11.5], dark), box([9.2, 13, 10.6], [10.6, 14.4, 11.5], dark), box([7, 11.4, 11], [9, 12.4, 11.8], plain(0.62, 0.32, 0.03)), ...[[5, 15], [8, 16], [11, 15], [4.4, 12.6], [11.8, 12.6]].map(([x, h]) => box([x! - 0.35, h! - 0.8, 7.6], [x! + 0.35, h! + 0.9, 8.4], plain(0.62, 0.32, 0.03), [0, 0, (8 - x!) * 0.2]))]; },
+  axolotl_bucket: () => { const p = plain(0.92, 0.5, 0.56), g = plain(0.72, 0.12, 0.26); return [...pail(tone('ice', 0.05, 0.25, 0.42)), box([4.8, 10.4, 6.4], [11.2, 14.6, 12], p), box([5.6, 14.2, 6.8], [10.4, 15.2, 11.2], p), box([5, 12.4, 11.8], [6, 13.4, 12.3], dark), box([10, 12.4, 11.8], [11, 13.4, 12.3], dark), box([6.8, 11.4, 11.8], [9.2, 11.9, 12.2], g), ...[1, -1].flatMap((d) => [0, 1, 2].map((i) => box([8 + d * 4.6 - 1.4, 11.4 + i * 1.5, 7.2], [8 + d * 4.6 + 1.4, 12.3 + i * 1.5, 7.9], g, [0, 0, d * (-0.2 + i * 0.35)])))]; },
+  tadpole_bucket: () => { const b = plain(0.13, 0.08, 0.04); return [...pail(tone('ice', 0.05, 0.25, 0.42)), ...ball(7.6, 11.8, 8.6, 2.6, 2.4, b), box([9.4, 11, 8], [13, 12.8, 8.8], b, [0, 0.4, 0]), box([5.8, 12.2, 10.6], [6.8, 13.2, 11.3], dark), box([8.2, 12.2, 10.6], [9.2, 13.2, 11.3], dark)]; },
+  harpoon: () => { const s = tone('pine_planks', 0.16, 0.075, 0.035), t = tone('thatch', 0.6, 0.46, 0.25); return [box([7.3, -5, 7.3], [8.7, 13, 8.7], s), box([7, -0.4, 7], [9, 3, 9], leather), box([6.8, 10.8, 6.8], [9.2, 13, 9.2], t), box([7.1, 12.6, 7.1], [8.9, 15, 8.9], verdigris), box([6.6, 14.6, 7.4], [9.4, 18.6, 8.6], verdigris), box([7.3, 18.2, 7.5], [8.7, 20.6, 8.5], verdigris), box([7.65, 20.2, 7.65], [8.35, 22, 8.35], verdigris), box([4.7, 13.4, 7.5], [6, 17.4, 8.5], verdigris, [0, 0, -0.5]), box([10, 13.4, 7.5], [11.3, 17.4, 8.5], verdigris, [0, 0, 0.5]), box([6.9, -6, 6.9], [9.1, -4.6, 9.1], copper), box([8.6, -4.4, 7.7], [11, -3.8, 8.3], t, [0, 0, -0.7])]; },
+  harness: () => { const l = tone('leather', 0.3, 0.125, 0.045), g = glassy(0.3, 0.62, 0.7), b = { ...tone('wool', 0.62, 0.12, 0.06), scale: 1.5 }; return [box([1.6, 6.6, 6.6], [14.4, 9.8, 8.2], l), ...[4.6, 11.4].flatMap((x) => [...[0, 0.785].map((a) => box([x - 2.7, 5.5, 7.6], [x + 2.7, 10.9, 9.8], copper, [0, 0, a])), ...[0, 0.785].map((a) => box([x - 1.9, 6.3, 9.6], [x + 1.9, 10.1, 10.2], g, [0, 0, a])), box([x - 1.3, 8.6, 10.1], [x - 0.3, 9.6, 10.5], plain(1, 1, 1))]), box([7.2, 7.4, 8], [8.8, 9, 9.6], copper), box([2.4, 2.4, 6.4], [13.6, 6.4, 7.6], b), box([2.4, 1, 6.4], [4, 3, 7.6], b), box([6.6, 1, 6.4], [9.4, 3, 7.6], b), box([12, 1, 6.4], [13.6, 3, 7.6], b), box([6.8, 11, 6], [9.2, 14.6, 7.2], l), box([6.2, 13.6, 5.8], [9.8, 15, 7.4], copper)]; },
+  wolf_coat: () => { const p = tone('leather', 0.42, 0.2, 0.14), d = tone('leather', 0.26, 0.11, 0.075); return [...[0, 1, 2, 3].flatMap((i) => { const z = 2.6 + i * 2.8, look = i % 2 ? d : p, up = i === 0 || i === 3 ? 0 : 0.5; return [box([3.6, 9 + up, z], [12.4, 11 + up, z + 2.7], look), box([2.2, 3.6, z], [4, 10 + up, z + 2.7], look, [0, 0, -0.07]), box([12, 3.6, z], [13.8, 10 + up, z + 2.7], look, [0, 0, 0.07])]; }), box([4.6, 3.4, 13], [11.4, 9.4, 14.6], p), box([6, 2.4, 13.4], [10, 4.2, 14.8], d), box([6.9, 6, 14.4], [9.1, 8.2, 15.1], copper, [0, 0, 0.785]), box([2, 5.8, 4], [2.5, 7, 12], leather), box([13.5, 5.8, 4], [14, 7, 12], leather)]; },
+  charm: () => { const f = plain(0.86, 0.85, 0.8), t = plain(0.42, 0.4, 0.38); return [box([5, 5.2, 7], [11, 11.2, 8.8], silver, [0, 0, 0.785]), box([5, 5.2, 7], [11, 11.2, 8.8], silver), box([6.3, 6.5, 8.6], [9.7, 9.9, 9.8], { tex: mat('crystal'), color: [0.5, 1.6, 1.2], glow: 7 }, [0, 0, 0.785]), box([7.3, 11.8, 7.4], [8.7, 13.4, 8.4], silver), box([6.7, 12.8, 7.6], [7.5, 16.2, 8.2], leather, [0, 0, 0.6]), box([8.5, 12.8, 7.6], [9.3, 16.2, 8.2], leather, [0, 0, -0.6]), box([4.1, 0.8, 7.7], [5.7, 5.8, 8.1], f, [0, 0, -0.3]), box([10.3, 0.8, 7.7], [11.9, 5.8, 8.1], f, [0, 0, 0.3]), box([3.5, 0, 7.75], [4.6, 1.8, 8.05], t, [0, 0, -0.3]), box([11.4, 0, 7.75], [12.5, 1.8, 8.05], t, [0, 0, 0.3]), box([7.3, 0.6, 7.6], [8.7, 5, 8.2], f), box([7.4, 0, 7.7], [8.6, 1.4, 8.1], t)]; },
+  turtle_hood: () => { const g = tone('leather', 0.11, 0.22, 0.045), l = tone('leather', 0.22, 0.38, 0.09); return [...armorBoxes(0, g).slice(0, 5), box([4, 13, 4], [12, 14.6, 12], g), box([5.6, 14.2, 5.6], [10.4, 15.6, 10.4], l), box([4.4, 10, 12.6], [7.4, 12.8, 13.7], l), box([8.6, 10, 12.6], [11.6, 12.8, 13.7], l), box([12.6, 9.6, 4.6], [13.7, 12.8, 7.6], l), box([12.6, 9.6, 8.6], [13.7, 12.8, 11.6], l), box([2.6, 8.4, 12.4], [13.4, 9.6, 14.6], g)]; },
+  crown: () => { const m: Look = { tex: mat('metal'), color: [0.62, 0.6, 0.78] }, b = tone('plaster', 0.8, 0.74, 0.6), gem: Look = { tex: mat('crystal'), color: [0.7, 1.2, 1.9], glow: 7 }; return [box([3, 5, 12], [13, 8.6, 13.2], m), box([3, 5, 2.8], [13, 8.6, 4], m), box([2.8, 5, 3], [4, 8.6, 13], m), box([12, 5, 3], [13.2, 8.6, 13], m), ...[[2.9, 12], [12, 12], [2.9, 2.9], [12, 2.9], [12.1, 7.4], [2.7, 7.4], [7.4, 2.7]].flatMap(([x, z]) => [box([x!, 8.4, z!], [x! + 1.2, 11.6, z! + 1.2], m), box([x! + 0.2, 11.4, z! + 0.2], [x! + 1, 13, z! + 1], b)]), box([6.9, 8.4, 12.1], [9.1, 12.8, 13.1], m), box([7.4, 12.6, 12.2], [8.6, 14.8, 13], b), box([6.7, 5.7, 12.8], [9.3, 8.3, 13.8], gem, [0, 0, 0.785]), box([4.4, 6.2, 13], [5.6, 7.4, 13.5], gem), box([10.4, 6.2, 13], [11.6, 7.4, 13.5], gem), box([13, 6.2, 5.4], [13.5, 7.4, 6.6], gem), box([13, 6.2, 9.4], [13.5, 7.4, 10.6], gem)]; },
+} satisfies Record<string, () => ItemBox[]>);
+for (const k of Object.keys(SPECIES) as MobKey[]) special[`egg_${k}`] = () => spawnEgg(k);
+
+const cache = new Map<string, ItemModel>();
+/** Geometry of any item, built once. */
+export function itemModel(key: string): ItemModel {
+  let m = cache.get(key);
+  if (!m) cache.set(key, (m = build(key)));
+  return m;
+}
+/** Boxes of a voxel as an object of its own. */
+export function voxelBoxes(v: number): ItemBox[] {
+  const b = B.BLOCKS[v & 255]!, s = v >> 8;
+  if (b.model) return b.model(s, () => 0).filter((q) => !q.glass || b.id !== B.HIVE).map((q) => ({ from: q.from, to: q.to, tex: q.tex, glow: q.glow, color: q.tint ? TINT[q.tint] : undefined }));
+  const cube: ItemBox = { from: [0, 0, 0], to: [16, 16, 16], tex: b.tex, color: TINT[B.cubeTint(v)] };
+  if (b.id === B.TURF || b.id === B.SNOWTURF || b.id === B.LITTER) { // the cover hangs over the rim a little
+    const t = b.tex[2]!, rim = (from: V3, to: V3): ItemBox => ({ from, to, tex: t });
+    return [cube, rim([-0.3, 13.2, -0.3], [16.3, 16.25, 16.3]), rim([-0.25, 12, 1], [5, 13.4, 16.25]), rim([7, 11.6, 9], [11, 13.4, 16.25]), rim([12.4, 12.3, 3], [16.25, 13.4, 16.25]), rim([11, 11.4, -0.25], [16.25, 13.4, 4]), rim([-0.25, 11.8, -0.25], [6, 13.4, 5])];
+  }
+  return [cube];
+}
+/** A mirror as a whole at half its size, with a gleam on the glass. */
+special.mirror = () => {
+  const half = (a: V3): V3 => [a[0] / 2 + 4, a[1] / 2, a[2] / 2 + 5.5], glass = tone('plaster', 0.46, 0.60, 0.66), gleam = tone('plaster', 0.80, 0.92, 0.97), { x0, x1, y0, y1, z } = B.PANEL;
+  const whole = [B.MIRROR, B.MIRROR | (8 << 8)].flatMap((v, i) => voxelBoxes(v).filter((q) => q.color !== TINT[B.SILVER]).map((q) => ({ ...q, from: half([q.from[0], q.from[1] + i * 16, q.from[2]]), to: half([q.to[0], q.to[1] + i * 16, q.to[2]]) })));
+  const pane = (a: V3, b: V3, t: Pick<ItemBox, 'tex' | 'color'>, tilt = 0) => box(half(a), half(b), t, tilt ? [0, 0, tilt] : undefined);
+  return [...whole, pane([x0, y0, z - 0.6], [x1, y1, z], glass), pane([6.2, 19, z], [7.6, 28, z + 0.12], gleam, -0.62), pane([8.6, 20.5, z], [9.2, 27.5, z + 0.12], gleam, -0.62)];
+};
+function build(key: string): ItemModel {
+  const make = special[key], d = ITEMS.get(key);
+  if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
+  if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
+  if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
+  if (make) return { boxes: make(), pose: key === 'glass' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
+  if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool' }; }
+  if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
+  if (d?.voxel !== undefined) return { boxes: voxelBoxes(d.voxel), pose: key === 'lantern' ? 'lamp' : key === 'torch' || key === 'thrum_torch' || key === 'glowcrystal' ? 'plant' : 'block' };
+  return { boxes: [box([4, 4, 4], [12, 12, 12], { tex: mat('wool') })], pose: 'flat' };
+}

@@ -1,0 +1,18 @@
+nedo-fur: fur simulation for Tussock
+
+This crate contains a port of the learned optimizer and the training method of
+
+    NeDO, Neural Deformable Optimizer
+    Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin, Anka He Chen (2026)
+    https://github.com/zhojyu/nedo, https://zhoujingyu.com/nedo/
+    Licensed under the Apache License, Version 2.0 (see LICENSE)
+
+Changes from the original:
+  - the network was rewritten in Rust with WebAssembly SIMD (src/net.rs) and made narrower;
+  - the physics are those of fur strands on a box instead of cloth (src/coat.rs, train/strands.py);
+  - the step size has a different lower limit, and the solver checks the energy of every answer;
+  - the trainer was rewritten for the CPU and for simulated fur (train/).
+
+The weights in weights.bin were trained from scratch with train/train.py on randomly generated boxes and movements.
+Neither the checkpoint of NeDO, which its authors want to be used for non-commercial research only, nor any of the
+data it was trained on were used.

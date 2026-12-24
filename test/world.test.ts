@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import * as B from '../src/world/blocks.ts';
+import { CS, cidx, generateChunk, type GenResult } from '../src/world/gen/generate.ts';
+import { BIOME_NAMES, Terrain, WORLD_H, newColumn } from '../src/world/gen/terrain.ts';
+import { PAD, PW, floodLight } from '../src/world/light.ts';
+import { lightChunk, meshChunk } from '../src/world/mesher.ts';
+import { packVolume } from '../src/world/volume.ts';
+
+const terrain = new Terrain(7), made = new Map<string, GenResult>();
+const chunk = (x: number, z: number) => { const k = `${x},${z}`; let g = made.get(k); if (!g) made.set(k, (g = generateChunk(terrain, x, z))); return g; };
+const at = (x: number, y: number, z: number) => chunk(x >> 5, z >> 5).blocks[cidx(x & 31, y, z & 31)]!;
+
+describe('the world', () => {
+  it('is the same every time for the same seed, and different for another', () => {
+    expect(generateChunk(new Terrain(7), 3, -2).blocks).toEqual(chunk(3, -2).blocks);
+    expect(generateChunk(new Terrain(8), 3, -2).blocks).not.toEqual(chunk(3, -2).blocks);
+  });
+  it('stands on rootrock and has ores', () => {
+    const seen = new Set<number>();
+    for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) for (const v of chunk(x, z).blocks) seen.add(v & 255);
+    for (let i = 0; i < CS * CS; i++) expect(chunk(0, 0).blocks[i << 8]).toBe(B.ROOTROCK);
+    for (const id of [B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.MAGMA, B.TURF, B.WATER]) expect(seen.has(id), B.BLOCKS[id]!.key).toBe(true);
+  });
+  it('has every biome within a long walk', () => {
+    const seen = new Set<number>(), c = newColumn();
+    for (let z = -4000; z <= 4000; z += 80) for (let x = -4000; x <= 4000; x += 80) seen.add(terrain.sample(x, z, c).biome);
+    expect([...BIOME_NAMES.keys()].filter((b) => !seen.has(b)).map((b) => BIOME_NAMES[b])).toEqual([]);
+  });
+  it('has bees in some of its trees: every nest hangs on a trunk and has a free way out, also where chunks meet', { timeout: 30_000 }, () => {
+    let n = 0, edge = 0;
+    for (let cz = 3; cz <= 13; cz++) for (let cx = 16; cx <= 25; cx++) for (let i = 0; i < CS * CS; i++) for (let y = 60; y < 120; y++) {
+      const v = chunk(cx, cz).blocks[(i << 8) | y]!;
+      if ((v & 255) !== B.BEE_NEST) continue;
+      const x = cx * CS + (i & 31), z = cz * CS + (i >> 5), [dx, , dz] = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]][(v >> 8) & 3]! as [number, number, number], where = `${x} ${y} ${z}`;
+      expect(B.TREE_TRUNKS.has(at(x - dx, y, z - dz) & 255), where).toBe(true);
+      expect(B.SOLID[at(x + dx, y, z + dz) & 255], where).toBe(0);
+      expect(B.honeyIn(v), where).toBeLessThan(B.BRIM);
+      n++;
+      if (x >> 5 !== (x - dx) >> 5 || z >> 5 !== (z - dz) >> 5 || x >> 5 !== (x + dx) >> 5 || z >> 5 !== (z + dz) >> 5) edge++;
+    }
+    expect(n).toBeGreaterThan(5);
+    expect(edge).toBeLessThan(n);
+  });
+  it('grows whole trees: no crown hangs without its trunk, also where chunks meet', () => {
+    const N = 7 * CS, X0 = 7 * CS, Z0 = -4 * CS, seen = new Set<number>(), key = (x: number, y: number, z: number) => ((z * N + x) << 8) | y;
+    let crowns = 0;
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) for (let y = 60; y < 150; y++) {
+      if (!B.IS_LEAF[at(X0 + x, y, Z0 + z) & 255] || seen.has(key(x, y, z))) continue;
+      const todo = [[x, y, z] as const], first = `${X0 + x} ${y} ${Z0 + z}`;
+      let logs = 0, cut = false;
+      seen.add(key(x, y, z));
+      for (let c = todo.pop(); c; c = todo.pop()) for (let k = 0; k < 27; k++) {
+        const a = c[0] + (k % 3) - 1, b = c[1] + (Math.floor(k / 3) % 3) - 1, d = c[2] + Math.floor(k / 9) - 1;
+        if (a < 0 || d < 0 || a >= N || d >= N) { cut = true; continue; }
+        const id = at(X0 + a, b, Z0 + d) & 255;
+        if (B.BLOCKS[id]!.key.endsWith('_log')) logs++;
+        else if (B.IS_LEAF[id] && !seen.has(key(a, b, d))) { seen.add(key(a, b, d)); todo.push([a, b, d]); }
+      }
+      if (cut) continue; // goes on outside of what we look at
+      crowns++;
+      expect(logs, `leaves at ${first}`).toBeGreaterThan(0);
+    }
+    expect(crowns).toBeGreaterThan(50);
+  });
+  it('keeps lakes tight: water never hangs beside or above open air', () => {
+    let wet = 0;
+    for (let z = -96; z < 96; z++) for (let x = 192; x < 384; x++) for (let y = 20; y < 63; y++) {
+      if (at(x, y, z) !== B.WATER) continue;
+      wet++;
+      for (const [i, j, k] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]] as const) if (at(x + i, y + j, z + k) === 0) throw new Error(`open side at ${x + i},${y + j},${z + k}`);
+    }
+    expect(wet).toBeGreaterThan(1000);
+  });
+});
+
+// ------------------------------------------------------------------ light and meshes, on a hand made volume
+
+const H = 32, floorY = 8;
+const volume = (put: (set: (x: number, y: number, z: number, v: number) => void) => void) => {
+  const blocks = new Uint16Array(PW * PW * H);
+  const set = (x: number, y: number, z: number, v: number) => { blocks[((z + PAD) * PW + x + PAD) * H + y] = v; };
+  put(set);
+  return blocks;
+};
+const lit = (blocks: Uint16Array) => {
+  const n = PW * PW * H, sky = new Uint8Array(n), warm = new Uint8Array(n), cool = new Uint8Array(n);
+  floodLight(blocks, H, sky, warm, cool);
+  const read = (a: Uint8Array) => (x: number, y: number, z: number) => a[((z + PAD) * PW + x + PAD) * H + y]!;
+  return { sky: read(sky), warm: read(warm), cool: read(cool) };
+};
+const ground = (set: (x: number, y: number, z: number, v: number) => void) => { for (let z = -PAD; z < 32 + PAD; z++) for (let x = -PAD; x < 32 + PAD; x++) for (let y = 0; y <= floorY; y++) set(x, y, z, B.STONE); };
+
+describe('light', () => {
+  it('falls straight down and creeps under a roof', () => {
+    const l = lit(volume((set) => { ground(set); for (let z = 4; z <= 12; z++) for (let x = 4; x <= 12; x++) set(x, floorY + 3, z, B.STONE); }));
+    expect(l.sky(20, floorY + 1, 20)).toBe(15);
+    expect(l.sky(4, floorY + 1, 8)).toBe(14);
+    expect(l.sky(8, floorY + 1, 8)).toBe(10);
+    expect(l.sky(8, floorY, 8)).toBe(0);
+  });
+  it('spreads from a torch and stops at walls', () => {
+    const l = lit(volume((set) => { ground(set); set(8, floorY + 1, 8, B.TORCH); for (let y = 0; y < H; y++) for (let z = -PAD; z < 32 + PAD; z++) set(12, y, z, B.STONE); }));
+    const s = l.warm(8, floorY + 1, 8);
+    expect(s).toBeGreaterThan(12);
+    expect(l.warm(5, floorY + 1, 8)).toBe(s - 3);
+    expect(l.warm(8, floorY + 1, 11)).toBe(s - 3);
+    expect(l.warm(13, floorY + 1, 8)).toBe(0);
+  });
+});
+
+describe('light for whatever moves', () => {
+  /** Reads it the way World.lightAt does. */
+  const read = (put: (set: (x: number, y: number, z: number, v: number) => void) => void) => { const m = lightChunk({ blocks: volume(put), H }); return { m, at: (x: number, y: number, z: number) => { const i = ((z << 5) | x) * m.H + y, l = m.light[i]!; return { sky: l >> 4, warm: l & 15, cool: m.cool ? (m.cool[i >> 1]! >> ((i & 1) * 4)) & 15 : 0 }; } }; };
+  const cave = (set: (x: number, y: number, z: number, v: number) => void) => { ground(set); for (let z = -PAD; z < 32 + PAD; z++) for (let x = -PAD; x < 32 + PAD; x++) set(x, floorY + 5, z, B.STONE); };
+  it('keeps the blue of crystals apart from the glow of fires', () => {
+    const { at } = read((set) => { cave(set); set(5, floorY + 1, 5, B.TORCH); set(26, floorY + 1, 26, B.GLOWCRYSTAL); });
+    const near = at(6, floorY + 1, 5), blue = at(26, floorY + 1, 25), odd = at(26, floorY + 2, 25);
+    expect(near).toMatchObject({ sky: 0, cool: 0 }); expect(near.warm).toBeGreaterThan(11);
+    expect(blue).toMatchObject({ sky: 0, warm: 0 }); expect(blue.cool).toBeGreaterThan(8);
+    expect(odd.cool).toBe(blue.cool - 1); // two places share a byte
+  });
+  it('costs nothing extra where no crystal shines', () => {
+    expect(read((set) => { cave(set); set(5, floorY + 1, 5, B.TORCH); }).m.cool).toBeNull();
+  });
+});
+
+describe('meshes', () => {
+  const build = (put: (set: (x: number, y: number, z: number, v: number) => void) => void) => meshChunk({ blocks: volume(put), H, cx: 0, cz: 0, climate: new Uint8Array(CS * CS), seed: 1 });
+  it('contain only faces that can be seen', () => {
+    expect(build((set) => set(5, 10, 5, B.STONE)).solid.quads).toBe(6);
+    expect(build((set) => { set(5, 10, 5, B.STONE); set(6, 10, 5, B.STONE); }).solid.quads).toBe(10);
+    expect(build((set) => { for (let x = 4; x < 7; x++) for (let y = 9; y < 12; y++) for (let z = 4; z < 7; z++) set(x, y, z, B.STONE); }).solid.quads).toBe(54);
+  });
+  it('grow blades on turf, but not under another block', () => {
+    expect(build((set) => set(5, 10, 5, B.TURF)).grass.data.length).toBe(4);
+    expect(build((set) => { set(5, 10, 5, B.TURF); set(5, 11, 5, B.STONE); }).grass.data.length).toBe(0);
+  });
+  it('match along the border of two chunks', () => {
+    const mesh = (cx: number, cz: number) => { const n: GenResult[] = []; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n.push(chunk(cx + i, cz + j)); return meshChunk({ ...packVolume(n), cx, cz, climate: n[4]!.climate, seed: 7 }); };
+    const m = mesh(9, -2);
+    expect(m.solid.quads).toBeGreaterThan(1000);
+    expect(m.H).toBeLessThanOrEqual(WORLD_H);
+    expect(m.solid.pos.length).toBe(m.solid.quads * 16);
+  });
+});

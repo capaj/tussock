@@ -1,0 +1,148 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WebSocketServer } from 'ws';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stranger } from '../src/entity/look.ts';
+import { book, move, over, start, tear, ticket, type Ticket } from '../src/net/join.ts';
+import { Link, Refusal } from '../src/net/link.ts';
+import { DIALECT, type FromServer } from '../src/net/wire.ts';
+import { hire } from '../src/server/hire.ts';
+import { Realm } from '../src/server/realm.ts';
+import { Door, ageOf, siteOf } from '../src/server/web.ts';
+import { WorkerPool } from '../src/world/pool.ts';
+
+const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, String(v)); }, removeItem: (k: string) => { m.delete(k); } }; };
+/** A page at an address; `went` collects where it is sent, `shows` what is left in the address bar. */
+function page(address: string) {
+  const u = new URL(address), went: string[] = [], bar = { shows: u.pathname + u.search + u.hash };
+  vi.stubGlobal('location', { host: u.host, hash: u.hash, search: u.search, pathname: u.pathname, href: address, replace: (to: string) => { went.push(to); } });
+  vi.stubGlobal('history', { replaceState: (_: unknown, __: string, to: string) => { bar.shows = to; } });
+  return { went, bar, q: u.searchParams };
+}
+const fern: Ticket = { host: '192.168.1.20:4270', name: 'Fern', password: '' };
+
+describe('the way back into a game', () => {
+  beforeEach(() => { vi.stubGlobal('sessionStorage', store()); vi.stubGlobal('localStorage', store()); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('stays open until the player leaves, however often the page starts over', () => {
+    const { q } = page('http://192.168.1.20:4270/');
+    expect(ticket(q)).toBeNull();
+    book({ ...fern, back: true, tries: 1 });
+    for (let i = 0; i < 3; i++) expect(ticket(q)).toMatchObject({ ...fern, back: true, tries: 1 });
+    tear();
+    expect(ticket(q)).toBeNull();
+    sessionStorage.setItem('tussock.join', '{half');
+    expect(ticket(q)).toBeNull();
+  });
+  it('leads over the page of the server itself, with everything the player had typed', () => {
+    const t: Ticket = { host: 'box:4270', name: 'Bär & Co', password: 'über #1 &key=?+ %20', back: true, tries: 2, built: 1234 }, to = over(t);
+    // nothing secret in the part that browsers send along
+    expect(to.split('#')[0]).toBe('http://box:4270/?join=box%3A4270&name=B%C3%A4r+%26+Co');
+    const there = page(to);
+    expect(ticket(there.q)).toEqual(t);
+    expect(there.bar.shows).toBe('/'); // copied by somebody else, the address must not turn them into this player
+  });
+  it('believes nobody who sends players to a third place', () => {
+    const there = page('http://box:4270/?join=elsewhere:1&name=Fern#over&key=secret');
+    expect(ticket(there.q)).toMatchObject({ host: 'box:4270', name: 'Fern', password: 'secret', back: false, tries: 0 });
+  });
+  it('is the address, if that names a server', () => {
+    book(fern);
+    expect(ticket(page('http://localhost:5173/?join=box:4270&name=Moss').q)).toEqual({ host: 'box:4270', name: 'Moss', password: '' });
+    expect(ticket(page('http://localhost:5173/').q)).toEqual(fern);
+  });
+  it('starts the same page over if it is the right one, and otherwise goes to the one that is', () => {
+    const here = page('http://192.168.1.20:4270/?x=1');
+    move(fern);
+    expect(here.went).toEqual(['/']);
+    expect(ticket(here.q)).toEqual(fern);
+    const other = page('http://192.168.1.99:4270/');
+    move(fern);
+    expect(other.went).toEqual([over(fern)]);
+    expect(ticket(other.q)).toBeNull(); // whoever comes back to this page later has not asked for anything
+    start(fern);
+    expect(other.went.at(-1)).toBe('/');
+    expect(ticket(other.q)).toEqual(fern);
+    const plain = page('http://box/'); // port 80 does not show in addresses
+    move({ ...fern, host: 'box:80' });
+    expect(plain.went).toEqual(['/']);
+  });
+});
+
+describe('the door of a server', () => {
+  const BUILT = 1700000000000;
+  let dir = '', pool: WorkerPool, realm: Realm, door: Door, at = '';
+  const say = (hello: Record<string, unknown>) => new Promise<FromServer>((ok, bad) => {
+    const ws = new WebSocket(`ws://${at}/play`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => ws.send(JSON.stringify(['hello', { dialect: DIALECT, name: 'Fern', password: 'moss', me: 'a', ...hello }]));
+    ws.onmessage = (e) => { if (typeof e.data !== 'string') return; ok(JSON.parse(e.data as string) as FromServer); ws.close(); };
+    ws.onerror = () => bad(new Error('no line'));
+  });
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'tussock-'));
+    await mkdir(join(dir, 'assets'));
+    await writeFile(join(dir, 'index.html'), `<meta name="built" content="${BUILT}"><script src="./assets/a-1.js"></script>`);
+    await writeFile(join(dir, 'assets', 'a-1.js'), 'console.log(1)');
+    await writeFile(join(dir, 'grass.bin'), 'green');
+    await writeFile(join(dir, 'late.bin'), 'asked for late');
+    pool = new WorkerPool(1, () => hire());
+    realm = new Realm(pool, { name: 'Testing', seed: 7, mode: 'survival', peaceful: true, duel: true, most: 4 });
+    const site = await siteOf(dir);
+    door = new Door(realm, site, 'moss', () => ({ servers: [] }), await ageOf(site));
+    await door.listen(0);
+    at = `127.0.0.1:${(door.http.address() as AddressInfo).port}`;
+  });
+  afterAll(async () => { door.close(); pool.dispose(); await rm(dir, { recursive: true, force: true }); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('sends no file twice to a browser that still has it', async () => {
+    const first = await fetch(`http://${at}/grass.bin`), tag = first.headers.get('etag')!;
+    expect([first.status, await first.text(), first.headers.get('cache-control')]).toEqual([200, 'green', 'no-cache']);
+    const again = await fetch(`http://${at}/grass.bin`, { headers: { 'if-none-match': tag } });
+    expect([again.status, await again.text(), again.headers.get('etag')]).toEqual([304, '', tag]);
+    expect((await fetch(`http://${at}/grass.bin`, { headers: { 'if-none-match': '"of old"' } })).status).toBe(200);
+    expect((await fetch(`http://${at}/`)).headers.get('etag')).not.toBe(tag);
+    expect((await fetch(`http://${at}/assets/a-1.js`)).headers.get('cache-control')).toMatch(/immutable/);
+    const head = await fetch(`http://${at}/`, { method: 'HEAD' }); // the question a waiting page asks
+    expect([head.status, await head.text()]).toEqual([200, '']);
+  });
+  it('goes on with the files it started with while the next version is built into the same folder', async () => {
+    await rm(join(dir, 'late.bin'));
+    await writeFile(join(dir, 'assets', 'a-1.js'), 'console.log(2)');
+    const [late, js] = await Promise.all(['late.bin', 'assets/a-1.js'].map((f) => fetch(`http://${at}/${f}`)));
+    expect([late!.status, await late!.text(), await js!.text()]).toEqual([200, 'asked for late', 'console.log(1)']);
+  });
+  it('sends pages of another version, and older ones of its own, to fetch the right one', async () => {
+    expect(await say({ dialect: 'before' })).toEqual(['no', expect.stringMatching(/^This server runs another version/), 'version']);
+    expect(await say({ built: BUILT - 1 })).toEqual(['no', expect.stringMatching(/newer version/), 'version']);
+    expect(await say({ built: BUILT - 1, password: 'wrong' })).toHaveLength(3); // first the right page, then the rest
+    expect(realm.guests.size).toBe(0);
+  });
+  it('lets in pages as new as its own or newer, and those that do not know how new they are', async () => {
+    for (const built of [BUILT, BUILT + 1, 0, undefined, 'yesterday']) expect((await say({ built }))[0], String(built)).toBe('welcome');
+  });
+  it('says only once and for all why somebody else may not come in', async () => {
+    expect(await say({ password: 'wrong' })).toEqual(['no', 'That is not the password']);
+    expect(await say({ name: '#!' })).toHaveLength(2);
+  });
+  it('tells a player on the way in what to do about a refusal', async () => {
+    vi.stubGlobal('document', { querySelector: () => ({ content: String(BUILT - 5) }) });
+    const why = (host: string, password = 'moss') => Link.open(host, 'Fern', password, { look: stranger(0), since: 0 }, () => {}).then(() => 'in', (e: unknown) => { expect(e).toBeInstanceOf(Refusal); return (e as Refusal).kind; });
+    expect(await why(at)).toBe('version');
+    vi.stubGlobal('document', { querySelector: () => null });
+    expect(await why(at, 'wrong')).toBe('no');
+    expect(await why('127.0.0.1:1')).toBe('away');
+    expect(await why('not an address')).toBe('no');
+    // servers from before there was a third word, and one that stops while somebody is coming in
+    const old = new WebSocketServer({ port: 0 }), stops = new WebSocketServer({ port: 0 }), port = (s: WebSocketServer) => (s.address() as AddressInfo).port;
+    old.on('connection', (ws) => ws.on('message', () => ws.send(JSON.stringify(['no', 'This server runs another version of the game. Open its own address in the browser instead']))));
+    stops.on('connection', (ws) => ws.on('message', () => ws.close(1001, 'The server has stopped')));
+    expect(await why(`127.0.0.1:${port(old)}`)).toBe('version');
+    expect(await why(`127.0.0.1:${port(stops)}`)).toBe('away');
+    old.close(); stops.close();
+  });
+});

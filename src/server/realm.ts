@@ -1,0 +1,524 @@
+import { CLOTHS, COLOURS, pack, stranger, unpack, type Look } from '../entity/look.ts';
+import { costs, type Mob } from '../entity/mobs.ts';
+import { Ride, Rides, STEED, Steed, isRide, type RideSave } from '../entity/rides.ts';
+import { Post, SNAP, isPost, type End } from '../entity/tethers.ts';
+import { Things, lobbed, picked, reaches, thrown, within, type DropSave, type Shot } from '../entity/things.ts';
+import { bundle, portion, stow, type Slot } from '../game/inventory.ts';
+import { ITEMS, hangs, hatches, item } from '../game/items.ts';
+import type { Mode, PlayerSave } from '../game/player.ts';
+import { EFFECT, type Brew } from '../game/potions.ts';
+import { beside } from '../game/landing.ts';
+import { sense } from '../game/physics.ts';
+import { isRail } from '../game/rails.ts';
+import { proper as decent, runic } from '../game/runes.ts';
+import { BOXES, hold, pos, wording, type SimSave } from '../game/sim.ts';
+import { vista } from '../game/spawn.ts';
+import { clamp } from '../core/math.ts';
+import { DAY, Stage, type Fx, type Noises, type Person } from '../game/stage.ts';
+import { priced } from '../game/trades.ts';
+import { ABSENT, AUDIO, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
+import * as B from '../world/blocks.ts';
+import { cidx } from '../world/gen/generate.ts';
+import type { WorkerPool } from '../world/pool.ts';
+import { World, chunkKey } from '../world/world.ts';
+import { Guest, num, proper, spot, tidy, triple, voxelOk, whole, type Line } from './guest.ts';
+
+export interface RealmSave {
+  name: string; seed: number; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
+  sim: Omit<SimSave, 'time'>; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; slept?: [string, number][];
+}
+/** What somebody who knocks says about their looks. */
+export interface Likeness { look?: unknown; since?: unknown }
+export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; most: number }
+
+const HEAR = 64, REACH = 3; // chunks kept awake around everybody, in each direction
+/** Voices that carry over whole valleys, and effects that are seen from a little farther away. */
+const VAST = new Set<unknown>(['dragon', 'barrow_king']), WIDE = new Set(['blast', 'breath', 'mist']);
+const NUMBERS = 250, EVER = 1e14;
+const nameless = (n: string) => n.toLowerCase();
+
+/** Arrows need the permission of the house to hurt a fellow player. */
+class HouseThings extends Things {
+  protected override wound(who: Person, a: Shot, amount: number, from: [number, number]) {
+    if (a.by instanceof Guest) { if ((this.game as Realm).duel) { who.hurt(amount, a.by === who ? 'their own arrow' : `an arrow from ${a.by.name}`, { from, push: a.push ?? 0.35, kind: 'arrow', ...(a.fire ? { fire: a.fire } : {}) }); (this.game as Realm).feud(a.by, who as Guest); } } else super.wound(who, a, amount, from);
+  }
+  protected override touches(who: Person, a: Shot, brew: Brew) { return !EFFECT[brew.effect].bad || !(a.by instanceof Guest) || a.by === who || (this.game as Realm).duel; }
+  /** Every screen shows how a piston moves a block, and moves whoever stands on it. */
+  override slide(x: number, y: number, z: number, v: number, d: number) { super.slide(x, y, z, v, d); (this.game as Realm).nearby(x, z, ['slide', x, y, z, v, d]); }
+}
+/** Whoever sits at the oars, or in the saddle, moves the boat or the animal on their own computer. */
+class HouseRides extends Rides {
+  override guide(m: Mob) {
+    const who = m.rider, s = who instanceof Guest ? who.state : null, b = m.body;
+    if (!who || !s || s.ride !== m.seat.id) { m.drive(null); return; }
+    this.trail(m, who, s.turn);
+    b.onGround = s.grounded;
+    b.landed = b.onGround ? b.fallen : 0;
+    b.fallen = b.onGround || b.wet > 0.2 ? 0 : b.fallen + Math.max(0, b.py - b.y);
+    sense(this.game.get, b, 0);
+  }
+  protected override helmed(r: Ride): boolean {
+    const who = r.riders[0], s = who instanceof Guest ? who.state : null, { m } = r;
+    if (!who || !s || s.ride !== r.id) return false;
+    this.follow(r, who, s.turn);
+    m.vx = m.x - m.px; m.vz = m.z - m.pz; m.vy = 0;
+    r.row[0] = Math.max(-1, Math.min(1, s.push + s.side)); r.row[1] = Math.max(-1, Math.min(1, s.push - s.side));
+    return true;
+  }
+}
+
+/** The world as the server keeps it: everything that is shared happens here, for up to 32 people. */
+export class Realm extends Stage {
+  readonly name: string;
+  readonly mode: Mode;
+  readonly duel: boolean;
+  readonly most: number;
+  readonly spawn: [number, number, number, number];
+  /** Everybody connected, and among them those whose world is on screen. */
+  readonly guests = new Map<number, Guest>();
+  people: Guest[] = [];
+  readonly belongings = new Map<string, PlayerSave>();
+  readonly fx: Fx;
+  readonly audio: Noises;
+  log: (text: string) => void = () => {};
+  onLeave: () => void = () => {};
+  /** Set while something happens that the people themselves already show each other. */
+  private hush = false;
+  private readonly sets = new Map<number, [number, number, number]>();
+  /** Everybody keeps their number for as long as this world lasts. */
+  private readonly numbers = new Map<string, number>();
+  /** What everybody looks like who was ever here, and when they chose that, by the clock of their own computer. */
+  private readonly looks = new Map<string, { look: Look; since: number }>();
+  private asleep = '';
+  private readonly pen = new Pen();
+  private readonly out = new Pen();
+  /** Traffic so far, for the curious. */
+  sent = 0;
+
+  constructor(pool: WorkerPool, o: RealmOptions, spawn?: Realm['spawn']) {
+    const world = new World(o.seed, pool);
+    super(world);
+    this.name = o.name; this.mode = o.mode; this.peaceful = o.peaceful; this.duel = o.duel; this.most = Math.min(MOST_PEOPLE, Math.max(1, o.most));
+    this.things = new HouseThings(this);
+    this.rides = new HouseRides(this);
+    this.fx = this.relay<Fx>('fx', FX);
+    this.audio = this.relay<Noises>('audio', AUDIO);
+    world.dark = true;
+    world.onBlock = (x, y, z, now, before) => { this.sim.changed(x, y, z, now, before); this.sets.set(pos(x, y, z), [x, y, z]); };
+    world.onChunk = (c) => { this.mobs.arrive(c); this.sim.arrive(c); };
+    if (spawn) this.spawn = spawn; else { const v = vista(world.terrain); this.spawn = [v.x + 0.5, v.y, v.z + 0.5, v.yaw]; }
+  }
+  get creative() { return this.mode === 'creative'; }
+
+  // ------------------------------------------------------------ telling people
+
+  private relay<T>(what: 'fx' | 'audio', names: Record<string, number>): T {
+    return Object.fromEntries(Object.keys(names).map((k) => [k, (...a: unknown[]) => { if (!this.hush) this.spread(what, k, a, null); }])) as T;
+  }
+  /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
+  private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
+    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : typeof args[0] === 'string' && args[0].startsWith('horn') ? HEAR * 5 : HEAR;
+    let text = '';
+    for (const g of this.people) if (g !== but && Math.abs(g.body.x - x) < far && Math.abs(g.body.z - z) < far) g.line.send((text ||= JSON.stringify([what, name, ...args])));
+  }
+  /** Tells everybody who is close to a spot. */
+  nearby(x: number, z: number, m: FromServer) { let text = ''; for (const g of this.people) if (Math.abs(g.body.x - x) < 160 && Math.abs(g.body.z - z) < 160) g.line.send((text ||= JSON.stringify(m))); }
+  override hung(x: number, y: number, z: number) { this.shout(['fire', x, y, z, (this.sim.fires.get(pos(x, y, z)) ?? []).map((r) => r.key)]); }
+  shout(m: FromServer, but: Guest | null = null) { const text = JSON.stringify(m); for (const g of this.guests.values()) if (g !== but) g.line.send(text); }
+
+  // ------------------------------------------------------------ coming and going
+
+  /**
+   * Lets somebody in, or says why not. A computer whose battery died never says goodbye, so its place still looks taken when
+   * the player comes back: the same browser gets it at once, any other as soon as the old line turns out to be dead.
+   */
+  async admit(name: string, line: Line, like: Likeness = {}): Promise<Guest | string> {
+    const same = this.called(name);
+    if (same && !(line.me && same.line.me === line.me) && (await same.line.probe())) return `Somebody called ${same.name} is already here`;
+    const now = this.called(name); // somebody may have come in meanwhile
+    if (now && now !== same) return `Somebody called ${now.name} is already here`;
+    if (now) this.leave(now, 'You came in from somewhere else');
+    return this.guests.size >= this.most ? 'The server is full' : this.enter(name, line, like); // nothing may come between the check and this
+  }
+  called(name: string): Guest | undefined { return [...this.guests.values()].find((g) => nameless(g.name) === nameless(name)); }
+  enter(name: string, line: Line, like: Likeness = {}): Guest {
+    const id = this.number(nameless(name));
+    const you = this.belongings.get(nameless(name)) ?? null, g = new Guest(id, name, line, this.creative, you, this.spawn), { look, since } = this.dress(nameless(name), id, like);
+    g.look = look;
+    this.shout(['join', id, name, pack(look)]);
+    this.guests.set(id, g);
+    const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
+      id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
+      clock: this.clock, days: this.days, you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
+    };
+    g.tell(['welcome', w]);
+    line.send(putEdits(this.world.edits));
+    this.log(`${name} joined (${this.guests.size} of ${this.most})`);
+    return g;
+  }
+  private number(name: string): number {
+    const had = this.numbers.get(name);
+    if (had && !this.guests.has(had)) return had;
+    const kept = new Set(this.numbers.values()), spare = Array.from({ length: NUMBERS }, (_, i) => i + 1).filter((n) => !this.guests.has(n)), n = spare.find((k) => !kept.has(k)) ?? spare[0]!;
+    this.numbers.set(name, n);
+    return n;
+  }
+  /**
+   * What somebody looks like in here: whatever they chose last, on whichever computer that was. Whoever never chose keeps the first look they
+   * came with, in a jumper of a colour that nobody here wears yet, if there is any left.
+   */
+  private dress(name: string, id: number, like: Likeness): { look: Look; since: number } {
+    const kept = this.looks.get(name), since = whole(like.since, 1, EVER) ? like.since : 0;
+    if (kept && kept.since >= since) return kept;
+    const look = unpack(like.look, stranger(id - 1)), own = (id - 1) % COLOURS, worn = new Set([...this.guests.values()].map((g) => g.look.top)), made = { look, since };
+    if (!since) look.top = worn.has(own) ? CLOTHS.findIndex((_, i) => i < COLOURS && !worn.has(i)) : own;
+    if (look.top < 0) look.top = own;
+    this.looks.set(name, made);
+    return made;
+  }
+  leave(g: Guest, why = '') {
+    if (this.guests.get(g.id) !== g) return;
+    this.guests.delete(g.id);
+    this.people = this.people.filter((p) => p !== g);
+    this.store(g);
+    this.rides.alight(g);
+    for (const m of this.mobs.list) if (m.foe === g) { m.foe = null; m.anger = 0; }
+    this.shout(['leave', g.id]);
+    g.line.close(why);
+    this.onLeave();
+    this.log(`${g.name} left${why ? `: ${why}` : ''} (${this.guests.size} of ${this.most})`);
+  }
+  /** The place comes from the last report, which is newer than the belongings. */
+  private store(g: Guest) {
+    const s = g.belongings, b = g.body;
+    if (!s) return;
+    if (g.state && !g.dead && s.health > 0) { const r = this.rides.of(g); s.x = b.x; s.y = r instanceof Ride ? r.m.y + 0.65 : r ? r.m.y + 0.05 : b.y; s.z = b.z; s.yaw = g.state.yaw; s.pitch = g.state.pitch; s.flying = this.creative && g.state.flying; }
+    this.belongings.set(nameless(g.name), s);
+  }
+
+  // ------------------------------------------------------------ listening
+
+  hear(g: Guest, data: string | Uint8Array) {
+    g.heard = Date.now();
+    if (++g.messages > 1500) { this.leave(g, 'Too much at once'); return; }
+    if (typeof data !== 'string') { const e = new Eye(data); if (data.byteLength === PERSON + 1 && e.u8() === STATE) g.moved(getPerson(e)); return; }
+    let m: unknown;
+    try { m = JSON.parse(data); } catch { return; }
+    if (!Array.isArray(m)) return;
+    this.handle(g, m as unknown as FromClient);
+  }
+  private handle(g: Guest, m: FromClient) {
+    switch (m[0]) {
+      case 'here': if (!g.here) { g.here = true; this.people = [...this.people, g]; } return;
+      case 'look': {
+        // chosen this very moment, so it counts, even if the clock of that computer is slow
+        const before = this.looks.get(nameless(g.name))?.since ?? 0, look = unpack(m[1], g.look);
+        g.look = look;
+        this.looks.set(nameless(g.name), { look, since: Math.max(whole(m[2], 1, EVER) ? m[2] : 1, before + 1) });
+        this.shout(['look', g.id, pack(look)], g);
+        return;
+      }
+      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'sign':
+        if (m[0] === 'open' && BOXES[m[1]] === -1) { const r = this.carrier(g, m[2]); if (r?.slots && hold(r.kind) === m[1]) { g.view = { kind: m[1], x: r.id, y: -1, z: 0, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); } return; }
+        // in order, and only once that part of the world is there
+        if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
+        return;
+      case 'drop': {
+        const [, s, at, push, wait] = m;
+        if (!Array.isArray(s) || !ITEMS.has(s[0]) || !whole(s[1], 1, item(s[0]).stack) || !whole(s[2], 0, 65535) || !triple(at) || (push !== null && !triple(push, 4)) || !whole(wait, 0, 100) || !g.near(...at, 16)) return;
+        this.things.drop(...at, bundle(s[0], s[1], s[2], decent(s[3])), push ?? undefined, wait);
+        return;
+      }
+      case 'shoot': {
+        const [, at, v, damage, keep, fire, push] = m;
+        if (triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at)) this.things.shoot({ kind: 'arrow', x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g, damage: Math.abs(damage), keep: keep === true, push: Math.abs(push), ...(fire ? { fire } : {}) });
+        return;
+      }
+      case 'lob': { const [, at, v, key, wear, lore] = m; if (triple(at) && triple(v, 4) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at)) this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }); return; }
+      case 'hatch': {
+        const [, key, at, coat, young] = m, egg = typeof key === 'string' && key.startsWith('egg_');
+        if (typeof key !== 'string' || !hatches(key) || !triple(at) || !whole(coat, 0, 64) || g.dead || !g.near(...at) || (egg && !this.creative) || this.mobs.list.length > 1200) return;
+        this.hatch(key, at, coat, young === true);
+        return;
+      }
+      case 'shed': { const [, at, n] = m; if (triple(at) && whole(n, 1, 100) && g.near(...at, 16)) this.things.shed(...at, n); return; }
+      case 'hit': {
+        const [, who, id, amount, push, fire, spoils] = m, b = g.body;
+        if (!num(amount, 60) || amount <= 0 || !num(push, 3) || !whole(fire, 0, 400) || !whole(spoils, 0, 3) || g.dead) return;
+        if (who === 'mob') { const q = this.mob(id); if (q && g.near(q.body.x, q.body.y, q.body.z, q.spec.boss ? 14 : 10)) q.hurt(amount, g, [b.x, b.z], push, { fire, spoils }); return; }
+        if (who === 'shot') { const a = this.things.shots.find((q) => q.id === id); if (a && g.near(a.x, a.y, a.z)) this.things.bat(a, g, g.gaze); return; }
+        if (who === 'ride') { const r = this.ride(g, id); if (r) this.rides.strike(r, amount, g); return; }
+        const p = this.guests.get(id);
+        if (this.duel && p && p !== g && g.near(p.body.x, p.body.y, p.body.z)) { this.feud(g, p); p.hurt(amount, g.name, { from: [b.x, b.z], push, ...(fire ? { fire } : {}) }); }
+        return;
+      }
+      case 'offer': {
+        const [, id, key, what] = m, q = this.mob(id), s = key ? { key, n: 1 } : null;
+        if (key !== '' && !ITEMS.has(key)) return;
+        // only what they meant: since they saw it, it may have been won over, sheared or fed
+        const done = q && !g.dead && g.near(q.body.x, q.body.y, q.body.z) && q.accepts(s, g) === what && q.offer(s, g);
+        if (!done && s && !this.creative && costs(what, key) === 'one') g.tell(['give', key, 1, 0, false]);
+        return;
+      }
+      case 'trade': {
+        const [, id, i, n] = m, q = this.mob(id), t = whole(i, 0, 15) && whole(n, 1, 64) ? q?.wit?.wares[i] : undefined;
+        if (!q || !t) return;
+        const price = priced(t, q.collar), rest = n - (!g.dead && g.near(q.body.x, q.body.y, q.body.z) ? q.wit!.deal(i, g, n) : 0);
+        if (!rest) return;
+        // somebody was quicker, or they have had enough: what was paid goes back, and so does what it brought
+        if (!this.creative) for (const s of price) g.tell(['give', s.key, s.n * rest, 0, false]);
+        g.tell(['owe', t.get.key, t.get.n * rest, t.get.wear ?? 0, t.get.lore ?? '']);
+        return;
+      }
+      case 'hitch': {
+        const [, to, x, y, z, key, paid] = m, e: Mob | Ride | Post | undefined = to === 'mob' ? this.mob(x) : to === 'ride' ? this.ride(g, x) : spot(x, y, z) && isPost(this.get(x, y, z)) ? new Post(x, y, z) : undefined, at = e && this.tethers.place(e);
+        const done = e && at && !g.dead && g.near(at.x, at.y, at.z) && (key === '' || ITEMS.has(key)) ? this.tethers.use(g, e, key || null) : null;
+        if (paid === true && !this.creative && done !== 'lead' && done !== 'start') g.tell(['give', 'rope', 1, 0, false]); // somebody was quicker
+        return;
+      }
+      case 'ride': { if (whole(m[1], STEED, STEED * 2)) { const q = this.mob(m[1] - STEED); if (q && !g.dead && g.near(q.body.x, q.body.y, q.body.z) && q.accepts(null, g) === 'mount') this.rides.mount(q.seat, g); return; } const r = this.ride(g, m[1]); if (r) this.rides.mount(r, g); return; }
+      case 'alight': this.rides.alight(g); return;
+      case 'stoke': { const r = this.ride(g, m[1]); if (r?.kind === 'kiln_cart' || r?.kind === 'keg_cart') this.rides.stoke(r, g.body); return; }
+      case 'launch': {
+        const [, key, x, y, z, yaw] = m, boat = typeof key === 'string' && key.endsWith('_boat');
+        if (typeof key !== 'string' || !isRide(key) || !num(x) || !num(y, 300) || !num(z) || !num(yaw) || !g.near(x, y, z) || this.rides.list.length > 600) return;
+        if (!boat && !isRail(this.get(Math.floor(x), Math.floor(y), Math.floor(z)))) { g.tell(['give', key, 1, 0, false]); return; }
+        this.rides.launch(key, x, y, z, yaw);
+        return;
+      }
+      case 'take': {
+        const d = this.things.drops.find((q) => q.id === m[1]);
+        if (!d || d.taken >= 0 || d.wait > 0 || !whole(m[2], 1, 1024) || !(reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, 5))) return;
+        const n = Math.min(m[2], d.s.n);
+        g.tell(['give', d.s.key, n, d.s.wear ?? 0, true, d.s.lore ?? '']);
+        if (n === d.s.n) { d.taken = 0; d.by = g; } else d.s.n -= n;
+        return;
+      }
+      case 'pluck': {
+        const i = this.things.shots.findIndex((q) => q.id === m[1]), a = this.things.shots[i];
+        if (!a || !a.stuck || !a.keep || !(within(a, g) || g.near(a.x, a.y, a.z, 5))) return;
+        this.things.shots.splice(i, 1);
+        { const s = picked(a); g.tell(['give', s.key, 1, s.wear ?? 0, true, s.lore ?? '']); }
+        return;
+      }
+      case 'shift': if (whole(m[1], 0, 1e12) && Array.isArray(m[2]) && m[2].length <= 64) this.shift(g, m[1], m[2]); return;
+      case 'shut': g.view = null; return;
+      case 'visit': { const to = this.guests.get(m[1]); if (to && to !== g && g.here && !g.dead && this.tick - g.went >= 10) this.visit(g, to); return; }
+      case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
+      case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
+      case 'died': { const cause = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').slice(0, 60) : 'something'; this.shout(['say', null, `${g.name} fell. Undone by ${cause}`]); this.log(`${g.name} fell. Undone by ${cause}`); return; }
+      case 'keep': { const s = tidy(m[1]); if (s) { g.belongings = s; this.store(g); } return; }
+    }
+  }
+  /** A boat or cart within reach. */
+  private ride(g: Guest, id: unknown): Ride | undefined { const r = this.rides.list.find((q) => q.id === id); return r && !g.dead && g.near(r.m.x, r.m.y, r.m.z) ? r : undefined; }
+  /** The same, or an animal with crates on its back. */
+  private carrier(g: Guest, id: unknown): Ride | Steed | undefined { const r = typeof id === 'number' ? this.rides.bearer(id) : undefined; return r && !g.dead && g.near(r.m.x, r.m.y, r.m.z) ? r : undefined; }
+  private mob(id: unknown): Mob | undefined { return this.mobs.list.find((q) => q.id === id && !q.dead); }
+  /** Brings somebody to somebody else, also when those are on such a way themselves. What they rode or led stays where it is. */
+  private visit(g: Guest, to: Guest) {
+    const s = to.state;
+    if (!to.here || !s || s.dead) { g.tell(['say', null, s?.dead ? `${to.name} has just fallen. Try again in a moment` : `${to.name} is still on the way here`]); return; }
+    const goal = this.tick - to.went < 60 ? to.goal : null, b = goal ?? to.body, flying = goal?.flying ?? (this.creative && s.flying), host = { x: b.x, y: b.y, z: b.z, yaw: goal?.yaw ?? s.yaw, flying };
+    const at = s.climbing && !goal ? null : beside(this.get, host, this.people.filter((p) => p !== g && p !== to).map((p) => p.body)), [x, y, z] = at ?? [b.x, b.y, b.z], yaw = at ? Math.atan2(x - b.x, z - b.z) : host.yaw;
+    this.rides.alight(g);
+    const ropes = Math.hypot(x - g.body.x, y - g.body.y, z - g.body.z) > SNAP - 3 ? this.tethers.part(g) : 0;
+    if (ropes && !this.creative) g.tell(['give', 'rope', ropes, 0, false]);
+    g.went = this.tick;
+    g.goal = { x, y, z, yaw, flying };
+    g.tell(['whisk', x, y, z, yaw, flying, to.name]);
+    to.tell(['say', null, `${g.name} came to you`]);
+    this.log(`${g.name} went to ${to.name}`);
+  }
+  /** Wolves take sides when people fight. */
+  feud(a: Guest, b: Guest) { this.mobs.rally(a, b); this.mobs.rally(b, a); }
+
+  /** Does something to a block for somebody. Returns false when that place is not loaded yet; `anyway` settles it regardless. */
+  private act(g: Guest, m: FromClient, anyway: boolean): boolean {
+    const own = m[0] === 'break' || m[0] === 'set', [x, y, z] = (own ? m.slice(2, 5) : m[0] === 'open' ? m.slice(2, 5) : m.slice(1, 4)) as [number, number, number];
+    if (!spot(x, y, z)) return true;
+    const loaded = this.world.loaded(x, z);
+    if (!loaded && !anyway) return false;
+    const near = g.near(x, y, z, 12), v = this.get(x, y, z);
+    if (m[0] === 'break' || m[0] === 'set') {
+      if (!whole(m[1], 0, 1e12)) return true;
+      g.ack = Math.max(g.ack, m[1]);
+      g.fix.set(pos(x, y, z), [x, y, z]);
+    }
+    this.hush = true;
+    if (m[0] === 'break') { if (near && loaded && (v & 255) === m[5]) this.breakBlock(x, y, z, breaking(whole(m[6], 0, 6) && !this.creative ? m[6] : 0)); }
+    else if (m[0] === 'set') {
+      const to = m[5], before = m[6];
+      if (near && voxelOk(to) && voxelOk(before)) {
+        if (!loaded) { if (this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
+        else if ((v & 255) === (before & 255)) { this.world.set(x, y, z, to); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255); }
+      }
+    }
+    this.hush = false;
+    if (m[0] === 'feed' && near && loaded) this.sim.nourish(x, y, z);
+    if (m[0] === 'spark' && near && loaded) this.sim.machines.ignite(x, y, z);
+    if (m[0] === 'hang' && near && loaded && typeof m[4] === 'string' && ITEMS.has(m[4]) && hangs(m[4]) && !this.sim.hang(x, y, z, m[4])) g.tell(['give', m[4], 1, 0, false]); // somebody was quicker
+    if (m[0] === 'sign' && near && loaded && (v & 255) === B.SIGN && typeof m[4] === 'string') { const text = wording(m[4]); this.sim.signs.set(pos(x, y, z), text); this.shout(['sign', x, y, z, text]); }
+    if (m[0] === 'open' && near && loaded) {
+      const kind = m[1];
+      if ((v & 255) === BOXES[kind]) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); }
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------ crates and kilns
+
+  private slots(g: Guest): Slot[] | null {
+    const v = g.view;
+    if (!v) return null;
+    const slots = this.sim.box(v.kind, [v.x, v.y, v.z]);
+    if (!slots) g.view = null;
+    return slots;
+  }
+  private show(g: Guest, always = false) {
+    const slots = this.slots(g), v = g.view;
+    if (!slots || !v) return;
+    const k = B.HEARTHS.has(BOXES[v.kind]) ? this.sim.kiln(v.x, v.y, v.z) : { burn: 0, burnMax: 0, cook: 0 }, seen = JSON.stringify([slots, Math.ceil(k.burn / 5), Math.ceil(k.cook / 5)]);
+    if (seen === v.shown && !always) return;
+    v.shown = seen;
+    g.tell(['box', v.seq, slots, k.burn, k.burnMax, k.cook]);
+  }
+  /** Somebody moved things. What does not add up any more, because others were quicker, is settled with them. */
+  private shift(g: Guest, seq: number, moves: readonly Shift[]) {
+    const slots = this.slots(g), v = g.view, crate = !!v && !B.HEARTHS.has(BOXES[v.kind]), kiln = slots && v && B.KILNS.has(BOXES[v.kind]) ? this.sim.kiln(v.x, v.y, v.z) : null;
+    const good = moves.filter((q) => Array.isArray(q) && whole(q[0], 0, (slots?.length ?? 27) - 1) && ITEMS.has(q[1]) && whole(q[2], 0, 65535) && whole(q[3], -64, 64) && q[3] !== 0);
+    for (const [i, key, wear, n, text] of good) if (n < 0) {
+      const s = slots?.[i], lore = decent(text) ?? '', k = s && s.key === key && (s.wear ?? 0) === wear && (s.lore ?? '') === lore ? Math.min(s.n, -n) : 0;
+      if (k && slots) { s!.n -= k; if (!s!.n) slots[i] = null; }
+      if (k && kiln?.xp && i === 2) { const xp = portion(kiln.xp); kiln.xp = 0; if (xp) g.learn(xp); }
+      if (k < -n) g.tell(['owe', key, -n - k, wear, lore]);
+    }
+    for (const [i, key, wear, n, text] of good) if (n > 0) {
+      const s = bundle(key, n, wear, decent(text));
+      let left = slots ? stow(slots, s, [i]) : n;
+      if (left && slots && crate) left = stow(slots, { ...s, n: left });
+      if (left) g.tell(['give', key, left, wear, false, s.lore ?? '']);
+    }
+    if (g.view) { g.view.seq = seq; this.show(g, true); }
+  }
+
+  // ------------------------------------------------------------ twenty times a second
+
+  /** Returns false when nobody is there and the world rests. */
+  step(): boolean {
+    this.world.pool.pump(8);
+    if (!this.people.length) { if (this.guests.size) this.flush(); return false; }
+    this.tick++;
+    this.clock++;
+    if (this.clock >= DAY) { this.clock -= DAY; this.days++; }
+    this.darken();
+    if (this.tick % 20 === 0) { for (const g of this.guests.values()) g.messages = 0; this.shout(['pings', [...this.guests.values()].flatMap((g) => [g.id, g.ping])]); }
+    if (this.tick % 5 === 1) this.wake();
+    for (const g of this.people) while (g.later.length) { const l = g.later[0]!; if (!this.act(g, l.m, this.tick - l.since > 200)) break; g.later.shift(); }
+    this.mobs.tick();
+    this.things.tick();
+    this.sim.tick();
+    this.tethers.tick();
+    this.rides.tick();
+    this.flock.tick();
+    this.night();
+    for (const g of this.people) if (g.view) this.show(g);
+    this.flush();
+    this.birds();
+    this.report();
+    return true;
+  }
+  /** Loads the surroundings of everybody and puts away what nobody is near to any more. */
+  private wake() {
+    const w = this.world, now = this.tick / 20, seen = new Set<number>();
+    w.crowd = this.people.map((p) => p.body);
+    for (const p of this.people) {
+      const cx = Math.floor(p.body.x) >> 5, cz = Math.floor(p.body.z) >> 5;
+      for (let j = -REACH; j <= REACH; j++) for (let i = -REACH; i <= REACH; i++) { const k = chunkKey(cx + i, cz + j); if (!seen.has(k)) { seen.add(k); w.ensureMesh(cx + i, cz + j, now); } }
+    }
+    // a dragon has its summit beneath it, no matter from how far away somebody watches it
+    for (const [x, z] of this.mobs.giants.homes()) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) w.ensureMesh((Math.floor(x) >> 5) + i, (Math.floor(z) >> 5) + j, now);
+    if (this.tick % 100 === 1) w.evict(now, 160, (c) => this.mobs.leave(c));
+  }
+  private night() {
+    let asleep = 0, ready = 0, alive = 0;
+    for (const g of this.people) { if (g.dead) continue; alive++; g.bed = g.state?.asleep ? g.bed + 1 : 0; if (g.bed) asleep++; if (g.bed >= 64) ready++; }
+    const needed = Math.max(1, Math.ceil(alive / 2)), key = asleep ? `${asleep}/${needed}` : '';
+    if (key !== this.asleep) { this.asleep = key; if (asleep) this.shout(['sleep', asleep, needed]); }
+    if (ready < needed) return;
+    if (this.clock > 200) this.days++;
+    this.clock = 60;
+    for (const g of this.people) { if (g.bed) this.rest(g); g.bed = 0; }
+    this.shout(['morning', this.days]);
+  }
+  /** Sends out what changed about the blocks. */
+  private flush() {
+    const all: number[] = [], value = (x: number, y: number, z: number) => (this.world.loaded(x, z) ? this.get(x, y, z) : this.world.edits.get(chunkKey(x >> 5, z >> 5))?.get(cidx(x & 31, y, z & 31)));
+    const add = (to: number[], [x, y, z]: [number, number, number]) => { const v = value(x, y, z); if (v !== undefined) to.push(x, y, z, v); };
+    for (const s of this.sets.values()) add(all, s);
+    for (const g of this.guests.values()) {
+      if (!all.length && !g.fix.size && g.told === g.ack) continue;
+      let list = all;
+      if (g.fix.size) { list = [...all]; for (const [k, s] of g.fix) if (!this.sets.has(k)) add(list, s); g.fix.clear(); }
+      g.told = g.ack;
+      g.tell(['sets', g.ack, list]);
+    }
+    this.sets.clear();
+  }
+  /** Tells everybody what the birds and insects around them are about to do, once for each thing they do. */
+  private birds() {
+    const { list } = this.flock, there = new Map(list.map((f) => [f.id, f]));
+    for (const g of this.people) {
+      if (g.line.backlog > 1e6) continue;
+      const news: FlierState[] = [], gone: number[] = [], b = g.body, off = (f: { x: number; z: number }) => Math.max(Math.abs(f.x - b.x), Math.abs(f.z - b.z));
+      for (const f of list) if (off(f) < f.wild.far + 10 && g.birds.get(f.id) !== f.news && news.length < 400) { g.birds.set(f.id, f.news); news.push(f); }
+      for (const id of g.birds.keys()) { const f = there.get(id); if (!f || off(f) > f.wild.far + 30) { g.birds.delete(id); gone.push(id); } }
+      if (!news.length && !gone.length) continue;
+      putFlock(this.out, this.tick, news, gone);
+      this.sent += this.out.at;
+      g.line.send(this.out.done());
+    }
+  }
+  /** Tells everybody where everything is, as far as it matters to them. */
+  private report() {
+    const p = this.pen, { drops, falling, shots, orbs } = this.things, owners = new Map([...this.guests.values()].map((g) => [nameless(g.name), g.id]));
+    const end = (e: End): EndState => (e instanceof Post ? { kind: 'post', x: e.x, y: e.y, z: e.z } : e instanceof Ride ? { kind: 'ride', id: e.id } : e instanceof Guest ? { kind: 'person', id: e.id } : { kind: 'mob', id: (e as Mob).id });
+    p.at = 0;
+    const mark = <T>(l: readonly T[], far: number | ((q: T) => number), size: number, at: (q: T) => { x: number; z: number }, put: (q: T) => void) => l.map((q) => { const { x, z } = at(q), from = p.at; put(q); return { x, z, from, far: typeof far === 'number' ? far : far(q), size }; });
+    const groups = [
+      mark(this.people.filter((g) => g.state), 1e9, PERSON, (g) => g.body, (g) => putPerson(p, g.state!)),
+      mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, begs: m.begs, mad: m.mad, laden: m.laden, packed: !!m.packs, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
+      mark(drops, 60, DROP, (d) => d.m, (d) => putDrop(p, { id: d.id, x: d.m.x, y: d.m.y, z: d.m.z, key: d.s.key, n: d.s.n, wear: d.s.wear ?? 0, age: d.age, seed: d.seed, ready: d.wait <= 0, lore: runic(d.s) ? 1 : d.s.lore ? 2 : 0, by: d.taken >= 0 && d.by instanceof Guest ? d.by.id : 0 })),
+      mark(falling, 120, FALL, (f) => f.m, (f) => putFall(p, { id: f.id, x: f.m.x, y: f.m.y, z: f.m.z, v: f.v })),
+      mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a)),
+      mark(this.rides.list, 128, RIDE, (r) => r.m, (r) => { const who = (i: number) => { const q = r.riders[i]; return q instanceof Guest ? q.id : 0; }; putRide(p, { id: r.id, kind: r.kind, x: r.m.x, y: r.m.y, z: r.m.z, yaw: r.yaw, pitch: r.pitch, shake: r.shake, lit: r.lit, riders: [who(0), who(1)], row: r.row }); }),
+      mark(orbs, 48, ORB, (o) => o.m, (o) => putOrb(p, { id: o.id, x: o.m.x, y: o.m.y, z: o.m.z, n: o.n })),
+      mark(this.tethers.list, 112, TETHER, (t) => this.tethers.place(t.a), (t) => putTether(p, { id: t.id, a: end(t.a), b: end(t.b) })),
+    ];
+    for (const g of this.people) {
+      if (g.line.backlog > 1e6) continue; // too slow to keep up; the next report says it all again
+      const o = this.out, b = g.body, mine = groups.map((l) => l.filter((r) => Math.abs(r.x - b.x) < r.far && Math.abs(r.z - b.z) < r.far));
+      o.at = 0;
+      putHead(o, this.tick, this.clock, this.days, mine.map((l) => l.length));
+      for (const l of mine) for (const r of l) o.copy(p, r.from, r.size);
+      this.sent += o.at;
+      g.line.send(o.done());
+    }
+  }
+
+  // ------------------------------------------------------------ keeping
+
+  save(): RealmSave {
+    for (const g of this.guests.values()) this.store(g);
+    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, spawn: this.spawn, sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
+  }
+  restore(s: RealmSave) {
+    this.clock = s.clock; this.days = s.days;
+    this.sim.restore(s.sim); this.mobs.restore(s.mobs); this.things.restore(s.drops); this.rides.restore(s.rides ?? []); this.tethers.restore(s.ropes ?? []);
+    for (const [name, v] of s.people) { const t = tidy(v); if (t) this.belongings.set(name, t); }
+    for (const [name, n] of s.numbers ?? []) if (whole(n, 1, NUMBERS)) this.numbers.set(name, n);
+    for (const name of this.belongings.keys()) this.number(name); // from before numbers were kept
+    for (const [name, day] of s.slept ?? []) if (typeof name === 'string' && whole(day, 0, 1e9)) this.slept.set(name, day);
+    for (const [name, look, since] of s.looks ?? []) if (typeof name === 'string') this.looks.set(name, { look: unpack(look), since: whole(since, 0, EVER) ? since : 0 });
+  }
+}

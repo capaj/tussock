@@ -1,0 +1,161 @@
+import { hash3, smoothstep } from '../core/math.ts';
+import { mat } from '../data/materials.ts';
+import * as B from './blocks.ts';
+import { climateByte, strata } from './gen/generate.ts';
+import { Biome, SEA, newColumn, type Terrain } from './gen/terrain.ts';
+import { TREE_CELL, TREE_LEAF, TreeKind, newSite, treeShape, treeSite } from './gen/trees.ts';
+import { BIT, DIRS, TAN, packFace, type QuadMesh } from './mesher.ts';
+
+export const LOD_CELLS = 32;
+export interface LodResult { solid: QuadMesh; fluid: QuadMesh; yMin: number; yMax: number }
+
+/** Tree crowns reach across tile borders, so x and z are stored one whole tile (32 cells) to the positive side. */
+const LOD_BIAS = LOD_CELLS * 128;
+const M = LOD_CELLS + 4; // two cells of border for slopes and horizon shading
+const DIRT = mat('dirt');
+let cap = 16384;
+let pos = new Uint16Array(cap * 16), face = new Uint32Array(cap * 4), light = new Uint8Array(cap * 16), extra = new Uint8Array(cap * 16), nq = 0;
+
+function reserve() {
+  if (nq < cap) return;
+  cap *= 2;
+  const p = new Uint16Array(cap * 16), f = new Uint32Array(cap * 4), l = new Uint8Array(cap * 16), e = new Uint8Array(cap * 16);
+  p.set(pos); f.set(face); l.set(light); e.set(extra);
+  pos = p; face = f; light = l; extra = e;
+}
+const cut = (): QuadMesh => ({ pos: pos.slice(0, nq * 16), face: face.slice(0, nq * 4), light: light.slice(0, nq * 16), extra: extra.slice(0, nq * 16), quads: nq });
+const u8 = (x: number) => (x <= 0 ? 0 : x >= 1 ? 255 : (x * 255 + 0.5) | 0);
+
+/** One axis aligned rectangle. lo/hi are the light at the bottom and top edge (or uniform for level faces). */
+function rect(d: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, layer: number, lo: number, hi: number, clim: number, tint: number, k: number, fringe = 0) {
+  reserve();
+  const n = DIRS[d]!, t = TAN[d]!, b = BIT[d]!, q = nq++;
+  const f = packFace(layer, 0, 0, 16, 16, d, fringe);
+  for (let i = 0; i < 4; i++) {
+    const u = i === 1 || i === 2, w = i > 1;
+    const px = n[0] ? (n[0] > 0 ? x1 : x0) : (t[0] ? (t[0] > 0 ? u : !u) : (b[0] > 0 ? w : !w)) ? x1 : x0;
+    const py = n[1] ? (n[1] > 0 ? y1 : y0) : w ? y1 : y0;
+    const pz = n[2] ? (n[2] > 0 ? z1 : z0) : (t[2] ? (t[2] > 0 ? u : !u) : (b[2] > 0 ? w : !w)) ? z1 : z0;
+    const o = (q * 4 + i) * 4, s = n[1] ? hi : w ? hi : lo;
+    pos[o] = px * k + LOD_BIAS; pos[o + 1] = Math.max(0, py * k); pos[o + 2] = pz * k + LOD_BIAS; pos[o + 3] = 31 | (31 << 5); // 31 marks "no edge bevel"
+    face[q * 4 + i] = f;
+    const g = Math.sqrt(1.6 * (1.05 - s) * 0.16);
+    light[o] = u8(s); light[o + 1] = u8(g * 0.95); light[o + 2] = u8(g); light[o + 3] = u8(g * 0.7);
+    extra[o] = 0; extra[o + 1] = 0; extra[o + 2] = tint; extra[o + 3] = clim;
+  }
+}
+
+/** Builds distant terrain straight from the height function. Tile origin and cell size in blocks. */
+export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodResult {
+  const c = newColumn(), n = t.detail, k = 128 / size;
+  const H = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), moist = new Float32Array(M * M), forest = new Float32Array(M * M);
+  nq = 0;
+  let yMax = SEA, yMin = 255;
+  for (let z = 0; z < M; z++) for (let x = 0; x < M; x++) {
+    const i = z * M + x;
+    t.sample(X0 + (x - 1.5) * size, Z0 + (z - 1.5) * size, c);
+    H[i] = Math.ceil(c.h); bio[i] = c.biome; temp[i] = c.temp; moist[i] = c.moist; forest[i] = c.forest;
+  }
+  const horizon = (i: number) => {
+    // how much of the sky the surrounding columns hide, from two rings of neighbours
+    const h = H[i]!;
+    let o = 0;
+    for (const [dx, dz] of RING) { const e = (H[i + dz * M + dx]! - h) / (size * Math.hypot(dx, dz)); if (e > 0) o += e / (1 + e); }
+    return 1 - (o / RING.length) * 0.85;
+  };
+  const water: number[] = [];
+  for (let z = 0; z < LOD_CELLS; z++) for (let x = 0; x < LOD_CELLS; x++) {
+    const i = (z + 2) * M + x + 2, wx = X0 + (x + 0.5) * size, wz = Z0 + (z + 0.5) * size, biome = bio[i]!;
+    let h = H[i]!;
+    const slope = Math.max(Math.abs(H[i + 1]! - H[i - 1]!), Math.abs(H[i + M]! - H[i - M]!)) / (2 * size);
+    const dither = (hash3(wx, 3, wz, t.seed) & 255) / 255, patch = n.n2(wx / 17 + 31, wz / 17), snowAt = t.snowline(wx, wz, temp[i]!);
+    const canyon = biome === Biome.Canyon, fold = canyon ? Math.round(4 * n.n2(wx / 120, wz / 120)) : 0;
+    let top: number, soil = DIRT, fringe = 0;
+    if (h < SEA) { water.push(x, z); top = B.SAND; soil = mat('sand'); }
+    else if (canyon) { top = slope < 1.3 ? (patch > 0.12 ? B.TURF : B.REDSAND) : B.REDROCK; soil = -1; }
+    else if (biome === Biome.Dunes || biome === Biome.Beach || biome === Biome.Ocean) { top = temp[i]! < -0.2 && biome !== Biome.Dunes ? B.GRAVEL : B.SAND; soil = mat('sand'); }
+    else if (h > snowAt) { top = slope > 2 + dither ? B.STONE : B.SNOW; soil = top === B.SNOW ? mat('snow') : mat('stone'); }
+    else if (slope > 1.3 + dither * 0.5) { top = patch > 0.3 ? B.MOSS : B.STONE; soil = mat('stone'); }
+    else if (h > snowAt - 30) { top = patch > 0.1 ? B.TURF : B.STONE; soil = mat('stone'); }
+    else { top = biome === Biome.Snowfield ? B.SNOWTURF : biome === Biome.Taiga && patch > -0.05 ? B.LITTER : B.TURF; fringe = top === B.TURF ? 1 : top === B.SNOWTURF ? 2 : 3; }
+    let clim = climateByte(temp[i]!, moist[i]!), layer = B.FACE_TEX[top * 6 + 2]!;
+    const sky = horizon(i);
+    // the coarsest rings are too far for single trees; the forest becomes a rougher, darker canopy surface
+    if (size >= 16 && forest[i]! > 0.3 && top !== B.SAND && (hash3(x, 1, z, X0 ^ Z0) & 255) / 255 < forest[i]!) {
+      const kind = biome === Biome.Taiga || biome === Biome.Snowfield ? TreeKind.Pine : biome === Biome.Blossom ? TreeKind.Blossom : biome === Biome.Maple ? TreeKind.Maple : TreeKind.Oak;
+      h += 6 + (hash3(x, 2, z, X0) & 3); layer = B.FACE_TEX[TREE_LEAF[kind]! * 6]!; soil = layer; fringe = 0; clim = 128;
+    }
+    if (h > yMax) yMax = h;
+    if (h < yMin) yMin = h;
+    rect(2, x * size, h, z * size, (x + 1) * size, h, (z + 1) * size, layer, sky, sky, clim, 0, k);
+    for (let q = 0; q < 4; q++) {
+      const d = q < 2 ? q : q + 2, dn = DIRS[d]!, ni = i + dn[2] * M + dn[0];
+      const edge = (d === 0 && x === LOD_CELLS - 1) || (d === 1 && x === 0) || (d === 4 && z === LOD_CELLS - 1) || (d === 5 && z === 0);
+      let nh = H[ni]!;
+      if (edge) nh -= size * 1.5 + 4; // skirt that hides seams between detail levels
+      if (nh >= h) continue;
+      if (nh < yMin) yMin = Math.max(0, nh);
+      const x0 = (d === 0 ? x + 1 : x) * size, x1 = (d === 1 ? x : x + 1) * size, z0 = (d === 4 ? z + 1 : z) * size, z1 = (d === 5 ? z : z + 1) * size;
+      let y = h;
+      const wall = (to: number, lay: number, fr = 0) => {
+        if (to >= y) return;
+        const f = (yy: number) => 0.5 * sky * (0.35 + 0.65 * smoothstep(-2, 10, yy - H[ni]!));
+        rect(d, x0, to, z0, x1, y, z1, lay, f(to), f(y), clim, 0, k, fr);
+        y = to;
+      };
+      if (soil === -1) {
+        let g = 0;
+        while (y > nh && g++ < 40) { const s = strata(y - 1, fold); let e = y - 1; while (e > nh && strata(e - 1, fold) === s) e--; wall(e, B.FACE_TEX[s * 6]!); }
+      } else {
+        if (fringe) wall(Math.max(nh, h - 1), DIRT, fringe);
+        if (soil !== DIRT || y - nh < 5) wall(Math.max(nh, h - (soil === DIRT ? 4 : 400)), soil);
+        else wall(Math.max(nh, h - 3), DIRT);
+        wall(nh, mat('stone'));
+      }
+    }
+  }
+  if (size < 16) plantTrees(t, X0, Z0, size, k, (y) => { if (y > yMax) yMax = y; });
+  const solid = cut();
+
+  // water: merge cells into runs along x
+  nq = 0;
+  for (let i = 0; i < water.length;) {
+    const x = water[i]!, z = water[i + 1]!;
+    let e = i + 2;
+    while (e < water.length && water[e + 1] === z && water[e] === x + (e - i) / 2) e += 2;
+    rect(2, x * size, SEA - 1 + 14.2 / 16, z * size, (x + (e - i) / 2) * size, SEA - 1 + 14.2 / 16, (z + 1) * size, 0, 1, 1, 128, 7 | (7 << 4), k);
+    i = e;
+  }
+  return { solid, fluid: cut(), yMin: Math.max(0, yMin - 2), yMax: yMax + 2 };
+}
+
+const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
+
+const site = newSite();
+function plantTrees(t: Terrain, X0: number, Z0: number, size: number, k: number, grow: (y: number) => void) {
+  const span = size * LOD_CELLS, i0 = Math.floor(X0 / TREE_CELL), i1 = Math.floor((X0 + span - 1) / TREE_CELL), j0 = Math.floor(Z0 / TREE_CELL), j1 = Math.floor((Z0 + span - 1) / TREE_CELL);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    if (!treeSite(t, i, j, site).ok) continue;
+    const x = site.x - X0, z = site.z - Z0, y = site.y;
+    if (x < 0 || z < 0 || x >= span || z >= span || y <= SEA) continue;
+    if (site.kind === TreeKind.Bush && size > 2) continue;
+    if (size >= 8 && (site.seed & 3) === 0) continue;
+    const s = treeShape(site.kind, site.seed, site.big), leaf = B.FACE_TEX[TREE_LEAF[site.kind]! * 6]!;
+    const canopy = (bx: number, by: number, bz: number, rx: number, ry: number, rz: number, shade: number) => {
+      const x0 = x + bx - rx + 0.5, x1 = x + bx + rx + 0.5, z0 = z + bz - rz + 0.5, z1 = z + bz + rz + 0.5, y0 = y + by - ry, y1 = y + by + ry;
+      grow(y1);
+      rect(2, x0, y1, z0, x1, y1, z1, leaf, shade, shade, 128, 0, k);
+      for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, y0, d === 4 ? z1 : z0, d === 1 ? x0 : x1, y1, d === 5 ? z0 : z1, leaf, 0.22 * shade, 0.62 * shade, 128, 0, k);
+    };
+    const trunk = (h: number) => { const l = B.FACE_TEX[[B.OAK_LOG, B.BIRCH_LOG, B.PINE_LOG, B.BLOSSOM_LOG, B.OAK_LOG, B.OAK_LOG][site.kind]! * 6]!; for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x + 1 : x, y, d === 4 ? z + 1 : z, d === 1 ? x : x + 1, y + h, d === 5 ? z : z + 1, l, 0.25, 0.3, 128, 0, k); };
+    if (site.kind === TreeKind.Pine) {
+      const h = s.trunk, R = s.blobs[0]!.rx;
+      if (size <= 4) { trunk(h * 0.3); canopy(0, h * 0.36, 0, R * 0.85, h * 0.14, R * 0.85, 0.85); canopy(0, h * 0.62, 0, R * 0.56, h * 0.14, R * 0.56, 0.95); canopy(0, h * 0.9, 0, R * 0.27, h * 0.17, R * 0.27, 1); }
+      else { canopy(0, h * 0.42, 0, R * 0.75, h * 0.22, R * 0.75, 0.85); canopy(0, h * 0.82, 0, R * 0.36, h * 0.2, R * 0.36, 1); }
+      continue;
+    }
+    if (size <= 4 && s.trunk) trunk(s.trunk);
+    const count = size === 2 ? s.blobs.length : size === 4 ? Math.min(2, s.blobs.length) : 1;
+    for (let b = 0; b < count; b++) { const q = s.blobs[b]!, f = size >= 8 ? 1.05 : 0.86; canopy(q.x, q.y, q.z, q.rx * f, q.ry * f, q.rz * f, b ? 0.85 : 1); }
+  }
+}

@@ -1,0 +1,717 @@
+[
+ {
+  "name": "grass_ground",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.0783,
+   0.1096,
+   0.0185
+  ],
+  "rough": 0.936
+ },
+ {
+  "name": "dirt",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.1549,
+   0.0809,
+   0.0363
+  ],
+  "rough": 0.527
+ },
+ {
+  "name": "stone",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.214,
+   0.214,
+   0.2187
+  ],
+  "rough": 0.881
+ },
+ {
+  "name": "slate",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.0593,
+   0.0615,
+   0.0732
+  ],
+  "rough": 0.824
+ },
+ {
+  "name": "rubble",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.07,
+  "metal": 0,
+  "mean": [
+   0.233,
+   0.2234,
+   0.214
+  ],
+  "rough": 0.843
+ },
+ {
+  "name": "mossy_rubble",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.07,
+  "metal": 0,
+  "mean": [
+   0.1128,
+   0.1193,
+   0.0593
+  ],
+  "rough": 0.912
+ },
+ {
+  "name": "ashlar",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.233,
+   0.2379,
+   0.2429
+  ],
+  "rough": 0.789
+ },
+ {
+  "name": "sand",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.6038,
+   0.448,
+   0.2234
+  ],
+  "rough": 0.976
+ },
+ {
+  "name": "sandstone",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.5382,
+   0.3736,
+   0.1706
+  ],
+  "rough": 0.849
+ },
+ {
+  "name": "redrock",
+  "tile": 3,
+  "perBlock": 0,
+  "parallax": 0.07,
+  "metal": 0,
+  "mean": [
+   0.3185,
+   0.1065,
+   0.038
+  ],
+  "rough": 0.862
+ },
+ {
+  "name": "redsand",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.477,
+   0.1549,
+   0.055
+  ],
+  "rough": 0.825
+ },
+ {
+  "name": "ochre",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.5705,
+   0.2738,
+   0.1005
+  ],
+  "rough": 0.908
+ },
+ {
+  "name": "gravel",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.1873,
+   0.1747,
+   0.1549
+  ],
+  "rough": 0.808
+ },
+ {
+  "name": "snow",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.8117,
+   0.8418,
+   0.8935
+  ],
+  "rough": 0.55
+ },
+ {
+  "name": "clay",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.2633,
+   0.2738,
+   0.2957
+  ],
+  "rough": 0.964
+ },
+ {
+  "name": "moss",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.0564,
+   0.0983,
+   0.0085
+  ],
+  "rough": 0.83
+ },
+ {
+  "name": "forest_floor",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.1329,
+   0.0684,
+   0.0272
+  ],
+  "rough": 0.759
+ },
+ {
+  "name": "farmland",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.0593,
+   0.0331,
+   0.0185
+  ],
+  "rough": 0.951
+ },
+ {
+  "name": "path",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.3185,
+   0.1873,
+   0.0918
+  ],
+  "rough": 0.92
+ },
+ {
+  "name": "basalt",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.0331,
+   0.0316,
+   0.0331
+  ],
+  "rough": 0.797
+ },
+ {
+  "name": "ice",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.3727,
+   0.5936,
+   0.7677
+  ],
+  "rough": 0.146
+ },
+ {
+  "name": "oak_bark",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.1329,
+   0.0809,
+   0.0414
+  ],
+  "rough": 0.904
+ },
+ {
+  "name": "birch_bark",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.6041,
+   0.5667,
+   0.5094
+  ],
+  "rough": 0.508
+ },
+ {
+  "name": "pine_bark",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.1065,
+   0.0529,
+   0.0331
+  ],
+  "rough": 0.707
+ },
+ {
+  "name": "blossom_bark",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.0946,
+   0.0529,
+   0.0451
+  ],
+  "rough": 0.615
+ },
+ {
+  "name": "rings_light",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.4594,
+   0.27,
+   0.1054
+  ],
+  "rough": 0.741
+ },
+ {
+  "name": "rings_dark",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.3094,
+   0.1243,
+   0.0605
+  ],
+  "rough": 0.739
+ },
+ {
+  "name": "oak_planks",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.3185,
+   0.1549,
+   0.0571
+  ],
+  "rough": 0.862
+ },
+ {
+  "name": "birch_planks",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.01,
+  "metal": 0,
+  "mean": [
+   0.6038,
+   0.4339,
+   0.2234
+  ],
+  "rough": 0.62
+ },
+ {
+  "name": "pine_planks",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.2234,
+   0.0946,
+   0.0316
+  ],
+  "rough": 0.916
+ },
+ {
+  "name": "blossom_planks",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.3912,
+   0.1329,
+   0.1035
+  ],
+  "rough": 0.6
+ },
+ {
+  "name": "brick",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.2738,
+   0.0946,
+   0.0593
+  ],
+  "rough": 0.975
+ },
+ {
+  "name": "roof_tile",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.3424,
+   0.0835,
+   0.0363
+  ],
+  "rough": 0.85
+ },
+ {
+  "name": "roof_slate",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.1706,
+   0.1789,
+   0.196
+  ],
+  "rough": 0.845
+ },
+ {
+  "name": "thatch",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.3931,
+   0.2633,
+   0.1065
+  ],
+  "rough": 0.958
+ },
+ {
+  "name": "plaster",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.01,
+  "metal": 0,
+  "mean": [
+   0.7209,
+   0.6572,
+   0.532
+  ],
+  "rough": 0.912
+ },
+ {
+  "name": "wool",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.6819,
+   0.6819,
+   0.6819
+  ],
+  "rough": 0.95
+ },
+ {
+  "name": "leather",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.4364,
+   0.4364,
+   0.4364
+  ],
+  "rough": 0.76
+ },
+ {
+  "name": "metal",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 1,
+  "mean": [
+   0.2612,
+   0.2612,
+   0.2709
+  ],
+  "rough": 0.38
+ },
+ {
+  "name": "crystal",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.0517,
+   0.1556,
+   0.3482
+  ],
+  "rough": 0.172
+ },
+ {
+  "name": "coal_ore",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.0794,
+   0.0793,
+   0.084
+  ],
+  "rough": 0.534
+ },
+ {
+  "name": "copper_ore",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.2121,
+   0.1703,
+   0.1233
+  ],
+  "rough": 0.565
+ },
+ {
+  "name": "iron_ore",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.2235,
+   0.1287,
+   0.0994
+  ],
+  "rough": 0.569
+ },
+ {
+  "name": "aurorite_ore",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.0874,
+   0.1546,
+   0.2611
+  ],
+  "rough": 0.433
+ },
+ {
+  "name": "thrum_ore",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.2272,
+   0.0767,
+   0.3693
+  ],
+  "rough": 0.486
+ },
+ {
+  "name": "thrum",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.3177,
+   0.0551,
+   0.4753
+  ],
+  "rough": 0.442
+ },
+ {
+  "name": "leaves_oak",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.1,
+  "metal": 0,
+  "mean": [
+   0.0875,
+   0.1736,
+   0.0147
+  ],
+  "rough": 0.514
+ },
+ {
+  "name": "leaves_birch",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.1,
+  "metal": 0,
+  "mean": [
+   0.2317,
+   0.3126,
+   0.0292
+  ],
+  "rough": 0.515
+ },
+ {
+  "name": "leaves_pine",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.1,
+  "metal": 0,
+  "mean": [
+   0.0162,
+   0.0543,
+   0.0132
+  ],
+  "rough": 0.582
+ },
+ {
+  "name": "leaves_blossom",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.08,
+  "metal": 0,
+  "mean": [
+   0.7239,
+   0.3616,
+   0.4499
+  ],
+  "rough": 0.619
+ },
+ {
+  "name": "leaves_maple",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.1,
+  "metal": 0,
+  "mean": [
+   0.6152,
+   0.1312,
+   0.0073
+  ],
+  "rough": 0.511
+ },
+ {
+  "name": "comb",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.6858,
+   0.3306,
+   0.0572
+  ],
+  "rough": 0.419
+ },
+ {
+  "name": "nest",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.03,
+  "metal": 0,
+  "mean": [
+   0.509,
+   0.312,
+   0.1207
+  ],
+  "rough": 0.86
+ },
+ {
+  "name": "knit",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.6333,
+   0.6333,
+   0.6333
+  ],
+  "rough": 0.95
+ },
+ {
+  "name": "weave",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.5887,
+   0.5887,
+   0.5887
+  ],
+  "rough": 0.9
+ }
+]

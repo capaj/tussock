@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Tussock" />
+    <meta name="theme-color" content="#0b0f0c" />
+    <link rel="manifest" href="./tussock.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <title>Tussock</title>
+    <meta name="description" content="A voxel survival sandbox with realistic light, grass, fur, water and clouds." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>html,body{margin:0;height:100%;background:#0b0f0c;overflow:hidden}canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}</style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="ui"></div>
+    <script>
+      // Whoever sends this page may be gone before all of it has arrived. Then it waits for them and starts over by itself.
+      let waits = false;
+      function startOver() {
+        if (waits || !document.querySelector('meta[name=built]')) return waits; // the development server looks after its pages
+        waits = true;
+        const p = document.createElement('p');
+        p.textContent = 'Waiting for the server. This page goes on by itself as soon as it answers.';
+        p.style.cssText = 'position:fixed;inset:0;margin:0;padding:2em;display:grid;place-items:center;text-align:center;background:#0d110b;color:#ece5d3;font:500 18px system-ui,sans-serif';
+        document.body.append(p);
+        let tries = Number(sessionStorage.getItem('tussock.over'));
+        const knock = async () => {
+          const there = await fetch(location.href, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
+          if (!there) tries = 0;
+          else if (tries < 3) { sessionStorage.setItem('tussock.over', tries + 1); location.reload(); return; } // else only once they have been away: loading it again does not help
+          setTimeout(knock, 1500);
+        };
+        knock();
+        return true;
+      }
+      addEventListener('error', (e) => { if (e.target.tagName === 'SCRIPT') startOver(); }, true);
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

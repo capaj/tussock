@@ -1,0 +1,514 @@
+import * as B from '../world/blocks.ts';
+import type { ToolKind } from '../world/blocks.ts';
+import { SPECIES, type MobKey } from '../entity/species.ts';
+import { BREWS, EFFECT, brewName, type Dose } from './potions.ts';
+
+export type Tab = 'build' | 'nature' | 'works' | 'gear' | 'food' | 'brews' | 'goods' | 'beasts';
+export interface ToolInfo { kind: ToolKind | 'bow' | 'steel' | 'rod' | 'shield'; tier: number; speed: number; damage: number; /** Attacks per second. */ rate: number; uses: number }
+export interface ItemDef {
+  key: string;
+  name: string;
+  stack: number;
+  tab: Tab;
+  /** What it becomes when placed; orientation is added by the placement code. */
+  voxel?: number;
+  tool?: ToolInfo;
+  food?: { hunger: number; saturation: number; leaves?: string };
+  /** Can be had on a full stomach too. */
+  always?: boolean;
+  /** What it does to whoever drinks it or gets hit by it. */
+  dose?: readonly Dose[];
+  /** Is drunk rather than eaten. */
+  drink?: boolean;
+  /** Seconds of kiln heat. */
+  fuel?: number;
+  armor?: { slot: 0 | 1 | 2 | 3; points: number; uses: number };
+  hint?: string;
+  /** Other words people look for it by. */
+  also?: string;
+}
+/** Tools made for digging and fighting; the others only wear out by what they are for. */
+export const sturdy = (t: ToolInfo | undefined) => !!t && t.kind !== 'bow' && t.kind !== 'steel' && t.kind !== 'rod' && t.kind !== 'shield';
+
+/** What gives light while somebody carries it, and how much, 0..1. */
+export const GLOW: Readonly<Record<string, number>> = { torch: 1, lantern: 1, magma_bucket: 1, glowcrystal: 0.6, dragon_heart: 1, ember_rod: 0.5 };
+/** Does somebody hold something of that kind, in whichever hand? */
+export const holds = (who: { readonly holding: string | null; readonly aside: string | null }, what: (key: string) => boolean): boolean => (!!who.holding && what(who.holding)) || (!!who.aside && what(who.aside));
+
+export const ITEMS = new Map<string, ItemDef>();
+const add = (key: string, name: string, tab: Tab, o: Partial<ItemDef> = {}) => { ITEMS.set(key, { key, name, tab, stack: o.tool || o.armor ? 1 : 64, ...o }); };
+
+// ------------------------------------------------------------------ things that can be placed
+
+const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SNOW_LAYER, B.BEE_NEST]);
+const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING]);
+/** Signals, machines and everything that moves. */
+const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
+const FUEL: Record<string, number> = { ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
+const HINTS: Record<string, string> = {
+  workbench: 'Use it to craft on a 3 by 3 grid', kiln: 'Smelts ore, bakes clay and roasts food', crate: 'Holds 27 stacks', torch: 'Keeps the night creatures from appearing nearby. In the left hand it lights the way while the right one digs',
+  bed: 'Skip the night and move your spawn point here', ladder: 'Climb straight walls', lantern: 'Hang it from a ceiling, set it down or carry it in the left hand',
+  thrum_dust: 'Lay it out to carry signals, up to 15 blocks far. Use a lone heap to make it point nowhere', thrum_block: 'Always hums. A signal on every side', thrum_torch: 'Sends a signal. Goes out while the block it hangs on gets one', lever: 'Switches a signal on and off', stone_button: 'A signal for one second', wood_button: 'A signal for a second and a half',
+  stone_plate: 'A signal while somebody stands on it', wood_plate: 'A signal while anything lies on it', copper_plate: 'Counts what lies on it, up to 15', iron_plate: 'Counts what lies on it in tens', repeater: 'Freshens up a signal and passes it on later. Use it to set the delay', comparator: 'Compares signals and tells how full a crate behind it is. Use it to subtract',
+  thrum_lamp: 'Lights up on a signal', piston: 'Pushes up to 12 blocks when it gets a signal', sticky_piston: 'Pushes, and pulls the block back again', watcher: 'Gives a short signal when the block before its eye changes', dispenser: 'Shoots, pours, lights or throws what is in it', dropper: 'Hands out one thing at a time, also into crates',
+  hopper: 'Takes things in from above and passes them on. A signal stops it', chime_block: 'Use it to tune it. The block below decides how it sounds', daylight_plate: 'A signal as strong as the daylight. Use it to count the darkness', blast_keg: 'Light it with a signal or a firesteel, then run', iron_door: 'Opens only on a signal', iron_trapdoor: 'Opens only on a signal',
+  rail: 'Bends around corners and climbs by itself. A signal throws the switch where three meet', drive_rail: 'Speeds carts up on a signal and stops them without', sensor_rail: 'Gives a signal while a cart is on it', campfire: 'Use raw food on it to roast up to four pieces', resin_block: 'Sticks to what is next to it when a piston moves it', sign: 'Write something on it',
+  barrel: 'Holds 27 stacks and opens even with something on top', forge: 'Smelts ore twice as fast as a kiln', smoker: 'Roasts food twice as fast as a kiln', composter: 'Turns plants and seeds into bone meal', pot: 'Use a flower or a sapling on it', cake: 'Put it down and eat it slice by slice. Seven in all',
+  trigger_rail: 'On a signal it throws out riders, lights kegs and holds hoppers shut', rune_table: 'Puts runes on tools, weapons and armour for experience. Bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one and grinds runes off', still: 'Brews potions from vials of water',
+  mirror: 'Two blocks high. Step in front of it and change what you look like',
+  bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
+};
+const ALSO: Record<string, string> = {
+  thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'tnt explosive bomb', drive_rail: 'powered golden booster', sensor_rail: 'detector',
+  barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'enchanting enchantment table magic', anvil: 'repair rename smith', whetstone: 'grindstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
+  mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'diamond', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
+};
+for (const b of B.BLOCKS) {
+  if (HIDDEN.has(b.id)) continue;
+  const wood = b.key.endsWith('_log') || b.key.endsWith('_planks');
+  add(b.key, b.name, b.leaves || B.TREE_TRUNKS.has(b.id) || NATURE.has(b.id) ? 'nature' : WORKS.has(b.id) ? 'works' : 'build', { voxel: b.leaves ? B.voxel(b.id, 1) : b.id, fuel: wood ? 15 : FUEL[b.key], hint: HINTS[b.key], also: ALSO[b.key], stack: b.id === B.BED ? 1 : 64 });
+}
+B.DYES.forEach(([k, n], i) => add(`wool_${k}`, `${n} Wool`, 'build', { voxel: B.voxel(B.WOOL, i), fuel: 5 }));
+B.DYES.forEach(([k, n], i) => add(`carpet_${k}`, `${n} Carpet`, 'build', { voxel: B.voxel(B.CARPET, i), fuel: 3 }));
+B.FLOWERS.forEach((n, i) => add(`flower_${i}`, n, 'nature', { voxel: B.voxel(B.FLOWER, i) }));
+B.SAPLING_KINDS.forEach((k, i) => add(`${k}_sapling`, `${k[0]!.toUpperCase()}${k.slice(1)} Sapling`, 'nature', { voxel: B.voxel(B.SAPLING, i), fuel: 5 }));
+add('seeds', 'Wheat Seeds', 'nature', { voxel: B.WHEAT, hint: 'Sow on tilled soil near water, or feed hens with them' });
+
+// ------------------------------------------------------------------ materials
+
+add('stick', 'Stick', 'goods', { fuel: 5 });
+add('coal', 'Coal', 'goods', { fuel: 80 });
+add('charcoal', 'Charcoal', 'goods', { fuel: 80 });
+add('raw_copper', 'Raw Copper', 'goods', { hint: 'Smelt it in a kiln' });
+add('raw_iron', 'Raw Iron', 'goods', { hint: 'Smelt it in a kiln' });
+add('copper_ingot', 'Copper Ingot', 'goods');
+add('iron_ingot', 'Iron Ingot', 'goods');
+add('aurorite', 'Aurorite', 'goods', { hint: 'The hardest thing under the fells' });
+add('crystal_shard', 'Crystal Shard', 'goods');
+add('flint', 'Flint', 'goods');
+add('clay_lump', 'Lump of Clay', 'goods', { hint: 'Bake it in a kiln' });
+add('fired_brick', 'Fired Brick', 'goods');
+add('twine', 'Twine', 'goods', { also: 'string' });
+add('resin', 'Resin', 'goods', { hint: 'Sticky. Drips from pine needles', also: 'slime' });
+add('paper', 'Paper', 'goods');
+add('book', 'Book', 'goods');
+add('hide', 'Hide', 'goods');
+add('bone', 'Bone', 'goods', { hint: 'Grind it to meal, brew might from it, or feed a wolf until it is your ally' });
+add('bone_meal', 'Bone Meal', 'goods', { hint: 'Makes plants grow at once' });
+add('spore_dust', 'Spore Dust', 'goods', { hint: 'Volatile. Mix it with sand, or stir it into a potion to make it burst', also: 'gunpowder' });
+add('wheat', 'Wheat', 'goods', { hint: 'Drumlins and shagbrows love it, and it makes horses trust you' });
+add('saddle', 'Saddle', 'goods', { stack: 1, hint: 'Put it on a pig, or on a horse that knows you, and ride. Shears take it off again', also: 'horse pig ride mount' });
+add('rope', 'Rope', 'goods', { hint: 'Leads an animal or tows a boat. Tie it to a fence, or tie two fences together', also: 'lead leash lasso string' });
+add('feather', 'Feather', 'goods', { hint: 'Steadies an arrow' });
+add('egg', 'Egg', 'goods', { stack: 16, hint: 'Hens lay them. Bake with it, roast it, or throw it and with some luck a chick comes out', also: 'chicken' });
+add('honeycomb', 'Honeycomb', 'goods', { hint: 'Cut from a full nest with shears. A hive takes three', also: 'wax bee' });
+add('snowball', 'Snowball', 'goods', { stack: 16, hint: 'Throw it. A lilt likes to eat them' });
+add('flicker_pearl', 'Flicker Pearl', 'goods', { stack: 16, hint: 'Throw it, and you are where it lands', also: 'ender pearl teleport' });
+add('gust', 'Bottled Gust', 'goods', { hint: 'Throw it. It knocks everybody back, and carries you up when it bursts at your feet', also: 'wind charge' });
+add('kite_membrane', 'Kite Membrane', 'goods', { hint: 'Stir it into a brew for drifting', also: 'phantom' });
+add('ember_rod', 'Ember Rod', 'goods', { fuel: 120, hint: 'Burns for a long time, and brews might', also: 'blaze' });
+add('magma_cream', 'Magma Cream', 'goods', { hint: 'Stir it into a brew for fireproofing' });
+add('tear', "Dirge's Tear", 'goods', { hint: 'Brews renewal. Four of them around some moss make a dry lilt', also: 'ghast' });
+add('soot_skull', 'Soot Skull', 'goods', { hint: 'Hang three of them over a campfire, and be ready for what comes', also: 'wither skeleton boss' });
+add('ink', 'Ink', 'goods', { hint: 'Dyes wool black', also: 'squid' });
+add('glow_ink', 'Glowing Ink', 'goods', { hint: 'Fills a lantern', also: 'squid' });
+add('nautilus_shell', 'Nautilus Shell', 'goods', { hint: 'Some settlers pay well for it' });
+add('limpet_shell', 'Limpet Shell', 'goods', { hint: 'Hard as iron. Some settlers pay well for it', also: 'shulker' });
+add('scute', 'Turtle Scute', 'goods', { hint: 'Left behind by turtles that grow up. Five make a hood' });
+add('plate', 'Armadillo Plate', 'goods', { hint: 'Six make armour for a wolf', also: 'scute' });
+add('penny', 'Silver Penny', 'goods', { hint: 'Settlers and pedlars trade for it', also: 'emerald coin money' });
+add('goat_horn', 'Goat Horn', 'goods', { stack: 1, hint: 'Blow it, and everybody hears it far away. Look up for a higher note' });
+add('dry_lilt', 'Dry Lilt', 'goods', { stack: 1, hint: 'Put it into water', also: 'dried ghast' });
+add('dragon_heart', "Dragon's Heart", 'goods', { stack: 1, hint: 'Lights the way in the left hand, and whoever carries it there falls softly', also: 'egg' });
+add('bowl', 'Wooden Bowl', 'goods', { fuel: 5 });
+add('chipped_anvil', 'Chipped Anvil', 'build', { voxel: B.voxel(B.ANVIL, 4), hint: 'It has seen better days' });
+add('worn_anvil', 'Battered Anvil', 'build', { voxel: B.voxel(B.ANVIL, 8), hint: 'It will not last much longer' });
+
+// ------------------------------------------------------------------ food
+
+const food = (key: string, name: string, hunger: number, saturation: number, o: Partial<ItemDef> = {}, leaves?: string) => add(key, name, 'food', { food: { hunger, saturation, leaves }, ...o });
+food('apple', 'Apple', 4, 2.4, { hint: 'Pigs like them, and a few win a wild horse over' });
+food('berries', 'Brambleberries', 2, 0.4, { voxel: B.BERRYBUSH, hint: 'Eat them, or plant them on turf' });
+food('bread', 'Bread', 5, 6);
+food('berry_tart', 'Bramble Tart', 8, 4.8);
+food('stew', 'Mushroom Stew', 6, 7.2, { stack: 1 }, 'bowl');
+food('raw_mutton', 'Raw Mutton', 2, 1.2);
+food('roast_mutton', 'Roast Mutton', 6, 9.6);
+food('raw_beef', 'Raw Beef', 3, 1.8);
+food('roast_beef', 'Roast Beef', 8, 12.8);
+food('raw_pork', 'Raw Pork', 3, 1.8);
+food('roast_pork', 'Roast Pork', 8, 12.8);
+food('raw_trout', 'Raw Trout', 2, 0.4, { also: 'fish' });
+food('roast_trout', 'Roast Trout', 5, 6, { also: 'fish' });
+food('raw_char', 'Raw Char', 2, 0.4, { also: 'fish salmon' });
+food('roast_char', 'Roast Char', 6, 9.6, { also: 'fish salmon' });
+food('reef_fish', 'Reef Fish', 1, 0.2, { hint: 'Axolotls cannot say no to it', also: 'tropical fish clownfish' });
+food('pufferfish', 'Pufferfish', 1, 0.2, { dose: [{ effect: 'venom', level: 2, ticks: 1200 }, { effect: 'hunger', level: 3, ticks: 300 }], hint: 'Better not. In an alembic it lets one breathe under water', also: 'fish' });
+food('raw_hare', 'Raw Hare', 2, 1.2);
+food('roast_hare', 'Roast Hare', 5, 6);
+food('raw_poultry', 'Raw Poultry', 2, 1.2, { also: 'chicken hen' });
+food('roast_poultry', 'Roast Poultry', 6, 7.2, { also: 'chicken hen' });
+food('fried_egg', 'Fried Egg', 4, 3.2);
+food('rotten_meat', 'Rotten Meat', 4, 0.8, { dose: [{ effect: 'hunger', level: 1, ticks: 600 }], hint: 'A wolf does not mind. You will', also: 'flesh zombie' });
+food('spider_eye', 'Spider Eye', 2, 3.2, { dose: [{ effect: 'venom', level: 1, ticks: 100 }], hint: 'Stir it into a brew for venom' });
+food('honey', 'Vial of Honey', 6, 1.2, { stack: 16, always: true, drink: true, hint: 'Ends venom. Use a vial on a nest or hive that drips', also: 'bottle bee' }, 'vial');
+add('cake', 'Cream Cake', 'food', { voxel: B.CAKE, stack: 1, hint: HINTS.cake });
+add('milk_bucket', 'Bucket of Milk', 'food', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'bucket' }, always: true, drink: true, hint: 'Ends every effect, good or bad. Use a bucket on a shagbrow' });
+food('aurora_apple', 'Aurora Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 100 }, { effect: 'stout', level: 1, ticks: 2400 }], hint: 'Heals quickly and gives two extra hearts for a while', also: 'golden apple' });
+
+// ------------------------------------------------------------------ brews
+
+add('vial', 'Vial', 'brews', { hint: 'Use it on water to fill it', also: 'glass bottle' });
+add('water_vial', 'Vial of Water', 'brews', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'vial' }, always: true, drink: true, hint: 'Put it into an alembic with a mushroom', also: 'bottle' });
+add('potion_base', 'Plain Brew', 'brews', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'vial' }, always: true, drink: true, hint: 'Does nothing yet. In an alembic berries, resin, bones and other things give it a purpose', also: 'awkward potion' });
+add('bitter_paste', 'Bitter Paste', 'brews', { hint: 'Turns what is good about a potion into its opposite', also: 'fermented spider eye' });
+for (const b of BREWS.values()) {
+  const e = EFFECT[b.effect];
+  add(b.key, brewName(b), 'brews', { stack: 1, dose: [b.dose], also: `${e.also} ${e.name.toLowerCase()}${b.vessel === 'flask' ? ' splash' : ''}`, ...(b.vessel === 'potion' ? { food: { hunger: 0, saturation: 0, leaves: 'vial' }, always: true, drink: true } : { hint: 'Throw it. It bursts and takes hold of everybody close by' }) });
+}
+
+// ------------------------------------------------------------------ gear
+
+export const GEAR = [
+  { key: 'wood', name: 'Wooden', from: '#planks', tier: 1, speed: 2, uses: 59, hit: 0, armor: null },
+  { key: 'stone', name: 'Stone', from: '#stone', tier: 2, speed: 4, uses: 131, hit: 1, armor: null },
+  { key: 'copper', name: 'Copper', from: 'copper_ingot', tier: 2, speed: 5, uses: 190, hit: 1, armor: { points: [2, 4, 3, 1], uses: 11 } },
+  { key: 'iron', name: 'Iron', from: 'iron_ingot', tier: 3, speed: 6, uses: 250, hit: 2, armor: { points: [2, 6, 5, 2], uses: 15 } },
+  { key: 'aurorite', name: 'Aurorite', from: 'aurorite', tier: 4, speed: 8, uses: 1561, hit: 3, armor: { points: [3, 8, 6, 3], uses: 33 } },
+] as const;
+for (const g of GEAR) {
+  const fuel = g.tier === 1 ? 10 : undefined;
+  const t = (kind: ToolKind, name: string, damage: number, rate: number) => add(`${g.key}_${kind}`, `${g.name} ${name}`, 'gear', { fuel, tool: { kind, tier: g.tier, speed: g.speed, damage, rate, uses: g.uses } });
+  t('pick', 'Pick', 2 + g.hit, 1.2);
+  t('axe', 'Axe', g.tier === 1 ? 7 : 9, g.tier < 3 ? 0.8 : 1);
+  t('shovel', 'Spade', 2.5 + g.hit, 1);
+  t('hoe', 'Hoe', 1, 1 + g.hit);
+  t('blade', 'Blade', 4 + g.hit, 1.6);
+}
+add('shears', 'Shears', 'gear', { tool: { kind: 'shears', tier: 1, speed: 5, damage: 1, rate: 2, uses: 238 }, hint: 'Use on a drumlin for wool, or on a nest that drips with honey for its comb' });
+add('bow', 'Yew Bow', 'gear', { tool: { kind: 'bow', tier: 0, speed: 1, damage: 1, rate: 4, uses: 384 }, hint: 'Hold to draw, release to loose an arrow' });
+add('arrow', 'Arrow', 'gear');
+add('shield', 'Shield', 'gear', { tool: { kind: 'shield', tier: 0, speed: 1, damage: 1, rate: 4, uses: 336 }, hint: 'Hold it up against blows and arrows from the front' });
+add('firesteel', 'Firesteel', 'gear', { tool: { kind: 'steel', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Lights kegs and campfires', also: 'flint and steel lighter' });
+add('rod', 'Fishing Rod', 'gear', { fuel: 15, tool: { kind: 'rod', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Cast it into water and pull when the float goes under' });
+add('rune_book', 'Book of Runes', 'gear', { stack: 1, hint: 'On an anvil its runes go over to something that can bear them', also: 'enchanted book enchantment' });
+add('clock', 'Clock', 'gear', { hint: 'Tells the time, also underground' });
+const BOAT = { stack: 1, fuel: 60, hint: 'Put it on water and get in. Sneak to get out', also: 'ship raft' };
+for (const [k, n] of [['oak', 'Oak'], ['birch', 'Birch'], ['pine', 'Pine'], ['blossom', 'Blossom']] as const) add(`${k}_boat`, `${n} Boat`, 'works', BOAT);
+for (const [k, n] of [['oak', 'Oak'], ['birch', 'Birch'], ['pine', 'Pine'], ['blossom', 'Blossom']] as const) add(`${k}_crate_boat`, `${n} Boat with Crate`, 'works', { stack: 1, fuel: 60, hint: 'Carries one person and 27 stacks. On board the satchel key opens the crate, on land sneak and use it', also: 'ship raft chest' });
+add('cart', 'Mine Cart', 'works', { stack: 1, hint: 'Put it on rails and get in. Sneak to get out', also: 'minecart wagon' });
+add('crate_cart', 'Cart with Crate', 'works', { stack: 1, hint: 'Carries 27 stacks', also: 'minecart chest' });
+add('kiln_cart', 'Cart with Kiln', 'works', { stack: 1, hint: 'Use coal on it and it drives by itself', also: 'minecart furnace' });
+add('hopper_cart', 'Cart with Hopper', 'works', { stack: 1, hint: 'Picks up what lies on its way', also: 'minecart' });
+add('keg_cart', 'Cart with Blast Keg', 'works', { stack: 1, hint: 'Goes off on a trigger rail with a signal', also: 'minecart tnt' });
+add('bucket', 'Bucket', 'gear', { stack: 16, hint: 'Scoops up still water or magma' });
+add('water_bucket', 'Bucket of Water', 'gear', { stack: 1 });
+add('magma_bucket', 'Bucket of Magma', 'gear', { stack: 1, fuel: 1000 });
+/** Creatures that fit into a bucket of water, by the item that then has them in it. */
+export const SCOOPED: Readonly<Record<string, string>> = { trout_bucket: 'trout', char_bucket: 'char', reef_bucket: 'reef_fish', puffer_bucket: 'pufferfish', axolotl_bucket: 'axolotl', tadpole_bucket: 'tadpole' };
+for (const [key, name] of [['trout', 'a Trout'], ['char', 'a Char'], ['reef', 'a Reef Fish'], ['puffer', 'a Pufferfish'], ['axolotl', 'an Axolotl'], ['tadpole', 'a Tadpole']] as const) add(`${key}_bucket`, `Bucket with ${name}`, 'gear', { stack: 1, hint: 'Pour it out, and it swims again', also: 'fish' });
+add('harpoon', 'Harpoon', 'gear', { tool: { kind: 'blade', tier: 3, speed: 1, damage: 9, rate: 1.1, uses: 250 }, hint: 'Use it to throw it, and go and fetch it again', also: 'trident spear' });
+add('harness', 'Harness', 'gear', { stack: 1, hint: 'Put it on a grown lilt, get on and fly', also: 'happy ghast' });
+add('wolf_coat', 'Wolf Armour', 'gear', { stack: 1, hint: 'Put it on your wolf. Shears take it off again' });
+add('charm', 'Charm of Second Breath', 'gear', { stack: 1, hint: 'Hold it in either hand. It takes a deadly blow for you, once', also: 'totem undying' });
+
+export const ARMOR_NAMES = ['Hood', 'Coat', 'Leggings', 'Boots'] as const;
+export const ARMOR_KEYS = ['hood', 'coat', 'leggings', 'boots'] as const;
+const DURABLE = [11, 16, 15, 13];
+const armor = (key: string, name: string, points: readonly number[], uses: number) => ARMOR_KEYS.forEach((k, i) => add(`${key}_${k}`, `${name} ${ARMOR_NAMES[i]}`, 'gear', { armor: { slot: i as 0, points: points[i]!, uses: uses * DURABLE[i]! } }));
+armor('hide', 'Hide', [1, 3, 2, 1], 5);
+for (const g of GEAR) if (g.armor) armor(g.key, g.name, g.armor.points, g.armor.uses);
+add('turtle_hood', 'Turtle Hood', 'gear', { armor: { slot: 0, points: 2, uses: 275 }, hint: 'Ten more seconds of air under water' });
+add('crown', 'Barrow Crown', 'gear', { armor: { slot: 0, points: 3, uses: 600 }, hint: 'Swift, strong and safe from fire for as long as you wear it', also: 'nether star beacon' });
+
+// ------------------------------------------------------------------ creatures
+
+/** Puts a creature into the world, for those who build one. */
+for (const [k, s] of Object.entries(SPECIES)) add(`egg_${k}`, s.name, 'beasts', { hint: 'Use it on the ground, and there it is', also: `egg spawn ${s.also ?? ''}` });
+/** Which creature comes out of it when somebody puts it down: out of an egg, or out of a bucket. */
+export const hatches = (key: string): MobKey | null => { const k = key.startsWith('egg_') ? key.slice(4) : key === 'dry_lilt' ? 'lilt' : SCOOPED[key]; return k && k in SPECIES ? k as MobKey : null; };
+
+export function item(key: string): ItemDef {
+  const d = ITEMS.get(key);
+  if (!d) throw new Error(`unknown item ${key}`);
+  return d;
+}
+
+// ------------------------------------------------------------------ tags and recipes
+
+export const TAGS: Record<string, (key: string) => boolean> = {
+  '#planks': (k) => k.endsWith('_planks'),
+  '#log': (k) => k.endsWith('_log'),
+  '#wool': (k) => k.startsWith('wool_'),
+  '#stone': (k) => k === 'rubble' || k === 'mossy_rubble' || k === 'slate' || k === 'basalt',
+  '#coal': (k) => k === 'coal' || k === 'charcoal',
+  '#flower': (k) => k.startsWith('flower_'),
+  '#woodslab': (k) => k === 'oak_slab' || k === 'pine_slab' || k === 'birch_slab' || k === 'blossom_slab',
+};
+export const fits = (need: string, key: string) => (need[0] === '#' ? TAGS[need]!(key) : need === key);
+/** An item to show for a need, for recipe pictures. */
+export const sample = (need: string) => (need[0] === '#' ? [...ITEMS.keys()].find(TAGS[need]!)! : need);
+
+export interface Recipe { out: string; count: number; w: number; h: number; cells: (string | null)[]; shapeless: boolean }
+export const RECIPES: Recipe[] = [];
+
+/** Rows of single letters, with the letters explained afterwards. */
+function shaped(out: string, count: number, rows: string[], legend: Record<string, string>) {
+  item(out);
+  RECIPES.push({ out, count, w: rows[0]!.length, h: rows.length, cells: rows.flatMap((r) => [...r].map((c) => (c === ' ' ? null : legend[c]!))), shapeless: false });
+}
+function mix(out: string, count: number, needs: string[]) {
+  item(out);
+  RECIPES.push({ out, count, w: needs.length > 4 ? 3 : Math.min(2, needs.length), h: 1, cells: needs, shapeless: true });
+}
+
+for (const k of ['oak', 'birch', 'pine', 'blossom']) mix(`${k}_planks`, 4, [`${k}_log`]);
+shaped('stick', 4, ['P', 'P'], { P: '#planks' });
+shaped('workbench', 1, ['PP', 'PP'], { P: '#planks' });
+for (const k of ['birch', 'pine', 'blossom']) { // before the same things from any planks at all
+  const L = { P: `${k}_planks`, S: 'stick' };
+  shaped(`${k}_door`, 3, ['PP', 'PP', 'PP'], L);
+  shaped(`${k}_fence`, 3, ['PSP', 'PSP'], L);
+  shaped(`${k}_gate`, 1, ['SPS', 'SPS'], L);
+  shaped(`${k}_trapdoor`, 2, ['PPP', 'PPP'], L);
+}
+shaped('torch', 4, ['C', 'S'], { C: '#coal', S: 'stick' });
+shaped('kiln', 1, ['RRR', 'R R', 'RRR'], { R: '#stone' });
+shaped('crate', 1, ['PPP', 'P P', 'PPP'], { P: '#planks' });
+for (const g of GEAR) {
+  const L = { M: g.from, S: 'stick' };
+  shaped(`${g.key}_pick`, 1, ['MMM', ' S ', ' S '], L);
+  shaped(`${g.key}_axe`, 1, ['MM', 'MS', ' S'], L);
+  shaped(`${g.key}_shovel`, 1, ['M', 'S', 'S'], L);
+  shaped(`${g.key}_hoe`, 1, ['MM', ' S', ' S'], L);
+  shaped(`${g.key}_blade`, 1, ['M', 'M', 'S'], L);
+}
+for (const [key, M] of [['hide', 'hide'], ['copper', 'copper_ingot'], ['iron', 'iron_ingot'], ['aurorite', 'aurorite']] as const) {
+  shaped(`${key}_hood`, 1, ['MMM', 'M M'], { M });
+  shaped(`${key}_coat`, 1, ['M M', 'MMM', 'MMM'], { M });
+  shaped(`${key}_leggings`, 1, ['MMM', 'M M', 'M M'], { M });
+  shaped(`${key}_boots`, 1, ['M M', 'M M'], { M });
+}
+mix('twine', 2, ['reed', 'reed']);
+mix('twine', 4, ['#wool']);
+shaped('bow', 1, [' ST', 'S T', ' ST'], { S: 'stick', T: 'twine' });
+shaped('arrow', 4, ['F', 'S', 'R'], { F: 'flint', S: 'stick', R: 'reed' });
+shaped('arrow', 4, ['F', 'S', 'R'], { F: 'flint', S: 'stick', R: 'feather' });
+shaped('saddle', 1, [' H ', 'HIH'], { H: 'hide', I: 'iron_ingot' });
+shaped('rope', 2, ['TT ', 'TR ', '  T'], { T: 'twine', R: 'resin' });
+shaped('shears', 1, [' I', 'I '], { I: 'iron_ingot' });
+shaped('bucket', 1, ['I I', ' I '], { I: 'iron_ingot' });
+shaped('bed', 1, ['WWW', 'PPP'], { W: '#wool', P: '#planks' });
+shaped('door', 3, ['PP', 'PP', 'PP'], { P: '#planks' });
+shaped('fence', 3, ['PSP', 'PSP'], { P: '#planks', S: 'stick' });
+shaped('ladder', 3, ['S S', 'SSS', 'S S'], { S: 'stick' });
+shaped('lantern', 1, ['C', 'T', 'C'], { C: 'copper_ingot', T: 'torch' });
+shaped('ashlar', 4, ['SS', 'SS'], { S: 'stone' });
+shaped('brick', 1, ['BB', 'BB'], { B: 'fired_brick' });
+shaped('roof_tile', 2, ['B B', 'BBB'], { B: 'fired_brick' });
+shaped('roof_slate', 4, ['SS', 'SS'], { S: 'slate' });
+shaped('thatch', 2, ['RR', 'RR'], { R: 'reed' });
+shaped('thatch', 1, ['WW', 'WW'], { W: 'wheat' });
+shaped('clay', 1, ['CC', 'CC'], { C: 'clay_lump' });
+shaped('sandstone', 1, ['SS', 'SS'], { S: 'sand' });
+mix('plaster', 4, ['sand', 'sand', 'clay_lump', 'clay_lump']);
+mix('mossy_rubble', 1, ['rubble', 'moss']);
+shaped('glowcrystal', 1, ['CC', 'CC'], { C: 'crystal_shard' });
+for (const [bar, block] of [['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['aurorite', 'aurorite_block']] as const) {
+  shaped(block, 1, ['III', 'III', 'III'], { I: bar });
+  mix(bar, 9, [block]);
+}
+
+// signals and machines
+shaped('thrum_torch', 1, ['D', 'S'], { D: 'thrum_dust', S: 'stick' });
+shaped('lever', 1, ['S', 'R'], { S: 'stick', R: '#stone' });
+mix('stone_button', 1, ['stone']);
+mix('wood_button', 1, ['#planks']);
+shaped('stone_plate', 1, ['SS'], { S: 'stone' });
+shaped('wood_plate', 1, ['PP'], { P: '#planks' });
+shaped('copper_plate', 1, ['CC'], { C: 'copper_ingot' });
+shaped('iron_plate', 1, ['II'], { I: 'iron_ingot' });
+shaped('repeater', 1, ['TDT', 'SSS'], { T: 'thrum_torch', D: 'thrum_dust', S: 'stone' });
+shaped('comparator', 1, [' T ', 'TCT', 'SSS'], { T: 'thrum_torch', C: 'crystal_shard', S: 'stone' });
+shaped('thrum_lamp', 1, [' D ', 'DGD', ' D '], { D: 'thrum_dust', G: 'glowcrystal' });
+shaped('piston', 1, ['PPP', 'RIR', 'RDR'], { P: '#planks', R: '#stone', I: 'iron_ingot', D: 'thrum_dust' });
+shaped('sticky_piston', 1, ['R', 'P'], { R: 'resin', P: 'piston' });
+shaped('watcher', 1, ['RRR', 'DDC', 'RRR'], { R: '#stone', D: 'thrum_dust', C: 'crystal_shard' });
+shaped('dispenser', 1, ['RRR', 'RBR', 'RDR'], { R: '#stone', B: 'bow', D: 'thrum_dust' });
+shaped('dropper', 1, ['RRR', 'R R', 'RDR'], { R: '#stone', D: 'thrum_dust' });
+shaped('hopper', 1, ['I I', 'ICI', ' I '], { I: 'iron_ingot', C: 'crate' });
+shaped('chime_block', 1, ['PPP', 'PDP', 'PPP'], { P: '#planks', D: 'thrum_dust' });
+shaped('daylight_plate', 1, ['GGG', 'CCC', 'SSS'], { G: 'glass', C: 'crystal_shard', S: '#woodslab' });
+shaped('blast_keg', 1, ['DSD', 'SDS', 'DSD'], { D: 'spore_dust', S: 'sand' });
+shaped('iron_door', 3, ['II', 'II', 'II'], { I: 'iron_ingot' });
+shaped('iron_trapdoor', 1, ['II', 'II'], { I: 'iron_ingot' });
+shaped('trapdoor', 2, ['PPP', 'PPP'], { P: '#planks' });
+shaped('gate', 1, ['SPS', 'SPS'], { S: 'stick', P: '#planks' });
+// rails, carts and boats
+shaped('rail', 16, ['I I', 'ISI', 'I I'], { I: 'iron_ingot', S: 'stick' });
+shaped('drive_rail', 6, ['C C', 'CSC', 'CDC'], { C: 'copper_ingot', S: 'stick', D: 'thrum_dust' });
+shaped('sensor_rail', 6, ['I I', 'IPI', 'IDI'], { I: 'iron_ingot', P: 'stone_plate', D: 'thrum_dust' });
+shaped('cart', 1, ['I I', 'III'], { I: 'iron_ingot' });
+mix('crate_cart', 1, ['crate', 'cart']);
+mix('kiln_cart', 1, ['kiln', 'cart']);
+mix('hopper_cart', 1, ['hopper', 'cart']);
+mix('keg_cart', 1, ['blast_keg', 'cart']);
+for (const k of ['oak', 'birch', 'pine', 'blossom']) { shaped(`${k}_boat`, 1, ['P P', 'PPP'], { P: `${k}_planks` }); mix(`${k}_crate_boat`, 1, ['crate', `${k}_boat`]); }
+shaped('trigger_rail', 6, ['ISI', 'ITI', 'ISI'], { I: 'iron_ingot', S: 'stick', T: 'thrum_torch' });
+// workshops
+shaped('barrel', 1, ['PSP', 'P P', 'PSP'], { P: '#planks', S: '#woodslab' });
+shaped('forge', 1, ['III', 'IKI', 'SSS'], { I: 'iron_ingot', K: 'kiln', S: 'stone' });
+shaped('smoker', 1, [' L ', 'LKL', ' L '], { L: '#log', K: 'kiln' });
+shaped('composter', 1, ['S S', 'S S', 'SSS'], { S: '#woodslab' });
+shaped('rune_table', 1, [' B ', 'ASA', 'SSS'], { B: 'book', A: 'aurorite', S: 'basalt' });
+shaped('anvil', 1, ['BBB', ' I ', 'III'], { B: 'iron_block', I: 'iron_ingot' });
+shaped('whetstone', 1, ['SWS', 'P P'], { S: 'stick', W: 'stone_slab', P: '#planks' });
+shaped('still', 1, [' G ', 'CGC', 'SSS'], { G: 'crystal_shard', C: 'copper_ingot', S: '#stone' });
+shaped('pot', 1, ['B B', ' B '], { B: 'fired_brick' });
+shaped('hive', 1, ['PPP', 'CCC', 'PPP'], { P: '#planks', C: 'honeycomb' });
+shaped('comb_block', 1, ['CC', 'CC'], { C: 'honeycomb' });
+// for the house and the road
+shaped('glass_pane', 16, ['GGG', 'GGG'], { G: 'glass' });
+shaped('iron_bars', 16, ['III', 'III'], { I: 'iron_ingot' });
+shaped('mirror', 1, ['PGP', 'PGP', 'PCP'], { P: '#planks', G: 'glass', C: 'copper_ingot' });
+shaped('sign', 3, ['PPP', 'PPP', ' S '], { P: '#planks', S: 'stick' });
+shaped('paper', 3, ['RRR'], { R: 'reed' });
+mix('book', 1, ['paper', 'paper', 'paper', 'hide']);
+shaped('bookshelf', 1, ['PPP', 'BBB', 'PPP'], { P: '#planks', B: 'book' });
+shaped('campfire', 1, [' S ', 'SCS', 'LLL'], { S: 'stick', C: '#coal', L: '#log' });
+for (const [k] of B.DYES) shaped(`carpet_${k}`, 3, ['WW'], { W: `wool_${k}` });
+mix('firesteel', 1, ['iron_ingot', 'flint']);
+shaped('rod', 1, ['  S', ' ST', 'S T'], { S: 'stick', T: 'twine' });
+shaped('shield', 1, ['PIP', 'PPP', ' P '], { P: '#planks', I: 'iron_ingot' });
+shaped('clock', 1, [' C ', 'CDC', ' C '], { C: 'copper_ingot', D: 'thrum_dust' });
+const PARTS: [string, string][] = [['oak', 'oak_planks'], ['birch', 'birch_planks'], ['pine', 'pine_planks'], ['blossom', 'blossom_planks'], ['stone', 'stone'], ['ashlar', 'ashlar'], ['rubble', 'rubble'], ['mossy_rubble', 'mossy_rubble'], ['brick', 'brick'], ['sandstone', 'sandstone'], ['roof_tile', 'roof_tile'], ['roof_slate', 'roof_slate'], ['thatch', 'thatch']];
+for (const [k, from] of PARTS) {
+  shaped(`${k}_slab`, 6, ['MMM'], { M: from });
+  shaped(`${k}_stairs`, 4, ['M  ', 'MM ', 'MMM'], { M: from });
+}
+for (const k of ['rubble', 'mossy_rubble', 'ashlar', 'brick']) shaped(`${k}_wall`, 6, ['MMM', 'MMM'], { M: k });
+const DYE_FROM: [string, string][] = [['russet', 'flower_0'], ['indigo', 'flower_1'], ['white', 'flower_2'], ['ochre', 'flower_3'], ['rose', 'flower_5'], ['moss', 'fern'], ['charcoal', '#coal']];
+for (const [dye, from] of DYE_FROM) mix(`wool_${dye}`, 1, ['#wool', from]);
+mix('wool_teal', 1, ['#wool', 'flower_1', 'fern']);
+mix('wool_rose', 1, ['#wool', 'flower_4']);
+mix('wool_charcoal', 1, ['#wool', 'ink']);
+mix('snowball', 4, ['snow']);
+shaped('snow', 1, ['SS', 'SS'], { S: 'snowball' });
+shaped('lantern', 1, ['C', 'G', 'C'], { C: 'copper_ingot', G: 'glow_ink' });
+shaped('dry_lilt', 1, [' T ', 'TMT', ' T '], { T: 'tear', M: 'moss' });
+shaped('harness', 1, ['HHH', 'GWG'], { H: 'hide', G: 'glass', W: '#wool' });
+shaped('turtle_hood', 1, ['SSS', 'S S'], { S: 'scute' });
+shaped('wolf_coat', 1, ['P  ', 'PPP', 'P P'], { P: 'plate' });
+mix('bone_meal', 3, ['bone']);
+shaped('bowl', 4, ['P P', ' P '], { P: '#planks' });
+shaped('bread', 1, ['WWW'], { W: 'wheat' });
+mix('stew', 1, ['mushroom', 'mushroom', 'bowl']);
+shaped('vial', 3, ['G G', ' G '], { G: 'glass' });
+mix('bitter_paste', 1, ['spore_dust', 'berries', 'mushroom']);
+mix('bitter_paste', 1, ['spider_eye', 'berries', 'mushroom']);
+mix('magma_cream', 1, ['resin', 'ember_rod']);
+shaped('aurora_apple', 1, ['RCR', 'CAC', 'RCR'], { R: 'crystal_shard', C: 'copper_ingot', A: 'apple' });
+mix('berry_tart', 1, ['wheat', 'wheat', 'berries', 'berries', 'berries']);
+shaped('cake', 1, ['MMM', 'BBB', 'WWW'], { M: 'milk_bucket', B: 'berries', W: 'wheat' });
+shaped('cake', 1, ['MMM', 'BEB', 'WWW'], { M: 'milk_bucket', B: 'berries', E: 'egg', W: 'wheat' });
+
+/** Two worn pieces of the same kind give one that is good for as long as both together, and a little more. */
+export function mended(grid: readonly ({ key: string; n: number; wear?: number } | null)[]): { key: string; n: number; wear?: number } | null {
+  const [a, b, more] = grid.filter((s) => s), d = a && ITEMS.get(a.key), uses = d?.tool?.uses ?? d?.armor?.uses;
+  if (!a || !b || more || a.key !== b.key || !uses) return null;
+  const wear = Math.max(0, uses - (uses - (a.wear ?? 0)) - (uses - (b.wear ?? 0)) - Math.floor(uses * 0.05));
+  return { key: a.key, n: 1, ...(wear ? { wear } : {}) };
+}
+
+/** Finds what a crafting grid makes. */
+export function craft(grid: readonly (string | null)[], width: number): Recipe | null {
+  const height = grid.length / width;
+  let x0 = width, x1 = -1, y0 = height, y1 = -1;
+  const got: string[] = [];
+  grid.forEach((k, i) => {
+    if (!k) return;
+    got.push(k);
+    const x = i % width, y = (i / width) | 0;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  });
+  if (!got.length) return null;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  for (const r of RECIPES) {
+    if (r.shapeless) {
+      if (r.cells.length !== got.length) continue;
+      const left = [...got];
+      // most specific needs first, so a tag never takes the item another need asked for by name
+      const ok = [...r.cells].sort((a, b) => Number(a![0] === '#') - Number(b![0] === '#')).every((n) => { const i = left.findIndex((k) => fits(n!, k)); if (i < 0) return false; left.splice(i, 1); return true; });
+      if (ok) return r;
+      continue;
+    }
+    if (r.w !== w || r.h !== h) continue;
+    for (const mirror of [false, true]) {
+      let ok = true;
+      for (let y = 0; y < h && ok; y++) for (let x = 0; x < w && ok; x++) {
+        const need = r.cells[y * w + (mirror ? w - 1 - x : x)]!, have = grid[(y + y0) * width + x + x0]!;
+        ok = need ? !!have && fits(need, have) : !have;
+      }
+      if (ok) return r;
+    }
+  }
+  return null;
+}
+
+/** Item left behind in the grid after crafting with it. */
+export const leftover = (key: string): string | null => (key.endsWith('_bucket') ? 'bucket' : null);
+
+// ------------------------------------------------------------------ kiln
+
+export const SMELT: Record<string, string> = {
+  raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', copper_ore: 'copper_ingot', iron_ore: 'iron_ingot', coal_ore: 'coal', aurorite_ore: 'aurorite', thrum_ore: 'thrum_dust',
+  sand: 'glass', redsand: 'glass', rubble: 'stone', clay_lump: 'fired_brick', clay: 'plaster', cactus: 'wool_moss',
+  raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char',
+};
+export const smelted = (key: string): string | null => SMELT[key] ?? (TAGS['#log']!(key) ? 'charcoal' : null);
+export const SMELT_SECONDS = 10;
+/** Food to roast: a smokehouse and a campfire take nothing else. */
+export const roasts = (key: string) => key === 'egg' || (key.startsWith('raw_') && !!ITEMS.get(key)?.food);
+/** Three of these over a campfire call somebody whom nobody wants to meet. */
+export const SKULL = 'soot_skull';
+/** Does it hang over a campfire? */
+export const hangs = (key: string) => roasts(key) || key === SKULL;
+/** What comes out of one of the kilns: a forge takes only ore, a smokehouse only food. */
+export function bakes(id: number, key: string): string | null {
+  const out = smelted(key);
+  if (!out || (id === B.FORGE && !/^raw_(copper|iron)$|_ore$/.test(key)) || (id === B.SMOKER && !roasts(key))) return null;
+  return out;
+}
+/** Experience in one piece of what comes out of the fire. */
+export const lesson = (out: string): number => (out === 'aurorite' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
+/** Ticks it takes there. */
+export const bakeTime = (id: number) => (SMELT_SECONDS * 20) / (id === B.KILN ? 1 : 2);
+
+// ------------------------------------------------------------------ compost
+
+/** How likely something raises the level in a compost bin, or 0 when it does not belong there. */
+export function rots(key: string): number {
+  const d = ITEMS.get(key);
+  if (!d) return 0;
+  if (key === 'bread' || key === 'berry_tart' || key === 'stew' || key === 'cake') return key === 'cake' ? 1 : 0.85;
+  if (key === 'apple' || key === 'wheat' || key === 'mushroom' || key === 'fern' || key.startsWith('flower_') || key === 'moss' || key === 'cactus') return 0.65;
+  if (key === 'berries' || key === 'seeds' || key === 'tallgrass' || key === 'drygrass' || key === 'reed' || key.endsWith('_leaves') || key.endsWith('_sapling')) return 0.35;
+  return 0;
+}
+
+/** Does a tool earn the drops of a block, and how fast does it dig? */
+export function digging(b: B.BlockDef, tool: ToolInfo | undefined): { harvest: boolean; speed: number } {
+  const right = !!tool && tool.kind === b.tool;
+  const harvest = b.tier === 0 || (right && tool.tier >= b.tier);
+  let speed = right ? tool.speed : 1;
+  if (tool?.kind === 'shears') speed = b.leaves ? 15 : b.id === B.WOOL ? 5 : 1;
+  if (tool?.kind === 'blade' && (b.leaves || b.kind === 'plant')) speed = 1.5;
+  return { harvest, speed };
+}
+/** Share of a block dug away per tick of 1/20 s. */
+export function digRate(b: B.BlockDef, tool: ToolInfo | undefined, hampered: boolean, deft = 0): number {
+  if (b.hardness === 0) return 1;
+  if (!Number.isFinite(b.hardness)) return 0;
+  const { harvest, speed: plain } = digging(b, tool), speed = plain > 1 && deft ? plain + deft * deft + 1 : plain;
+  return (hampered ? speed / 5 : speed) / b.hardness / (harvest ? 30 : 100);
+}

@@ -1,0 +1,253 @@
+import type { Sound } from '../audio/audio.ts';
+import { Rng, clamp } from '../core/math.ts';
+import { Flock } from '../entity/flock.ts';
+import { Mobs, YOUNG, type Mob } from '../entity/mobs.ts';
+import { Rides } from '../entity/rides.ts';
+import { Tethers } from '../entity/tethers.ts';
+import { Things } from '../entity/things.ts';
+import type { Effects } from '../render/effects.ts';
+import * as B from '../world/blocks.ts';
+import type { World } from '../world/world.ts';
+import type { Stack } from './inventory.ts';
+import { SPECIES } from '../entity/species.ts';
+import { ITEMS, hatches } from './items.ts';
+import type { Dose } from './potions.ts';
+import { clear, type Get, type Mover } from './physics.ts';
+import { Sim } from './sim.ts';
+
+export const DAY = 24000;
+
+/** What somebody on board wants the vehicle to do, and where they look. */
+export interface Steer { forward: number; strafe: number; yaw: number; /** Lets an animal jump, 0..1. */ leap?: number }
+/** What a blow is made of; runes ward off some better than others. `bare` is beyond any help. */
+export type Harm = 'fire' | 'blast' | 'arrow' | 'fall' | 'magic' | 'bare';
+export interface Blow { /** Armour does not help. */ through?: boolean; from?: [number, number]; push?: number; kind?: Harm; /** Ticks it leaves one burning. */ fire?: number }
+/** A noise: where it came from, how loud it was (1 = steps), who made it, in which tick, and how many there were before it. */
+export interface Din { x: number; y: number; z: number; loud: number; by: Mob | Person | null; at: number; no: number }
+/** How well a tool brings things out of the ground: in one piece, or more of them. */
+export interface Skill { gentle?: boolean; bounty?: number }
+export interface Breaking { drops: boolean; quiet?: boolean; /** Somebody dug it out by hand. */ skill?: Skill }
+
+/** Somebody the world reacts to: the player at this computer, or on a server anyone who has joined. */
+export interface Person {
+  readonly name: string;
+  readonly body: Mover;
+  readonly eyeY: number;
+  readonly dead: boolean;
+  readonly creative: boolean;
+  readonly sneaking: boolean;
+  readonly flying: boolean;
+  readonly sprinting: boolean;
+  /** Lies in bed. */
+  readonly asleep: boolean;
+  /** Key of the item in the hand at work, usually the right one, and of what the left one carries. */
+  readonly holding: string | null;
+  readonly aside: string | null;
+  readonly steer: Steer | null;
+  /** Where they look, as a direction of length one, and the keys of what they wear, from head to toe. */
+  readonly gaze: readonly [number, number, number];
+  readonly gear: readonly (string | null)[];
+  hurt(amount: number, cause: string, o?: Blow): boolean;
+  shove(vx: number, vy: number, vz: number): void;
+  /** All at once they are somewhere else. */
+  whisk(x: number, y: number, z: number): void;
+  /** Uses up one of the held items, or wears the held tool. */
+  pay(how: 'one' | 'wear'): void;
+  /** Gains experience. */
+  learn(n: number): void;
+  /** Is told something that only concerns them. */
+  hear(text: string): void;
+  /** A brew takes hold, the full dose or a share of it. `by` is whoever threw it. */
+  dose(d: Dose, share: number, by: string): void;
+  /** Pockets what fits and returns the rest. Absent where somebody else looks after the belongings. */
+  grab?(s: Stack): number;
+}
+
+export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist'>;
+export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 'place' | 'voice'>;
+
+/** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
+const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST]);
+const intact = (b: B.BlockDef) => ((b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(b.key) ? b.key : null);
+/** Experience in a vein, and those a good hand gets many times as much from. The others give a few pieces more. */
+const VEINS: Record<number, [number, number]> = { [B.COAL_ORE]: [0, 2], [B.THRUM_ORE]: [1, 5], [B.AURORITE_ORE]: [3, 7], [B.GLOWCRYSTAL]: [0, 1] };
+const RICH = new Set([B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE]);
+
+/** A world and everything that happens in it on its own. The game on screen and the server both build on this. */
+export abstract class Stage {
+  readonly world: World;
+  readonly sim: Sim;
+  things: Things;
+  mobs: Mobs;
+  /** Birds and insects that come and go. */
+  flock: Flock;
+  rides: Rides;
+  tethers: Tethers;
+  readonly rng = new Rng((Math.random() * 4294967296) >>> 0);
+  readonly get: Get;
+  /** Ticks since the world was opened. */
+  tick = 0;
+  /** Time of day: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. */
+  clock = 1000;
+  days = 0;
+  /** How much the night takes away from sky light, 0..11. */
+  dim = 0;
+  peaceful = false;
+  abstract readonly fx: Fx;
+  abstract readonly audio: Noises;
+  abstract readonly people: readonly Person[];
+  /** Everybody has everything: broken things leave nothing behind. */
+  abstract readonly creative: boolean;
+
+  constructor(world: World) {
+    this.world = world;
+    this.get = (x, y, z) => world.get(x, y, z);
+    this.sim = new Sim(this);
+    this.things = new Things(this);
+    this.mobs = new Mobs(this);
+    this.flock = new Flock(this);
+    this.rides = new Rides(this);
+    this.tethers = new Tethers(this);
+  }
+
+  /** Dark enough to go to bed, and for wolves to go hunting. */
+  get isNight() { return this.clock > 12541 && this.clock < 23461; }
+  /** The sun stands above the horizon, from the moment on at which people wake up. */
+  get sunny() { return this.clock >= 60 && this.clock < 11940; }
+  /** Fraction of the day as the sky counts it: 0.25 sunrise, 0.5 noon. */
+  get day() { return (this.clock / DAY + 0.25) % 1; }
+  protected darken() { this.dim = Math.floor((1 - clamp(Math.cos((this.day - 0.5) * Math.PI * 2) * 2 + 0.5, 0, 1)) * 11.99); }
+
+  /** The person closest to a spot; the living come first. */
+  nearest(at: { x: number; y: number; z: number }): Person {
+    let best = this.people[0]!, d = Infinity;
+    for (const p of this.people) { const k = Math.hypot(p.body.x - at.x, p.body.y - at.y, p.body.z - at.z) + (p.dead ? 1e6 : 0); if (k < d) { d = k; best = p; } }
+    return best;
+  }
+  /** Horizontal distance to whoever is closest. */
+  distance(x: number, z: number): number { let d = Infinity; for (const p of this.people) d = Math.min(d, Math.hypot(p.body.x - x, p.body.z - z)); return d; }
+  /** What roasts over a campfire has changed. */
+  hung(_x: number, _y: number, _z: number) {}
+  /** By lower-case name: the day on which somebody last had a proper sleep. Whoever is new here has just had one. */
+  readonly slept = new Map<string, number>();
+  rest(p: Person) { this.slept.set(p.name.toLowerCase(), this.days); }
+  /** How many days somebody has been awake. */
+  weary(p: Person): number { const k = p.name.toLowerCase(), d = this.slept.get(k); if (d === undefined || d > this.days) { this.slept.set(k, this.days); return 0; } return this.days - d; }
+  /** Lets a creature out of an egg or a bucket. It is there to stay, whatever others of its kind do. `coat`: one more than the number of its colour, 0 = any, and YOUNG more than that if it is not grown up. */
+  hatch(key: string, [x, y, z]: readonly [number, number, number], coat = 0, young = false): boolean {
+    const kind = hatches(key);
+    if (!kind || !this.world.loaded(Math.floor(x), Math.floor(z)) || (this.peaceful && SPECIES[kind].hostile)) return false;
+    const kid = coat > YOUNG;
+    if (kid) coat -= YOUNG;
+    const m = this.mobs.add(kind, x, y, z, (young || kid || key === 'dry_lilt') && SPECIES[kind].likes.length > 0, coat ? coat - 1 : undefined);
+    if (m.wit) m.wit.stays = true;
+    m.stray = false;
+    m.say('idle');
+    return true;
+  }
+  /** What could be heard lately, for those who find their way by ear. */
+  readonly dins: Din[] = [];
+  private noises = 0;
+  /** Something makes a noise. `by`: whoever is behind it. */
+  din(x: number, y: number, z: number, loud: number, by: Mob | Person | null) {
+    const { dins } = this;
+    while (dins.length && (dins.length > 60 || this.tick - dins[0]!.at > 60)) dins.shift();
+    dins.push({ x, y, z, loud, by, at: this.tick, no: ++this.noises });
+  }
+  /** Where music was heard last, and when. */
+  readonly song = { x: 0, y: 0, z: 0, at: -1e9 };
+  hark(x: number, y: number, z: number) { Object.assign(this.song, { x, y, z, at: this.tick }); }
+  /** A creature fell to somebody. */
+  hunted(_by: Person) {}
+
+  // ------------------------------------------------------------ things that happen
+
+  breakBlock(x: number, y: number, z: number, o: Breaking) {
+    const v = this.get(x, y, z), id = v & 255;
+    if (!v || !Number.isFinite(B.BLOCKS[id]!.hardness)) return;
+    this.sim.hives.gently = !!o.skill?.gentle;
+    this.world.set(x, y, z, this.remains(x, y, z, id, o.drops && !o.skill?.gentle));
+    this.sim.hives.gently = false;
+    this.crumble(x, y, z, v, o.quiet);
+    if (y < 40 && !o.quiet) this.din(x + 0.5, y + 0.5, z + 0.5, 1.5, this.nearest({ x: x + 0.5, y: y + 0.5, z: z + 0.5 }));
+    if (!o.drops || (this.creative && (B.TALL.has(id) || id === B.BED))) return;
+    this.dropBlock(x, y, z, v, o.skill);
+    const vein = o.skill && !o.skill.gentle ? VEINS[id] : undefined;
+    if (vein) this.things.shed(x + 0.5, y + 0.4, z + 0.5, this.rng.int(...vein));
+  }
+  /** What is left where a block was: ice melts. */
+  protected remains(x: number, y: number, z: number, id: number, melts: boolean): number { const below = this.get(x, y - 1, z) & 255; return id === B.ICE && melts && (B.SOLID[below] || below === B.WATER) ? B.WATER : B.AIR; }
+  /** How a breaking block looks and sounds. */
+  protected crumble(x: number, y: number, z: number, v: number, quiet = false, fx: Fx = this.fx, audio: Noises = this.audio) {
+    const b = B.BLOCKS[v & 255]!, d = this.people.reduce((k, p) => Math.min(k, Math.hypot(x - p.body.x, y - p.body.y, z - p.body.z)), Infinity);
+    if (d < 40) fx.shatter(x, y, z, v);
+    if (!quiet) audio.shatter(b.sound, x + 0.5, y + 0.5, z + 0.5); else if (d < 16) audio.dig(b.sound, x + 0.5, y + 0.5, z + 0.5);
+  }
+  dropBlock(x: number, y: number, z: number, v: number, { gentle = false, bounty = 0 }: Skill = {}) {
+    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b) : null, times = bounty && RICH.has(b.id) ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !RICH.has(b.id) && b.id in VEINS;
+    for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 ? Math.min(1, chance * (1 + bounty * 0.9)) : 1)) this.things.drop(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) });
+  }
+
+  /** A blast that throws people and creatures about and leaves the ground as it was. */
+  burst(x: number, y: number, z: number, power: number, cause: string, by: Mob | Person | null) {
+    for (const p of this.people) { const h = this.gale(p.body, x, y, z, power); if (h.harm) { p.shove(...h.push); p.hurt(h.harm, cause, { from: [x, z], push: 0.1, kind: 'blast' }); } }
+    for (const m of [...this.mobs.list]) if (!m.dead && m !== by) { const h = this.gale(m.body, x, y, z, power); m.body.vx += h.push[0]; m.body.vy += h.push[1]; m.body.vz += h.push[2]; if (h.harm) m.hurt(h.harm, by, [x, z], 0, { kind: 'blast' }); }
+    this.flock.startle(x, y, z, 16 + power * 6);
+    this.din(x, y, z, 2, by);
+    this.fx.blast(x, y, z, power);
+    this.audio.play('blast', x, y, z, Math.min(1, 0.4 + power * 0.15));
+  }
+  /** Wind that carries everybody off their feet, but hurts nobody. */
+  puff(x: number, y: number, z: number, by: Mob | Person | null, force = 1) {
+    const push = (b: Mover): [number, number, number] | null => { const dx = b.x - x, dy = b.y + 0.4 - y, dz = b.z - z, d = Math.hypot(dx, dy, dz) || 1, k = (1 - d / 3.4) * force; return k > 0 ? [(dx / d) * k * 0.7, 0.35 * k + 0.5 * k * Math.max(0, dy / d), (dz / d) * k * 0.7] : null; };
+    for (const p of this.people) { const v = p.dead || p.flying ? null : push(p.body); if (v) p.shove(...v); }
+    for (const m of this.mobs.list) if (!m.dead && m !== by) { const v = push(m.body), k = m.spec.gives ?? 1; if (v) { m.body.vx += v[0] * k; m.body.vy += v[1] * k; m.body.vz += v[2] * k; } }
+    this.audio.play('gust', x, y, z, 0.7);
+  }
+  /** What a blast does to a body: how much it hurts, and where it throws it. */
+  private gale(m: Mover, x: number, y: number, z: number, power: number): { harm: number; push: [number, number, number] } {
+    const dx = m.x - x, dy = m.y + m.h * 0.5 - y, dz = m.z - z, d = Math.hypot(dx, dy, dz) || 1, near = 1 - d / (power * 2);
+    if (near <= 0) return { harm: 0, push: [0, 0, 0] };
+    const open = clear(this.get, x, y + 0.2, z, m.x, m.y + m.h * 0.8, m.z) ? 1 : clear(this.get, x, y + 0.2, z, m.x, m.y + 0.2, m.z) ? 0.6 : 0.15, k = near * open;
+    return { harm: Math.floor(((k * k + k) / 2) * 7 * power * 2 + 1) * (k > 0.02 ? 1 : 0), push: [(dx / d) * k * 0.9, (dy / d) * k * 0.6 + k * 0.3, (dz / d) * k * 0.9] };
+  }
+
+  /** Blows a hole into the world. */
+  explode(x: number, y: number, z: number, power: number, cause: string) {
+    const r = this.rng, gone = new Set<string>();
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) for (let k = 0; k < 16; k++) {
+      if (i && i < 15 && j && j < 15 && k && k < 15) continue;
+      let dx = i / 7.5 - 1, dy = j / 7.5 - 1, dz = k / 7.5 - 1;
+      const l = Math.hypot(dx, dy, dz);
+      dx /= l; dy /= l; dz /= l;
+      let px = x, py = y, pz = z;
+      for (let f = power * r.range(0.7, 1.3); f > 0; f -= 0.225) {
+        const bx = Math.floor(px), by = Math.floor(py), bz = Math.floor(pz), id = this.get(bx, by, bz) & 255;
+        if (id) {
+          const b = B.BLOCKS[id]!, tough = b.kind === 'fluid' ? 100 : !Number.isFinite(b.hardness) ? 1e6 : b.tool === 'pick' ? b.hardness * 4 : b.hardness;
+          f -= (tough + 0.3) * 0.3;
+          if (f > 0 && by > 0) gone.add(`${bx},${by},${bz}`);
+        }
+        px += dx * 0.3; py += dy * 0.3; pz += dz * 0.3;
+      }
+    }
+    const blow = (m: Mover) => this.gale(m, x, y, z, power);
+    for (const p of this.people) { const h = blow(p.body); if (h.harm) { p.shove(...h.push); p.hurt(h.harm, cause, { from: [x, z], push: 0.1, kind: 'blast' }); } }
+    for (const m of [...this.mobs.list]) if (!m.dead) { const h = blow(m.body); m.body.vx += h.push[0]; m.body.vy += h.push[1]; m.body.vz += h.push[2]; if (h.harm) m.hurt(h.harm, null, [x, z], 0); }
+    for (const f of this.things.falling) if (f.fuse !== undefined) { const h = blow(f.m); f.m.vx += h.push[0]; f.m.vy += h.push[1]; f.m.vz += h.push[2]; }
+    for (const r of [...this.rides.list]) { const h = blow(r.m); if (h.harm) { r.m.vx += h.push[0]; r.m.vz += h.push[2]; this.rides.strike(r, h.harm, null); } }
+    let shown = 0;
+    for (const key of gone) {
+      const [bx, by, bz] = key.split(',').map(Number) as [number, number, number], v = this.get(bx, by, bz);
+      if (!v) continue;
+      this.world.set(bx, by, bz, B.AIR);
+      if ((v & 255) === B.BLAST_KEG) { this.things.prime(bx, by, bz, r.int(10, 30)); continue; }
+      if (r.chance(0.33)) this.dropBlock(bx, by, bz, v);
+      if (shown < 7 && r.chance(0.2)) { shown++; this.fx.shatter(bx, by, bz, v); }
+    }
+    this.flock.startle(x, y, z, 24 + power * 6);
+    this.din(x, y, z, 3, null);
+    this.fx.blast(x, y, z, power);
+    this.audio.play('blast', x, y, z, 1);
+  }
+}
