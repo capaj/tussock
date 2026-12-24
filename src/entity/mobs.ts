@@ -6,6 +6,7 @@ import type { Harm, Person, Stage, Steer } from '../game/stage.ts';
 import { ITEMS, SCOOPED, holds, smelted } from '../game/items.ts';
 import { SWARM } from '../game/hives.ts';
 import { Bee } from './bee.ts';
+import { SORTS } from './bodies/folk.ts';
 import { EFFECT, type Dose, type EffectKey } from '../game/potions.ts';
 import type { FrameInfo } from '../render/engine.ts';
 import type { BoxRenderer } from '../render/boxes.ts';
@@ -63,7 +64,7 @@ export interface MobSave {
   kind: MobKey; x: number; y: number; z: number; yaw: number; hp: number; dye: number; sheared: boolean; grow: number; rest: number; seed: number;
   look?: number; owner?: string; sits?: boolean; saddled?: boolean; temper?: number; gift?: [number, number]; collar?: number; tied?: Tied; stray?: boolean;
   /** Hens: ticks until the next egg. Bees: where they live, whether they carry pollen, and how long they live without a sting. */
-  egg?: number; home?: number; laden?: boolean; stung?: number;
+  egg?: number; home?: number; laden?: boolean; poor?: boolean; stung?: number;
   /** What only its kind knows, and what it carries. */
   wit?: Record<string, number>; held?: string; load?: Slot;
   /** What is in the crates on its back, and how much its armour still bears. */
@@ -214,6 +215,10 @@ export class Mob {
   egg = 0;
   /** A bee with pollen on its legs. */
   laden = false;
+  /** One of those people who have next to nothing. */
+  poor = false;
+  /** Which of the looks of its kind it has. */
+  get guise() { return this.poor ? this.coat + SORTS : this.coat; }
   readonly mind: Bee | null = null;
   /** Went into a hive: no longer here, but not dead. */
   lost = false;
@@ -892,7 +897,7 @@ export class Mob {
     const kid = new Mob(g, mate.kind === this.kind ? this.kind : 'mule', (b.x + mate.body.x) / 2, Math.max(b.y, mate.body.y), (b.z + mate.body.z) / 2, true);
     const r = g.rng, one = r.chance(0.5) ? this : mate;
     if (this.kind === 'drumlin') kid.dye = one.dye;
-    if (kid.kind === this.kind) kid.coat = one.coat;
+    if (kid.kind === this.kind) { kid.coat = one.coat; kid.poor = one.poor; }
     if (this.owner !== null) { kid.owner = this.owner; kid.collar = this.collar; }
     if (this.spec.proud) { const mean = (i: 0 | 1) => clamp(Math.round((this.gift[i] + mate.gift[i]) / 2 + r.range(-40, 48)), 0, 255); kid.gift = [this.spec.loads === 'strong' ? clamp(r.int(1, Math.max(this.gift[0], mate.gift[0])) + (r.chance(0.05) ? 1 : 0), 1, 5) : kid.kind === 'donkey' ? 17 : mean(0), mean(1)]; }
     kid.hp = kid.full;
@@ -1197,7 +1202,7 @@ export class Mob {
   save(): MobSave {
     const b = this.body, tied = this.game.tethers.tied(this);
     return { kind: this.kind, x: b.x, y: b.y, z: b.z, yaw: this.yaw, hp: this.hp, dye: this.dye, sheared: this.sheared, grow: this.grow, rest: this.rest, seed: this.seed,
-      ...(this.kind in LOOKS || this.kind === 'hen' || this.spec.coats ? { look: this.coat } : {}), ...(this.egg ? { egg: this.egg } : {}), ...(this.laden ? { laden: true } : {}), ...(this.mind && this.mind.home !== null ? { home: this.mind.home } : {}), ...(this.mind?.stung ? { stung: this.mind.stung } : {}), ...(this.owner !== null ? { owner: this.owner } : {}), ...(this.stray ? { stray: true } : {}), ...(this.sits || this.nap?.sent ? { sits: true } : {}), ...(this.saddled ? { saddled: true } : {}), ...(this.spec.proud || this.spec.equine ? { temper: this.temper, gift: this.gift } : {}), ...(this.packs ? { packs: this.packs } : {}), ...(this.mail ? { mail: this.mail } : {}), ...(this.nap?.lasts ? { nap: this.nap.lasts } : {}), ...(this.collar !== RUSSET ? { collar: this.collar } : {}), ...(tied ? { tied } : {}), ...(this.held ? { held: this.held } : {}), ...(this.wit ? this.thoughts() : {}) };
+      ...(this.kind in LOOKS || this.kind === 'hen' || this.spec.coats ? { look: this.coat } : {}), ...(this.egg ? { egg: this.egg } : {}), ...(this.laden ? { laden: true } : {}), ...(this.poor ? { poor: true } : {}), ...(this.mind && this.mind.home !== null ? { home: this.mind.home } : {}), ...(this.mind?.stung ? { stung: this.mind.stung } : {}), ...(this.owner !== null ? { owner: this.owner } : {}), ...(this.stray ? { stray: true } : {}), ...(this.sits || this.nap?.sent ? { sits: true } : {}), ...(this.saddled ? { saddled: true } : {}), ...(this.spec.proud || this.spec.equine ? { temper: this.temper, gift: this.gift } : {}), ...(this.packs ? { packs: this.packs } : {}), ...(this.mail ? { mail: this.mail } : {}), ...(this.nap?.lasts ? { nap: this.nap.lasts } : {}), ...(this.collar !== RUSSET ? { collar: this.collar } : {}), ...(tied ? { tied } : {}), ...(this.held ? { held: this.held } : {}), ...(this.wit ? this.thoughts() : {}) };
   }
   private thoughts(): Pick<MobSave, 'wit' | 'load'> { const w = this.wit!, own = w.save(); return { ...(own || w.stays ? { wit: { ...own, ...(w.stays ? { stays: 1 } : {}) } } : {}), ...(w.freight ? { load: w.freight } : {}) }; }
   /** Takes up its life where it was put away. */
@@ -1209,7 +1214,7 @@ export class Mob {
     if (this.kind === 'wolf' && this.saddled) this.mail = clamp(s.mail ?? MAIL, 1, MAIL);
     if (this.sits && this.kind === 'wolf') this.graze = this.grazePrev = 1;
     if (this.sits && s.nap) this.rests.rest(Math.min(s.nap, 3000));
-    this.egg = s.egg ?? this.egg; this.laden = !!s.laden;
+    this.egg = s.egg ?? this.egg; this.laden = !!s.laden; this.poor = !!s.poor;
     if (this.mind) { this.mind.home = s.home ?? null; this.mind.stung = s.stung ?? 0; }
     this.hp = s.hp;
     if (typeof s.held === 'string' && ITEMS.has(s.held)) this.held = s.held;
@@ -1283,6 +1288,7 @@ export class Mobs {
     this.doors.tick();
     this.raids.tick();
     this.giants.tick();
+    this.comers.movers();
     for (const at of this.heads.splice(0)) raise(g, ...at);
     people.forEach((p, i) => { if ((g.tick + i) % 4 === 0) this.comers.tick(p); });
   }
@@ -1309,6 +1315,7 @@ export class Mobs {
   become(m: Mob, kind: MobKey): Mob {
     const b = m.body, same = kind === 'settler' || m.kind === 'settler', k = this.add(kind, b.x, b.y, b.z, m.grow > 0, same ? m.coat : undefined, same ? m.seed : undefined);
     k.yaw = k.yawPrev = m.yaw; k.foe = m.foe; k.anger = m.anger; k.grow = m.grow; k.hp = Math.max(1, (m.hp / m.full) * k.full);
+    k.poor = same && m.poor;
     if (same) { const own = m.wit?.save(); if (own) k.wit?.resume(own); } // remembers who it was
     if (m.wit?.stays && k.wit) k.wit.stays = true;
     k.body.vx = b.vx; k.body.vy = b.vy; k.body.vz = b.vz;
@@ -1324,7 +1331,7 @@ export class Mobs {
     if (this.settled.has(k) && !only) return;
     this.settled.add(k);
     const r = g.rng;
-    this.comers.settle(c);
+    this.comers.settle(c, !only);
     if (!r.chance(0.26)) return;
     const x = c.cx * 32 + r.int(6, 25), z = c.cz * 32 + r.int(6, 25), who = FAUNA[g.world.biomeAt(x, z)];
     if (!who) return;
@@ -1337,8 +1344,9 @@ export class Mobs {
     }
   }
   /** Lets somebody live at a place that may not be there yet: then they wait for it to come into being. */
-  lodge(kind: MobKey, x: number, y: number, z: number, young: boolean, coat: number): Mob {
+  lodge(kind: MobKey, x: number, y: number, z: number, young: boolean, coat: number, poor = false): Mob {
     const m = this.add(kind, x, y, z, young, coat), X = Math.floor(x), Z = Math.floor(z);
+    m.poor = poor;
     if (this.game.world.loaded(X, Z)) return m;
     this.list.pop();
     const k = chunkKey(X >> 5, Z >> 5), l = this.asleep.get(k);
@@ -1373,7 +1381,7 @@ export class Mobs {
   /** Puts into their hands whatever they hold: a thing like any other. */
   carry(f: FrameInfo, boxes: BoxRenderer, alpha: number) {
     for (const m of this.list) {
-      const body = m.held && !m.dead ? LOOKS[m.kind as BodyKey]?.[m.coat] ?? BODIES[m.kind as BodyKey] : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
+      const body = m.held && !m.dead ? LOOKS[m.kind as BodyKey]?.[m.guise] ?? BODIES[m.kind as BodyKey] : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
       if (!body?.grip || Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 48) continue;
       root.makeRotationY(m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha, z).scale(vast.setScalar(m.big));
       handOver(boxes, body, m.motion(alpha, f.now), root, m.held!, lightOn(this.game.world, x, y + b.h * 0.6, z, light), m.knot);
@@ -1390,7 +1398,7 @@ export class Mobs {
         drawYard(m, f, fur, wings, x, y, z, yaw, d, alpha, lightOn(world, x, h, z, light));
         continue;
       }
-      const looks = LOOKS[m.kind], body = looks?.[m.coat % looks.length] ?? BODIES[m.kind], motion = m.motion(alpha, f.now), full = plump(m.kind, motion.swell);
+      const looks = LOOKS[m.kind], body = looks?.[m.guise % looks.length] ?? BODIES[m.kind], motion = m.motion(alpha, f.now), full = plump(m.kind, motion.swell);
       root.makeRotationY(yaw).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha + (1 - full) * b.h * 0.5, z);
       if (m.dead && !m.spec.dying) root.multiply(rot.makeRotationZ(Math.min(1, (m.gone + alpha) / 12) * 1.5));
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
@@ -1433,7 +1441,7 @@ export class Mobs {
     }
   }
 
-  save(): { chunks: number[]; early?: number[]; late?: number[]; recent?: number[]; doors?: number[][]; grudges?: [string, number][]; giants?: Tale[]; mobs: MobSave[]; asleep: [number, MobSave[]][] } { return { chunks: [...this.settled], doors: this.doors.save(), grudges: this.raids.save(), giants: this.giants.save(), early: [...this.early], late: [...this.late], recent: [...this.recent], mobs: this.list.filter((m) => !m.dead && !m.lost && (this.kept(m) || (m.stray && !m.spec.hostile))).map((m) => m.save()), asleep: [...this.asleep] }; }
+  save(): { chunks: number[]; early?: number[]; late?: number[]; recent?: number[]; doors?: number[][]; grudges?: [string, number][]; giants?: Tale[]; homes?: number[]; mobs: MobSave[]; asleep: [number, MobSave[]][] } { return { chunks: [...this.settled], doors: this.doors.save(), grudges: this.raids.save(), giants: this.giants.save(), homes: [...this.comers.homes], early: [...this.early], late: [...this.late], recent: [...this.recent], mobs: this.list.filter((m) => !m.dead && !m.lost && (this.kept(m) || (m.stray && !m.spec.hostile))).map((m) => m.save()), asleep: [...this.asleep] }; }
   restore(s: ReturnType<Mobs['save']>) {
     for (const k of s.chunks) this.settled.add(k);
     for (const k of s.early ?? s.chunks) this.early.add(k); // whoever was there before the newcomers has not met them yet
@@ -1442,6 +1450,7 @@ export class Mobs {
     this.doors.restore(s.doors);
     this.raids.restore(s.grudges);
     this.giants.restore(s.giants);
+    for (const k of s.homes ?? []) this.comers.homes.add(k);
     for (const [k, l] of s.asleep) this.asleep.set(k, l);
     for (const m of s.mobs) { const k = chunkKey(Math.floor(m.x) >> 5, Math.floor(m.z) >> 5), l = this.asleep.get(k); if (l) l.push(m); else this.asleep.set(k, [m]); }
   }

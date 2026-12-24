@@ -132,6 +132,8 @@ export abstract class Stage {
   hung(_x: number, _y: number, _z: number) {}
   /** What is on show in a place has changed. */
   exhibited(_x: number, _y: number, _z: number) {}
+  /** Puts paper, paint or a floor on a side of a block, or a rug under furniture. */
+  clad(x: number, y: number, z: number, side: number, v: number) { this.world.cover(x, y, z, side, v); }
   /** By lower-case name: the day on which somebody last had a proper sleep. Whoever is new here has just had one. */
   readonly slept = new Map<string, number>();
   rest(p: Person) { this.slept.set(p.name.toLowerCase(), this.days); }

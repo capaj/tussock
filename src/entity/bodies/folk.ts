@@ -23,12 +23,12 @@ const PEOPLE: Folk[] = [
 /** As many sorts of people live in the homesteads. */
 export const SORTS = PEOPLE.length - 2;
 
-/** Somebody from one of the homesteads, broad in the shoulders and round in the face. `ill`: under the spell of the moon. */
-export function settler(n: number, ill = false): Body {
+/** Somebody from one of the homesteads, broad in the shoulders and round in the face. `ill`: under the spell of the moon. `poor`: in clothes that have been worn for years, with patches on them, and without boots. */
+export function settler(n: number, ill = false, poor = false): Body {
   const who = PEOPLE[n % PEOPLE.length]!, job: Job = n < SORTS ? JOBS[n % JOBS.length]! : 'pedlar', robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
   const skirt = robed ? b.bone(body, 0, 0.02, 0) : -1, plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [], load = job === 'pedlar' ? b.bone(body, 0, 0.100, -0.170) : -1, dangles = load < 0 ? [] : [b.bone(load, -0.330, 0.960, 0.300), b.bone(load, 0.262, 0.330, -0.180), b.bone(load, -0.262, 0.400, -0.160)];
   const sk = SKINS[who.skin]!, pale: V3 = ill ? [sk[0] * 0.35 + 0.115, sk[1] * 0.45 + 0.150, sk[2] * 0.40 + 0.115] : [...sk], dim = ill ? 0.55 : 1, hair = by(TINTS, who.hair), eyes = by(EYES, who.eyes).rgb;
-  const S = (h: V3, m = 1, o: Partial<Skin> = {}): Skin => bare(h, [pale[0] * m, pale[1] * m, pale[2] * m], { rough: 0.55, round: Math.min(...h) * 0.5, ...o }), dyed = (c: readonly [number, number, number], m: number): V3 => [c[0] * m * dim, c[1] * m * dim, c[2] * m * dim];
+  const S = (h: V3, m = 1, o: Partial<Skin> = {}): Skin => bare(h, [pale[0] * m, pale[1] * m, pale[2] * m], { rough: 0.55, round: Math.min(...h) * 0.5, ...o }), worn = (c: readonly [number, number, number]) => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, k = 0.55, g = l * 0.7 + 0.045; return [c[0] + (g * 1.12 - c[0]) * k, c[1] + (g * 0.96 - c[1]) * k, c[2] + (g * 0.74 - c[2]) * k] as const; }, dyed = (c: readonly [number, number, number], m: number): V3 => { const [x, y, z] = poor ? worn(c) : c; return [x * m * dim, y * m * dim, z * m * dim]; };
   const wool = (h: V3, m = 1, o: Partial<Skin> = {}) => knit(h, ...dyed(top(who.tunic), m), o), trim = (h: V3, m = 1, o: Partial<Skin> = {}) => cloth(h, ...dyed(top(who.trim), m), o), pants = (h: V3, m = 1) => cloth(h, ...dyed(tweed(who.legs), m)), H = (h: V3, l: number, o: Partial<Skin> = {}) => coat(h, l, [...hair.root] as V3, [...hair.tip] as V3, { density: 230, clump: 0.7, comb: [0, -0.8, 0], ...o });
   // trunk: a jumper over a shirt, a belt, and what the work asks for
   b.put(body, 0, 0.060, 0, pants([0.205, 0.085, 0.130])).put(body, 0, 0.330, 0, wool([0.232, 0.225, 0.148], 1, { cut: [0.05, 0.02, 0] })).put(body, 0, 0.535, 0, wool([0.196, 0.040, 0.124], 0.95)).put(body, 0, 0.115, 0, wool([0.238, 0.030, 0.154], 0.62)).put(body, 0, 0.572, 0.012, trim([0.100, 0.034, 0.096]));
@@ -45,7 +45,15 @@ export function settler(n: number, ill = false): Body {
   if (who.beard) b.put(jaw, 0, -0.024, 0.150, H([0.128, 0.030, 0.034], who.beard, { density: 200, clump: 0.95, comb: [0, -1.2, 0.25] })).add(both((s) => ({ bone: jaw, at: [s * 0.140, 0.020, 0.060], skin: H([0.012, 0.040, 0.070], who.beard! * 0.6, { density: 200, clump: 0.95, comb: [0, -1.1, 0.1] }) }))).put(head, 0, 0.096, 0.194, H([0.080, 0.010, 0.012], 0.040, { density: 230, clump: 0.95, comb: [0, -0.9, 0.3] }));
   // sleeves and hands, trousers and boots
   for (const [a, f] of k.arms) b.put(a, 0, -0.110, 0, wool([0.084, 0.150, 0.092], 0.97)).put(f, 0, -0.080, 0, wool([0.076, 0.105, 0.084], 0.92)).put(f, 0, -0.180, 0, trim([0.080, 0.022, 0.088])).put(f, 0, -0.248, 0.004, S([0.060, 0.056, 0.064], 0.98)).put(f, 0, -0.236, 0.066, S([0.022, 0.032, 0.020], 0.94));
-  for (const [l, q] of k.legs) b.put(l, 0, -0.185, 0, pants([0.096, 0.200, 0.104])).put(q, 0, -0.090, 0, pants([0.090, 0.110, 0.098], 0.94)).put(q, 0, -0.235, 0, tan([0.098, 0.090, 0.108], 0.55)).put(q, 0, -0.340, 0.034, tan([0.100, 0.038, 0.140], 0.42)).put(q, 0, -0.150, 0, tan([0.104, 0.020, 0.114], 0.85));
+  for (const [l, q] of k.legs) b.put(l, 0, -0.185, 0, pants([0.096, 0.200, 0.104])).put(q, 0, -0.090, 0, pants([0.090, 0.110, 0.098], 0.94));
+  // boots, or bare feet with rags around the shins
+  for (const [, q] of k.legs) if (poor) b.put(q, 0, -0.205, 0, cloth([0.086, 0.060, 0.096], 0.30, 0.25, 0.18), [0, 0, 0.06]).put(q, 0, -0.262, 0, S([0.066, 0.060, 0.074], 0.86)).put(q, 0, -0.346, 0.034, S([0.080, 0.032, 0.124], 0.80)); else b.put(q, 0, -0.235, 0, tan([0.098, 0.090, 0.108], 0.55)).put(q, 0, -0.340, 0.034, tan([0.100, 0.038, 0.140], 0.42)).put(q, 0, -0.150, 0, tan([0.104, 0.020, 0.114], 0.85));
+  if (poor) { // patches from whatever was left over, sewn on a little askew
+    const patch = (c: string, w: number, h: number) => cloth([w, h, 0.006], ...top(c)), [l, r] = [k.legs[0]!, k.legs[1]!], [c, d, e] = [['Ochre', 'Slate', 'Cream'], ['Rowanberry', 'Cream', 'Moss'], ['Lake', 'Ochre', 'Bark']][n % 3] as [string, string, string];
+    b.put(l[1], 0.004, -0.030, 0.100, patch(c, 0.058, 0.056), [0, 0, 0.14]).put(r[0], -0.012, -0.250, 0.104, patch(d, 0.050, 0.062), [0, 0, -0.12]).put(k.arms[0]![1], 0, -0.020, -0.086, patch(e, 0.050, 0.050), [0, 0, 0.1]).put(k.arms[1]![0], 0, -0.150, 0.094, patch(c, 0.046, 0.054), [0, 0, -0.16]);
+    b.put(body, 0.140, 0.260, robed || job === 'hunter' || job === 'weaver' || job === 'fisher' ? 0.176 : 0.180, patch(d, 0.054, 0.060), [0, 0, 0.13]).put(body, -0.110, 0.300, -0.172, patch(e, 0.076, 0.070), [0, 0, -0.09]).put(body, 0.090, 0.180, -0.172, patch(c, 0.050, 0.056), [0, 0, 0.16]);
+    if (skirt >= 0) b.put(skirt, -0.140, -0.300, 0.198, patch(c, 0.062, 0.070), [-0.05, 0, 0.12]).put(skirt, 0.150, -0.420, 0.206, patch(e, 0.054, 0.060), [-0.05, 0, -0.14]);
+  }
   if (robed) b.put(skirt, 0, -0.250, 0, wool([0.250, 0.290, 0.180], 0.95, { cut: [0.16, 0.10, 2.5] })).put(skirt, 0, -0.525, 0, trim([0.288, 0.026, 0.198])).put(skirt, 0, -0.250, 0.186, trim([0.060, 0.280, 0.010]), [-0.05, 0, 0]);
   const hat = head, on = 0.384;
   switch (job) {
@@ -142,6 +150,7 @@ export function settler(n: number, ill = false): Body {
 }
 /** One that the moon has touched. */
 export const sick = (n: number): Body => settler(n, true);
-const people = Array.from({ length: SORTS }, (_, i) => settler(i)), pedlars = [settler(SORTS), settler(SORTS + 1)];
+/** Those who are well off, and after them the same without. */
+const people = Array.from({ length: SORTS * 2 }, (_, i) => settler(i % SORTS, false, i >= SORTS)), pedlars = [settler(SORTS), settler(SORTS + 1)];
 export const FOLK_BODIES = { settler: people[0]!, pedlar: pedlars[0]! };
 export const FOLK_LOOKS = { settler: people, pedlar: pedlars };

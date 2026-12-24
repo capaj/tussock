@@ -1,11 +1,14 @@
 import { rand3 } from '../core/math.ts';
+import { furnish, isPoor, neglect } from '../game/homes.ts';
 import { free } from '../game/physics.ts';
+import { pos } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import { JOBS } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { CS } from '../world/gen/generate.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import { Biome, SEA, newColumn } from '../world/gen/terrain.ts';
+import { PIECE } from '../world/furniture.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
 import { SPECIES, type MobKey } from './species.ts';
@@ -147,14 +150,14 @@ export class Comers {
     m.climb(q);
   }
   /** At home from the first day: the people of the homesteads, a cat for most of them, and what reigns over the deepest places in the sea. */
-  settle(c: Chunk) {
+  settle(c: Chunk, first = true) {
     const g = this.g, r = g.rng, { terrain } = g.world;
     if (!terrain) return;
     const deep = g.peaceful ? null : this.lair(c.cx, c.cz), bed = deep ? this.floor(...deep, 6) : 0;
     if (deep && bed) { const m = this.m.add('great_angler', deep[0] + 0.5, bed + 1, deep[1] + 0.5); m.wit!.stays = true; }
     const s = homesteadAt(terrain, Math.floor(c.cx / 7), Math.floor(c.cz / 7));
     if (!s || s.x >> 5 !== c.cx || s.z >> 5 !== c.cz) return;
-    this.people(s);
+    if (this.people(s) && first) this.homes.add(chunkKey(c.cx, c.cz));
     if (!r.chance(0.7)) return;
     for (let i = 0; i < 40; i++) {
       const x = s.x + r.int(-3, s.w + 2), z = s.z + r.int(-3, s.d + 4), y = g.world.topSolid(x, z, false) + 1;
@@ -162,18 +165,49 @@ export class Comers {
     }
   }
   /** Two or three grown-ups with different trades live there, some of them with a child, and one house in three has a guard. Nobody moves into a house in which somebody has already built or broken something. */
-  private people(s: Homestead) {
-    const g = this.g, r = g.rng, mid = s.x + (s.w >> 1) + 0.5;
-    for (let cx = (s.x >> 5); cx <= (s.x + s.w - 1) >> 5; cx++) for (let cz = (s.z >> 5); cz <= (s.z + s.d - 1) >> 5; cz++) for (const [i, v] of g.world.edits.get(chunkKey(cx, cz)) ?? []) {
-      const y = i & 255, x = cx * CS + ((i >> 8) & (CS - 1)), z = cz * CS + (i >> 13);
-      if (x >= s.x && x < s.x + s.w && z >= s.z && z < s.z + s.d && y >= s.y - 1 && y < s.y + s.tall + 2 && !B.DOORS.has(v & 255)) return;
-    }
+  private people(s: Homestead): boolean {
+    const r = this.g.rng, mid = s.x + (s.w >> 1) + 0.5, poor = isPoor(s);
+    if (!this.untouched(s)) return false;
     const trades = JOBS.map((_, i) => i), grown = r.int(2, 3), wet = this.waterside(s);
     if (!wet) trades.splice(JOBS.indexOf('fisher'), 1);
     let k = 1;
-    for (let i = 0; i < grown; i++) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, false, trades.splice(r.int(0, trades.length - 1), 1)[0]! + (r.chance(0.5) ? JOBS.length : 0));
-    if (r.chance(0.4)) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, true, r.int(0, JOBS.length * 2 - 1));
-    if (r.chance(0.34)) this.m.lodge('iron_golem', mid, s.y, s.z + s.d + 2.5, false, 0);
+    for (let i = 0; i < grown; i++) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, false, trades.splice(r.int(0, trades.length - 1), 1)[0]! + (r.chance(0.5) ? JOBS.length : 0), poor);
+    if (r.chance(0.4)) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, true, r.int(0, JOBS.length * 2 - 1), poor);
+    if (r.chance(0.34) && !poor) this.m.lodge('iron_golem', mid, s.y, s.z + s.d + 2.5, false, 0);
+    return true;
+  }
+  /** Is a house still the way it has always been? People may have come and gone through the door. */
+  private untouched(s: Homestead): boolean {
+    for (let cx = (s.x >> 5); cx <= (s.x + s.w - 1) >> 5; cx++) for (let cz = (s.z >> 5); cz <= (s.z + s.d - 1) >> 5; cz++) for (const [i, v] of this.g.world.edits.get(chunkKey(cx, cz)) ?? []) {
+      const y = i & 255, x = cx * CS + ((i >> 8) & (CS - 1)), z = cz * CS + (i >> 13);
+      if (x >= s.x && x < s.x + s.w && z >= s.z && z < s.z + s.d && y >= s.y - 1 && y < s.y + s.tall + 2 && !B.DOORS.has(v & 255)) return false;
+    }
+    return true;
+  }
+  /** Houses that somebody has just come across and that are still as bare as they were built, by the chunk of their north west corner. */
+  readonly homes = new Set<number>();
+  /** As soon as all of a new house is there it gets what its people own, one house at a time. That happens once and never again. */
+  movers() {
+    const { g, homes } = this, { world } = g, { terrain } = world;
+    if (terrain) for (const k of homes) {
+      const s = homesteadAt(terrain, Math.floor((Math.floor(k / 65536) - 32768) / 7), Math.floor((k % 65536 - 32768) / 7));
+      if (s) {
+        if (![s.x - 1, s.x + s.w + 5].every((x) => [s.z - 1, s.z + s.d].every((z) => world.loaded(x, z)))) continue;
+        if (g.people.some(({ body: b }) => b.x > s.x && b.x < s.x + s.w && b.z > s.z && b.z < s.z + s.d && Math.abs(b.y - s.y) < 4)) continue; // nobody should find themselves inside a cupboard
+        if (this.untouched(s)) this.moveIn(s);
+      }
+      homes.delete(k);
+      return;
+    }
+  }
+  private moveIn(s: Homestead) {
+    const { g } = this, { sets, lays, shows, free: room } = (isPoor(s) ? neglect : furnish)(s, g.get);
+    for (const [x, y, z, v] of sets) { g.world.set(x, y, z, v); if (PIECE[v & 255]) g.sim.placed(x, y, z, v & 255); }
+    for (const l of lays) g.clad(...l);
+    for (const [x, y, z, keys] of shows) { g.sim.shown.set(pos(x, y, z), keys.map((key) => (key ? { key, n: 1 } : null))); g.exhibited(x, y, z); }
+    // whoever stands where there is a table now steps aside
+    let k = 0;
+    for (const { dead, body: b } of this.m.list) if (!dead && room.length && b.x > s.x && b.x < s.x + s.w && b.z > s.z && b.z < s.z + s.d && Math.abs(b.y - s.y) < 2 && !free(g.get, b.x, b.y, b.z, b.w, b.h)) { const [x, y, z] = room[k++ % room.length]!; b.put(x + 0.5, y, z + 0.5); }
   }
   /** Is there water in which one could fish? */
   private waterside(s: Homestead): boolean { const { terrain } = this.g.world, c = newColumn(); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, d = 10 + (i % 3) * 6; if (terrain!.sample(Math.floor(s.x + s.w / 2 + Math.cos(a) * d), Math.floor(s.z + s.d / 2 + Math.sin(a) * d), c).h < SEA - 1) return true; } return false; }

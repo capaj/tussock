@@ -330,6 +330,7 @@ describe('settlers', () => {
   it('spend an evening at home without breaking anything', () => {
     const s = homes[2]!, g = at(s), mid = s.x + (s.w >> 1);
     g.mobs.comers.settle(FLUFF(s.x >> 5, s.z >> 5));
+    g.live(2); // by then their furniture is there
     const all = g.mobs.list.filter((m) => m.kind === 'settler'), touched = guard(g);
     all.forEach((m, i) => { m.body.put(mid - 1.5 + i * 1.5, s.y, s.z + s.d + 3.5); });
     g.clock = 13300;

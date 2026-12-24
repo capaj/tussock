@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['16', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['17', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -192,7 +192,7 @@ export interface MobState {
   /** Ticks until grown. */
   grow: number; dye: number; seed: number; gone: number;
   dead: boolean; hurt: boolean; sheared: boolean; /** Would eat now. */ keen: boolean; aloft: boolean; burning: boolean;
-  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean; /** Sleeps in its basket. */ naps: boolean; /** Was told to stay. */ waits: boolean;
+  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean; /** Sleeps in its basket. */ naps: boolean; /** Was told to stay. */ waits: boolean; /** Wears old clothes with patches on them. */ poor: boolean;
   /** Which of its colours it has, and that of its collar. */
   coat: number; collar: number;
   /** Who rides it, and whose it is: 0 = nobody, ABSENT = somebody who is not here. */
@@ -203,7 +203,7 @@ export interface MobState {
   aim: number; held: string | null;
 }
 export const ABSENT = 255;
-const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted', 'naps', 'waits'] as const;
+const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted', 'naps', 'waits', 'poor'] as const;
 export const MOB = 46;
 export function putMob(p: Pen, s: MobState) {
   p.need(MOB);

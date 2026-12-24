@@ -54,7 +54,7 @@ npm run dev      # http://localhost:5173
 | Tab | see who is here, with distance and ping, and go to somebody (when playing together) |
 | Esc | pause |
 
-- **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them.
+- **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
 - **Things:** 229 blocks, 402 items (every kind of potion counted, furniture not), 230 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or a blast keg.
@@ -90,6 +90,12 @@ The left hand also acts, whenever the right one has nothing to do with a click o
 ![A living room in the evening: a fire, a sofa with a cat on it, and bookcases up to the ceiling](docs/salon.jpg)
 
 Sixty pieces of furniture turn a house into a home, most of them in eight finishes from birch to ebony and in eight colours, many in several styles. They are made at a **joiner's bench**, which itself takes a bar of iron, three planks and two sticks at the workbench. It turns every piece around in front of you, lets you choose finish and colour, and says what that takes: mostly planks, wool and a little copper. In creative mode all of it lies under *Home*. It fits into houses that stand already.
+
+**Homesteads come furnished.** Whoever finds one walks into a kitchen, a study, a music room, a bathroom or one of seven other kinds of household, with its own colours, wallpaper, floor, lamps and pictures. Hardly any two are alike, and all of it is yours to take apart. About one in seven is a poor hut under thatch, with boarded windows, moss on the walls and nothing in it but what its people need to live. Homesteads that somebody had found before this version stay as they were.
+
+| | |
+|---|---|
+| ![A music room in a homestead, with a gramophone, a long red sofa and wallpaper](docs/homestead.jpg) | ![A poor hut with boarded windows and nothing but a bed, and its owner in patched clothes](docs/hut.jpg) |
 
 | | |
 |---|---|
@@ -191,7 +197,7 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Settlers | Two or three grown-ups live in every homestead, some of them with a child. They work by day and sleep at night, and close every door they open. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
+| Settlers | Two or three grown-ups live in every homestead, some of them with a child. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
 | Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
 | Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
