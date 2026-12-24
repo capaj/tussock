@@ -3,6 +3,7 @@ import { mat } from '../data/materials.ts';
 import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight, Skin } from '../render/fur.ts';
 import { itemModel, tone } from '../render/models.ts';
+import type { Wings } from '../render/wings.ts';
 import { clamp } from '../core/math.ts';
 import * as B from '../world/blocks.ts';
 import type { World } from '../world/world.ts';
@@ -274,7 +275,7 @@ export const usedBones = (...on: readonly (readonly { bone: number }[])[]): read
 /** Poses a creature and submits its boxes. `who` it is and how tall lets the picture stay sharp while it moves. */
 export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Matrix4, light: PartLight, scale: number, hurt: number, glow: number, dye: (i: number) => [number, number, number] | null, who: object, tall: number, hidden = false) {
   poseBones(body.bones, root, pool, (set) => body.pose(m, set));
-  const no = fur.movers.of(who, pool, (body.used ??= usedBones(body.pieces)), tall), shut = m.shut || (m.time * 0.27) % 1 < 0.035;
+  const no = fur.movers.of(who, pool, (body.used ??= usedBones(body.pieces, body.plumes ?? [])), tall), shut = m.shut || (m.time * 0.27) % 1 < 0.035;
   body.pieces.forEach((p, i) => {
     const { tag } = p;
     if ((tag === 'saddle' && !m.saddled) || (tag === 'tame' && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut)) return;
@@ -294,6 +295,17 @@ const woven = (s: Skin, c: [number, number, number]): Skin => { const { color } 
 export function collar(fur: FurRenderer, body: Body, m: Motion, worn: Worn, light: PartLight, scale: number, dye: (i: number) => [number, number, number] | null, who: object, tall: number, now: number) {
   const { band } = body;
   if (band && m.tame) wear(worn, body, band, pool, fur, light, scale, dye(m.collar) ?? [0.6, 0.6, 0.6], fur.movers.of(who, pool, body.used!, tall)[band.bone]!, m.seed, now);
+}
+const sheet = new THREE.Matrix4(), lies = new THREE.Matrix4();
+/** Spreads its feathers, if it has wings. After `drawBody`, whose bones they grow from. */
+export function plumage(wings: Wings, fur: FurRenderer, body: Body, m: Motion, light: PartLight, hurt: number, who: object, tall: number) {
+  const { plumes, fan } = body;
+  if (!plumes || !fan) return;
+  const no = fur.movers.of(who, pool, body.used!, tall);
+  for (const { bone, side, card } of plumes) {
+    const { bend, spread, narrow, sweep } = fan(m, card.sheet);
+    wings.add(sheet.multiplyMatrices(pool[bone]!, lies.set(side * narrow, 0, -side * Math.sin(sweep), 0, 0, 1, 0, 0, 0, 0, Math.cos(sweep), 0, 0, 0, 0, 1)), card, light, bend, spread, m.seed, 1, hurt, no[bone]);
+  }
 }
 const thing = new THREE.Matrix4(), shift = new THREE.Matrix4();
 /** Draws what a creature holds. `who` lets the picture stay sharp while it moves. */

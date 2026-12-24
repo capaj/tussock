@@ -61,6 +61,8 @@ export interface Species {
   small?: number;
   /** Has the legs of a horse. */
   equine?: boolean;
+  /** Has wings as well, and takes to the air with them whenever it likes. On the ground it goes like all the others. */
+  winged?: boolean;
   /** Trusts nobody at first. Whoever stays on its back long enough wins it over, and food helps. */
   proud?: boolean;
   /** Carries crates: so many slots, or three for every grade of its strength. */
@@ -162,6 +164,7 @@ const LAND = {
   pack_llama: { name: 'Pack Llama', also: 'trader llama', egg: [0xe6dcc6, 0x1f5c86], w: 0.9, h: 1.87, hp: 22, walk: 1.2, run: 4.8, hostile: false, likes: ['wheat'], proud: true, loads: 'strong', grazes: true, back: [1.30, -0.04], coats: (r) => r.int(0, 3), drops: HIDE },
   donkey: { name: 'Donkey', egg: [0x80695a, 0xe0d6c8], w: 1.1, h: 1.4, scale: 0.86, hp: 22, walk: 1.3, run: 5.6, hostile: false, likes: TREATS, equine: true, proud: true, loads: 15, grazes: true, mount: 'own', back: [1.277, -0.02], coats: (r) => (r.chance(0.7) ? 0 : 1), drops: HIDE },
   mule: { name: 'Mule', egg: [0x4a2c1a, 0xa8764a], w: 1.15, h: 1.5, scale: 0.94, hp: 22, walk: 1.3, run: 5.8, hostile: false, likes: TREATS, equine: true, proud: true, barren: true, loads: 15, grazes: true, mount: 'own', back: [1.396, -0.02], drops: HIDE },
+  pegasus: { name: 'Pegasus', also: 'winged horse', egg: [0xf2efe8, 0xc9a24a], w: 1.2, h: 1.6, hp: 40, walk: 1.4, run: 7.2, hostile: false, likes: ['apple', 'aurora_apple', 'wheat', 'sky_apple'], bait: [['sky_apple'], 1], equine: true, winged: true, light: true, barren: true, grazes: true, mount: 'own', back: [1.485, -0.02], drops: (_m, r) => [['feather', n(r, 2, 5)]] },
   bone_horse: { name: 'Bone Horse', also: 'skeleton horse', egg: [0xd6d0bd, 0x5fd0f0], w: 1.2, h: 1.6, hp: 15, walk: 1.4, run: 7.2, hostile: false, likes: NONE, undead: true, sinks: true, equine: true, mount: 'any', back: [1.485, -0.02], drops: (_m, r) => [['bone', n(r, 0, 2)]] },
   grave_horse: { name: 'Grave Horse', also: 'zombie horse', egg: [0x5a7348, 0x7a2c22], w: 1.2, h: 1.6, hp: 25, walk: 1.4, run: 6.4, hostile: false, likes: NONE, undead: true, sinks: true, equine: true, mount: 'any', back: [1.485, -0.02], drops: (_m, r) => [['rotten_meat', n(r, 0, 2)]] },
   camel: { name: 'Camel', egg: [0xd8a45c, 0x7a4a24], w: 1.5, h: 2.35, hp: 32, walk: 1.5, run: 4.2, hostile: false, likes: ['cactus'], gives: 0.5, small: 0.45, mount: 'any', back: [1.905, -0.01], top: 5.2, drops: () => [] },

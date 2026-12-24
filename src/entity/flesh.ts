@@ -1,7 +1,9 @@
 import { mat } from '../data/materials.ts';
 import type { Skin } from '../render/fur.ts';
 import { tone } from '../render/models.ts';
+import type { Card } from '../render/wings.ts';
 import { lerp } from '../core/math.ts';
+import type { Spread } from './pinions.ts';
 
 /** What bodies are made of: bones, boxes with fur on them, and the ways to move them. */
 
@@ -69,6 +71,8 @@ export interface Motion {
   nap?: number;
   /** 0..1 how far one of the giants has got with dying, which takes them a while. */
   fade?: number;
+  /** What the wings of a horse are doing, if it has any. */
+  wings?: Spread;
 }
 
 /** Stands there and does nothing. */
@@ -83,10 +87,17 @@ export interface Band {
   /** Half the size of the tag. */
   tag: V3;
 }
+/** Feathers that grow from a bone, on the left (1) or on the right of a body. */
+export interface Plume { bone: number; side: 1 | -1; card: Card }
+/** How such feathers lie: how far their ends bend up, 0..1 how far they are spread, how narrow they have become by sliding over each other, and by which angle they are swept back. */
+export interface Fan { bend: number; spread: number; narrow: number; sweep: number }
 export interface Body {
   bones: Bone[];
   pieces: Piece[];
   pose: (m: Motion, set: Set) => void;
+  /** The feathers of its wings, and how those of a sheet lie. */
+  plumes?: Plume[];
+  fan?: (m: Motion, sheet: number) => Fan;
   /** The bones that carry something, found out when it is drawn for the first time. */
   used?: readonly number[];
   /** What it wears when it is tame. */

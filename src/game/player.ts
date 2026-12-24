@@ -37,6 +37,8 @@ export interface PlayerSave {
 export const FULL_AIR = 300;
 /** How far above a seat the eyes of somebody are who sits on it. */
 const ABOVE = 0.97;
+/** Ticks for which somebody falls softly who has left the game high up in the air. */
+const LANDS = 600;
 export const newSeed = () => (Math.random() * 4294967295 + 1) >>> 0;
 
 /** The person playing: body, needs and belongings. */
@@ -217,8 +219,11 @@ export class Player implements Person {
     g.audio.play('snap', b.x, b.y + 1, b.z);
     g.ui.say('Your elytra are worn out. Mend them with a kite membrane on an anvil');
   }
-  /** 0..1 how loud the air rushes past open wings: it takes a second to be heard, and one more to be all there. */
-  get rush(): number { const { vx, vy, vz } = this.body; return this.gliding ? Math.min(1, (vx * vx + vy * vy + vz * vz) / 4) * Math.min(1, Math.max(0, (this.aloft - 20) / 20)) : 0; }
+  /** 0..1 how loud the air rushes past open wings: it takes a second to be heard, and one more to be all there. Whoever is carried by a pegasus hears it as soon as that spreads its own. */
+  get rush(): number {
+    const on = this.ride instanceof Steed && this.ride.mob.wings ? this.ride.mob : null, { vx, vy, vz } = (on ?? this).body, open = on ? on.wings!.open * on.aloft : this.gliding ? Math.min(1, Math.max(0, (this.aloft - 20) / 20)) : 0;
+    return open * Math.min(1, (vx * vx + vy * vy + vz * vz) / 4);
+  }
   /** Into a wall in full flight. Armour is of no help there. */
   private crash(harm: number) {
     const b = this.body;
@@ -252,12 +257,13 @@ export class Player implements Person {
       this.steer = null;
       this.stands = this.charge = this.gather = 0;
       if (was) { b.put(...g.rides.beside(was, b.w, 1.8)); b.h = 1.8; this.safe = Math.max(this.safe, 4); }
-      if (on) { this.flying = this.sprinting = this.sneaking = false; g.ui.say(`${g.use.touch ? 'Press the lower arrow' : 'Shift'} to get ${on instanceof Steed ? 'off' : 'out'}`); }
+      if (on) { this.flying = this.sprinting = this.sneaking = false; g.ui.say(on instanceof Steed && this.soars(on) ? `${g.use.touch ? 'The upper arrow' : 'Space'} takes you into the air. It flies where you look, and ${g.use.touch ? 'the lower arrow' : 'Shift'} brings it down again` : `${g.use.touch ? 'Press the lower arrow' : 'Shift'} to get ${on instanceof Steed ? 'off' : 'out'}`); }
     }
     if (!on) return false;
-    // whoever still sneaks from before does not fall straight out again
-    if (input.sneak) { if (this.stands > 4) g.rides.alight(this); } else this.stands++;
-    this.steer = { forward: input.forward, strafe: input.strafe, yaw: this.yaw };
+    // whoever still sneaks from before does not fall straight out again, and nobody gets off in mid-air: there it means down
+    const sinks = on instanceof Steed && this.soars(on) && !on.m.onGround && on.m.wet < 0.4;
+    if (sinks) this.stands = 0; else if (input.sneak) { if (this.stands > 4) g.rides.alight(this); } else this.stands++;
+    this.steer = { forward: input.forward, strafe: input.strafe, yaw: this.yaw, ...(sinks && input.sneak ? { sink: true } : {}) };
     if (on instanceof Steed) this.urge(on, input, this.steer);
     this.sprinting = this.sneaking = false;
     b.px = b.x; b.py = b.y; b.pz = b.z;
@@ -268,6 +274,8 @@ export class Player implements Person {
     this.needs();
     return true;
   }
+  /** Do the wings of what they ride do what they want? */
+  private soars({ mob }: Steed) { return mob.guided && !!mob.spec.winged; }
   /** Sits down there, unless somebody else does already. */
   sit(at: Cell) {
     const g = this.game, b = this.body, s = seatAt(g.get, ...at);
@@ -332,7 +340,7 @@ export class Player implements Person {
   /** A pig hops at once. A horse gathers itself for as long as the key is held; too long is not the best either. */
   private urge(on: Steed, { jump }: Input, s: Steer) {
     if (!on.mob.guided) { this.charge = this.gather = 0; return; }
-    if (on.mob.spec.flies) { s.leap = jump ? 1 : 0; return; } // up for as long as the key is held
+    if (on.mob.spec.flies || on.mob.spec.winged) { s.leap = jump ? 1 : 0; return; } // up for as long as the key is held
     if (on.mob.kind !== 'horse') { if (jump && !this.gather) s.leap = 1; this.gather = jump ? 1 : 0; return; }
     if (jump) { this.gather++; this.charge = this.gather < 10 ? this.gather * 0.1 : 0.8 + 0.2 / (this.gather - 9); }
     else if (this.gather) { s.leap = this.charge; this.charge = this.gather = 0; }
@@ -523,9 +531,12 @@ export class Player implements Person {
     const b = this.body;
     let { slots } = this.inv;
     if (more.length) { slots = clean(slots); for (const s of more) stow(slots, s); }
+    // nobody is still on a pegasus when they are back, so whoever leaves in mid-air comes down softly
+    const brews = new Map(this.effects), on = this.ride;
+    if (on instanceof Steed && this.soars(on) && !on.m.onGround) brews.set('drift', { level: 1, left: Math.max(LANDS, this.effects.get('drift')?.left ?? 0) });
     // back next to what they sat in
     const [x, y, z] = this.seat ? upFrom(this.game.get, this.seat, this.yaw) : [b.x, this.ride ? this.ride.m.y + (this.ride instanceof Steed ? 0.05 : 0.65) : b.y, b.z];
-    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, ...(this.gliding && { gliding: true }), home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...this.effects].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
+    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, ...(this.gliding && { gliding: true }), home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...brews].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
   }
   restore(s: PlayerSave) {
     this.body.put(s.x, s.y, s.z);

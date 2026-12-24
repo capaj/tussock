@@ -28,8 +28,8 @@ export interface Around {
 
 const VARIANTS = 5;
 
-/** How far the giants are heard when they raise their voices, and otherwise. */
-const VAST: Partial<Record<string, readonly [number, number]>> = { dragon: [40, 14], barrow_king: [20, 9] };
+/** How far the giants and those up in the sky are heard when they raise their voices, and otherwise. */
+const VAST: Partial<Record<string, readonly [number, number]>> = { dragon: [40, 14], barrow_king: [20, 9], pegasus: [16, 3] };
 
 /** Plays synthesised sounds in space. Silent until the browser allows audio, which takes a first click. */
 export class Sound {

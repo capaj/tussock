@@ -40,8 +40,8 @@ npm run dev      # http://localhost:5173
 | Key | |
 |---|---|
 | W A S D | walk |
-| Space | jump, swim up, climb; with elytra on: again in the air to glide; twice to fly in creative mode; on a horse: hold and let go to leap |
-| Shift | sneak, never step off an edge; get up from a seat, out of a boat or cart, off an animal |
+| Space | jump, swim up, climb; with elytra on: again in the air to glide; twice to fly in creative mode; on a horse: hold and let go to leap; on a pegasus: take off and climb |
+| Shift | sneak, never step off an edge; get up from a seat, out of a boat or cart, off an animal; on a pegasus in the air: come down |
 | W twice, Ctrl or R | sprint |
 | Left mouse | dig, attack; on an animal of your own: tell it to stay, or to come along again |
 | Right mouse | place, use, eat, stroke a dog or a cat, sit down, get in or on, tie a rope, draw the bow, hold up the shield, light a rocket |
@@ -56,11 +56,11 @@ npm run dev      # http://localhost:5173
 | Esc | pause |
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
-- **Things:** 229 blocks, 407 items (every kind of potion counted, furniture not), 235 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 229 blocks, 408 items (every kind of potion counted, furniture not), 236 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height.
-- **Creatures:** ninety kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
+- **Creatures:** ninety-one kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
 - **Animals:** can be fed, bred and led on ropes. Many can be won over, and many ridden, across the land, through the sea, over magma and through the air. Wild birds, bumblebees and butterflies come and go on their own.
 - **Mining:** iron lies nearly everywhere below ground and takes a stone pick. Diamonds glow faintly and take an iron pick. The first ones lie at a height of 36, most of them at 20 and below, where the number beside the compass turns blue. Up to a height of 10 the caves are full of magma. Long tunnels show more than deep holes. A full set of armour takes 24 ingots or diamonds.
 - **After dark:** skeletons, zombies, spiders and others come out where neither the sky nor a lamp gives light, in caves at any time. Wolves hunt in packs, and craglings throw stones. When the sun rises, zombies and skeletons under the open sky catch fire. Everybody else lives on by day. Wolves just leave people alone then, and at night a bone in the hand holds them off. Puffcaps, the red mushrooms on four feet, mean no harm: one that notices you follows you around for about ten seconds out of curiosity, then it goes somewhere else.
@@ -122,7 +122,7 @@ Whatever you break drops, with all that was in it or on it.
 
 ![A dragon on its ledge in the High Fells](docs/dragon.jpg)
 
-Ninety kinds live here, with a counterpart to every creature of the game that made this genre famous. Only the one that creeps up and explodes is missing, on purpose. **None of them breaks, takes or places a block**, and neither does anything they throw, spit or breathe. A test lets every kind loose among one of every block to make sure. Two old habits remain: drumlins and shagbrows graze, and crops grow faster where bees pass by.
+Ninety-one kinds live here, with a counterpart to every creature of the game that made this genre famous. Only the one that creeps up and explodes is missing, on purpose. **None of them breaks, takes or places a block**, and neither does anything they throw, spit or breathe. A test lets every kind loose among one of every block to make sure. Two old habits remain: drumlins and shagbrows graze, and crops grow faster where bees pass by.
 
 | | |
 |---|---|
@@ -134,7 +134,7 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 
 **An open door lets everybody in, a closed one holds them out**, friend and enemy alike, and gates do the same. Stout ones like horses and spiders draw in their sides on the way through. Only what is taller than the doorway stays outside, like an iron golem or a camel. Settlers and pedlars are the only ones who open doors themselves, and they close them again. An animal of your own comes in after you, and waits outside while the door is closed.
 
-**Your own animals stay where you tell them to.** That takes a left click on them, from up to six metres away, and another one lets them come along again. It works for dogs, cats, parrots, horses, donkeys, mules, llamas and nautiluses, whatever you hold in your hand, and never hurts them: in a fight, the blow goes past them. A dog or a cat that is told to stay looks for something soft within seven blocks and lies down there: its basket, a sofa, an armchair, a bed, wool, a rug, or wooden stairs that lead nowhere, which many a sofa is built from. If there is nothing of the kind, it sits down on the spot. On a phone, tap the animal and choose.
+**Your own animals stay where you tell them to.** That takes a left click on them, from up to six metres away, and another one lets them come along again. It works for dogs, cats, parrots, horses, pegasuses, donkeys, mules, llamas and nautiluses, whatever you hold in your hand, and never hurts them: in a fight, the blow goes past them. A dog or a cat that is told to stay looks for something soft within seven blocks and lies down there: its basket, a sofa, an armchair, a bed, wool, a rug, or wooden stairs that lead nowhere, which many a sofa is built from. If there is nothing of the kind, it sits down on the spot. On a phone, tap the animal and choose.
 
 Now and then they take a nap without being told: in their basket or on a rug before the fire. Cats do so wherever they please.
 
@@ -217,13 +217,17 @@ In peaceful worlds everything that hunts people stays away, and the dragons leav
 
 ### Companions, mounts and ropes
 
+![Over a lake on the back of a pegasus](docs/pegasus.jpg)
+
 | | |
 |---|---|
 | Wolf | Lives in packs in the woods (broadleaf, birch, maple, pine) and in the snow. By day it leaves people alone unless somebody strikes it, which brings the pack down on them. At night it hunts them, and more packs come by, which move on in the morning. Click on one with bones: it eats every one of them, and each has a chance of one in three to make it your ally, even in the middle of an attack. An ally sits down first. A right click strokes it for as long as you hold the button: it closes its eyes and wags its tail. A left click tells it to stay, and another one to come along. It catches up when you get too far ahead and goes for whatever you fight. Meat heals it, and two well-fed ones have pups. Flowers, ferns and coal recolour its collar, and six armadillo plates make armour for it |
 | Bones | Left behind by skeletons, wolves, shagbrows and pigs, found in the crates of homesteads and on the hook of a fishing rod |
 | Horse | Lives in open country. Click on it with apples: each one makes it trust you more, and after seven at the most, usually two or three, it is yours. Aurora apples work faster, wheat more slowly. Or climb on with an empty hand and let it throw you off until it stops doing so. Under a saddle it goes where you look, at a walk, trot, canter or gallop, and at most 7 to 13 m/s depending on the animal. It wades through shallow water and swims through deep. Hold Space and let go to leap, 1 to 5 blocks high. Its hearts take the place of the food bar while you ride |
+| Pegasus | A white horse with wings, and hardly anybody has ever seen one. On average it takes eight sunny days in meadows, among blossoms or in the High Fells until one comes down out of the sky, and a good deal longer elsewhere. It grazes there for three days and then flies on. It takes to the air as soon as somebody comes within nine metres, half as far if they sneak. Only a sky apple brings it to you and wins it over: one to four of them, mostly one or two. Apples, wheat and climbing on do not help. Under a saddle it goes like a horse, and it flies. Space takes off, and so does looking up at a gallop. In the air ahead means where you look, up and down as well, at 11 to 16 m/s. It stays where it is when you let go of the keys. Point it at the ground, or hold Shift, and it lands softly. Nobody gets off in mid-air, and neither of you is ever hurt by a fall |
+| Sky apple | An aurora apple with two kite membranes, a bottled gust and four feathers at the workbench. Nightkites leave the membranes behind, and dust devils the gusts. In peaceful worlds a cat brings a membrane now and then, and some pedlars sell gusts. Whoever eats one falls softly for a minute |
 | Pig | Needs no taming, only a saddle. A good deal slower than a horse |
-| Saddle | Two bars of iron and three hides at the workbench, or found in homesteads. Shears take it off again. It also fits donkeys, mules, camels, ember herons and nautiluses |
+| Saddle | Two bars of iron and three hides at the workbench, or found in homesteads. Shears take it off again. It also fits pegasuses, donkeys, mules, camels, ember herons and nautiluses |
 | Rope | Twine and resin make two. Right click leads an animal or tows a boat, a second click on a fence ties it there. Fences can be tied to each other as well. A rope pulls from 5.5 m and snaps at 11 m |
 
 In worlds that were explored before these animals existed, they move in when somebody comes by again.
@@ -303,8 +307,8 @@ Start the server (see below) and open the address it shows in the browser of the
 | Tap the world | Build, use, open, get in, strike what is under the finger. While you glide: light the rocket in your hand |
 | Tap your own dog, cat or parrot | A bubble over its head asks what it is to do: **Pet** and **Stay**, or **Pet** and **Follow** if it is staying already. The parrot only has the second one. A tap on a horse still gets you on; keep the finger on it for **Stay** and **Roam** |
 | Keep a finger on it | Dig. With a bow in hand: draw it. With a shield: hold it up. With food: eat, or feed the animal under the finger |
-| Upper arrow | Jump, swim up. With elytra on: again in the air to glide. Twice: fly (creative). On a horse: hold and let go to leap |
-| Lower arrow | Sneak until the next touch. In the air and in water: down. In a boat or cart, on an animal: get off |
+| Upper arrow | Jump, swim up. With elytra on: again in the air to glide. Twice: fly (creative). On a horse: hold and let go to leap. On a pegasus: take off and climb |
+| Lower arrow | Sneak until the next touch. In the air and in water: down, on a pegasus as well. In a boat or cart, on an animal: get off |
 | Double arrow | Sprint |
 | Slots | Choose. Keep a finger on one to drop it |
 | The slot to their left | Your left hand. Tap it to swap hands |

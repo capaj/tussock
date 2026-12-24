@@ -36,7 +36,7 @@ export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful
 
 const HEAR = 64, REACH = 3; // chunks kept awake around everybody, in each direction
 /** Voices that carry over whole valleys, and effects that are seen from a little farther away. */
-const VAST = new Set<unknown>(['dragon', 'barrow_king']), WIDE = new Set(['blast', 'breath', 'mist']);
+const VAST = new Set<unknown>(['dragon', 'barrow_king', 'pegasus']), WIDE = new Set(['blast', 'breath', 'mist']);
 const NUMBERS = 250, EVER = 1e14;
 const nameless = (n: string) => n.toLowerCase();
 

@@ -159,6 +159,7 @@ const VOICES: Record<string, Beast> = {
     for (let i = 0; i < n; i++) { add(a, throat({ s: 0.24, pitch: (t) => 620 * (0.85 + 0.9 * t), formants: [[900, 1, 4], [1900, 0.7, 5], [2900, 0.3, 5]], breath: 0.3, rough: [24, 0.4], env: swell(0.24, 0.05), edge: 800 }, r), 0.75, i * 0.62); add(a, throat({ s: 0.34, pitch: (t) => 210 * (1.1 - 0.5 * t), formants: [[620, 1, 3], [1150, 0.8, 4], [2200, 0.3, 5]], breath: 0.2, rough: [30, 0.6], env: swell(0.34, 0.03), edge: 420 }, r), 1, i * 0.62 + 0.27); }
     return level(a, how(what, 0.5));
   },
+  pegasus: (what, r) => (what === 'idle' || what === 'bite' ? voice('horse', what, r) : over(voice('horse', what, r), air(1.1, (t) => 1500 + 1900 * t, 3, r), 0.16, 0.12)), // a horse, with the wind in its voice
   mule: beast({ ...whinny, f: 380, s: [0.7, 1.1], breath: 0.24, bend: slide(1.35, 0.6) }),
   bone_horse: beast({ ...whinny, f: 560, breath: 0.62 }, {}, (a, _w, r) => over(a, clatter(0.6, 6, r, 700), 0.4)), grave_horse: beast({ ...whinny, f: 380, breath: 0.5, rough: [16, 0.7] }),
   camel: beast({ f: 88, s: [0.8, 1.5], mouth: [[380, 1, 3], [760, 0.7, 4], [1600, 0.2, 5]], bend: (u) => 1 + 0.22 * Math.sin(u * 8), breath: 0.2, rough: [21, 0.7], edge: 330, attack: 0.15, loud: 0.42 }), grave_camel: beast({ f: 72, s: [0.9, 1.6], mouth: [[340, 1, 3], [700, 0.7, 4], [1500, 0.2, 5]], bend: (u) => 1 + 0.2 * Math.sin(u * 7), breath: 0.55, rough: [17, 0.8], edge: 300, attack: 0.2, loud: 0.42 }),
@@ -236,6 +237,7 @@ const MORE: Record<string, (r: Rng) => Wave> = {
   sniff: (r) => { const a = silence(0.7); for (const at of [0, 0.2, 0.36]) add(a, curve(filter(noise(0.13, r), 'band', (t) => 900 + 5200 * t, 1.5), swell(0.13, 0.04)), 0.8, at); return level(a, 0.34); },
   ink: (r) => { const a = silence(0.8); add(a, gurgle(0.5, 12, r, 160, 420), 1); add(a, air(0.6, (t) => 700 - 600 * t, 1, r, 0.08), 0.9); return level(a, 0.5); },
   flap: (r) => { const a = silence(0.6); add(a, curve(filter(noise(0.5, r), 'low', (t) => 260 + 900 * Math.sin(Math.min(1, t / 0.4) * Math.PI), 0.9), [[0, 0], [0.14, 1], [0.5, 0]]), 1); add(a, CONTACT.cloth(r, 1), 0.7, 0.12); return level(a, 0.6); },
+  beat: (r) => { const a = silence(0.62), f = r.range(0.92, 1.1); add(a, curve(filter(noise(0.56, r), 'low', (t) => (150 + 560 * Math.sin(Math.min(1, t / 0.34) * Math.PI)) * f, 0.9), [[0, 0], [0.12, 1], [0.27, 0.42], [0.56, 0]]), 1); add(a, curve(filter(noise(0.3, r), 'band', 2700 * f, 0.7), [[0, 0], [0.1, 0.6], [0.3, 0]]), 0.14, 0.03); return level(a, 0.5); }, // large feathers push the air down
   clank: (r) => { const a = silence(0.9); add(a, metal(r.range(280, 360), 0.8, r), 1); add(a, thump(80, 0.05), 0.8); add(a, click(r, 1800, 3600, 0.004), 0.7); return level(a, 0.7); },
   curl: (r) => { const a = silence(0.4); for (let i = 0; i < 7; i++) add(a, CONTACT.wood(r, 0.1), 0.5 + 0.06 * i, i * 0.032); return level(a, 0.34); },
   butt: (r) => { const a = silence(0.4); add(a, thump(120, 0.045), 1.2); add(a, CONTACT.wood(r, 1), 0.9); return level(a, 0.75); },
@@ -251,4 +253,4 @@ const MORE: Record<string, (r: Rng) => Wave> = {
 };
 export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE, ...HOUSEHOLD };
 /** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, clank: 5, spell: 6, gong: 7 };
+export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7 };

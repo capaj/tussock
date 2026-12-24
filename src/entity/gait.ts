@@ -100,7 +100,7 @@ export interface Going { v: number; mix: Mix; tip: number; rear: number; loft: n
 /** Moves the trunk and the legs. `breath` lifts the back a little. */
 export function go(m: Motion, trunk: number, chains: readonly Chain[], breath: number, set: Set): Going {
   const v = m.gait * PACE, w = paces(v), busy = saturate(v), on = contact(v), far = reach(v) / Math.max(v, 0.05), flip = leads(m.seed);
-  const rear = m.strike > 0 ? smoothstep(0, 0.32, m.strike) * (1 - smoothstep(0.62, 1, m.strike)) : 0, loft = m.aloft, high = smoothstep(-0.3, 0.3, m.rise), ground = (1 - loft) * (1 - rear);
+  const rear = m.strike > 0 ? smoothstep(0, 0.32, m.strike) * (1 - smoothstep(0.62, 1, m.strike)) : 0, loft = m.aloft, fly = m.wings ? loft * m.wings.open : 0, high = smoothstep(-0.3, 0.3, m.rise + 0.13 * fly), ground = (1 - loft) * (1 - rear);
   const turning = 0.46 * m.veer, ahead = Math.sqrt(Math.max(0, v * v - m.side * m.side - turning * turning));
   // whoever stands about takes the weight off one hind leg now and then
   const nap = m.time / 19 + m.seed * 31, share = nap - Math.floor(nap), rest = (1 - smoothstep(0.1, 0.5, v)) * ground * (1 - m.graze) * smoothstep(0.5, 0.56, share) * (1 - smoothstep(0.94, 1, share)), idle = 2 + (Math.floor(nap) & 1);
@@ -137,7 +137,8 @@ export function go(m: Motion, trunk: number, chains: readonly Chain[], breath: n
     let x = L.x * track + s.x, y = s.y, z = centre + s.z, { loose } = s;
     if (loft > 0) { // rising with folded forelegs and the hind ones trailing, coming down with the forelegs stretched out
       const fz = back ? lerp(0.04, -0.46, high) : lerp(0.36, 0.20, high), fy = back ? lerp(-0.60, -0.66, high) : lerp(-0.70, -0.42, high);
-      x = lerp(x, jx, loft); y = lerp(y, jy + fy, loft); z = lerp(z, jz + fz, loft); sag *= 1 - loft; slide *= 1 - loft; loose = lerp(loose, 1, loft);
+      const hang = m.time * 2.1 + i * 1.9; // on wings they have nothing to do and swing a little
+      x = lerp(x, jx, loft); y = lerp(y, jy + fy + 0.025 * Math.cos(hang) * fly, loft); z = lerp(z, jz + fz + 0.045 * Math.sin(hang) * fly, loft); sag *= 1 - loft; slide *= 1 - loft; loose = lerp(loose, 1, loft);
     }
     if (rear > 0 && !back) { const a = m.time * 15 + i * 2.4; x = lerp(x, jx, rear); y = lerp(y, jy - 0.32 + 0.12 * Math.cos(a), rear); z = lerp(z, jz + 0.34 + 0.09 * Math.sin(a), rear); sag *= 1 - rear; slide *= 1 - rear; loose = lerp(loose, 1, rear); }
     const dx = x - jx, dy = y - jy - sag, dz = z - jz - slide, side = Math.asin(clamp(dx / Math.hypot(dx, dy, dz), -0.6, 0.6)), [upper, lower] = bend(dz, dy / Math.cos(side), L), [top, knee, hoof] = chains[i]!;
@@ -146,6 +147,8 @@ export function go(m: Motion, trunk: number, chains: readonly Chain[], breath: n
     set(hoof, lerp(s.tilt - upper - lower, 0.42, loose), 0, 0);
   });
   set(trunk, now.tip, 0, now.roll, 0, now.up, now.fore);
-  set(0, 0, 0, -clamp(m.veer * v * 0.011, -0.16, 0.16) * ground); // leans into a bend
+  // leans into a bend; on wings it does so far more, and points its nose where it goes, all of that around the middle of its trunk
+  const lean = clamp(m.veer * v * 0.011, -0.16, 0.16) * ground, nose = m.tilt * fly, bank = clamp(m.veer * 0.2, -0.45, 0.45) * fly;
+  set(0, nose, 0, -lean - bank, -BACK * Math.sin(bank), BACK * (1 - Math.cos(bank) * Math.cos(nose)), -BACK * Math.cos(bank) * Math.sin(nose));
   return { v, mix: w, tip: now.tip, rear, loft };
 }

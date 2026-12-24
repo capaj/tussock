@@ -16,7 +16,7 @@ import * as B from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
-import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plump, type BodyKey, type Motion } from './body.ts';
+import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plumage, plump, type BodyKey, type Motion } from './body.ts';
 import { Worn } from './collar.ts';
 import { bare } from './flesh.ts';
 import { Comers, FAUNA, HERDS, HOMELY, LATER, LATEST, NEWEST } from './comers.ts';
@@ -24,6 +24,7 @@ import { adapt, beats, cadence, PACE, print, rhythm } from './gait.ts';
 import { Giants, type Tale } from './giants.ts';
 import { Nap } from './nook.ts';
 import { clearDoorway, findPath, standable, straighten } from './path.ts';
+import { Pinions, type Spread } from './pinions.ts';
 import { Steed } from './rides.ts';
 import { Raids } from './raids.ts';
 import { SPECIES, type MobKey, type Species } from './species.ts';
@@ -91,7 +92,7 @@ const PETTED = 24;
 /** And for which it waits for what its human is about to say. They keep calling it while they make up their mind. */
 const HEARS = 30;
 /** Those that stay where their human tells them to. The first come along with them otherwise, the others go where they like. */
-const COMPANIONS = new Set<MobKey>(['wolf', 'cat', 'parrot', 'nautilus', 'grave_nautilus']), LOYAL = new Set<MobKey>([...COMPANIONS, 'horse', 'donkey', 'mule', 'llama', 'pack_llama']);
+const COMPANIONS = new Set<MobKey>(['wolf', 'cat', 'parrot', 'nautilus', 'grave_nautilus']), LOYAL = new Set<MobKey>([...COMPANIONS, 'horse', 'donkey', 'mule', 'pegasus', 'llama', 'pack_llama']);
 /** Those that are not alive do not grow up either. */
 export const AGELESS = 0xffff;
 /** What a blow does besides hurting: sets alight, and how much more it makes a creature leave behind. */
@@ -207,7 +208,7 @@ export class Mob {
   /** Ticks for which it walks off after that. */
   private off = 0;
   /** How much of its speed a ridden animal has picked up. */
-  private urge = 0;
+  urge = 0;
   /** How far below its place it is still drawn after a step up, so that riders are not jolted. */
   sag = 0; sagPrev = 0;
   // hens and bees
@@ -245,6 +246,8 @@ export class Mob {
   private ears = 0;
   private bliss = 0;
   tilt = 0; tiltPrev = 0;
+  /** What its wings are doing, if it is a horse that has some. On every screen for itself. */
+  readonly wings: Pinions | null;
   /** Where a rope around its neck was drawn last. */
   readonly knot = new THREE.Vector3();
   /** Its collar in the last picture. */
@@ -255,6 +258,7 @@ export class Mob {
     this.game = game;
     this.kind = kind;
     this.spec = SPECIES[kind];
+    this.wings = this.spec.winged ? new Pinions() : null;
     this.grow = young ? GROW_UP : 0;
     const k = young ? this.spec.small ?? 0.55 : 1;
     this.body = new Mover(this.spec.w * k, this.spec.h * k);
@@ -291,6 +295,8 @@ export class Mob {
   get mad() { return this.wit ? this.anger > 0 : this.anger > 0 && !this.spec.hostile && !(this.owner === null && this.foe instanceof Mob && this.kind === 'wolf' && PREY.has(this.foe.kind)); }
   /** Something it may want out of a hand, even if not at this moment. */
   fancies(key: string) { return this.spec.likes.includes(key) || (this.kind === 'wolf' && key === 'bone') || !!this.treat(key) || (this.owner === null && !!this.spec.bait?.[0].includes(key)); }
+  /** What makes it come up to somebody. Wild ones that only a certain bait wins over do not cross a meadow for anything else. */
+  private craves(key: string) { return this.owner === null && this.spec.bait ? this.spec.bait[0].includes(key) : this.fancies(key); }
   /** What it takes to trust somebody a little more, and to feel better. */
   private treat(key: string): [number, number] | null { return this.spec.proud && (this.spec.equine || key === 'wheat') ? TREATS[key] ?? null : null; }
   /** Slots in the crates it could carry. */
@@ -364,7 +370,7 @@ export class Mob {
   tick() {
     const g = this.game, b = this.body, s = this.spec;
     this.settle();
-    if (this.dead) { this.gone++; this.gait *= 0.8; this.veer = s.dying ? this.veer * 0.9 : 0; this.side = 0; b.px = b.x; b.py = b.y; b.pz = b.z; if (s.dying) this.wit?.passing(this.gone); else if (this.gone < 6) travel(g.get, b, { wx: 0, wz: 0, speed: 0.1, air: 0.02, jump: false, sneak: false, step: 0.6 }); return; }
+    if (this.dead) { this.gone++; this.gait *= 0.8; this.wings?.move(false, 0, 0, false, 0); this.veer = s.dying ? this.veer * 0.9 : 0; this.side = 0; b.px = b.x; b.py = b.y; b.pz = b.z; if (s.dying) this.wit?.passing(this.gone); else if (this.gone < 6) travel(g.get, b, { wx: 0, wz: 0, speed: 0.1, air: 0.02, jump: false, sneak: false, step: 0.6 }); return; }
     if (this.hurtTime) this.hurtTime--;
     if (this.fear) this.fear--;
     if (this.anger && --this.anger === 0) { this.foe = null; this.prowling = false; }
@@ -402,6 +408,7 @@ export class Mob {
     this.sagPrev = this.sag; this.sag = Math.abs(this.sag) < 0.01 ? 0 : this.sag * 0.62;
     this.yawPrev = this.yaw; this.strikePrev = this.strike; this.grazePrev = this.graze; this.swellPrev = this.swell; this.stridePrev = this.stride; this.gaitPrev = this.gait;
     this.veerPrev = this.veer; this.sidePrev = this.side; this.aloftPrev = this.aloft; this.fallsPrev = this.falls; this.tiltPrev = this.tilt;
+    this.wings?.settle();
   }
   /** On the back of another creature it goes where that goes, and only its hands and eyes are its own. */
   private carried(on: Mob) {
@@ -461,6 +468,11 @@ export class Mob {
     this.side += (clamp(aside * 20, -8, 8) * way - this.side) * 0.3;
     this.aloft += ((up ? 1 : 0) - this.aloft) * 0.4;
     if (up) this.rise = b.y - b.py;
+    if (this.wings) {
+      const flat = Math.hypot(ahead, aside), climbs = (b.y - b.py) / k;
+      this.wings.move(up, flat, climbs, !!this.rider, this.strike > 0 ? clamp(Math.min(this.strike / 0.3, (1 - this.strike) / 0.38), 0, 1) : 0);
+      this.tilt += ((up ? clamp(-Math.atan2(climbs, Math.max(flat, 0.12)), -0.85, 0.85) * 0.72 * clamp(flat / 0.25, 0.3, 1) : 0) - this.tilt) * 0.13;
+    }
     return Math.hypot(ahead, aside, turned * 0.46) * way;
   }
   /** Its legs go round as fast as suits the speed. Counted by the way it really came, so that no hoof slides while it speeds up or slows down. */
@@ -600,18 +612,21 @@ export class Mob {
     travel(this.ways, b, { wx, wz, speed: (0.1 * speed) / 4.317, air: 0.02 * Math.min(1.2, speed / 4.317), jump: (hop && !broad) || (this.swims && !s.sinks), sneak: false, step: broad || 0.6, drift: this.has('drift') > 0 || this.kind === 'hen' });
     if (broad && stood && b.onGround && Math.abs(b.y - y0) > 0.2) this.sag -= b.y - y0;
     if (this.kind === 'hen' && b.vy < -0.15) b.vy = -0.15 - 0.02 * Math.sin(g.tick * 0.9); // beats its wings for all they are worth
+    if (this.wings && b.fallen > 1.2 && b.vy < -0.2) b.vy += (-0.2 - b.vy) * 0.3; // glides down
   }
 
   // ------------------------------------------------------------ under a saddle
 
   /** Metres per second at full speed with somebody on its back. */
   get top() { return this.spec.equine ? 7 + (6 * this.gift[0]) / 255 : (this.spec.top ?? 4.4) * (this.wit?.pep ?? 1); }
+  /** Metres a tick on its wings, with somebody on its back. */
+  get soaring() { return ((11 + (5 * this.gift[0]) / 255) / 20) * (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.6 : 1); }
   /** One tick of doing what the rider wants. */
   drive(s: Steer | null) {
     const g = this.game, b = this.body, f = s ? (s.forward > 0 ? Math.min(1, s.forward) : s.forward * 0.35) : 0, side = s ? s.strafe * 0.4 : 0, wish = Math.min(1, Math.hypot(f, side));
     this.halt();
+    if (!this.wit || this.spec.equine) this.graze = this.grazing = 0;
     if (this.wit?.drive(s)) return;
-    if (!this.wit) this.graze = this.grazing = 0;
     if (s) this.yaw += clamp(angleDelta(this.yaw, s.yaw + Math.PI), -0.3, 0.3);
     // it takes a few steps to reach a gallop
     this.urge = wish < 0.01 ? this.urge * 0.7 : this.urge + (wish - this.urge) * (wish > this.urge ? 0.1 : 0.3);
@@ -739,7 +754,7 @@ export class Mob {
       return 0;
     }
     if (this.kind === 'puffcap') { const v = this.marvel(!rope); if (v >= 0) return v; }
-    const shy = this.kind === 'lopkin' || this.kind === 'cindertail', lure = wolf || rope ? undefined : g.people.find((q) => !q.dead && holds(q, (key) => this.fancies(key)) && this.near(q.body) < 10);
+    const shy = this.kind === 'lopkin' || this.kind === 'cindertail', lure = wolf || rope ? undefined : g.people.find((q) => !q.dead && holds(q, (key) => this.craves(key)) && this.near(q.body) < 10);
     if (shy && seen && !lure && !this.love && !p.sneaking && !p.creative && this.near(pb) < 5.5 && this.grow === 0) { this.scareX = pb.x; this.scareZ = pb.z; this.fear = 45; this.halt(); return s.run; }
     if (this.grazing > 0) return this.munch();
     if (this.love) {
@@ -1140,6 +1155,7 @@ export class Mob {
     if (by && !(by instanceof Mob)) g.mobs.rally(by, this);
     if (this.hp <= 0) { this.die(by); return true; }
     if (this.kind === 'hen') g.fx.feathers(b.x, b.y + b.h * 0.6, b.z, this.grow ? 1 : 3, PLUMES[this.coat & 3]!);
+    if (this.wings) g.fx.feathers(b.x, b.y + b.h * 0.7, b.z, 3, 'hen');
     this.say('hurt');
     if (by && !this.wit?.struck(by)) {
       if (this.spec.hostile) { this.foe = by; this.anger = 300; }
@@ -1197,7 +1213,7 @@ export class Mob {
 
   motion(alpha: number, now: number): Motion {
     const mix = (a: number, c: number) => a + (c - a) * alpha, b = this.body;
-    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), nap: this.doze, fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.doze > 0.7 || this.bliss > 0.55 || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
+    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), ...(this.wings ? { wings: this.wings.at(alpha) } : {}), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), nap: this.doze, fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.doze > 0.7 || this.bliss > 0.55 || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
   }
   save(): MobSave {
     const b = this.body, tied = this.game.tethers.tied(this);
@@ -1404,7 +1420,10 @@ export class Mobs {
       if (m.dead && !m.spec.dying) root.multiply(rot.makeRotationZ(Math.min(1, (m.gone + alpha) / 12) * 1.5));
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
       if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d, fx, audio);
-      drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0, 1, dyeColor, m, b.h, !!on?.hidden);
+      if (m.wings) this.whoosh(m, m.wings, motion.wings!, x, y, z, d, audio);
+      const hurt = m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0;
+      drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, hurt, 1, dyeColor, m, b.h, !!on?.hidden);
+      plumage(wings, fur, body, motion, light, hurt, m, b.h);
       if (!on?.hidden) collar(fur, body, motion, m.worn, light, k * full, dyeColor, m, b.h, f.now);
       knotOf(m.kind, body, m.knot);
       m.knotted = f.now;
@@ -1422,6 +1441,12 @@ export class Mobs {
     for (let i = 0; i < n; i++) { const at = (i / n + now * 0.55) % 1, a = at * far * 2.6 - now * (5 + 9 * k) + (i % 2) * Math.PI, r = (0.05 + 0.06 * k) * Math.sin(Math.min(1, at * 6) * Math.PI / 2); put(Math.cos(a) * r, Math.sin(a) * r, at, [0.013, 0.013, 0.05 + 0.05 * k], i % 2 ? hot : cold, 3 + 5 * k, i / n); }
   }
 
+  /** Large wings are heard on their way down. */
+  private whoosh(m: Mob, w: Pinions, { open, beat, flap }: Spread, x: number, y: number, z: number, d: number, audio: Noises) {
+    const from = w.heard - 0.3, to = beat - 0.3, loud = open * flap;
+    w.heard = beat;
+    if (d < 64 && !m.dead && to - from < 0.5 && Math.floor(to) !== Math.floor(from) && loud > 0.12) audio.play('beat', x, y + m.body.h, z, 0.16 + 0.5 * loud);
+  }
   /** Hooves are heard at the moment they come down in the picture, and throw up some of what they tread on. */
   private clop(m: Mob, mo: Motion, x: number, y: number, z: number, yaw: number, d: number, fx: Fx, audio: Noises) {
     const g = this.game, from = m.drawn, was = m.timed, falls = mo.falls!, v = mo.gait * PACE, k = m.big, up = mo.aloft > 0.5, landed = m.flew && !up;

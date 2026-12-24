@@ -1,10 +1,11 @@
-import { TAU } from '../../core/math.ts';
+import { lerp, smoothstep, TAU } from '../../core/math.ts';
 import type { Skin } from '../../render/fur.ts';
-import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, type Body, type V3 } from '../flesh.ts';
+import { Sheet, type Card } from '../../render/wings.ts';
+import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, type Body, type Motion, type Plume, type Set, type V3 } from '../flesh.ts';
 import { BACK, go, LIMBS, TOP } from '../gait.ts';
 import { glow, made } from './kin.ts';
 
-/** Horses and everything that has their legs: donkeys, mules, and two that should lie in their graves. */
+/** Horses and everything that has their legs: donkeys, mules, two that should lie in their graves, and one with wings. */
 
 function rig() {
   const b = new Builder(), root = b.bone(-1, 0, 0, 0), body = b.bone(root, 0, BACK, 0), neck = b.bone(body, 0, 0.10, 0.50), head = b.bone(neck, 0, 0.60, 0.02), ears = [1, -1].map((s) => b.bone(head, s * 0.058, 0.115, -0.045)), jaw = b.bone(head, 0, -0.055, 0.21);
@@ -32,15 +33,60 @@ export function packs(b: Builder, bone: number, w: number, y: number, z: number,
   }
 }
 
+// ------------------------------------------------------------------ wings
+
+/** Metres from the shoulder to the wrist, from there to the end, and from the front to the ends of the feathers. */
+const INNER = 0.90, OUTER = 1.38, DEEP = 0.78;
+/** One way to hold a wing, for the left one: how its shoulder is moved, how arm and hand are turned, how much of the arm is drawn in, and how far its feathers are swept back. */
+interface Hold { at: V3; arm: V3; hand: V3; draw: number; sweep: number }
+/** The arm down in front and the hand back along the flank; and up and away from it, so that the legs of a rider have room below. */
+const FOLDED: Hold = { at: [0.05, -0.02, -0.02], arm: [0.05, 0, -1.33], hand: [0, 1.82, 0], draw: 0.45, sweep: -0.12 }, HELD: Hold = { at: [0.02, 0.03, 0.02], arm: [1.62, -0.1, -1.15], hand: [0, 0.2, -0.42], draw: 0.25, sweep: 0.9 };
+
+/** Wings of white feathers, high up on the shoulders, so that they pass above the knees of whoever sits behind them. Returns how they move, their feathers, and how those lie. */
+function pinions({ b, body }: Rig): { beat: (m: Motion, rear: number, set: Set) => void; plumes: Plume[]; fan: NonNullable<Body['fan']> } {
+  const down: [V3, V3] = [[0.84, 0.835, 0.825], [0.97, 0.965, 0.95]], soft: Partial<Skin> = { density: 230, clump: 0.6 };
+  const at = [1, -1].map((s) => b.bone(body, s * 0.200, 0.385, 0.335)), arms = at.map((i) => b.bone(i, 0, 0, 0)), fores = arms.map((i, k) => b.bone(i, (k ? -0.5 : 0.5) * INNER, 0, 0)), hands = fores.map((i, k) => b.bone(i, (k ? -0.5 : 0.5) * INNER, 0, 0));
+  const card = (sheet: number, span: number, chord: number, n: number): Card => ({ sheet, span, chord, n, a: [0.90, 0.90, 0.905], b: [0.93, 0.92, 0.905], c: [0.50, 0.53, 0.62], look: 0, point: 0.30, notch: 0.6 });
+  const arm = card(Sheet.Arm, INNER, DEEP, 10), hand = card(Sheet.Hand, OUTER, DEEP * 0.98, 11), plumes: Plume[] = [];
+  ([1, -1] as const).forEach((s, k) => {
+    plumes.push({ bone: arms[k]!, side: s, card: arm }, { bone: hands[k]!, side: s, card: hand });
+    b.put(at[k]!, s * 0.005, -0.030, 0.020, coat([0.070, 0.085, 0.150], 0.035, ...down, { ...soft, round: 0.06, comb: [s * 0.7, 0.1, -0.7] })); // where it grows out of the back
+    for (const [bone, thick] of [[arms[k]!, 1], [fores[k]!, 0.86]] as const) b.put(bone, s * INNER * 0.24, 0.004, DEEP * 0.115, coat([INNER * 0.27, 0.040 * thick, DEEP * 0.100 * thick], 0.030, ...down, { ...soft, round: 0.036, comb: [s * 0.45, 0, -0.95] })); // the muscle in front: two halves, and one slides over the other
+    b.put(hands[k]!, s * OUTER * 0.10, 0.003, DEEP * 0.070, coat([OUTER * 0.125, 0.024, DEEP * 0.060], 0.024, ...down, { ...soft, round: 0.024, comb: [s * 0.95, 0, -0.5] }));
+  });
+  const now = (m: Motion, rear: number) => {
+    const { open: o, beat, flap, hold } = m.wings ?? { open: 0, beat: 0, flap: 0, hold: 0 }, open = Math.max(o, rear * 0.8), shut = smoothstep(0, 1, 1 - open), of = (f: (h: Hold) => number) => lerp(f(FOLDED), f(HELD), hold) * shut;
+    return { open, shut, of, turn: beat * TAU, k: Math.max(flap, rear * 0.6), draw: of((h) => h.draw) };
+  };
+  const beat = (m: Motion, rear: number, set: Set) => {
+    const { open, shut, of, turn, k, draw } = now(m, rear), up = Math.sin(turn), low = Math.cos(turn), breathes = breath(m) * 2;
+    // up it goes half closed, down with all its breadth, and the hand always comes a little later than the arm
+    const stroke = k * 0.56 * up + 0.10 + 0.07 * k + 0.30 * rear, whip = k * 0.62 * Math.sin(turn - 0.95) + 0.05 - 0.08 * k, flex = k * Math.max(0, low), sway = 0.02 * Math.sin(m.time * 1.3) * (1 - k);
+    [1, -1].forEach((s, i) => {
+      set(at[i]!, 0, 0, 0, s * of((h) => h.at[0]), of((h) => h.at[1]) + breathes * shut, of((h) => h.at[2]));
+      set(arms[i]!, of((h) => h.arm[0]) + open * (0.13 * k * low - 0.05), s * (of((h) => h.arm[1]) + open * (0.30 * flex - 0.12)), s * (of((h) => h.arm[2]) + open * (stroke + sway)));
+      set(fores[i]!, 0, 0, 0, -s * INNER * draw);
+      set(hands[i]!, of((h) => h.hand[0]), s * (of((h) => h.hand[1]) + open * (0.85 * flex + 0.16)), s * (of((h) => h.hand[2]) + open * whip));
+    });
+  };
+  return { beat, plumes, fan: (m, sheet) => {
+    const { open, shut, of, turn, k, draw } = now(m, 0);
+    return sheet === Sheet.Arm ? { bend: 0, spread: 1, narrow: 1 - draw, sweep: of((h) => h.sweep) } : { bend: open * (0.13 - 0.26 * k * Math.cos(turn)), spread: open, narrow: 1 - 0.16 * shut, sweep: 0 };
+  } };
+}
+
+// ------------------------------------------------------------------ all of them
+
 /** How any of them moves. */
-const alive = (k: Rig): Body => {
+const alive = (k: Rig, wings: ReturnType<typeof pinions> | null = null): Body => {
   const { b, body, neck, head, ears, jaw, legs, tail, brush } = k;
-  return { ...b, knot: { bone: head, at: [0, -0.095, 0.12] }, pose: (m, set) => {
-    const { v, mix: [trot, canter, gallop], tip, rear, loft } = go(m, body, legs, breath(m) * 1.4, set), busy = Math.min(1, v), run = canter * (0.75 + 0.25 * gallop), p = m.stride * TAU;
-    // the head nods with every step of a walk, is carried still at a trot and swings with the leaps of a gallop
+  return { ...b, ...(wings ? { plumes: wings.plumes, fan: wings.fan } : {}), knot: { bone: head, at: [0, -0.095, 0.12] }, pose: (m, set) => {
+    const { v, mix: [trot, canter, gallop], tip, rear, loft } = go(m, body, legs, breath(m) * 1.4, set), busy = Math.min(1, v), run = canter * (0.75 + 0.25 * gallop), p = m.stride * TAU, nose = wings ? m.tilt * loft : 0;
+    wings?.beat(m, rear, set);
+    // the head nods with every step of a walk, is carried still at a trot and swings with the leaps of a gallop; on the way up it is stretched out ahead, and whoever sits behind it can see where they are going
     const nod = busy * (1 - loft) * ((1 - trot) * 0.055 * Math.cos(2 * p - 1.3) + trot * (1 - canter) * 0.014 * Math.cos(2 * p) + canter * 0.085 * Math.cos(p - 3.6));
-    set(neck, 0.62 - 0.05 * trot + 0.27 * run + m.graze * 1.74 + nod + 0.62 * rear - tip * 0.65 + m.headPitch * 0.35, m.headYaw * 0.45 + Math.max(-0.35, Math.min(0.35, m.veer * 0.11)), 0, 0, -0.05 * m.graze);
-    set(head, 0.20 + m.headPitch * 0.5 - m.graze * (0.98 + 0.05 * Math.sin(m.time * 5)) - nod * 0.75 - 0.20 * run - 0.30 * rear, m.headYaw * 0.45, 0);
+    set(neck, 0.62 - 0.05 * trot + 0.27 * run + m.graze * 1.74 + nod + 0.62 * rear - tip * 0.65 - nose * (nose < 0 ? 1.25 : 0.45) + m.headPitch * 0.35, m.headYaw * 0.45 + Math.max(-0.35, Math.min(0.35, m.veer * 0.11)), 0, 0, -0.05 * m.graze);
+    set(head, 0.20 + m.headPitch * 0.5 - m.graze * (0.98 + 0.05 * Math.sin(m.time * 5)) - nod * 0.75 - 0.20 * run - 0.30 * rear + Math.min(0, nose) * 0.6, m.headYaw * 0.45, 0);
     set(jaw, m.graze * 0.12 * (0.5 + 0.5 * Math.sin(m.time * 9)) + 0.18 * rear, 0, 0);
     const mood = m.mad || rear > 0.1 ? 1 : 0, tw = Math.max(0, Math.sin(m.time * 0.7 + m.seed * 19)) ** 16;
     set(ears[0]!, 0.12 - 0.75 * mood - 0.25 * run + 0.3 * tw, 0.2 * tw, -0.10); set(ears[1]!, 0.12 - 0.75 * mood - 0.25 * run, 0, 0.10);
@@ -49,8 +95,8 @@ const alive = (k: Rig): Body => {
   } };
 };
 
-/** Colours: coat, mane, lower legs, and white on the face and the feet. `ears`: how long they are; `ass`: a mane that stands up, a tassel at the end of the tail and a pale nose; `rot`: it has been dead for a while. */
-interface Hide { root: V3; tip: V3; second?: V3; pattern?: number; mane: [V3, V3]; sock: V3; blaze: boolean; feet: boolean; ears?: number; ass?: boolean; rot?: boolean }
+/** Colours: coat, mane, lower legs, and white on the face and the feet. `ears`: how long they are; `ass`: a mane that stands up, a tassel at the end of the tail and a pale nose; `rot`: it has been dead for a while; `nose` and `hoof`: when they are not as dark as usual. */
+interface Hide { root: V3; tip: V3; second?: V3; pattern?: number; mane: [V3, V3]; sock: V3; blaze: boolean; feet: boolean; ears?: number; ass?: boolean; rot?: boolean; wings?: boolean; nose?: V3; hoof?: V3 }
 const STEEDS: Hide[] = [
   { root: [0.115, 0.034, 0.012], tip: [0.41, 0.150, 0.048], mane: [[0.012, 0.009, 0.008], [0.060, 0.046, 0.040]], sock: [0.030, 0.021, 0.017], blaze: true, feet: false },          // bay
   { root: [0.150, 0.046, 0.014], tip: [0.53, 0.205, 0.062], mane: [[0.36, 0.20, 0.080], [0.86, 0.62, 0.34]], sock: [0.33, 0.125, 0.040], blaze: true, feet: true },              // chestnut with a light mane
@@ -67,10 +113,11 @@ const DONKEYS: Hide[] = [
 ];
 const MULE: Hide = { root: [0.050, 0.026, 0.015], tip: [0.225, 0.120, 0.066], second: [0.62, 0.45, 0.30], pattern: 1, mane: [[0.012, 0.009, 0.008], [0.060, 0.044, 0.036]], sock: [0.070, 0.040, 0.026], blaze: false, feet: false, ears: 1.5, ass: true };
 const GRAVE: Hide = { root: [0.060, 0.082, 0.050], tip: [0.245, 0.300, 0.185], second: [0.115, 0.045, 0.038], pattern: 2, mane: [[0.020, 0.030, 0.020], [0.090, 0.120, 0.080]], sock: [0.060, 0.070, 0.050], blaze: false, feet: false, rot: true };
+const PEGASUS: Hide = { root: [0.88, 0.875, 0.865], tip: [0.97, 0.965, 0.95], mane: [[0.66, 0.645, 0.62], [0.99, 0.975, 0.935]], sock: [0.80, 0.79, 0.78], blaze: false, feet: true, wings: true, nose: [0.50, 0.43, 0.42], hoof: [0.52, 0.36, 0.15] };
 
 function horse(c: Hide): Body {
   const k = rig(), { b, body, neck, head, ears, jaw, legs, tail, brush } = k, long: Partial<Skin> = { density: 190, clump: 0.95 };
-  const W: V3 = [0.92, 0.89, 0.83], f: Partial<Skin> = { density: 330, clump: 0.25, second: c.second ?? W, pattern: c.pattern ?? 0, comb: [0, -0.3, -0.5] }, dark = c.sock, plain = c.pattern === 1 ? 0 : f.pattern!, muzzle: V3 = c.ass ? [0.62, 0.55, 0.48] : c.blaze ? [0.42, 0.29, 0.26] : [dark[0] * 1.6 + 0.02, dark[1] * 1.6 + 0.02, dark[2] * 1.6 + 0.02];
+  const W: V3 = [0.92, 0.89, 0.83], f: Partial<Skin> = { density: 330, clump: 0.25, second: c.second ?? W, pattern: c.pattern ?? 0, comb: [0, -0.3, -0.5] }, dark = c.sock, plain = c.pattern === 1 ? 0 : f.pattern!, muzzle: V3 = c.nose ?? (c.ass ? [0.62, 0.55, 0.48] : c.blaze ? [0.42, 0.29, 0.26] : [dark[0] * 1.6 + 0.02, dark[1] * 1.6 + 0.02, dark[2] * 1.6 + 0.02]);
   // barrel, shoulders, quarters
   b.put(body, 0, 0, 0, coat([0.262, 0.262, 0.46], 0.016, c.root, c.tip, { ...f, round: 0.16 }));
   b.put(body, 0, 0.012, 0.40, coat([0.250, 0.300, 0.200], 0.016, c.root, c.tip, { ...f, round: 0.13 }));
@@ -112,14 +159,14 @@ function horse(c: Hide): Body {
     }
     b.put(n, 0, back ? -0.195 : -0.190, back ? -0.004 : 0, coat([0.044, 0.190, 0.052], 0.012, c.feet ? c.root : S0, c.feet ? c.tip : S1, { ...f, pattern: 0, comb: [0, -0.8, 0] }));
     b.put(n, 0, back ? -0.352 : -0.346, -0.006, coat([0.053, 0.050, 0.060], c.ass ? 0.020 : 0.056, S0, S1, { ...long, density: 230, comb: [0, -1.1, -0.15] }));
-    b.put(h, 0, -0.048, 0.010, bare([0.066, 0.048, 0.080], [0.060, 0.047, 0.038], { rough: 0.38, round: 0.018 }));
+    b.put(h, 0, -0.048, 0.010, bare([0.066, 0.048, 0.080], c.hoof ?? [0.060, 0.047, 0.038], { rough: 0.38, round: 0.018 }));
   });
   if (c.ass) b.put(tail, 0, -0.14, -0.030, coat([0.024, 0.160, 0.024], 0.014, c.root, c.tip, { ...f, pattern: 0, comb: [0, -0.7, 0] })).put(brush, 0, -0.10, -0.01, coat([0.026, 0.120, 0.026], 0.120, ...c.mane, { ...long, comb: [0, -1.1, -0.1] }));
   else b.put(tail, 0, -0.13, -0.045, coat([0.036, 0.165, 0.036], 0.130, ...c.mane, { ...long, comb: [0, -1.0, -0.25] })).put(brush, 0, -0.14, -0.03, coat([0.040, 0.180, 0.040], 0.160, ...c.mane, { ...long, comb: [0, -1.1, -0.1] }));
   if (c.rot) wounds(k);
   harness(k);
   if (c.ass) packs(b, body, 0.268, 0.300, -0.42);
-  return alive(k);
+  return alive(k, c.wings ? pinions(k) : null);
 }
 const RIB = (h: V3): Skin => bare(h, [0.62, 0.55, 0.42], { rough: 0.6 }), HOLE = (h: V3): Skin => bare(h, [0.080, 0.026, 0.024], { rough: 0.8 });
 /** What is left of a horse when nobody has looked after it. */
@@ -150,5 +197,5 @@ function boneHorse(): Body {
   return alive(k);
 }
 
-export const STEED_BODIES = { horse: horse(STEEDS[0]!), donkey: horse(DONKEYS[0]!), mule: horse(MULE), bone_horse: boneHorse(), grave_horse: horse(GRAVE) };
+export const STEED_BODIES = { horse: horse(STEEDS[0]!), donkey: horse(DONKEYS[0]!), mule: horse(MULE), bone_horse: boneHorse(), grave_horse: horse(GRAVE), pegasus: horse(PEGASUS) };
 export const STEED_LOOKS = { horse: STEEDS.map(horse), donkey: DONKEYS.map(horse) };

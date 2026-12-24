@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { pack, stranger } from '../src/entity/look.ts';
 import type { Mob } from '../src/entity/mobs.ts';
-import { STEED } from '../src/entity/rides.ts';
+import { STEED, Steed } from '../src/entity/rides.ts';
 import type { Mover } from '../src/game/physics.ts';
+import { noInput, type Input } from '../src/game/player.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../src/net/echo.ts';
 import { Link } from '../src/net/link.ts';
 import type { MobState, PersonState, Snapshot } from '../src/net/wire.ts';
@@ -72,6 +73,24 @@ describe('whoever looks on', () => {
     expect(steps).toBeGreaterThan(10);
     expect(most).toBeLessThan(1e-6);
   });
+  it('sees a pegasus spread its wings, climb with its nose up and fold them again, just as its rider does', () => {
+    const w = new Workshop(10, B.TURF), p = w.person(0.5, Y, 0.5), m = w.mobs.add('pegasus', 0.5, Y, 0.5), { g, hear, tick } = onlooker(), wide: number[] = [], tilt: number[] = [];
+    m.owner = 'fern'; m.saddled = true;
+    expect(m.offer(null, p)).toBe(true);
+    let own = [0, 0], off = 0;
+    w.live(330, (i) => {
+      const up = i < 20 ? 0 : i < 110 ? 0.6 : -0.5;
+      p.steer = { forward: 1, strafe: 0, yaw: -Math.PI / 2, ...(i > 20 && i < 30 ? { leap: 1 } : {}) };
+      p.gaze = [Math.cos(up), Math.sin(up), 0];
+      hear({ mobs: [told(m, { rider: FERN })], people: [person(p.body.x, p.body.y, p.body.z, { ride: STEED + m.id, grounded: m.body.onGround })] });
+      if (i) { tick(); const { wings, tilt: t } = g.mobs.list[0]!; wide.push(wings!.open); tilt.push(t); if (i > 3) off = Math.max(off, Math.abs(wings!.open - own[0]!), Math.abs(t - own[1]!)); }
+      own = [m.wings!.open, m.tilt]; // the onlooker is one report behind
+    });
+    expect(off).toBeLessThan(1e-3);
+    expect([wide[15]! < 0.02, wide[90]! > 0.95, wide.at(-1)! < 0.05]).toEqual([true, true, true]);
+    expect([tilt[90]! < -0.25, Math.max(...tilt) > 0.1, Math.abs(tilt.at(-1)!) < 0.02]).toEqual([true, true, true]);
+    expect(m.body.y).toBe(Y);
+  });
   it('sees nobody and nothing take their last step twice when a report is late', () => {
     const w = new Workshop(10), m = w.mobs.add('drumlin', 0.5, Y, 0.5), { g, link, hear, tick } = onlooker(), ways: Record<string, number[]> = { creature: [], person: [], thing: [], grain: [], stone: [], arrow: [] };
     let n = 0;
@@ -88,6 +107,39 @@ describe('whoever looks on', () => {
       expect(Math.min(...l.slice(1).map((x, i) => x - l[i]!)), `${what} goes back`).toBeGreaterThan(-1e-9);
       expect(l.at(-1)! - l[0]!, what).toBeGreaterThan(3);
     }
+  });
+});
+
+describe('whoever flies on a pegasus', () => {
+  it('has it go where they look on their own computer, however late the server hears of that', () => {
+    const { g, hear, tick } = onlooker(), m = new Workshop(10).mobs.add('pegasus', 0.5, Y, 0.5), me = g.player, way: [number, number, number][] = Array(20).fill([0.5, Y, 0.5]);
+    let jolt = 0;
+    m.saddled = true; m.gift = [255, 128];
+    /** Presses keys for a while. The server is a whole second behind. */
+    const press = (n: number, how: Partial<Input>) => {
+      for (let i = 0; i < n; i++) {
+        m.body.put(...way.shift()!);
+        hear({ mobs: [told(m, { rider: 1, owner: 1 })] });
+        me.tick({ ...noInput(), ...how }); tick();
+        const { x, y, z, px, py, pz } = g.mobs.list[0]?.body ?? m.body;
+        way.push([x, y, z]);
+        jolt = Math.max(jolt, Math.hypot(x - px, y - py, z - pz));
+      }
+    };
+    press(3, {});
+    const { body: b, wings } = g.mobs.list[0]!;
+    expect([g.mobs.list[0]!.rider === (me as unknown), me.ride instanceof Steed]).toEqual([true, true]);
+    press(40, { jump: true });
+    expect([b.y > Y + 9, wings!.open > 0.9]).toEqual([true, true]);
+    me.yaw = -Math.PI / 2; me.pitch = 0.4;
+    press(60, { forward: 1 });
+    const { x, y, z } = b;
+    press(20, { forward: 1 });
+    expect(Math.atan2(b.y - y, b.x - x)).toBeCloseTo(0.4, 1);
+    expect([b.x - x > 12, Math.abs(b.z - z) < 0.05]).toEqual([true, true]);
+    press(30, { sneak: true });
+    expect([b.y < y + 4, me.ride instanceof Steed]).toEqual([true, true]); // that key does not throw anybody off up there
+    expect(jolt).toBeLessThan(1); // it was never put back to where the server had last heard of it
   });
 });
 

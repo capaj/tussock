@@ -295,6 +295,26 @@ describe('the server world', () => {
     expect(horse.rider).toBe(a.g);
     return { horse, way, go: () => stand(r, a, x + 0.5 + 0.3 * ++way.n, y + 0.7, z + 0.5, { ride: STEED + horse.id, turn: -Math.PI / 2 }) };
   };
+  it('lets somebody win over a pegasus with nothing but sky apples, and shows the others how they fly on it', async () => {
+    flat();
+    const m = r.mobs.add('pegasus', x + 1.5, y, z - 1.5), seen = () => b.last!.mobs.find((q) => q.id === m.id)!, up = (d: number) => stand(r, a, x + 1.5, y + 0.7 + d, z - 1.5 - d, { ride: STEED + m.id, grounded: d === 0 });
+    for (const [key, deed] of [['apple', 'give'], ['apple', 'tame'], ['wheat', 'soothe'], ['', 'mount']] as const) for (let i = 0; i < 9; i++) say(r, a, ['offer', m.id, key, deed]);
+    say(r, a, ['ride', STEED + m.id]);
+    expect([m.owner, m.rider]).toEqual([null, null]);
+    for (let i = 0; i < 5 && m.owner === null; i++) say(r, a, ['offer', m.id, 'sky_apple', 'tame']);
+    expect(m.owner).toBe('fern');
+    expect(a.got('note').at(-1)![1]).toContain('trusts you now');
+    say(r, a, ['offer', m.id, 'saddle', 'saddle']);
+    say(r, a, ['ride', STEED + m.id]);
+    up(0);
+    await steps(r, 2);
+    expect(seen()).toMatchObject({ kind: 'pegasus', owner: a.g.id, saddled: true, rider: a.g.id, aloft: false });
+    for (let i = 1; i <= 40; i++) { up(i * 0.4); await steps(r, 1); }
+    expect(seen()).toMatchObject({ rider: a.g.id, aloft: true, y: expect.closeTo(y + 16, 0), z: expect.closeTo(z - 17.5, 0) });
+    r.leave(a.g, 'gone'); // in the middle of the air
+    await steps(r, 200);
+    expect([m.rider, m.body.onGround, m.hp, m.owner, seen().aloft]).toEqual([null, true, m.full, 'fern', false]);
+  });
   it('shows a rider going evenly, however unevenly the network brings their reports', async () => {
     const { horse, go } = mounted(), at: number[][] = [];
     for (const news of [1, 1, 0, 2, 1, 0, 2, 0, 2, 1, 1, 0, 2, 2, 0, 0, 2, 1, 0, 2, 1]) {

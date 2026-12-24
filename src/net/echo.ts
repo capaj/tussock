@@ -13,6 +13,9 @@ import type { Person, Stage } from '../game/stage.ts';
 import type { Link } from './link.ts';
 import { ABSENT, type DropState, type EndState, type FallState, type FlierState, type MobState, type OrbState, type RideState, type ShotState, type TetherState } from './wire.ts';
 
+/** Metres the player's own mount may be ahead of what the server has heard of it before the server is taken to know better. On wings that is not even two seconds. */
+const AHEAD = 12, SOARS = 40;
+
 /** Creatures as the server reports them. They do not think here, they only move and look the part. */
 export class EchoMobs extends Mobs {
   private readonly known = new Map<number, Mob>();
@@ -38,7 +41,7 @@ export class EchoMobs extends Mobs {
       let m = this.known.get(s.id);
       const fresh = !m || m.kind !== s.kind;
       if (fresh) { m = new Mob(this.game, s.kind, s.x, s.y, s.z, s.grow > 0, s.seed); m.id = s.id; m.coat = s.coat; m.grow = s.grow; m.fit(); this.known.set(s.id, m); }
-      const c = m!, b = c.body, rider = s.rider ? who(s.rider) : null, late = !!me && rider === me && s.id === this.left.id && now < this.left.until, near = !fresh && Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) < 12, steered = near && !!me && c.rider === me && c.guided;
+      const c = m!, b = c.body, rider = s.rider ? who(s.rider) : null, late = !!me && rider === me && s.id === this.left.id && now < this.left.until, near = !fresh && Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) < (c.wings ? SOARS : AHEAD), steered = near && !!me && c.rider === me && c.guided;
       c.rider = late ? null : rider;
       const mine = steered && c.rider === me; // under way on this computer
       if (!mine) c.settle();

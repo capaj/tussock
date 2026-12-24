@@ -21,7 +21,7 @@ import { Sim } from './sim.ts';
 export const DAY = 24000;
 
 /** What somebody on board wants the vehicle to do, and where they look. */
-export interface Steer { forward: number; strafe: number; yaw: number; /** Lets an animal jump, 0..1. */ leap?: number }
+export interface Steer { forward: number; strafe: number; yaw: number; /** Lets an animal jump, 0..1. */ leap?: number; /** Lets one with wings come down. */ sink?: boolean }
 /** What a blow is made of; runes ward off some better than others. `bare` is beyond any help. */
 export type Harm = 'fire' | 'blast' | 'arrow' | 'fall' | 'magic' | 'bare';
 export interface Blow { /** Armour does not help. */ through?: boolean; from?: [number, number]; push?: number; kind?: Harm; /** Ticks it leaves one burning. */ fire?: number }

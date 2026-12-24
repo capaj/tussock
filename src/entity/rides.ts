@@ -96,11 +96,11 @@ const seatOf = (r: Ride | Steed) => (r instanceof Steed ? backOf(r.mob)[0] - (r.
 const fore = (r: Ride | Steed, i: number) => (r instanceof Steed ? backOf(r.mob)[1] : !r.boat ? 0 : r.slots ? 0.16 : r.riders[1] ? (i ? -0.55 : 0.2) : 0.05);
 
 /** What the back of an animal does to whoever sits on it: how far it has carried them off their place in the world, where it points, how it goes and where in its stride it is. */
-export interface Perch extends Sway { heading: number; trot: number; run: number; stride: number }
+export interface Perch extends Sway { heading: number; trot: number; run: number; stride: number; /** How much of `tip` whoever sits there nods along with. In flight they keep their eyes on where they are going. */ nod: number }
 /** `alpha` is a moment between two ticks. */
 export function perchOf(m: Mob, alpha: number, now: number): Perch {
   const mo = m.motion(alpha, now), [y, z] = backOf(m), k = m.spec.scale ?? 1, s = swayOf(BODIES[m.kind as BodyKey], mo, y / k, z / k), heading = m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha, sin = Math.sin(heading), cos = Math.cos(heading), [trot, canter, gallop] = m.spec.equine ? paces(mo.gait * PACE) : [0, 0, 0];
-  return { ...s, x: (s.x * cos + s.z * sin) * k, y: s.y * k, z: (s.z * cos - s.x * sin) * k, heading, trot: trot * (1 - canter) * (1 - mo.aloft), run: canter * (0.55 + 0.45 * gallop), stride: mo.stride };
+  return { ...s, x: (s.x * cos + s.z * sin) * k, y: s.y * k, z: (s.z * cos - s.x * sin) * k, heading, trot: trot * (1 - canter) * (1 - mo.aloft), run: canter * (0.55 + 0.45 * gallop), stride: mo.stride, nod: s.tip * (1 - (mo.wings ? mo.wings.open * mo.aloft : 0)) };
 }
 
 const mtx = new THREE.Matrix4(), parts = [mtx, new THREE.Matrix4(), new THREE.Matrix4()], BOAT = [0, 1, 2], CART = [0], t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);

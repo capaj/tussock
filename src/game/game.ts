@@ -403,7 +403,7 @@ export class Game extends Stage {
     const give = perch && this.bobbing ? 0.55 : 0; // a rider's eyes go up and down less than the back below them
     cam.pos.set(x + Math.cos(p.yaw) * side + (perch?.x ?? 0) * give, y + eye + up + (perch?.y ?? 0) * give, z - Math.sin(p.yaw) * side + (perch?.z ?? 0) * give);
     cam.yaw = p.yaw;
-    cam.pitch = clamp(p.pitch + Math.abs(Math.cos(w - 0.2)) * pace * 0.0045 + shake - (perch?.tip ?? 0) * give * 0.3, -1.5707, 1.5707);
+    cam.pitch = clamp(p.pitch + Math.abs(Math.cos(w - 0.2)) * pace * 0.0045 + shake - (perch?.nod ?? 0) * give * 0.3, -1.5707, 1.5707);
     const hurt = p.hurtTime > 0 ? Math.sin(Math.pow((p.hurtTime - a) / 10, 4) * Math.PI) * 0.22 * p.hurtSide : 0;
     if (p.dead) { this.lean = damp(this.lean, 0.9, 3, dt); cam.pos.y = y + Math.max(0.35, eye - this.lean * 1.3); } else this.lean = 0;
     cam.roll = Math.sin(w) * pace * 0.0042 + hurt + this.lean * 0.7 + shake * 0.6;

@@ -60,7 +60,7 @@ const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
 };
 /** What pedlars pay for, what one gets nowhere else so easily, and what they pick up on their way. */
 const BUYS = ['3 bread = penny', 'water_vial = penny', 'milk_bucket = 2 penny', '2 wheat = penny', 'spider_eye = 3 penny', '4 roast_beef = penny'];
-const RARITIES = ['1 penny = 4 spore_dust', '5 penny = nautilus_shell', '4 penny = resin', '2 penny = glowcrystal', '6 penny = 4 ice', '6 penny = flicker_pearl', '6 penny = tadpole_bucket', '5 penny = axolotl_bucket', '6 penny = iron_pick*', '5 penny = limpet_shell', '4 penny = goat_horn', '4 penny = rope', '5 penny = potion_owl'];
+const RARITIES = ['1 penny = 4 spore_dust', '5 penny = nautilus_shell', '4 penny = resin', '2 penny = glowcrystal', '6 penny = 4 ice', '6 penny = flicker_pearl', '6 penny = tadpole_bucket', '5 penny = axolotl_bucket', '6 penny = iron_pick*', '5 penny = limpet_shell', '4 penny = goat_horn', '4 penny = rope', '5 penny = potion_owl', '6 penny = gust'];
 const FINDS = ['1 penny = flower_0', '1 penny = flower_1', '1 penny = flower_2', '1 penny = flower_3', '1 penny = flower_4', '1 penny = flower_5', '1 penny = seeds', '5 penny = oak_sapling', '5 penny = birch_sapling', '5 penny = pine_sapling', '5 penny = blossom_sapling', '5 penny = maple_sapling', '3 penny = cactus', '1 penny = 2 moss', '1 penny = 8 sand', '1 penny = 8 redsand', '1 penny = mushroom', '1 penny = fern', '1 penny = 3 reed', '1 penny = 3 berries', '5 penny = reef_bucket', '1 penny = 4 clay', '1 penny = 2 ochre'];
 
 const stack = (text: string): Stack => { const [a, b] = text.trim().split(' '); return b ? { key: b, n: Number(a) } : { key: a!, n: 1 }; };

@@ -13,6 +13,7 @@ import { chunkKey, type Chunk } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
 import { SPECIES, type MobKey } from './species.ts';
 import { lure } from './wits/land.ts';
+import { Pegasus, meadow } from './wits/pegasus.ts';
 
 type Weights = readonly (readonly [MobKey, number])[];
 /** Who lives where: weights per biome. */
@@ -66,6 +67,13 @@ const WATERS: Partial<Record<MobKey, Water>> = {
 /** How many there may be of all of them together. */
 const SHOALS = 24;
 
+/**
+ * How likely it is, five times a second for as long as the sun shines on somebody, that a pegasus comes down near them: about once in eight days.
+ * It likes wide meadows, and takes other land only that often.
+ */
+const MARVEL = 1 / 24000, ELSEWHERE = 0.3;
+const AIRY = new Set<number>([Biome.Meadow, Biome.Blossom, Biome.Alpine]);
+
 /** Who turns up near people, and when. */
 export class Comers {
   private readonly g: Stage;
@@ -79,6 +87,7 @@ export class Comers {
     this.m.raids.morning(p);
     this.m.giants.near(p);
     this.waders(p);
+    this.marvel(p);
     if (this.g.peaceful) return;
     this.m.raids.patrol(p);
     this.lairs(p);
@@ -332,6 +341,27 @@ export class Comers {
       const m = this.m.add('ember_heron', x + 0.5, y, z + 0.5);
       if (!g.peaceful && r.chance(0.04)) this.m.add('brock', m.body.x, y, m.body.z).climb(m);
     }
+  }
+  /** Hardly anybody has ever seen one. */
+  private marvel(p: Person) {
+    const g = this.g, r = g.rng, b = p.body;
+    if (!g.sunny || p.dead || b.y < 58 || !r.chance(MARVEL) || !(AIRY.has(g.world.biomeAt(Math.floor(b.x), Math.floor(b.z))) || r.chance(ELSEWHERE)) || this.around(p, (m) => m.kind === 'pegasus' && m.owner === null)) return;
+    for (let i = 0; i < 6; i++) { const at = this.aside(p, 26, 44); if (at && this.descend(p, ...at)) return; } // woods and steep slopes have few places for it
+  }
+  /** A pegasus comes down out of the sky to graze somewhere around there. Returns null when there is no meadow for it. */
+  descend(p: Person, x: number, z: number): Mob | null {
+    const g = this.g, r = g.rng, b = p.body, s = SPECIES.pegasus, to = meadow(g, x, z, 10);
+    if (to) for (let i = 0, a = Math.atan2(to[2] - b.z, to[0] - b.x); i < 12; i++) {
+      const way = a + r.range(-0.9, 0.9), d = 74 - i * 4, X = to[0] + Math.cos(way) * d, Z = to[2] + Math.sin(way) * d, Y = Math.min(238, Math.max(to[1], g.world.topSolid(Math.floor(X), Math.floor(Z))) + r.range(26, 34));
+      if (g.distance(X, Z) > 104 || !g.world.loaded(Math.floor(X), Math.floor(Z)) || !free(g.get, X, Y, Z, s.w, s.h)) continue;
+      const m = this.m.add('pegasus', X, Y, Z);
+      if (m.wit instanceof Pegasus) m.wit.visit(to);
+      m.yaw = m.yawPrev = Math.atan2(to[0] - X, to[2] - Z);
+      m.say('alert');
+      p.hear('Something with wings comes down out of the sky');
+      return m;
+    }
+    return null;
   }
   /** Over dry land something wails in the night, but not where people live: whoever wants to see one has to go out there. */
   private wails(p: Person) {

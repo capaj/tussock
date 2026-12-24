@@ -135,6 +135,7 @@ describe('with a mind of their own', () => {
   const visit = (kind: MobKey, s: number, set: (m: Mob, p: Dummy) => void, { x = 1.5, z = 10.5, w = 7, d = 7, clock = 6000, most = 400 } = {}) => {
     const g = new Workshop(Y - 1), p = g.person((w >> 1) + 0.5, Y, (d >> 1) - 0.5), m = g.mobs.add(kind, x, Y + (SPECIES[kind].flies || kind === 'bee' ? 1.2 : 0), z);
     (g.mobs.comers as unknown as { tick: unknown }).tick = () => {};
+    m.rejoin = () => false; // those who fall far behind are simply put next to their human, which says nothing about the way in
     p.body.onGround = true;
     g.clock = clock;
     house(g, s, w, d);

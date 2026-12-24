@@ -6,7 +6,7 @@ import { HOTBAR } from './inventory.ts';
 import type { Settings } from './settings.ts';
 
 export const KEYS: [string, string][] = [
-  ['W A S D', 'Walk'], ['Space', 'Jump, swim up, climb. On a horse: hold it, then let go to leap'], ['Shift', 'Sneak, never step off an edge. Get out of a boat or cart, get off an animal'], ['W twice, Ctrl or R', 'Sprint'],
+  ['W A S D', 'Walk'], ['Space', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Shift', 'Sneak, never step off an edge. Get out of a boat or cart, get off an animal. On a pegasus in the air: come down'], ['W twice, Ctrl or R', 'Sprint'],
   ['Left mouse', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'], ['Right mouse', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'], ['Middle mouse', 'Pick the block in view'], ['1 to 9, wheel', 'Choose what to hold'],
   ['F', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards. In the satchel: put what is under the pointer into the left hand'],
   ['E', 'Satchel and crafting'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
@@ -15,7 +15,7 @@ export const KEYS: [string, string][] = [
 
 export const TOUCHES: [string, string][] = [
   ['Stick', 'Walk'], ['Drag anywhere', 'Look around'], ['Tap', 'Build, use, open, get in, strike. On an animal: feed, saddle, ride, put on a rope. On your dog or cat: choose whether to stroke it, or to have it stay or follow'], ['Keep a finger down', 'Dig. With a bow: draw. With a shield: hold it up. With food: eat, or feed the animal under the finger. On a dog or a cat: stroke it. On your horse: tell it to stay'],
-  ['Upper arrow', 'Jump, swim up, climb. On a horse: hold it, then let go to leap'], ['Upper arrow twice', 'Fly (creative)'], ['Elytra', 'Wear them, jump, and press the upper arrow once more in the air. Look down to gain speed, up to climb. A tap with a firework rocket in your hand pulls you along'], ['Lower arrow', 'Sneak until the next touch. In the air and in water: down. In a boat, a cart or a saddle: get out'], ['Double arrow', 'Sprint'],
+  ['Upper arrow', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Upper arrow twice', 'Fly (creative)'], ['Elytra', 'Wear them, jump, and press the upper arrow once more in the air. Look down to gain speed, up to climb. A tap with a firework rocket in your hand pulls you along'], ['Lower arrow', 'Sneak until the next touch. In the air and in water: down. In a boat, a cart or a saddle: get out'], ['Double arrow', 'Sprint'],
   ['Slots', 'Choose what to hold. Keep a finger on one to drop it'], ['The slot to their left', 'Your left hand. Tap it to swap hands: a torch in it gives light while the right hand digs'], ['Three dots', 'Satchel and crafting'], ['Two heads', 'Who is here. Tap somebody to go there (with others)'],
   ['In the satchel', 'Tap to take and put. Drag to move. Twice to send across. Keep a finger down for half, or to put one by one'],
 ];

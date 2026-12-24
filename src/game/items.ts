@@ -172,6 +172,7 @@ food('honey', 'Vial of Honey', 6, 1.2, { stack: 16, always: true, drink: true, h
 add('cake', 'Cream Cake', 'food', { voxel: B.CAKE, stack: 1, hint: HINTS.cake });
 add('milk_bucket', 'Bucket of Milk', 'food', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'bucket' }, always: true, drink: true, hint: 'Ends every effect, good or bad. Use a bucket on a shagbrow' });
 food('aurora_apple', 'Aurora Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 100 }, { effect: 'stout', level: 1, ticks: 2400 }], hint: 'Heals quickly and gives two extra hearts for a while', also: 'golden apple' });
+food('sky_apple', 'Sky Apple', 4, 9.6, { always: true, dose: [{ effect: 'drift', level: 1, ticks: 1200 }], hint: 'The only thing a pegasus cannot resist. Whoever eats it falls softly for a minute', also: 'pegasus winged horse' });
 
 // ------------------------------------------------------------------ brews
 
@@ -439,6 +440,7 @@ mix('bitter_paste', 1, ['spore_dust', 'berries', 'mushroom']);
 mix('bitter_paste', 1, ['spider_eye', 'berries', 'mushroom']);
 mix('magma_cream', 1, ['resin', 'ember_rod']);
 shaped('aurora_apple', 1, ['RCR', 'CAC', 'RCR'], { R: 'crystal_shard', C: 'copper_ingot', A: 'apple' });
+shaped('sky_apple', 1, ['FGF', 'KAK', 'F F'], { F: 'feather', G: 'gust', K: 'kite_membrane', A: 'aurora_apple' });
 mix('berry_tart', 1, ['wheat', 'wheat', 'berries', 'berries', 'berries']);
 shaped('cake', 1, ['MMM', 'BBB', 'WWW'], { M: 'milk_bucket', B: 'berries', W: 'wheat' });
 shaped('cake', 1, ['MMM', 'BEB', 'WWW'], { M: 'milk_bucket', B: 'berries', E: 'egg', W: 'wheat' });
