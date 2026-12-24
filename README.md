@@ -163,7 +163,7 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 |---|---|
 | Settlers | Two or three grown-ups live in every homestead, some of them with a child. They work by day and sleep at night, and close every door they open. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
 | Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
-| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and everybody in them |
+| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |

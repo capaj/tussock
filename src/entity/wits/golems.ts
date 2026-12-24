@@ -17,6 +17,8 @@ const threat = (m: Mob, q: Mob, high: number) => q.spec.hostile && !q.wit?.kin &
 
 // ------------------------------------------------------------------ iron
 
+/** Its arms do not get any higher than its head: whoever stands three blocks above it is safe. */
+const OVER = 0.05;
 /** Ticks for which it holds out a flower. */
 const GIFT = 320;
 /** Goes its rounds around the houses, and throws whatever threatens the people there high up into the air. */
@@ -64,10 +66,10 @@ export class IronGolem extends Hunter {
     m.watch(q.body.x, q.body.y + q.body.h * 0.8, q.body.z);
     return 0;
   }
-  protected override after(foe: Being): number { return this.charge(foe, { ticks: 16, wait: 22, reach: 1 }); }
+  protected override after(foe: Being): number { return this.charge(foe, { ticks: 16, wait: 22, reach: 1, over: OVER }); }
   override land() {
     const { m, g } = this, r = g.rng, b = m.body, { foe } = m;
-    if (!foe || !this.bite(foe, isMob(foe) ? r.range(7, 21) : r.range(7, 14), { push: 0.25, reach: 1.4 })) return;
+    if (!foe || !this.bite(foe, isMob(foe) ? r.range(7, 21) : r.range(7, 14), { push: 0.25, reach: 1.4, over: OVER })) return;
     if (isMob(foe)) foe.body.vy = Math.max(foe.body.vy, 0.62 * Math.max(0.3, foe.spec.gives ?? 1)); else foe.shove(0, 0.5, 0);
     g.audio.play('clank', b.x, b.y + 1.4, b.z, 0.7);
   }

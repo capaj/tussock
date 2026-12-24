@@ -436,6 +436,24 @@ describe('golems', () => {
       expect([made, p.hurts.length > 0]).toEqual([made, !made]);
     }
   });
+  it('do not reach anybody who stands three blocks above them, wherever they stand themselves', () => {
+    for (const [tower, ground, safe] of [[0, 0, false], [2, 0, false], [3, 0, true], [4, 0, true], [4, 1, true], [4, 2, false]] as const) {
+      const { g, p, m } = scene('iron_golem', 4), up = () => { p.body.put(0.5, Y + tower, 0.5); m.foe = p; m.anger = 300; };
+      for (let x = -3; x <= 6; x++) for (let z = -3; z <= 3; z++) for (let y = 0; y < (x || z ? ground : tower); y++) g.put(x, Y + y, z, B.STONE);
+      m.body.put(4.5, Y + ground, 0.5);
+      let blows = 0;
+      g.live(260, () => { up(); if (m.strike > 0) blows++; });
+      expect([tower, ground, apart(m, p) < 2.5, p.hurts.length === 0, blows === 0]).toEqual([tower, ground, true, safe, safe]);
+    }
+  });
+  it('miss somebody who gets up there while they lift their arms', () => {
+    const { g, p, m } = scene('iron_golem', 1.5);
+    m.foe = p; m.anger = 300;
+    for (let i = 0; i < 60 && !(m.strike > 0); i++) g.live(1);
+    expect(m.strike).toBeGreaterThan(0);
+    g.live(30, () => { p.body.put(0.5, Y + 3, 0.5); });
+    expect(p.hurts.length).toBe(0);
+  });
   it('show their cracks, and are repaired with iron', () => {
     const { g, p, m } = scene('iron_golem', 1.5);
     g.live(2);

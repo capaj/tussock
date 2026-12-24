@@ -193,8 +193,8 @@ export class Wit {
     return m.spec.run * (d > 3 ? 0.85 : 0.5);
   }
   /** Runs up to somebody and strikes. */
-  protected charge(foe: Being, { speed = this.m.spec.run, ticks = 12, wait = 20, reach = 0.75 } = {}): number {
-    const { m } = this, b = m.body, f = foe.body, [w, y] = this.span, far = (w + f.w) / 2 + reach, flat = Math.hypot(f.x - b.x, f.z - b.z), level = f.y < b.y + b.h + 0.5 && f.y + f.h > y - 0.7;
+  protected charge(foe: Being, { speed = this.m.spec.run, ticks = 12, wait = 20, reach = 0.75, over = 0.5 } = {}): number {
+    const { m } = this, b = m.body, f = foe.body, [w, y] = this.span, far = (w + f.w) / 2 + reach, flat = Math.hypot(f.x - b.x, f.z - b.z), level = f.y < b.y + b.h + over && f.y + f.h > y - 0.7;
     m.watch(f.x, f.y + f.h * 0.8, f.z);
     if (flat < far && level && !m.cooldown && !m.strike) { m.begin(ticks); m.cooldown = wait; }
     if (flat < far - 0.4 && level) { m.halt(); m.face(f.x, f.z, 0.4); return 0; }
@@ -202,10 +202,10 @@ export class Wit {
     if (!m.walking && level) m.lean = [(f.x - b.x) / (flat || 1), (f.z - b.z) / (flat || 1)]; // no way there that it knows of, but it can see them
     return speed;
   }
-  /** Its blow lands if they are still within reach. */
-  protected bite(foe: Being, amount: number, { push = 0.4, reach = 1, fire = 0, dose }: { push?: number; reach?: number; fire?: number; dose?: Dose } = {}): boolean {
+  /** Its blow lands if they are still within reach: so far around it, and with their feet no further than `over` its head. */
+  protected bite(foe: Being, amount: number, { push = 0.4, reach = 1, over = 0.7, fire = 0, dose }: { push?: number; reach?: number; over?: number; fire?: number; dose?: Dose } = {}): boolean {
     const { m, g } = this, b = m.body, f = foe.body, [w, y] = this.span;
-    if (Math.hypot(f.x - b.x, f.z - b.z) > (w + f.w) / 2 + reach || f.y > b.y + b.h + 0.7 || f.y + f.h < y - 0.9) return false;
+    if (Math.hypot(f.x - b.x, f.z - b.z) > (w + f.w) / 2 + reach || f.y > b.y + b.h + over || f.y + f.h < y - 0.9) return false;
     const n = Math.max(0.5, amount + 3 * m.has('might') - 4 * m.has('weak')), from: [number, number] = [b.x, b.z];
     g.audio.voice(m.tongue, 'bite', b.x, b.y + b.h * 0.7, b.z, 1 / m.size);
     const hit = isMob(foe) ? foe.hurt(n, m, from, push * 0.8, { fire }) : foe.hurt(n, called(m.kind), { from, push, ...(fire ? { fire } : {}) });
