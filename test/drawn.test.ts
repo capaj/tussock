@@ -8,7 +8,7 @@ import { Mob } from '../src/entity/mobs.ts';
 import { RIDES, STEED } from '../src/entity/rides.ts';
 import { SPECIES, type MobKey } from '../src/entity/species.ts';
 import { ITEMS } from '../src/game/items.ts';
-import type { Person } from '../src/game/stage.ts';
+import type { Fx, Noises, Person } from '../src/game/stage.ts';
 import { EchoMobs, EchoRides, EchoThings } from '../src/net/echo.ts';
 import type { Link } from '../src/net/link.ts';
 import { Peers } from '../src/net/peers.ts';
@@ -81,6 +81,19 @@ describe('every creature can be seen', () => {
     expect([...screen.bad]).toEqual([]);
     const { w, h, swims } = SPECIES[kind];
     expect(screen.far, 'nothing of it is somewhere else').toBeLessThan(3 + 1.5 * (w + h) + (swims ? 5 : 0)); // a glance reaches as far as whoever it meets
+  });
+});
+
+describe('a horse that gallops past', () => {
+  it('is heard and raises dust on every screen by itself, and nobody passes that on to the others', () => {
+    const g = new Play(10), all = new EchoMobs(g, { player: null } as unknown as Link), screen = new Screen(), own: string[] = [], note = new Proxy({}, { get: (_t, k) => () => { own.push(String(k)); } }) as Fx & Noises;
+    for (let i = 0; i < 40; i++) {
+      g.tick++;
+      all.follow([state('horse', 0, false, { x: 0.5 + i * 0.5, z: 0.5, yaw: Math.PI / 2, stride: i * 0.12, gait: 1 })], () => null, () => null);
+      for (const alpha of [0.05, 0.4, 0.75]) all.draw(screen.frame(1 / 60), screen.fur, screen.wings, alpha, note, note);
+    }
+    expect(new Set(own)).toEqual(new Set(['hoof', 'dust']));
+    expect(g.heard).toEqual([]);
   });
 });
 

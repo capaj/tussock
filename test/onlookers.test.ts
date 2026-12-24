@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { pack, stranger } from '../src/entity/look.ts';
+import type { Mob } from '../src/entity/mobs.ts';
+import { STEED } from '../src/entity/rides.ts';
+import type { Mover } from '../src/game/physics.ts';
+import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../src/net/echo.ts';
+import { Link } from '../src/net/link.ts';
+import type { MobState, PersonState, Snapshot } from '../src/net/wire.ts';
+import * as B from '../src/world/blocks.ts';
+import { Play, Workshop } from './workshop.ts';
+
+const Y = 11, FERN = 2;
+
+/** Somebody looks on while Fern rides. Whatever the server says is put straight into the ears of their computer. */
+function onlooker() {
+  const g = Object.assign(new Play(10, B.TURF), { follow() {}, settled: false });
+  const link = new (Link as unknown as new (...a: unknown[]) => Link)({ readyState: 3 }, { id: 1, people: [[1, 'Moss', pack(stranger(0))], [FERN, 'Fern', pack(stranger(1))]] }, new Map()), inside = link as unknown as { game: unknown; queue: Snapshot[] };
+  g.mobs = new EchoMobs(g, link); g.things = new EchoThings(g, link); g.rides = new EchoRides(g, link); g.tethers = new EchoTethers(g); g.flock = new EchoFlock(g);
+  g.player.body.put(0.5, Y, 20.5);
+  inside.game = g;
+  return { g, link, hear: (s: Partial<Snapshot>) => { inside.queue.push({ tick: g.tick, clock: 0, days: 0, people: [], mobs: [], drops: [], falling: [], shots: [], rides: [], orbs: [], tethers: [], ...s }); }, tick: () => { g.tick++; link.step(); g.rides.tick(); } };
+}
+/** What the server says about a creature. */
+const told = (m: Mob, o: Partial<MobState> = {}): MobState => {
+  const b = m.body;
+  return { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: 0, headPitch: 0, stride: m.stride, gait: m.gait, graze: 0, strike: 0, swell: 0, grow: 0, dye: 255, seed: m.seed, gone: 0, dead: false, hurt: false, sheared: false, keen: false, aloft: !b.onGround, burning: false, saddled: m.saddled, sits: false, begs: false, mad: false, laden: false, packed: false, petted: false, naps: false, waits: false, poor: false, coat: 0, collar: 0, rider: 0, owner: FERN, life: 1, gift: m.gift, aim: 0, held: null, ...o };
+};
+const person = (x: number, y: number, z: number, o: Partial<PersonState> = {}): PersonState => ({ id: FERN, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
+/** How high it is drawn at a moment between two ticks. */
+const height = (m: Mob, k: number) => m.body.py + (m.body.y - m.body.py) * k + m.sagPrev + (m.sag - m.sagPrev) * k;
+const MOMENTS = [0, 0.25, 0.5, 0.75, 1];
+
+describe('whoever looks on', () => {
+  /** A meadow with a bank or a ditch every few steps. */
+  const rough = (w: Workshop) => { for (let x = 6; x < 90; x++) for (let z = -3; z <= 3; z++) for (let h = 0; h < [1, 2, 3, 2, 1, 1, 0, 0][((x - 6) >> 1) & 7]!; h++) w.put(x, Y + h, z, B.TURF); };
+  it('sees a ridden horse on the ground, up and down the hills and after its rider has got off', () => {
+    const w = new Workshop(10, B.TURF), p = w.person(0.5, Y, 0.5), m = w.mobs.add('horse', 0.5, Y, 0.5), { g, hear, tick } = onlooker();
+    rough(w); rough(g);
+    m.owner = 'fern'; m.saddled = true; m.gift = [255, 128];
+    expect(m.offer(null, p)).toBe(true);
+    const shown: number[] = [], off: number[] = [];
+    let steps = 0;
+    w.live(130, (i) => {
+      p.steer = { forward: i < 100 ? 1 : 0, strafe: 0, yaw: -Math.PI / 2 };
+      if (i === 110) m.rider = null;
+      if (Math.abs(m.body.y - m.body.py) > 0.2) steps++;
+      hear({ mobs: [told(m, { rider: m.rider ? FERN : 0 })], people: [person(p.body.x, p.body.y - m.sag, p.body.z, m.rider ? { ride: STEED + m.id } : {})] });
+      if (!i) return; // the first two are kept in reserve
+      tick();
+      const seen = g.mobs.list[0]!;
+      for (const k of MOMENTS) shown.push(height(seen, k));
+      if (i > 118) off.push(Math.abs(seen.sag), Math.abs(seen.sagPrev));
+    });
+    expect(m.body.x).toBeGreaterThan(30);
+    expect(steps).toBeGreaterThan(20);
+    expect(Math.max(...shown.slice(1).map((y, i) => Math.abs(y - shown[i]!)))).toBeLessThan(0.45); // no picture has it a metre below the last one
+    expect(Math.max(...off)).toBeLessThan(0.01);
+  });
+  it('sees exactly the height its rider sees', () => {
+    const w = new Workshop(10, B.TURF), p = w.person(0.5, Y, 0.5), m = w.mobs.add('horse', 0.5, Y, 0.5), { g, hear, tick } = onlooker();
+    rough(w); rough(g);
+    m.owner = 'fern'; m.saddled = true; m.gift = [255, 128];
+    m.offer(null, p);
+    let own: number[] = [], most = 0, steps = 0;
+    w.live(90, (i) => {
+      p.steer = { forward: 1, strafe: 0, yaw: -Math.PI / 2 };
+      hear({ mobs: [told(m, { rider: FERN })], people: [person(p.body.x, p.body.y - m.sag, p.body.z, { ride: STEED + m.id })] });
+      if (i) { tick(); if (i > 3) MOMENTS.forEach((k, j) => { most = Math.max(most, Math.abs(height(g.mobs.list[0]!, k) - own[j]!)); }); }
+      own = MOMENTS.map((k) => height(m, k)); // the onlooker is one report behind
+      if (Math.abs(m.body.y - m.body.py) > 0.2) steps++;
+    });
+    expect(steps).toBeGreaterThan(10);
+    expect(most).toBeLessThan(1e-6);
+  });
+  it('sees nobody and nothing take their last step twice when a report is late', () => {
+    const w = new Workshop(10), m = w.mobs.add('drumlin', 0.5, Y, 0.5), { g, link, hear, tick } = onlooker(), ways: Record<string, number[]> = { creature: [], person: [], thing: [], grain: [], stone: [], arrow: [] };
+    let n = 0;
+    const say = () => { const x = ++n * 0.4; m.body.put(x, Y, 0.5); hear({ mobs: [told(m)], people: [person(x, Y, 4.5)], drops: [{ id: 1, x, y: Y, z: 9, key: 'dirt', n: 1, wear: 0, age: n, seed: 0, ready: false, lore: 0, by: 0 }], orbs: [{ id: 1, x, y: Y, z: 9, n: 1 }], falling: [{ id: 1, x, y: Y, z: 9, v: B.SAND }], shots: [{ id: 1, kind: 'arrow', x, y: Y, z: 9, vx: 0.4, vy: 0, vz: 0, stuck: false, keep: false, age: n, seed: 0 }] }); };
+    for (const news of [1, 1, 1, 1, 0, 0, 1, 2, 1, 1, 0, 0, 0, 2, 1, 1, 1]) {
+      for (let i = 0; i < news; i++) say();
+      tick();
+      const { drops: [d], orbs: [o], falling: [f], shots: [a] } = g.things, who = link.peers.all.get(FERN), c = g.mobs.list[0];
+      if (!d || !o || !f || !a || !who || !c) continue;
+      for (const k of MOMENTS) for (const [what, b] of [['creature', c.body], ['person', who.body], ['thing', d.m], ['grain', o.m], ['stone', f.m], ['arrow', a]] as [string, Pick<Mover, 'x' | 'px'>][]) ways[what]!.push(b.px + (b.x - b.px) * k);
+    }
+    for (const [what, l] of Object.entries(ways)) {
+      expect(l.length, what).toBeGreaterThan(50);
+      expect(Math.min(...l.slice(1).map((x, i) => x - l[i]!)), `${what} goes back`).toBeGreaterThan(-1e-9);
+      expect(l.at(-1)! - l[0]!, what).toBeGreaterThan(3);
+    }
+  });
+});
+
+describe('whoever gets off a horse', () => {
+  it('leaves it where they were, although the server hears of that a little later', () => {
+    const { g, hear, tick } = onlooker(), m = new Workshop(10).mobs.add('horse', 0.5, Y, 0.5), at: number[] = [], sent: unknown[] = [];
+    m.saddled = true;
+    const say = (x: number, rider: number) => { m.body.put(x, Y, 0.5); hear({ mobs: [told(m, { rider, owner: 1 })] }); };
+    say(0.5, 1); say(0.5, 1); tick();
+    const mine = g.mobs.list[0]!, me = g.player as unknown as { ride: unknown };
+    expect([mine.rider === (g.player as unknown), mine.guided]).toEqual([true, true]);
+    mine.body.put(5.5, Y, 0.5); mine.body.px = 4.9; // that is how far this computer has taken it by now
+    g.rides.alight(g.player as never);
+    me.ride = null;
+    // reports from before the server knew are still on their way, and then the one in which it stands there without a rider
+    for (const [x, rider] of [[3.7, 1], [4.3, 1], [4.9, 1], [5.5, 0], [5.5, 0]] as const) { say(x, rider); tick(); for (const k of MOMENTS) at.push(mine.body.px + (mine.body.x - mine.body.px) * k); }
+    expect(new Set(at)).toEqual(new Set([5.5]));
+    expect([mine.rider, sent.length]).toEqual([null, 0]);
+  });
+});

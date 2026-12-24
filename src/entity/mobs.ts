@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { angleDelta, clamp, type Rng } from '../core/math.ts';
 import { clean, type Slot, type Stack } from '../game/inventory.ts';
 import { Mover, clear, fluidLevel, free, travel } from '../game/physics.ts';
-import type { Harm, Person, Stage, Steer } from '../game/stage.ts';
+import type { Fx, Harm, Noises, Person, Stage, Steer } from '../game/stage.ts';
 import { ITEMS, SCOOPED, holds, smelted } from '../game/items.ts';
 import { SWARM } from '../game/hives.ts';
 import { Bee } from './bee.ts';
@@ -398,7 +398,7 @@ export class Mob {
     this.elements();
   }
   /** Moves the picture of the last tick on, before something new happens. */
-  private settle() {
+  settle() {
     this.sagPrev = this.sag; this.sag = Math.abs(this.sag) < 0.01 ? 0 : this.sag * 0.62;
     this.yawPrev = this.yaw; this.strikePrev = this.strike; this.grazePrev = this.graze; this.swellPrev = this.swell; this.stridePrev = this.stride; this.gaitPrev = this.gait;
     this.veerPrev = this.veer; this.sidePrev = this.side; this.aloftPrev = this.aloft; this.fallsPrev = this.falls; this.tiltPrev = this.tilt;
@@ -1387,7 +1387,8 @@ export class Mobs {
       handOver(boxes, body, m.motion(alpha, f.now), root, m.held!, lightOn(this.game.world, x, y + b.h * 0.6, z, light), m.knot);
     }
   }
-  draw(f: FrameInfo, fur: FurRenderer, wings: Wings, alpha: number) {
+  /** `fx` and `audio` show and play what everybody's computer works out for itself from the picture. In a game of several it is not passed on, or everybody would get it once from each of the others. */
+  draw(f: FrameInfo, fur: FurRenderer, wings: Wings, alpha: number, fx: Fx = this.game.fx, audio: Noises = this.game.audio) {
     for (const m of this.list) {
       if (m.gone >= (m.spec.dying ?? 20) - 2) continue;
       const b = m.body, on = m.borne && this.carrier ? this.carrier(m.borne) : null, x = on ? on.at.x : b.px + (b.x - b.px) * alpha, y = on ? on.at.y : b.py + (b.y - b.py) * alpha, z = on ? on.at.z : b.pz + (b.z - b.pz) * alpha, d = Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z);
@@ -1402,7 +1403,7 @@ export class Mobs {
       root.makeRotationY(yaw).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha + (1 - full) * b.h * 0.5, z);
       if (m.dead && !m.spec.dying) root.multiply(rot.makeRotationZ(Math.min(1, (m.gone + alpha) / 12) * 1.5));
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
-      if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d);
+      if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d, fx, audio);
       drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0, 1, dyeColor, m, b.h, !!on?.hidden);
       if (!on?.hidden) collar(fur, body, motion, m.worn, light, k * full, dyeColor, m, b.h, f.now);
       knotOf(m.kind, body, m.knot);
@@ -1422,7 +1423,7 @@ export class Mobs {
   }
 
   /** Hooves are heard at the moment they come down in the picture, and throw up some of what they tread on. */
-  private clop(m: Mob, mo: Motion, x: number, y: number, z: number, yaw: number, d: number) {
+  private clop(m: Mob, mo: Motion, x: number, y: number, z: number, yaw: number, d: number, fx: Fx, audio: Noises) {
     const g = this.game, from = m.drawn, was = m.timed, falls = mo.falls!, v = mo.gait * PACE, k = m.big, up = mo.aloft > 0.5, landed = m.flew && !up;
     m.drawn = mo.stride; m.timed = falls; m.flew = up;
     if (d > 48 || m.dead || up || !(Math.abs(mo.stride - from) < 0.5)) return;
@@ -1431,13 +1432,13 @@ export class Mobs {
       const cell = Math.floor(y + 0.1), wet = g.get(X, cell, Z);
       if ((wet & 255) === B.WATER) { // the leg parts the surface, unless all of it is under water
         const top = cell + fluidLevel(g.get, X, cell, Z, wet);
-        if (top < cell + 1) { g.fx.splash(px, top, pz, 0.12 + 0.3 * mo.gait); g.audio.play('swim', px, top, pz, 0.12 + 0.25 * mo.gait); }
+        if (top < cell + 1) { fx.splash(px, top, pz, 0.12 + 0.3 * mo.gait); audio.play('swim', px, top, pz, 0.12 + 0.25 * mo.gait); }
         continue;
       }
       const under = g.get(X, Math.floor(y - 0.2), Z);
       if (!(under & 255)) continue;
-      g.audio.hoof(B.BLOCKS[under & 255]!.sound, px, y, pz, (landed ? 0.42 : 0.11 + 0.3 * Math.sqrt(mo.gait)) * k);
-      if (d < 36 && (landed || v > 4.4)) g.fx.dust(px, y, pz, under, landed ? 4 : v > 8 ? 3 : 2);
+      audio.hoof(B.BLOCKS[under & 255]!.sound, px, y, pz, (landed ? 0.42 : 0.11 + 0.3 * Math.sqrt(mo.gait)) * k);
+      if (d < 36 && (landed || v > 4.4)) fx.dust(px, y, pz, under, landed ? 4 : v > 8 ? 3 : 2);
     }
   }
 

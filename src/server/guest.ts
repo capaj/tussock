@@ -16,6 +16,9 @@ export interface Line { send(data: string | Uint8Array): void; close(reason: str
   /** How many ms the way there and back takes, -1 = not known yet. */ readonly ping: number;
   /** Does somebody still answer at the other end? */ probe(): Promise<boolean>; /** Which browser it is. */ readonly me: string }
 
+/** How many reports of somebody may wait for their turn, and for how many ticks one of them has to be left over all the time until it is dropped. */
+const WAITING = 3, SPARE = 100;
+
 /** Somebody who joined. Their own computer moves the body and keeps the belongings; this is what the world sees of them. */
 export class Guest implements Person {
   readonly id: number;
@@ -44,6 +47,15 @@ export class Guest implements Person {
   bed = 0;
   heard = Date.now();
   messages = 0;
+  /**
+   * Their computer reports twenty times a second, but the network brings nothing for a while and then two at once. Whoever only looked at the
+   * latest one would see them stand still and leap in turns. So one report counts for every tick, and the others wait here for the next ones.
+   */
+  private readonly ahead: PersonState[] = [];
+  /** Has one counted since the last tick? */
+  private counted = false;
+  /** For how many ticks there has always been one left over. */
+  private spare = 0;
   /** When they last went to see somebody, and where that takes them, until their computer reports them there. */
   went = -1e9;
   goal: { x: number; y: number; z: number; yaw: number; flying: boolean } | null = null;
@@ -82,10 +94,30 @@ export class Guest implements Person {
   /** Their computer has already done so. */
   pay() {}
 
+  /** Their computer reports. */
   moved(s: PersonState) {
-    const b = this.body;
     if (![s.x, s.y, s.z, s.walked, s.turn].every(Number.isFinite)) return;
     s.id = this.id;
+    const { ahead } = this, last = ahead[ahead.length - 1] ?? this.state;
+    if (!last || Math.hypot(s.x - last.x, s.y - last.y, s.z - last.z) > 8) { ahead.length = 0; this.count(s); return; } // here for the first time, or suddenly somewhere else
+    if (!this.counted && !ahead.length) { this.count(s); return; }
+    ahead.push(s);
+    if (ahead.length > WAITING) ahead.shift();
+  }
+  /** Once a tick, before anything happens. */
+  next() {
+    const { ahead, state: at } = this;
+    while (ahead.length > 2 && at && at.x === ahead[0]!.x && at.y === ahead[0]!.y && at.z === ahead[0]!.z) ahead.shift(); // nobody sees somebody catch up who stands still
+    if (!this.counted && ahead.length) this.count(ahead.shift()!);
+    this.counted = false;
+    this.spare = ahead.length ? this.spare + 1 : 0;
+    if (this.spare > SPARE) { ahead.shift(); this.spare = 0; } // the network is better than it was: no need to be behind any longer
+  }
+  /** Something depends on where they are by now, so nothing waits any longer. */
+  hurry() { const s = this.ahead.pop(); this.ahead.length = 0; if (s) this.count(s); }
+  private count(s: PersonState) {
+    const b = this.body;
+    this.counted = true;
     if (this.goal && Math.hypot(s.x - this.goal.x, s.y - this.goal.y, s.z - this.goal.z) < 3) this.goal = null;
     if (!this.state || Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > 8) b.put(s.x, s.y, s.z); else { b.px = b.x; b.py = b.y; b.pz = b.z; b.x = s.x; b.y = s.y; b.z = s.z; b.vx = b.x - b.px; b.vz = b.z - b.pz; }
     b.h = s.sneaking ? 1.5 : 1.8;

@@ -59,6 +59,17 @@ class HouseRides extends Rides {
     b.fallen = b.onGround || b.wet > 0.2 ? 0 : b.fallen + Math.max(0, b.py - b.y);
     sense(this.game.get, b, 0);
   }
+  /** What somebody steers goes all the way to where their own computer has taken it by now. */
+  bring(who: Guest) {
+    who.hurry();
+    const r = this.of(who), s = who.state;
+    if (!r || s?.ride !== r.id) return;
+    const { m } = r, { vx, vy, vz } = m;
+    if (r instanceof Steed) { if (r.mob.guided) this.trail(r.mob, who, s.turn); } else if (r.boat && r.riders[0] === who) this.follow(r, who, s.turn);
+    m.vx = vx; m.vy = vy; m.vz = vz; // no faster than it was
+  }
+  /** Whoever gets off leaves it there. */
+  override alight(who: Person) { if (who instanceof Guest) this.bring(who); super.alight(who); }
   protected override helmed(r: Ride): boolean {
     const who = r.riders[0], s = who instanceof Guest ? who.state : null, { m } = r;
     if (!who || !s || s.ride !== r.id) return false;
@@ -188,6 +199,7 @@ export class Realm extends Stage {
     if (this.guests.get(g.id) !== g) return;
     this.guests.delete(g.id);
     this.people = this.people.filter((p) => p !== g);
+    (this.rides as HouseRides).bring(g);
     this.store(g);
     this.rides.alight(g);
     for (const m of this.mobs.list) if (m.foe === g) { m.foe = null; m.anger = 0; }
@@ -434,6 +446,7 @@ export class Realm extends Stage {
   /** Returns false when nobody is there and the world rests. */
   step(): boolean {
     this.world.pool.pump(8);
+    for (const g of this.guests.values()) g.next();
     if (!this.people.length) { if (this.guests.size) this.flush(); return false; }
     this.tick++;
     this.clock++;

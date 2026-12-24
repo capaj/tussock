@@ -26,7 +26,10 @@ export class EchoMobs extends Mobs {
   /** The animal that goes where the player wants. Its way is reckoned here and reported to the server. */
   get own(): Mob | null { const me = this.link.player; return (me && this.list.find((m) => m.rider === me && m.guided)) ?? null; }
   /** From now on nobody, or the player again, sits on it. */
-  dismount(m: Mob | null) { this.left = { id: m?.id ?? 0, until: m ? this.game.tick + 30 : 0 }; }
+  dismount(m: Mob | null) { this.left = { id: m?.id ?? 0, until: m ? this.game.tick + 30 : 0 }; if (m?.guided) this.stay(m); }
+  private stay(m: Mob) { m.settle(); m.body.stay(); }
+  /** No report has come in time. Everybody stays where they are, or their last step would be seen once more. */
+  rest() { const { own } = this; for (const m of this.list) if (m !== own) this.stay(m); }
 
   follow(all: readonly MobState[], who: (id: number) => Person | null, nameOf: (id: number) => string | null) {
     const here = new Set<number>(), me = this.link.player, now = this.game.tick;
@@ -35,34 +38,40 @@ export class EchoMobs extends Mobs {
       let m = this.known.get(s.id);
       const fresh = !m || m.kind !== s.kind;
       if (fresh) { m = new Mob(this.game, s.kind, s.x, s.y, s.z, s.grow > 0, s.seed); m.id = s.id; m.coat = s.coat; m.grow = s.grow; m.fit(); this.known.set(s.id, m); }
-      const c = m!, b = c.body, rider = s.rider ? who(s.rider) : null, mine = !fresh && c.rider === me && !!me && c.guided;
-      c.rider = rider === me && s.id === this.left.id && now < this.left.until ? null : rider;
+      const c = m!, b = c.body, rider = s.rider ? who(s.rider) : null, late = !!me && rider === me && s.id === this.left.id && now < this.left.until, near = !fresh && Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) < 12, steered = near && !!me && c.rider === me && c.guided;
+      c.rider = late ? null : rider;
+      const mine = steered && c.rider === me; // under way on this computer
+      if (!mine) c.settle();
       if (c.coat !== s.coat || !s.grow !== !c.grow) { c.coat = s.coat; c.grow = s.grow; c.fit(); }
       c.grow = s.grow; c.aim = s.aim ? who(s.aim) : null; c.held = s.held; c.borne = s.laden && s.kind === 'parrot' ? c.aim : null;
       c.saddled = s.saddled; c.sits = s.sits; c.naps = s.naps; c.waits = s.waits; c.begs = s.begs; c.fondled = s.petted ? 1 : 0; c.anger = s.mad ? 1 : 0; c.laden = s.laden; c.poor = s.poor; if (s.packed !== !!c.packs) c.packs = s.packed ? [] : null; c.collar = s.collar; c.gift = s.gift;
       c.owner = s.owner === 0 ? null : s.owner === ABSENT ? '\n' : (nameOf(s.owner) ?? '\n').toLowerCase(); // no name has a line break in it
       c.hp = s.life * c.full;
       c.headYaw = s.headYaw; c.headPitch = s.headPitch;
-      c.grazePrev = fresh ? s.graze : c.graze; c.graze = s.graze; c.swellPrev = fresh || (s.kind === 'panda' && s.swell < c.swell) ? s.swell : c.swell; c.swell = s.swell;
-      c.strikePrev = fresh || s.strike < c.strike ? s.strike : c.strike; c.strike = s.strike;
+      if (fresh) c.grazePrev = s.graze;
+      if (fresh || (s.kind === 'panda' && s.swell < c.swell)) c.swellPrev = s.swell;
+      if (fresh || s.strike < c.strike) c.strikePrev = s.strike;
+      c.graze = s.graze; c.swell = s.swell; c.strike = s.strike;
       c.sheared = s.sheared; c.dye = s.dye; c.rest = s.keen ? 0 : 1;
       c.burning = s.burning; c.dead = s.dead; c.gone = s.gone; c.hurtTime = s.hurt ? Math.max(1, c.hurtTime - 1) : 0;
-      if (mine && c.rider === me && Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) < 12) continue; // under way on this computer
-      if (!fresh && c.rider && !s.aloft && b.onGround && Math.abs(s.y - b.y) > 0.2 && Math.abs(s.y - b.y) < 1.2) c.sag -= s.y - b.y;
-      if (fresh || Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > 4) { b.put(s.x, s.y, s.z); c.yaw = c.trod = s.yaw; c.stride = s.stride; } else { b.px = b.x; b.py = b.y; b.pz = b.z; b.x = s.x; b.y = s.y; b.z = s.z; }
+      if (mine) continue;
+      if (late && near && c.guided) { b.stay(); continue; } // the player has just got off here, and the server has yet to hear of it
+      const up = s.y - b.y;
+      if (fresh || Math.hypot(s.x - b.x, up, s.z - b.z) > 4) { b.put(s.x, s.y, s.z); c.yaw = c.yawPrev = c.trod = s.yaw; c.stride = s.stride; c.sag = c.sagPrev = 0; } else {
+        if (c.rider && !s.aloft && b.onGround && Math.abs(up) > 0.2 && Math.abs(up) < 1.2) c.sag -= up; // climbs a step without a jolt
+        b.stay(); b.x = s.x; b.y = s.y; b.z = s.z;
+      }
       b.vy = s.vy; b.onGround = !s.aloft;
-      c.yawPrev = c.yaw; c.yaw += angleDelta(c.yaw, s.yaw);
+      c.yaw += angleDelta(c.yaw, s.yaw);
       c.stridePrev = Math.abs(s.stride - c.stride) > 1.5 && c.spec.equine ? s.stride : c.stride; c.stride = s.stride; // its legs were counted on another computer until now
-      c.gaitPrev = c.gait; c.gait = s.gait;
-      c.aloftPrev = c.aloft; c.tiltPrev = c.tilt;
+      c.gait = s.gait;
       if (c.spec.equine) { // what its legs do besides can be seen from the way it comes
-        c.veerPrev = c.veer; c.sidePrev = c.side;
         if (s.aloft) sense(this.game.get, b, 0); else b.wet = 0;
         c.carry(b.x - b.px, b.z - b.pz);
-        c.fallsPrev = c.falls; c.falls = adapt(c.falls, c.stridePrev, c.stride, c.gait * PACE, c.seed);
+        c.falls = adapt(c.falls, c.stridePrev, c.stride, c.gait * PACE, c.seed);
       } else {
         if (c.spec.swims && s.aloft) sense(this.game.get, b, 0); else b.wet = 0;
-        c.veerPrev = c.veer; c.veer += (clamp(angleDelta(c.yawPrev, c.yaw) * 20, -9, 9) - c.veer) * 0.3;
+        c.veer += (clamp(angleDelta(c.yawPrev, c.yaw) * 20, -9, 9) - c.veer) * 0.3;
         c.lift(Math.hypot(b.x - b.px, b.z - b.pz));
       }
     }
@@ -116,6 +125,8 @@ export class EchoThings extends Things {
     const grains = new Map(this.orbs.map((o) => [o.id, o]));
     this.orbs = orbs.map((s) => { const was = grains.get(s.id), m = was?.m ?? new Mover(0.2, 0.2); if (was) { m.px = m.x; m.py = m.y; m.pz = m.z; m.x = s.x; m.y = s.y; m.z = s.z; } else m.put(s.x, s.y, s.z); return { id: s.id, m, n: s.n, age: (was?.age ?? 0) + 1 }; });
   }
+  /** No report has come in time. */
+  rest() { for (const l of [this.drops, this.falling, this.orbs]) for (const { m } of l) m.stay(); for (const a of this.shots) { a.px = a.x; a.py = a.y; a.pz = a.z; } }
   /** Reaches for whatever lies at the player's feet and fits into the satchel. */
   override tick() {
     const g = this.game, me = this.link.player;
@@ -177,7 +188,7 @@ export class EchoRides extends Rides {
     for (const r of this.list) {
       if (this.mine(r)) { if (g.world.loaded(Math.floor(r.m.x), Math.floor(r.m.z))) this.sail(r); } else if (r.boat) for (const i of [0, 1] as const) r.oars[i] += r.row[i] * 0.26; // whoever rows is heard by themselves
     }
-    if (me && !me.dead) { const m = this.herd.own; if (m && g.world.loaded(Math.floor(m.body.x), Math.floor(m.body.z))) m.ridden(me.steer); }
+    if (me && !me.dead) { const m = this.herd.own; if (m) { if (g.world.loaded(Math.floor(m.body.x), Math.floor(m.body.z))) m.ridden(me.steer); else { m.settle(); m.body.stay(); } } }
     this.bump();
     for (const r of this.list) this.seat(r);
     this.hold();

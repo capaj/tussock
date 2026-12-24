@@ -192,7 +192,10 @@ export class Link {
       (g.rides as EchoRides).hear(s.rides, who);
       (g.tethers as EchoTethers).follow(s.tethers, who);
       (g.flock as EchoFlock).follow(s.tick);
-    } else this.flowing = this.flowing && this.queue.length > 0;
+    } else { // too late: waits until there is something in reserve again
+      this.flowing = false;
+      this.peers.rest(); (g.mobs as EchoMobs).rest(); (g.things as EchoThings).rest();
+    }
     g.mobs.tick();
     g.things.tick();
     this.sync();

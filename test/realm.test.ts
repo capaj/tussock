@@ -286,6 +286,51 @@ describe('the server world', () => {
   });
   const flat = (far = 8) => { for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) for (let h = 0; h < 4; h++) r.world.set(x + i, y + h - 1, z + j, h ? 0 : B.STONE); };
   const whisked = (s: Someone) => { const m = s.got('whisk').at(-1)!; return { x: m[1], y: m[2], z: m[3], yaw: m[4], flying: m[5], who: m[6] }; };
+  /** A horse of Fern's that stands ready, and Fern on its back. `go` takes it a third of a metre on and reports that. */
+  const mounted = () => {
+    flat(18);
+    const horse = r.mobs.add('horse', x + 0.5, y, z + 0.5), way = { n: 0 };
+    horse.owner = 'fern'; horse.saddled = true;
+    say(r, a, ['ride', STEED + horse.id]);
+    expect(horse.rider).toBe(a.g);
+    return { horse, way, go: () => stand(r, a, x + 0.5 + 0.3 * ++way.n, y + 0.7, z + 0.5, { ride: STEED + horse.id, turn: -Math.PI / 2 }) };
+  };
+  it('shows a rider going evenly, however unevenly the network brings their reports', async () => {
+    const { horse, go } = mounted(), at: number[][] = [];
+    for (const news of [1, 1, 0, 2, 1, 0, 2, 0, 2, 1, 1, 0, 2, 2, 0, 0, 2, 1, 0, 2, 1]) {
+      for (let i = 0; i < news; i++) go();
+      await steps(r, 1);
+      at.push([b.last!.mobs.find((q) => q.id === horse.id)!.x, b.last!.people.find((q) => q.id === a.g.id)!.x]);
+    }
+    // the first gap comes as a surprise; from then on there is something in reserve
+    for (const who of [0, 1]) for (const [i, p] of at.entries()) if (i > 2) expect(p[who]! - at[i - 1]![who]!, `tick ${i}`).toBeCloseTo(0.3, 2);
+  });
+  it('is not behind for longer than it has to be', async () => {
+    const at = (d: number) => stand(r, a, x + 0.5 + d, y, z + 0.5), where = () => a.g.body.x - x - 0.5;
+    let n = 0;
+    at(++n * 0.05); at(++n * 0.05);
+    await steps(r, 1);
+    const behind: number[] = [];
+    for (let i = 0; i < 130; i++) { at(++n * 0.05); await steps(r, 1); behind.push(Math.round((n * 0.05 - where()) / 0.05)); }
+    expect([behind[0], behind.at(-1)]).toEqual([1, 0]); // the network has been good for a while
+    for (let i = 1; i <= 9; i++) at(n * 0.05 + 0.3 * i); // a whole lot at once
+    await steps(r, 4);
+    expect(where()).toBeCloseTo(n * 0.05 + 2.7, 2);
+    at(0); at(0.3); at(0.6); stand(r, a, x + 15.5, y, z + 0.5); // suddenly somewhere else: that counts at once
+    expect(where()).toBe(15);
+  });
+  it('leaves a horse where its rider got off, and keeps the last place of somebody who goes', async () => {
+    const { horse, way, go } = mounted();
+    for (let i = 0; i < 3; i++) { go(); await steps(r, 1); }
+    go(); go(); go(); say(r, a, ['alight']);
+    expect([horse.rider, a.g.body.x]).toEqual([null, expect.closeTo(x + 0.5 + 0.3 * way.n, 2)]);
+    expect(horse.body.x).toBeCloseTo(x + 0.5 + 0.3 * way.n, 1); // people sit a little in front of its middle
+    expect(Math.hypot(horse.body.vx, horse.body.vz)).toBeLessThan(0.35); // it is not flung ahead for the way it had to make up
+    a.g.belongings = { ...tidy({ x, y, z, slots: [], armor: [] })!, health: 20 };
+    for (const d of [1, 1.3, 1.6, 1.9]) stand(r, a, x + 0.5 + d, y, z + 0.5);
+    r.leave(a.g, 'gone');
+    expect(r.belongings.get('fern')!.x).toBeCloseTo(x + 2.4, 2);
+  });
   it('brings somebody to somebody else, facing them, and tells both', async () => {
     flat();
     stand(r, a, x + 6.5, y, z + 6.5); stand(r, b, x + 0.5, y, z + 0.5, { yaw: 0 }); // Moss looks towards -z

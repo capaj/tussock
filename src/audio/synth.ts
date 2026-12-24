@@ -318,12 +318,24 @@ export function cricket(seed: number): Wave { const r = new Rng(seed), f = r.ran
 export function frog(seed: number): Wave { const r = new Rng(seed), f = r.range(150, 220), a = silence(0.8); for (let i = 0; i < r.int(1, 3); i++) add(a, throat({ s: 0.16, pitch: (t) => f * (1 + t * 1.6), formants: [[520, 1, 5], [1300, 0.7, 6]], breath: 0.1, rough: [70, 0.7], env: swell(0.16, 0.02) }, r), 1, i * 0.21); return level(a, 0.3); }
 export function owl(seed: number): Wave { const r = new Rng(seed), f = r.range(330, 390), a = silence(1.7); for (const [at, s] of [[0, 0.24], [0.42, 0.14], [0.62, 0.14], [0.84, 0.5]] as const) add(a, curve(tone(s, (t) => f * (1 + 0.04 * Math.sin((Math.PI * t) / s)), (p) => Math.sin(p) + 0.15 * Math.sin(p * 2)), swell(s, 0.05)), 1, at); return level(a, 0.24); }
 
-/** Soft felt-piano note. */
-export function key(freq: number, r: Rng): Wave {
-  const s = 4.5, a = silence(s), bright = Math.min(1, 440 / freq);
-  for (let k = 1; k <= 9; k++) { const f = freq * k * Math.sqrt(1 + 0.00035 * k * k); if (f > 7000) break; const g = (Math.exp(-(k - 1) * (0.78 - 0.25 * bright)) * (k % 7 === 0 ? 0.2 : 1)), d = (2.3 / (1 + 0.42 * (k - 1))) * Math.pow(bright, 0.35), w = (TAU * f) / RATE, w2 = w * (1 + r.range(-0.0006, 0.0006)), p = r.next(); for (let i = 0; i < a.length; i++) { const t = i / RATE; a[i]! += (Math.sin(i * w + p) + Math.sin(i * w2)) * g * 0.5 * Math.exp(-t / d); } }
+/** Two strings side by side that are not quite in tune and die away together. Turning two hands on is many times quicker than asking for the sine of every moment. */
+function pair(a: Wave, w1: number, p: number, w2: number, loud: number, fall: number) {
+  const d = Math.exp(-1 / (fall * RATE)), n = Math.min(a.length, Math.ceil(fall * RATE * Math.log(loud / 1e-5))), c1 = Math.cos(w1) * d, s1 = Math.sin(w1) * d, c2 = Math.cos(w2) * d, s2 = Math.sin(w2) * d;
+  let x1 = Math.sin(p) * loud, y1 = Math.cos(p) * loud, x2 = 0, y2 = loud;
+  for (let i = 0; i < n; i++) { a[i]! += x1 + x2; const u = x1 * c1 + y1 * s1, v = x2 * c2 + y2 * s2; y1 = y1 * c1 - x1 * s1; y2 = y2 * c2 - x2 * s2; x1 = u; x2 = v; }
+}
+/** Soft felt-piano note, worked out one overtone at a time: whoever needs it while a picture is due goes on in the next one. */
+export function* key(freq: number, r: Rng): Generator<undefined, Wave> {
+  const a = silence(4.5), bright = Math.min(1, 440 / freq);
+  for (let k = 1; k <= 9; k++) {
+    const f = freq * k * Math.sqrt(1 + 0.00035 * k * k), w = (TAU * f) / RATE;
+    if (f > 7000) break;
+    const w2 = w * (1 + r.range(-0.0006, 0.0006));
+    pair(a, w, r.next(), w2, 0.5 * Math.exp(-(k - 1) * (0.78 - 0.25 * bright)) * (k % 7 === 0 ? 0.2 : 1), (2.3 / (1 + 0.42 * (k - 1))) * Math.pow(bright, 0.35));
+    yield;
+  }
   add(a, pluck(filter(noise(0.09, r), 'low', 420), 0.003, 0.018), 0.10); // the hammer
-  for (let i = 0; i < a.length; i++) a[i]! *= Math.min(1, i / RATE / 0.012);
+  for (let i = 0, n = 0.012 * RATE; i < n; i++) a[i]! *= i / n;
   return level(a, 0.5);
 }
 /** Room for the reverb: decaying, darkening noise in stereo. */

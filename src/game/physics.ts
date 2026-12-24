@@ -279,6 +279,8 @@ export class Mover {
   supple = false;
   constructor(w: number, h: number) { this.w = w; this.h = h; }
   put(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = this.fallen = 0; }
+  /** Stays where it is for this tick, and so does its picture. */
+  stay() { this.px = this.x; this.py = this.y; this.pz = this.z; }
 }
 
 const near: number[] = [], opened: number[] = [];

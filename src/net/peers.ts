@@ -66,6 +66,9 @@ export class Peer implements Person {
     b.onGround = s.grounded;
   }
 
+  /** Nothing has been heard of them this time. */
+  rest() { this.was = this.now; this.body.stay(); }
+
   /** Moves the body on; k is how far this moment lies between the last two reports, and `herd` are the animals it may sit on. */
   update(dt: number, now: number, k: number, eye: { x: number; y: number; z: number }, herd: readonly Mob[], get: Get, rocks: Rocks) {
     const a = this.was, s = this.now, b = this.body, mix = (p: number, q: number) => p + (q - p) * k, at = this.at;
@@ -117,6 +120,8 @@ export class Peers {
     }
     for (const id of this.all.keys()) if (!here.has(id)) this.all.delete(id);
   }
+  /** No report has come in time. */
+  rest() { for (const p of this.all.values()) p.rest(); }
   update(dt: number, now: number, k: number, eye: { x: number; y: number; z: number }, herd: readonly Mob[], get: Get, rocks: Rocks = () => null) { for (const p of this.all.values()) p.update(dt, now, k, eye, herd, get, rocks); }
   /** The chairs others sit in. */
   chairs(get: Get): Cell[] { return [...this.all.values()].flatMap(({ now: s }) => { const seat = s.sits && !s.dead ? seatAt(get, Math.floor(s.x), Math.floor(s.y + 0.01), Math.floor(s.z)) : null; return seat ? [seat.cell] : []; }); }

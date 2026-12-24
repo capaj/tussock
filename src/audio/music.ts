@@ -1,5 +1,5 @@
 import { Rng } from '../core/math.ts';
-import { RATE, key, room } from './synth.ts';
+import { RATE, key, room, type Wave } from './synth.ts';
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 /** Chords as semitones over the root, and the notes a melody may use above them. */
@@ -18,6 +18,9 @@ export class Music {
   private readonly rng = new Rng((Math.random() * 1e9) >>> 0);
   private rest = 14;
   private queue: { at: number; note: number; vel: number }[] = [];
+  /** Notes of this piece that have yet to be worked out, in the order in which they are needed, and the one that is under way. */
+  private todo: number[] = [];
+  private making: { note: number; steps: Generator<undefined, Wave> } | null = null;
 
   constructor(ctx: AudioContext, to: AudioNode) {
     this.ctx = ctx;
@@ -35,18 +38,29 @@ export class Music {
   /** `other`: somebody plays a record, and two kinds of music at once are none. */
   update(dt: number, s: { night: number; under: number; other?: boolean }) {
     const now = this.ctx.currentTime;
-    if (s.other) { this.queue = []; this.rest = Math.max(this.rest, 30); return; }
+    if (s.other) { this.queue = []; this.todo = []; this.rest = Math.max(this.rest, 30); return; }
+    if (this.todo.length) this.work(this.todo[0]!);
     if (this.queue.length) {
       while (this.queue.length && this.queue[0]!.at < now + 0.25) { const n = this.queue.shift()!; this.strike(n.at, n.note, n.vel); }
       if (!this.queue.length) this.rest = this.rng.range(80, 210);
       return;
     }
-    if ((this.rest -= dt) <= 0) this.compose(now + 0.5, s.under > 0.7 ? MODES.deep : s.night > 0.5 ? MODES.dusk : MODES.dawn);
+    if ((this.rest -= dt) <= 0) this.compose(now + 2, s.under > 0.7 ? MODES.deep : s.night > 0.5 ? MODES.dusk : MODES.dawn);
+  }
+  /** One small step on the way to a note. A whole one between two pictures would make itself felt. */
+  private work(note: number) {
+    if (this.making?.note !== note) this.making = { note, steps: key(midi(note), new Rng(note)) };
+    const { done, value: w } = this.making.steps.next();
+    if (!done) return;
+    const b = this.ctx.createBuffer(1, w.length, RATE);
+    b.copyToChannel(w, 0);
+    this.keys.set(note, b);
+    this.making = null;
+    this.todo = this.todo.filter((n) => n !== note);
   }
   private strike(at: number, note: number, vel: number) {
-    let b = this.keys.get(note);
-    if (!b) { const w = key(midi(note), new Rng(note)); b = this.ctx.createBuffer(1, w.length, RATE); b.copyToChannel(w, 0); this.keys.set(note, b); }
-    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner(), f = this.ctx.createBiquadFilter();
+    while (!this.keys.has(note)) this.work(note); // there was no time for it
+    const b = this.keys.get(note)!, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner(), f = this.ctx.createBiquadFilter();
     s.buffer = b;
     g.gain.value = vel;
     p.pan.value = Math.max(-0.5, Math.min(0.5, (note - 62) / 40));
@@ -76,5 +90,6 @@ export class Music {
     }
     q.push({ at: start + bars * 4 * beat, note: root - 12, vel: 0.3 }, { at: start + bars * 4 * beat + 0.12, note: root + 7, vel: 0.2 }, { at: start + bars * 4 * beat + 0.26, note: root + 16, vel: 0.22 });
     this.queue = q.sort((a, b) => a.at - b.at);
+    this.todo = [...new Set(this.queue.map((n) => n.note))].filter((n) => !this.keys.has(n));
   }
 }
