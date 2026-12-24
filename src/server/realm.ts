@@ -26,10 +26,12 @@ import { Guest, num, proper, spot, tidy, triple, voxelOk, whole, type Line } fro
 export interface RealmSave {
   name: string; seed: number; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
   sim: Omit<SimSave, 'time'>; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; slept?: [string, number][];
+  /** Squares without a village, see `bareOf`. */
+  bare?: string;
 }
 /** What somebody who knocks says about their looks. */
 export interface Likeness { look?: unknown; since?: unknown }
-export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; most: number }
+export interface RealmOptions { name: string; seed: number; bare?: string; mode: Mode; peaceful: boolean; duel: boolean; most: number }
 
 const HEAR = 64, REACH = 3; // chunks kept awake around everybody, in each direction
 /** Voices that carry over whole valleys, and effects that are seen from a little farther away. */
@@ -96,7 +98,7 @@ export class Realm extends Stage {
   sent = 0;
 
   constructor(pool: WorkerPool, o: RealmOptions, spawn?: Realm['spawn']) {
-    const world = new World(o.seed, pool);
+    const world = new World(o.seed, pool, o.bare);
     super(world);
     this.name = o.name; this.mode = o.mode; this.peaceful = o.peaceful; this.duel = o.duel; this.most = Math.min(MOST_PEOPLE, Math.max(1, o.most));
     this.things = new HouseThings(this);
@@ -117,7 +119,7 @@ export class Realm extends Stage {
   }
   /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
   private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
-    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : typeof args[0] === 'string' && args[0].startsWith('horn') ? HEAR * 5 : HEAR;
+    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' || args[0] === 'bell' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : typeof args[0] === 'string' && args[0].startsWith('horn') ? HEAR * 5 : HEAR;
     let text = '';
     for (const g of this.people) if (g !== but && Math.abs(g.body.x - x) < far && Math.abs(g.body.z - z) < far) g.line.send((text ||= JSON.stringify([what, name, ...args])));
   }
@@ -148,7 +150,7 @@ export class Realm extends Stage {
     this.shout(['join', id, name, pack(look)]);
     this.guests.set(id, g);
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
-      id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
+      id, world: this.name, seed: this.world.seed, bare: this.world.bare, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
     };
     g.tell(['welcome', w]);
@@ -510,7 +512,7 @@ export class Realm extends Stage {
 
   save(): RealmSave {
     for (const g of this.guests.values()) this.store(g);
-    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, spawn: this.spawn, sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
+    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, spawn: this.spawn, sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept], bare: this.world.bare };
   }
   restore(s: RealmSave) {
     this.clock = s.clock; this.days = s.days;

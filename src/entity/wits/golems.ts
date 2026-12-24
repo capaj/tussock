@@ -6,6 +6,7 @@ import { pos, unX, unY, unZ } from '../../game/places.ts';
 import type { Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { Biome } from '../../world/gen/terrain.ts';
+import { lane, type Village } from '../../world/gen/villages.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { standable } from '../path.ts';
 import { SPECIES, type MobKey } from '../species.ts';
@@ -31,6 +32,9 @@ export class IronGolem extends Hunter {
   home: Spot | null = null;
   private gift = 0;
   private small: Being | null = null;
+  /** On its rounds through a village: where it goes next, and ticks until it sets out again. */
+  private beatAt: Spot | null = null;
+  private rest = 100;
 
   /** How many cracks it has. */
   private get worn() { const k = this.m.hp / this.m.full; return k > 0.75 ? 0 : k > 0.5 ? 1 : k > 0.25 ? 2 : 3; }
@@ -45,14 +49,22 @@ export class IronGolem extends Hunter {
     const foe = this.seek(this.sight, this.prey, () => false); // people only if they have already given it a reason
     if (foe) { this.gift = 0; m.held = null; return this.after(foe); }
     if (this.gift) return this.offers();
-    const [x, y, z] = this.home, far = Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z);
-    if (far > 22 && g.world.loaded(x, z)) { this.follow(x + 0.5, y, z + 0.5); return m.spec.walk; }
+    const [x, y, z] = this.home, far = Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z), v = g.world.terrain?.villages.at(x, z) ?? null;
+    if (far > (v ? 110 : 22) && g.world.loaded(x, z)) { this.follow(x + 0.5, y, z + 0.5); return m.spec.walk; }
     if (this.beat && !g.isNight && r.chance(1 / 220)) {
       const kid = g.mobs.list.find((q) => q.kind === 'settler' && q.grow > 0 && !q.dead && this.dist(q) < 8 && this.sees(q)), p = g.nearest(b);
       this.small = kid ?? (this.dist(p) < 6 && !p.dead ? p : null);
       if (this.small) { this.gift = GIFT; m.halt(); }
     }
-    return this.idle(12, 0.008);
+    if (v && (this.beatAt || --this.rest <= 0)) return this.rounds(v);
+    return this.idle(v ? 6 : 12, 0.008);
+  }
+  /** Every street sees it now and then, and the square more often. */
+  private rounds(v: Village): number {
+    const { m, g } = this, r = g.rng;
+    if (!this.beatAt) { const k = r.int(0, v.ways.length - 1); this.beatAt = lane(v, r.chance(0.35) ? [0, 1] : [k, r.int(0, v.ways[k]!.h.length - 1)]); }
+    if (this.tread(v, this.beatAt, 2.5) !== false) { this.beatAt = null; this.rest = r.int(100, 700); return 0; }
+    return m.spec.walk;
   }
   /** A flower for somebody small, or for a visitor. */
   private offers(): number {

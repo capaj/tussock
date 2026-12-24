@@ -2,6 +2,7 @@ import { Rng, hash3, smoothstep } from '../../core/math.ts';
 import * as B from '../blocks.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 import { TREE_CELL, TREE_REACH, TreeKind, growTree, nestOn, newSite, treeShape, treeSite, type NestSite } from './trees.ts';
+import { placeVillage } from './houses.ts';
 import { placeHomestead } from './structures.ts';
 
 export const CS = 32;
@@ -140,6 +141,8 @@ export function generateChunk(t: Terrain, cx: number, cz: number): GenResult {
   veins(dice, VEINS, (at, ore) => { if (rocky(blocks[at]!)) blocks[at] = ore; });
   veins(dice, MORE, (at, ore) => { if (rocky(blocks[at]!)) more.push([at, ore]); });
   placeHomestead(t, cx, cz, blocks);
+  const village = t.villages.touching(X0 - 8, Z0 - 8, X0 + CS + 8, Z0 + CS + 8);
+  if (village) placeVillage(village, cx, cz, blocks);
 
   // trees may lean in from neighbouring chunks, so look past the border
   const site = newSite(), nests: NestSite[] = [];
@@ -199,6 +202,8 @@ function veins(r: Rng, list: typeof VEINS, put: (at: number, ore: number) => voi
   }
 }
 
+const here = newColumn();
+/** What grows on the ground. No cactus where people walk: around a village there is less than no forest, see gen/villages.ts. */
 function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biomes: Uint8Array, temp: Float32Array) {
   const n = t.detail;
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
@@ -231,7 +236,7 @@ function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biome
     } else if (ground === B.LITTER) {
       if (p < 0.12) put(B.FERN); else if (p > 0.988) put(B.MUSHROOM); else if (p > 0.982) put(B.voxel(B.BERRYBUSH, 3));
     } else if (ground === B.SAND && biome === Biome.Dunes) {
-      if (p < 0.006) { blocks[base + y + 1] = B.CACTUS; if (q > 0.3) blocks[base + y + 2] = B.CACTUS; if (q > 0.75) blocks[base + y + 3] = B.CACTUS; } else if (p > 0.985) put(B.DRYGRASS);
+      if (p < 0.006 && t.sample(wx, wz, here).forest >= 0) { blocks[base + y + 1] = B.CACTUS; if (q > 0.3) blocks[base + y + 2] = B.CACTUS; if (q > 0.75) blocks[base + y + 3] = B.CACTUS; } else if (p > 0.985) put(B.DRYGRASS);
     } else if (ground === B.REDSAND) { if (p > 0.965) put(B.DRYGRASS); }
     else if (ground === B.SAND && y <= SEA && y >= SEA - 1 && p < 0.08 && temp[(z + 1) * M + x + 1]! > -0.2) put(B.REED);
     decorateCaves(blocks, base, y - 6, h);

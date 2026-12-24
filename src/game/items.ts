@@ -44,7 +44,7 @@ const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL,
 const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING]);
 /** Signals, machines and everything that moves. */
 const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
-const FUEL: Record<string, number> = { ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
+const FUEL: Record<string, number> = { lectern: 15, loom: 15, arrow_bench: 15, tool_bench: 15, map_table: 15, ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
 const HINTS: Record<string, string> = {
   workbench: 'Use it to craft on a 3 by 3 grid', kiln: 'Smelts ore, bakes clay and roasts food', crate: 'Holds 27 stacks', torch: 'Keeps the night creatures from appearing nearby. In the left hand it lights the way while the right one digs',
   bed: 'Skip the night and move your spawn point here', ladder: 'Climb straight walls', lantern: 'Hang it from a ceiling, set it down or carry it in the left hand',
@@ -57,9 +57,12 @@ const HINTS: Record<string, string> = {
   trigger_rail: 'On a signal it throws out riders, lights kegs and holds hoppers shut', rune_table: 'Puts runes on tools, weapons and armour for experience. Bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one and grinds runes off', still: 'Brews potions from vials of water',
   aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
+  bell: 'Ring it, and everybody who lives nearby goes inside. It also tells how close the robbers are. Stands, hangs or juts out from a wall', hay: 'Nine sheaves of wheat in one. Whoever falls on it hurts themselves much less', cauldron: 'Holds a bucket of water, which is as much as three vials. Step into it when you are on fire',
+  chimney: 'Belongs on top of a roof. Use it to light the fire below or to put it out', lectern: 'Scribes read at it', loom: 'Weavers work at it', arrow_bench: 'Hunters make their arrows at it', tool_bench: 'Smiths put their tools together at it', map_table: 'Mapmakers draw the world at it', stone_saw: 'Masons cut stone with it',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
 };
 const ALSO: Record<string, string> = {
+  bell: 'alarm ring village', hay: 'straw bale wheat', cauldron: 'kettle water pot', chimney: 'smoke stack', lectern: 'book desk stand', loom: 'weaving banner', arrow_bench: 'fletching table', tool_bench: 'smithing table', map_table: 'cartography table', stone_saw: 'stonecutter',
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'tnt explosive bomb', drive_rail: 'powered golden booster', sensor_rail: 'detector',
   barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'enchanting enchantment table magic', anvil: 'repair rename smith', whetstone: 'grindstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
   mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
@@ -317,7 +320,7 @@ shaped('sandstone', 1, ['SS', 'SS'], { S: 'sand' });
 mix('plaster', 4, ['sand', 'sand', 'clay_lump', 'clay_lump']);
 mix('mossy_rubble', 1, ['rubble', 'moss']);
 shaped('glowcrystal', 1, ['CC', 'CC'], { C: 'crystal_shard' });
-for (const [bar, block] of [['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['aurorite', 'aurorite_block']] as const) {
+for (const [bar, block] of [['wheat', 'hay'], ['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['aurorite', 'aurorite_block']] as const) {
   shaped(block, 1, ['III', 'III', 'III'], { I: bar });
   mix(bar, 9, [block]);
 }
@@ -368,6 +371,14 @@ shaped('anvil', 1, ['BBB', ' I ', 'III'], { B: 'iron_block', I: 'iron_ingot' });
 shaped('whetstone', 1, ['SWS', 'P P'], { S: 'stick', W: 'stone_slab', P: '#planks' });
 shaped('still', 1, [' G ', 'CGC', 'SSS'], { G: 'crystal_shard', C: 'copper_ingot', S: '#stone' });
 shaped('pot', 1, ['B B', ' B '], { B: 'fired_brick' });
+shaped('chimney', 1, ['B B', 'B B'], { B: 'fired_brick' });
+shaped('cauldron', 1, ['I I', 'I I', 'III'], { I: 'iron_ingot' });
+shaped('lectern', 1, ['SSS', ' B ', ' S '], { S: '#woodslab', B: 'bookshelf' });
+shaped('loom', 1, ['TT', 'PP'], { T: 'twine', P: '#planks' });
+shaped('arrow_bench', 1, ['FF', 'PP', 'PP'], { F: 'flint', P: '#planks' });
+shaped('tool_bench', 1, ['II', 'PP', 'PP'], { I: 'iron_ingot', P: '#planks' });
+shaped('map_table', 1, ['RR', 'PP', 'PP'], { R: 'paper', P: '#planks' });
+shaped('stone_saw', 1, [' I ', 'SSS'], { I: 'iron_ingot', S: 'stone' });
 shaped('hive', 1, ['PPP', 'CCC', 'PPP'], { P: '#planks', C: 'honeycomb' });
 shaped('comb_block', 1, ['CC', 'CC'], { C: 'honeycomb' });
 // for the house and the road
@@ -493,7 +504,7 @@ export const bakeTime = (id: number) => (SMELT_SECONDS * 20) / (id === B.KILN ? 
 export function rots(key: string): number {
   const d = ITEMS.get(key);
   if (!d) return 0;
-  if (key === 'bread' || key === 'berry_tart' || key === 'stew' || key === 'cake') return key === 'cake' ? 1 : 0.85;
+  if (key === 'hay' || key === 'bread' || key === 'berry_tart' || key === 'stew' || key === 'cake') return key === 'cake' ? 1 : 0.85;
   if (key === 'apple' || key === 'wheat' || key === 'mushroom' || key === 'fern' || key.startsWith('flower_') || key === 'moss' || key === 'cactus') return 0.65;
   if (key === 'berries' || key === 'seeds' || key === 'tallgrass' || key === 'drygrass' || key === 'reed' || key.endsWith('_leaves') || key.endsWith('_sapling')) return 0.35;
   return 0;

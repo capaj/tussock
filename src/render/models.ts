@@ -32,6 +32,8 @@ const leather = tone('leather', 0.17, 0.08, 0.035), cream = tone('plaster', 0.8,
 const TINT: Record<number, V3> = { 1: [0.95, 0.5, 0.3], 2: [0.78, 0.79, 0.82], 3: [0.21, 0.41, 0.135], 4: [0.085, 0.2, 0.06], 5: [0.62, 0.4, 0.2], 6: [0.27, 0.28, 0.31], 7: [2.15, 0.6, 0.025], 8: [1.05, 0.46, 0.05], 9: [1.25, 0.3, 0.16] };
 TINT[B.SILVER] = [0.62, 0.67, 0.65];
 TINT[B.POLISHED] = [0.82, 0.4, 0.21];
+TINT[B.BRASS] = [2.3, 1.5, 0.52];
+TINT[B.POOL] = [0.1, 0.27, 0.33];
 B.DYES.forEach((d, i) => { TINT[10 + i] = [d[2] / 0.72, d[3] / 0.72, d[4] / 0.72]; });
 
 const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {

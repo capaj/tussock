@@ -1,14 +1,16 @@
 import { rand3 } from '../core/math.ts';
 import { free } from '../game/physics.ts';
 import type { Person, Stage } from '../game/stage.ts';
-import { JOBS } from '../game/trades.ts';
+import { JOBS, RUSTIC, coatOf } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { CS } from '../world/gen/generate.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import { Biome, SEA, newColumn } from '../world/gen/terrain.ts';
+import type { Village } from '../world/gen/villages.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
 import { SPECIES, type MobKey } from './species.ts';
+import { town } from './town.ts';
 import { lure } from './wits/land.ts';
 
 type Weights = readonly (readonly [MobKey, number])[];
@@ -71,6 +73,7 @@ export class Comers {
 
   /** A moment in the life of somebody, five times a second. */
   tick(p: Person) {
+    this.greet(p);
     this.bats(p);
     this.shoals(p);
     this.m.raids.morning(p);
@@ -86,6 +89,19 @@ export class Comers {
     this.omen(p);
     this.wails(p);
     this.hush(p);
+  }
+
+  /** The village somebody is in, and when they have last heard its name. */
+  private readonly visits = new WeakMap<Person, { v: Village | null; name: string; at: number }>();
+  /** Tells whoever comes to a village where they are. */
+  private greet(p: Person) {
+    const { g } = this, b = p.body, v = b.y > 50 ? g.world.terrain?.villages?.at(b.x, b.z, -4) ?? null : null, was = this.visits.get(p);
+    if (v === (was?.v ?? null)) return;
+    const again = v && was?.name === v.name && g.tick - was.at < 6000;
+    this.visits.set(p, { v, name: v?.name ?? was?.name ?? '', at: v ? g.tick : was?.at ?? 0 });
+    if (!v || again || p.dead) return;
+    const n = this.m.people(v);
+    p.hear(n > 1 ? `You have come to ${v.name}, a village of ${n} people` : n ? `You have come to ${v.name}. Only one of its people is left` : `This is ${v.name}. Nobody lives here any more`);
   }
 
   pick(who: Weights): MobKey { let roll = this.g.rng.next() * who.reduce((s, w) => s + w[1], 0); for (const [key, w] of who) { roll -= w; if (roll <= 0) return key; } return who[0]![0]; }
@@ -146,12 +162,14 @@ export class Comers {
     if (kind === 'hen') q.coat = 0;
     m.climb(q);
   }
-  /** At home from the first day: the people of the homesteads, a cat for most of them, and what reigns over the deepest places in the sea. */
+  /** At home from the first day: the people of the villages and homesteads, a cat for most of them, and what reigns over the deepest places in the sea. */
   settle(c: Chunk) {
     const g = this.g, r = g.rng, { terrain } = g.world;
     if (!terrain) return;
     const deep = g.peaceful ? null : this.lair(c.cx, c.cz), bed = deep ? this.floor(...deep, 6) : 0;
     if (deep && bed) { const m = this.m.add('great_angler', deep[0] + 0.5, bed + 1, deep[1] + 0.5); m.wit!.stays = true; }
+    const v = terrain.villages?.touching(c.cx * CS, c.cz * CS, c.cx * CS + CS - 1, c.cz * CS + CS - 1);
+    if (v) for (const d of town(v)) if (d.cx === c.cx && d.cz === c.cz) this.m.lodge(d.kind, ...(g.isNight ? d.night : d.day), d.young, d.coat, d.own);
     const s = homesteadAt(terrain, Math.floor(c.cx / 7), Math.floor(c.cz / 7));
     if (!s || s.x >> 5 !== c.cx || s.z >> 5 !== c.cz) return;
     this.people(s);
@@ -168,11 +186,11 @@ export class Comers {
       const y = i & 255, x = cx * CS + ((i >> 8) & (CS - 1)), z = cz * CS + (i >> 13);
       if (x >= s.x && x < s.x + s.w && z >= s.z && z < s.z + s.d && y >= s.y - 1 && y < s.y + s.tall + 2 && !B.DOORS.has(v & 255)) return;
     }
-    const trades = JOBS.map((_, i) => i), grown = r.int(2, 3), wet = this.waterside(s);
-    if (!wet) trades.splice(JOBS.indexOf('fisher'), 1);
+    const trades = JOBS.slice(0, RUSTIC), grown = r.int(2, 3), wet = this.waterside(s);
+    if (!wet) trades.splice(trades.indexOf('fisher'), 1);
     let k = 1;
-    for (let i = 0; i < grown; i++) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, false, trades.splice(r.int(0, trades.length - 1), 1)[0]! + (r.chance(0.5) ? JOBS.length : 0));
-    if (r.chance(0.4)) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, true, r.int(0, JOBS.length * 2 - 1));
+    for (let i = 0; i < grown; i++) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, false, coatOf(trades.splice(r.int(0, trades.length - 1), 1)[0]!, r.chance(0.5)));
+    if (r.chance(0.4)) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, true, r.int(0, RUSTIC * 2 - 1));
     if (r.chance(0.34)) this.m.lodge('iron_golem', mid, s.y, s.z + s.d + 2.5, false, 0);
   }
   /** Is there water in which one could fish? */

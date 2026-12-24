@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { seedFromText } from '../core/math.ts';
 import { DIALECT, MOST_PEOPLE, PORT, type Call, type Found } from '../net/wire.ts';
 import { WorkerPool } from '../world/pool.ts';
+import { bareOf } from '../world/world.ts';
 import { hire } from './hire.ts';
 import { Ears, addresses } from './lan.ts';
 import { Realm } from './realm.ts';
@@ -50,6 +51,7 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   const pool = new WorkerPool(Math.max(1, Math.min(4, availableParallelism() - 2)), () => hire(worker));
   const realm = new Realm(pool, {
     name: o.name ? name : (old?.save.name ?? name), seed: old?.save.seed ?? (o.seed ? seedFromText(o.seed) : randomBytes(4).readUInt32LE()),
+    bare: old ? bareOf(old.save.seed, old.save, old.edits.keys()) : '',
     mode: (o.mode as 'survival' | undefined) ?? old?.save.mode ?? 'survival', peaceful: o.peaceful ?? old?.save.peaceful ?? false, duel: o.pvp ?? true, most: max,
   }, old?.save.spawn);
   if (old) { for (const [k, m] of old.edits) realm.world.edits.set(k, m); realm.restore(old.save); }

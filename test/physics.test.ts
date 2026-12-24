@@ -46,6 +46,20 @@ describe('moving', () => {
     expect(m.x).toBeCloseTo(5.7, 4);
     expect(m.y).toBeCloseTo(11, 5);
   });
+  it('goes from a trodden path straight into a doorway, though one cannot lift the feet much below its lintel', () => {
+    const w = new Sandbox(), path = (x: number) => { for (let z = -1; z <= 1; z++) w.set(x, 10, z, B.PATH); };
+    for (let x = -2; x < 3; x++) path(x);
+    for (let z = -1; z <= 1; z++) for (let y = 11; y < 15; y++) if (z || y > 12) w.set(3, y, z, B.STONE);
+    const m = settle(w, person()), d = { ...still, wx: 0.98 };
+    expect(m.y).toBeCloseTo(10.9375, 5);
+    settle(w, m, d, 40);
+    expect(m.x).toBeGreaterThan(4.5);
+    expect(m.y).toBeCloseTo(11, 5);
+    // a real wall is still one
+    w.set(3, 11, 0, B.STONE); m.put(0.5, 11, 0.5);
+    settle(w, m, d, 40);
+    expect(m.x).toBeCloseTo(2.7, 4);
+  });
   it('stops at walls and floors at any speed', () => {
     const w = new Sandbox(), m = person(200);
     m.vy = -40;
@@ -94,6 +108,15 @@ describe('creatures finding their way', () => {
     const p = findPath(w.get, 0, 11, 0, 6, 12, 0, 0, 2, 2500);
     expect(ends(p)).toEqual([6, 12, 0]);
     for (let i = 0; i < p.length; i += 3) expect(B.SOLID[w.get(p[i]!, p[i + 1]!, p[i + 2]!) & 255]).toBe(0);
+  });
+  it('go around a cauldron and a compost bin, however much shorter the way over them would be', () => {
+    for (const pot of B.PITS) {
+      const w = new Sandbox();
+      for (let z = -4; z <= 4; z++) w.set(3, 11, z, pot);
+      const p = findPath(w.get, 0, 11, 0, 6, 11, 0, 0, 2, 2500);
+      expect(Math.hypot(ends(p)[0]! - 6, ends(p)[2]!)).toBeLessThan(1.1);
+      for (let i = 0; i < p.length; i += 3) expect(p[i + 1]).toBe(11);
+    }
   });
   it('avoid magma', () => {
     const w = new Sandbox();

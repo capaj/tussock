@@ -806,8 +806,136 @@ export const MIRROR = def('mirror', 'Mirror', {
     return rotateBoxes(out, s & 3);
   },
 });
+// ------------------------------------------------------------------ what people in villages work with
+
+/** Two more of the palette's colours: brass, and water that stands in a pot. */
+export const BRASS = 20, POOL = 21;
+/** How a bell is held: in a frame of its own, from above, or by a wall at its back. */
+export const STANDS = 0, HANGS = 1, JUTS = 2;
+/** How far a bell leans over in each of its places, and the places it goes through once somebody has struck it. */
+const LEANS = [0, 0.36, 0.52, -0.36, -0.52, 0.2, -0.2];
+export const PEAL = [1, 2, 1, 0, 3, 4, 3, 0, 1, 2, 1, 0, 3, 4, 3, 0, 1, 1, 0, 3, 3, 0, 5, 5, 0, 6, 6, 0] as const;
+/** The same bell a moment after somebody gave it a push. */
+export const swung = (v: number) => (v & ~0x7000) | ((v >> 12 & 7) === PEAL[0] ? PEAL[1] << 12 : PEAL[0] << 12);
+/** Bell state: bits 0-1 facing, bits 2-3 what holds it, bits 4-6 how far it has swung, bit 7 while it gets a signal. */
+export const BELL = def('bell', 'Bell', {
+  kind: 'model', tex: 'metal', hardness: 5, tool: 'pick', tier: 1, sound: 'metal', drops: [['bell', 1]],
+  model: (s) => {
+    const how = (s >> 2) & 3, a = LEANS[(s >> 4) & 7] ?? 0, pine = (p: V3, q: V3) => box(p, q, 'pine_planks'), stone = (p: V3, q: V3) => box(p, q, 'ashlar');
+    const cast = [...round(10.6, 12.2, 2.3, 'metal'), ...round(7.2, 10.8, 3.3, 'metal'), ...round(5.4, 7.4, 4, 'metal'), ...round(4.2, 5.6, 4.9, 'metal'), box([7.2, 12.2, 7.2], [8.8, 13.4, 8.8], 'metal')].map((b) => ({ ...b, tint: BRASS }));
+    return rotateBoxes([
+      ...[...cast, box([7.2, 2.6, 7.2], [8.8, 4.4, 8.8], 'metal', { tint: DARK })].map((b) => wheeled(b, a, 13.6, 8)),
+      ...(how === JUTS ? [pine([7, 13, 0], [9, 14.8, 11.4]), pine([5.4, 10, 0], [10.6, 16, 1.2]), box([7.4, 9.4, 1], [8.6, 10.6, 5], 'metal', { tint: DARK }), box([7.4, 10.4, 4], [8.6, 13, 5], 'metal', { tint: DARK })]
+        : how === HANGS ? [pine([1, 14.6, 6.8], [15, 16, 9.2]), box([7.4, 13, 6.4], [8.6, 14.8, 9.6], 'metal', { tint: DARK })]
+          : [...[0.2, 13.6].flatMap((x) => [stone([x, 0, 5.4], [x + 2.2, 12.6, 10.6]), stone([x - 0.2, 0, 4], [x + 2.4, 1.6, 12])]), pine([0, 12.6, 6.4], [16, 15, 9.6]), pine([1, 15, 7], [15, 15.8, 9])]),
+    ], s & 3);
+  },
+});
+/** Hay state: 0 on end, 1 lying along x, 2 along z. */
+export const HAY = def('hay', 'Hay Bale', {
+  kind: 'model', opaque: true, tex: 'thatch', hardness: 0.5, tool: 'hoe', sound: 'grass', drops: [['hay', 1]],
+  model: (s) => aimBoxes([
+    box([0, 0, 0], [16, 16, 16], 'thatch'), ...[3.2, 11.4].map((z) => ({ ...box([0, 0, z], [16, 16, z + 1.4], 'leather', { tint: 12 }), from: [-0.05, -0.05, z] as V3, to: [16.05, 16.05, z + 1.4] as V3 })),
+  ], [2, 0, 4, 0][s & 3]!),
+});
+/** Lectern state: bits 0-1 facing, towards whoever reads. */
+export const LECTERN = def('lectern', 'Lectern', {
+  kind: 'model', tex: 'oak_planks', hardness: 2.5, tool: 'axe', sound: 'wood', drops: [['lectern', 1]],
+  model: (s) => {
+    const desk = (a: V3, b: V3, tex: string, o: Partial<ModelBox> = {}) => wheeled(box(a, b, tex, o), 0.42, 12.6, 8);
+    return rotateBoxes([
+      box([1.4, 0, 1.4], [14.6, 1.8, 14.6], 'oak_planks'), box([3, 1.8, 3], [13, 3, 12], 'pine_planks'), box([5, 3, 4.6], [11, 11.6, 9.6], 'oak_planks'), box([4.4, 9.8, 4], [11.6, 11.2, 10.2], 'pine_planks'), box([6.2, 4, 9.4], [9.8, 9, 10], 'birch_planks'),
+      desk([0.8, 11.6, 1.6], [15.2, 13, 14.4], 'oak_planks'), desk([0.8, 13, 13.4], [15.2, 14.2, 14.4], 'pine_planks'), desk([2, 13, 3], [14, 13.35, 12.8], 'leather', { tint: 12 }),
+      ...[2.5, 8.2].flatMap((x) => [desk([x, 13.3, 3.4], [x + 5.3, 14.1, 12.4], 'plaster'), ...[4.6, 6, 7.4, 8.8, 10.2].map((z, i) => desk([x + 0.8, 14.08, z], [x + (i % 2 ? 3.6 : 4.5), 14.16, z + 0.5], 'basalt', { tint: DARK }))]), desk([10, 14.1, 9], [10.8, 14.2, 13.6], 'wool', { tint: 12 }),
+    ], s & 3);
+  },
+});
+/** Loom state: bits 0-1 facing, towards whoever weaves. */
+export const LOOM = def('loom', 'Loom', {
+  kind: 'model', tex: 'pine_planks', hardness: 2.5, tool: 'axe', sound: 'wood', drops: [['loom', 1]],
+  model: (s) => {
+    const web = (a: V3, b: V3, tint: number) => wheeled(box(a, b, 'wool', { tint }), 0.34, 9, 8);
+    return rotateBoxes([
+      ...[0, 13.8].flatMap((x) => [box([x, 0, 1], [x + 2.2, 16, 4], 'pine_planks', { upright: true }), box([x, 0, 11.6], [x + 2.2, 7.4, 14.6], 'pine_planks', { upright: true }), box([x, 1, 4], [x + 2.2, 3, 11.6], 'pine_planks'), box([x, 6, 4], [x + 2.2, 7.4, 11.6], 'pine_planks')]),
+      box([2.2, 13.4, 1.2], [13.8, 15.6, 3.8], 'oak_planks'), box([2.2, 4.6, 11.8], [13.8, 6.8, 14.4], 'birch_planks'), box([2.2, 0.6, 1.4], [13.8, 3.6, 4.6], 'oak_planks'), box([2.2, 9, 6.6], [13.8, 9.8, 7.6], 'birch_planks'),
+      web([3, 4, 8], [13, 14.6, 8.5], 10), ...([[4, 1.4, 12], [5.6, 0.8, 11], [6.6, 1.2, 15], [8, 0.6, 12]] as const).map(([y, h, c]) => web([2.9, y, 7.9], [13.1, y + h, 8.7], c)), box([5, 0.6, 5.4], [8, 3, 9], 'wool', { tint: 11 }), box([9, 0.6, 6], [11.6, 2.8, 9.4], 'wool', { tint: 15 }),
+    ], s & 3);
+  },
+});
+/** A fletcher shoots at the side of their own bench to try out what they have made. */
+export const ARROW_BENCH = def('arrow_bench', 'Fletcher\'s Bench', {
+  kind: 'model', tex: 'birch_planks', hardness: 2.5, tool: 'axe', sound: 'wood', drops: [['arrow_bench', 1]],
+  model: (s) => {
+    const arrow = (x: number, z: number, a: number) => [box([x, 15, z], [x + 9, 15.5, z + 0.5], 'pine_planks'), box([x + 9, 14.95, z - 0.25], [x + 10.4, 15.6, z + 0.75], 'metal', { tint: 2 }), box([x - 0.6, 15, z - 0.5], [x + 1.6, 15.7, z + 1], 'wool', { tint: a })].map((b) => spun(b, (z - 8) * 0.03));
+    return rotateBoxes([
+      box([0.8, 0, 0.8], [15.2, 13, 15.2], 'birch_planks'), ...[[0, 0], [13.6, 0], [0, 13.6], [13.6, 13.6]].map(([x, z]) => box([x!, 0, z!], [x! + 2.4, 13, z! + 2.4], 'pine_planks', { upright: true })), box([0, 12.8, 0], [16, 15, 16], 'oak_planks'),
+      box([3.6, 2.6, 15], [12.4, 11.4, 15.5], 'wool', { tint: 10 }), box([5, 4, 15.4], [11, 10, 15.75], 'wool', { tint: 12 }), box([6.4, 5.4, 15.7], [9.6, 8.6, 16], 'wool', { tint: 11 }), box([8.4, 7.6, 15.6], [8.9, 8.1, 19.4], 'pine_planks'), box([8.1, 7.3, 18.2], [9.2, 8.4, 20], 'wool', { tint: 15 }),
+      ...arrow(3, 4, 10), ...arrow(2.4, 6.6, 12), ...arrow(3.6, 9, 14), box([11, 15, 10.6], [13.6, 16.4, 13.4], 'ashlar'),
+    ], s & 3);
+  },
+});
+export const TOOL_BENCH = def('tool_bench', 'Toolmaker\'s Bench', {
+  kind: 'model', tex: 'pine_planks', hardness: 2.5, tool: 'axe', sound: 'wood', drops: [['tool_bench', 1]],
+  model: (s) => {
+    const iron = (a: V3, b: V3, tint = 2) => box(a, b, 'metal', { tint });
+    return rotateBoxes([
+      box([0.8, 0, 0.8], [15.2, 11.6, 15.2], 'pine_planks'), box([0, 11.4, 0], [16, 14, 16], 'metal', { tint: DARK }), box([0, 0, 0], [16, 1.6, 16], 'pine_planks'), ...[[0, 0], [14, 0], [0, 14], [14, 14]].map(([x, z]) => iron([x!, 1.6, z!], [x! + 2, 11.4, z! + 2], DARK)),
+      // a hammer and a pair of tongs hang at the front, and something is being made on top
+      box([4.4, 3, 15.2], [5.4, 9.4, 15.9], 'oak_planks'), iron([3, 8.4, 15.1], [6.8, 10.4, 16.1]), iron([9.6, 3, 15.2], [10.3, 10.4, 15.8], DARK), iron([11.5, 3, 15.2], [12.2, 10.4, 15.8], DARK), iron([9.8, 8, 15.3], [12, 9, 16], DARK),
+      iron([3, 14, 4.4], [11.4, 14.7, 6.4]), box([11.2, 14, 4.8], [14, 15, 6], 'oak_planks'), box([4, 14, 10], [10.6, 14.9, 11], 'oak_planks'), iron([10.2, 14, 9], [12.6, 16.2, 12]),
+    ], s & 3);
+  },
+});
+export const MAP_TABLE = def('map_table', 'Map Table', {
+  kind: 'model', tex: 'oak_planks', hardness: 2.5, tool: 'axe', sound: 'wood', drops: [['map_table', 1]],
+  model: (s) => {
+    const ink = (a: number, b: number, c: number, d: number, tint: number) => spun(box([a, 14.28, b], [c, 14.4, d], 'wool', { tint }), 0.12), roll = (x: number, y: number) => [box([x, y, 13], [x + 2.4, y + 2.4, 15.6], 'plaster', { tint: 5 }), box([x + 0.7, y + 0.7, 15.5], [x + 1.7, y + 1.7, 15.7], 'pine_bark')];
+    return rotateBoxes([
+      box([0.6, 0, 0.6], [15.4, 12, 13.2], 'pine_planks'), box([0, 12, 0], [16, 14, 16], 'oak_planks'), ...[0.4, 7.4, 13.8].map((x) => box([x, 0, 13], [x + 1.8, 12, 15.4], 'oak_planks', { upright: true })), box([0.6, 5.4, 13], [15.4, 6.6, 15.4], 'oak_planks'), box([0.6, 0, 13], [15.4, 1.2, 15.4], 'oak_planks'),
+      ...roll(2.6, 1.4), ...roll(4.8, 1.4), ...roll(3.6, 3.4), ...roll(9.8, 1.4), ...roll(10.4, 6.8), ...roll(2.8, 6.8), ...roll(5, 6.8),
+      // land, water, and a way that leads through it
+      spun(box([2, 14, 2.4], [14, 14.3, 12.6], 'plaster'), 0.12), ink(2.8, 3.2, 7, 7.4, 14), ink(5.8, 6.2, 9.6, 9.8, 14), ink(9.8, 3, 13.2, 7, 15), ink(3, 9, 5.4, 11.8, 15), ink(5, 5, 5.7, 10.6, 12), ink(5, 10, 11, 10.7, 12), ink(10.4, 9.2, 11.9, 11.2, 12),
+      box([12.4, 14, 11.6], [15, 15.2, 14.2], 'metal', { tint: BRASS }), box([13.5, 15.2, 12], [13.9, 15.4, 13.8], 'metal', { tint: DARK }),
+    ], s & 3);
+  },
+});
+export const STONE_SAW = def('stone_saw', 'Stone Saw', {
+  kind: 'model', tex: 'ashlar', hardness: 3.5, tool: 'pick', tier: 1, drops: [['stone_saw', 1]],
+  model: (s) => rotateBoxes([
+    box([0, 0, 0], [16, 2, 16], 'ashlar'), box([1, 2, 1], [15, 7, 15], 'stone'), box([0, 7, 0], [16, 9, 16], 'ashlar'), ...[[0.4, 0.4], [13.2, 0.4], [0.4, 13.2], [13.2, 13.2]].map(([x, z]) => box([x!, 2, z!], [x! + 2.4, 7, z! + 2.4], 'ashlar')),
+    ...[0, 1, 2, 3].flatMap((i) => [wheeled(box([7.6, 3.4, 6.7], [8.4, 14.6, 9.3], 'metal', { tint: 2 }), (i * Math.PI) / 4, 9, 8), wheeled(box([7.7, 2.8, 7.6], [8.3, 15.2, 8.4], 'metal', { tint: 2 }), (i * Math.PI) / 4 + 0.39, 9, 8)]),
+    box([6.8, 8.2, 7.2], [9.2, 9.8, 8.8], 'metal', { tint: DARK }), box([2, 9, 3], [6.4, 11.6, 9], 'stone'), box([9.8, 9, 6], [13.6, 10.6, 12.6], 'stone'),
+  ], s & 3),
+});
+/** Cauldron state: how many thirds of it are full of water. */
+export const FULL_POT = 3;
+export const CAULDRON = def('cauldron', 'Cauldron', {
+  kind: 'model', tex: 'metal', hardness: 2, tool: 'pick', tier: 1, sound: 'metal', drops: [['cauldron', 1]],
+  model: (s) => {
+    const m = (a: V3, b: V3) => box(a, b, 'metal', { tint: DARK }), n = Math.min(FULL_POT, s & 3);
+    return [
+      ...[[1.4, 1.4], [11.8, 1.4], [1.4, 11.8], [11.8, 11.8]].map(([x, z]) => m([x!, 0, z!], [x! + 2.8, 3.4, z! + 2.8])), m([1, 3, 1], [15, 4.8, 15]),
+      m([0.8, 4, 0.8], [15.2, 14.6, 2.6]), m([0.8, 4, 13.4], [15.2, 14.6, 15.2]), m([0.8, 4, 2.6], [2.6, 14.6, 13.4]), m([13.4, 4, 2.6], [15.2, 14.6, 13.4]),
+      m([0.2, 13.6, 0.2], [15.8, 15.6, 2.4]), m([0.2, 13.6, 13.6], [15.8, 15.6, 15.8]), m([0.2, 13.6, 2.4], [2.4, 15.6, 13.6]), m([13.6, 13.6, 2.4], [15.8, 15.6, 13.6]), ...[-0.4, 15.2].map((x) => m([x, 9, 6], [x + 1.2, 11, 10])),
+      ...(n ? [box([2.6, 4.8, 2.6], [13.4, 5 + n * 3, 13.4], 'ice', { tint: POOL })] : []),
+    ];
+  },
+});
+/** Chimney state: 1 while nothing burns below. */
+export const CHIMNEY = def('chimney', 'Chimney Pot', {
+  kind: 'model', tex: 'brick', hardness: 1.5, tool: 'pick', tier: 1, drops: [['chimney', 1]],
+  model: () => {
+    const c = (a: V3, b: V3) => box(a, b, 'plaster', { tint: 1 });
+    return [
+      box([1.4, 0, 1.4], [14.6, 3, 14.6], 'brick'), box([2.6, 3, 2.6], [13.4, 4.4, 13.4], 'ashlar'), c([4, 4.4, 4], [12, 12, 5.8]), c([4, 4.4, 10.2], [12, 12, 12]), c([4, 4.4, 5.8], [5.8, 12, 10.2]), c([10.2, 4.4, 5.8], [12, 12, 10.2]),
+      c([3.4, 11.4, 3.4], [12.6, 13.2, 5.8]), c([3.4, 11.4, 10.2], [12.6, 13.2, 12.6]), c([3.4, 11.4, 5.8], [5.8, 13.2, 10.2]), c([10.2, 11.4, 5.8], [12.6, 13.2, 10.2]), box([5.8, 4.4, 5.8], [10.2, 9, 10.2], 'basalt', { tint: DARK }),
+    ];
+  },
+});
 /** What stands two blocks high: both halves are one thing, bit 3 of the state is the upper one. */
 export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR]);
+/** Open at the top, and deep enough for somebody small to fall in. */
+export const PITS: ReadonlySet<number> = new Set([COMPOSTER, CAULDRON]);
 /** Where bees live. */
 export const HOMES: ReadonlySet<number> = new Set([BEE_NEST, HIVE]);
 

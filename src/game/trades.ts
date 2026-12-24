@@ -2,10 +2,17 @@ import { Rng, clamp } from '../core/math.ts';
 import { count, stow, take, type Slot, type Stack } from './inventory.ts';
 import { draw, engraved } from './runes.ts';
 
-/** What somebody does for a living, in the order of the coats of the settlers; pedlars go from place to place. */
-export const JOBS = ['farmer', 'fisher', 'smith', 'scribe', 'weaver', 'mason', 'healer', 'hunter'] as const;
-export type Job = (typeof JOBS)[number] | 'pedlar';
-export const TITLE: Record<Job, string> = { farmer: 'Farmer', fisher: 'Fisher', smith: 'Smith', scribe: 'Scribe', weaver: 'Weaver', mason: 'Mason', healer: 'Healer', hunter: 'Hunter', pedlar: 'Pedlar' };
+/** What somebody does for a living; pedlars go from place to place. The last three only make a living where there are enough others: in a village. */
+export const JOBS = ['farmer', 'fisher', 'smith', 'scribe', 'weaver', 'mason', 'healer', 'hunter', 'butcher', 'tanner', 'mapper'] as const;
+export type Calling = (typeof JOBS)[number];
+export type Job = Calling | 'pedlar';
+export const TITLE: Record<Job, string> = { farmer: 'Farmer', fisher: 'Fisher', smith: 'Smith', scribe: 'Scribe', weaver: 'Weaver', mason: 'Mason', healer: 'Healer', hunter: 'Hunter', butcher: 'Butcher', tanner: 'Tanner', mapper: 'Mapmaker', pedlar: 'Pedlar' };
+/** The trades one finds in a lonely homestead as well. They have the first coats of the settlers, two sorts of people for each of them, and those of the villages have the next ones. */
+export const RUSTIC = 8;
+const URBAN = JOBS.length - RUSTIC;
+export const COATS = JOBS.length * 2;
+export const jobOf = (coat: number): Calling => JOBS[coat < RUSTIC * 2 ? coat % RUSTIC : RUSTIC + ((coat - RUSTIC * 2) % URBAN)]!;
+export const coatOf = (job: Calling, other = false): number => { const i = JOBS.indexOf(job); return i < RUSTIC ? i + (other ? RUSTIC : 0) : RUSTIC * 2 + i - RUSTIC + (other ? URBAN : 0); };
 /** How far they have got, and how much experience that takes. */
 export const RANKS = ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master'] as const, STEPS = [0, 10, 70, 150, 250] as const;
 export const COIN = 'penny';
@@ -56,6 +63,18 @@ const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
   hunter: [
     ['32 stick = penny', '1 penny = 16 arrow', '1 penny + 10 gravel = 10 flint'], ['26 flint = penny', '2 penny = bow', '7 raw_pork = penny'], ['14 twine = penny', '1 penny = 5 roast_pork', '10 raw_beef = penny'],
     ['24 feather = penny', '10 penny = bow*', '4 raw_hare = penny'], ['8 hide = penny', '14 penny = bow*', '12 bone = penny'],
+  ],
+  butcher: [
+    ['14 raw_poultry = penny', '7 raw_pork = penny', '4 raw_hare = penny', '1 penny = stew'], ['15 coal = penny', '1 penny = 5 roast_pork', '1 penny = 8 roast_poultry'], ['7 raw_mutton = penny', '10 raw_beef = penny', '1 penny = 5 roast_mutton'],
+    ['1 penny = 4 roast_beef', '2 penny = 5 roast_hare'], ['10 berries = penny', '4 penny = smoker'],
+  ],
+  tanner: [
+    ['6 hide = penny', '3 penny = hide_leggings', '7 penny = hide_coat'], ['26 flint = penny', '5 penny = hide_hood', '4 penny = hide_boots'], ['9 twine = penny', '3 penny = 2 rope', '7 penny = hide_coat*'],
+    ['4 scute = penny', '6 penny = wolf_coat'], ['6 penny = saddle', '5 penny = hide_hood*'],
+  ],
+  mapper: [
+    ['24 paper = penny', '2 penny = oak_boat', '1 penny = 4 sign'], ['11 glass_pane = penny', '4 penny = clock', '1 penny = 2 lantern'], ['4 copper_ingot = penny', '3 penny = mirror', '3 penny = cart'],
+    ['36 penny = bell', '5 penny = 16 rail'], ['5 penny = flicker_pearl', '4 penny = goat_horn'],
   ],
 };
 /** What pedlars pay for, what one gets nowhere else so easily, and what they pick up on their way. */

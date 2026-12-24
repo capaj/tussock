@@ -248,7 +248,7 @@ export class Player implements Person {
     const x = Math.floor(b.x), y = Math.floor(b.y - 0.2), z = Math.floor(b.z);
     if (v) { g.audio.step(B.BLOCKS[v & 255]!.sound, b.x, b.y, b.z, Math.min(0.9, 0.3 + fell * 0.1)); if (fell > 1.5) g.fx.dust(b.x, b.y, b.z, v, Math.min(24, Math.round(fell * 4))); }
     if ((g.get(x, y, z) & 255) === B.TILLED && fell > 0.7 && g.rng.chance(fell - 0.5)) g.world.set(x, y, z, B.DIRT);
-    const soft = (v & 255) === B.BED ? 0.5 : B.IS_LEAF[v & 255] || (v & 255) === B.THATCH ? 0.4 : 1, harm = Math.ceil((fell - 3 - this.has('leap')) * soft);
+    const soft = (v & 255) === B.HAY ? 0.2 : (v & 255) === B.BED ? 0.5 : B.IS_LEAF[v & 255] || (v & 255) === B.THATCH ? 0.4 : 1, harm = Math.ceil((fell - 3 - this.has('leap')) * soft);
     if (harm > 0) { this.hurt(harm, 'a long fall', { through: true, kind: 'fall' }); g.audio.play('thud', b.x, b.y, b.z, 0.8); }
   }
 
@@ -266,6 +266,7 @@ export class Player implements Person {
     } else if (this.air < FULL_AIR) this.air = Math.min(FULL_AIR, this.air + 4);
     if (b.hot > 0.05) { this.hurt(4, 'magma', { kind: 'fire' }); this.burning = Math.round(160 * (1 - 0.15 * Math.max(0, ...this.inv.armor.map((s) => rune(s, 'fireward'))))); }
     if (b.wet > 0.05) this.burning = 0;
+    if (this.burning > 0) { const fy = Math.floor(b.y + 0.1), pot = g.get(ex, fy, ez); if ((pot & 255) === B.CAULDRON && pot >> 8) { this.burning = 0; g.world.set(ex, fy, ez, B.voxel(B.CAULDRON, (pot >> 8) - 1)); g.audio.play('hiss', b.x, b.y + 0.5, b.z, 0.7); g.fx.smoke(b.x, b.y + 1, b.z, 6); } }
     if (this.burning > 0 && this.burning-- % 20 === 0) this.hurt(1, 'fire', { through: true, kind: 'fire' });
     if (B.OPAQUE[id] && g.tick % 10 === 0 && !free(g.get, b.x, this.eyeY - 0.1, b.z, 0.2, 0.2)) this.hurt(1, 'a tight spot', { through: true });
     if (g.tick % 10 === 0) for (const [dx, dz] of [[0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]] as const) if ((g.get(Math.floor(b.x + dx), Math.floor(b.y + 0.3), Math.floor(b.z + dz)) & 255) === B.CACTUS) { this.hurt(1, 'a barrel cactus'); break; }

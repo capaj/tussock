@@ -1,4 +1,4 @@
-import { JOBS, type Job } from '../../game/trades.ts';
+import { COATS, jobOf, type Job } from '../../game/trades.ts';
 import type { Skin } from '../../render/fur.ts';
 import { BLACK, BRASS, bare, both, breath, coat, felt, forged, tan, type Body, type V3 } from '../flesh.ts';
 import { CLOTHS, EYES, SKINS, TINTS, TWEEDS } from '../look.ts';
@@ -8,7 +8,7 @@ const by = <T extends { name: string }>(list: readonly T[], name: string): T => 
 const top = (name: string) => by(CLOTHS, name).rgb, tweed = (name: string) => by(TWEEDS, name).rgb;
 
 interface Folk { skin: number; hair: string; eyes: string; tunic: string; trim: string; legs: string; beard?: number; plait?: boolean }
-/** In the order of their coats. Each kind of work is there twice, for two sorts of people. Pedlars come last. */
+/** In the order of their coats: `jobOf` knows what they do. Each kind of work is there twice, for two sorts of people. Pedlars come last. */
 const PEOPLE: Folk[] = [
   { skin: 1, hair: 'Honey', eyes: 'Blue', tunic: 'Lake', trim: 'Cream', legs: 'Twill' }, { skin: 2, hair: 'Silver', eyes: 'Grey', tunic: 'Slate', trim: 'Ochre', legs: 'Charcoal', beard: 0.15 },
   { skin: 3, hair: 'Black', eyes: 'Brown', tunic: 'Rowanberry', trim: 'Bark', legs: 'Charcoal', beard: 0.09 }, { skin: 0, hair: 'White', eyes: 'Blue', tunic: 'Heather', trim: 'Ochre', legs: 'Plum', beard: 0.22 },
@@ -18,14 +18,16 @@ const PEOPLE: Folk[] = [
   { skin: 0, hair: 'Auburn', eyes: 'Blue', tunic: 'Bark', trim: 'Slate', legs: 'Rust', beard: 0.14 }, { skin: 4, hair: 'Black', eyes: 'Hazel', tunic: 'Midnight', trim: 'Snow', legs: 'Charcoal', plait: true },
   { skin: 6, hair: 'Black', eyes: 'Brown', tunic: 'Foxglove', trim: 'Ochre', legs: 'Plum', beard: 0.06 }, { skin: 4, hair: 'Black', eyes: 'Brown', tunic: 'Rose', trim: 'Slate', legs: 'Stone', plait: true },
   { skin: 0, hair: 'Blond', eyes: 'Grey', tunic: 'Rowanberry', trim: 'Cream', legs: 'Sand', beard: 0.18 }, { skin: 6, hair: 'Dark brown', eyes: 'Hazel', tunic: 'Rust', trim: 'Bark', legs: 'Twill', plait: true },
+  { skin: 1, hair: 'Blond', eyes: 'Blue', tunic: 'Rose', trim: 'Rowanberry', legs: 'Denim', beard: 0.11 }, { skin: 4, hair: 'Dark brown', eyes: 'Hazel', tunic: 'Bark', trim: 'Ochre', legs: 'Rust', beard: 0.08 }, { skin: 2, hair: 'White', eyes: 'Grey', tunic: 'Midnight', trim: 'Ochre', legs: 'Sand', beard: 0.26 },
+  { skin: 6, hair: 'Black', eyes: 'Brown', tunic: 'Snow', trim: 'Lake', legs: 'Charcoal', plait: true }, { skin: 0, hair: 'Chestnut', eyes: 'Green', tunic: 'Moss', trim: 'Cream', legs: 'Twill', plait: true }, { skin: 5, hair: 'Black', eyes: 'Amber', tunic: 'Fern', trim: 'Rose', legs: 'Stone', plait: true },
   { skin: 3, hair: 'Silver', eyes: 'Amber', tunic: 'Teal', trim: 'Ochre', legs: 'Plum', beard: 0.13 }, { skin: 4, hair: 'Black', eyes: 'Green', tunic: 'Foxglove', trim: 'Ochre', legs: 'Olive', plait: true },
 ];
-/** As many sorts of people live in the homesteads. */
-export const SORTS = PEOPLE.length - 2;
+/** As many sorts of people live in the homesteads and villages. */
+export const SORTS = COATS;
 
-/** Somebody from one of the homesteads, broad in the shoulders and round in the face. `ill`: under the spell of the moon. */
+/** Somebody from one of the homesteads or villages, broad in the shoulders and round in the face. `ill`: under the spell of the moon. */
 export function settler(n: number, ill = false): Body {
-  const who = PEOPLE[n % PEOPLE.length]!, job: Job = n < SORTS ? JOBS[n % JOBS.length]! : 'pedlar', robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
+  const who = PEOPLE[n % PEOPLE.length]!, job: Job = n < SORTS ? jobOf(n) : 'pedlar', robed = job === 'scribe' || job === 'healer' || job === 'mapper' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
   const skirt = robed ? b.bone(body, 0, 0.02, 0) : -1, plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [], load = job === 'pedlar' ? b.bone(body, 0, 0.100, -0.170) : -1, dangles = load < 0 ? [] : [b.bone(load, -0.330, 0.960, 0.300), b.bone(load, 0.262, 0.330, -0.180), b.bone(load, -0.262, 0.400, -0.160)];
   const sk = SKINS[who.skin]!, pale: V3 = ill ? [sk[0] * 0.35 + 0.115, sk[1] * 0.45 + 0.150, sk[2] * 0.40 + 0.115] : [...sk], dim = ill ? 0.55 : 1, hair = by(TINTS, who.hair), eyes = by(EYES, who.eyes).rgb;
   const S = (h: V3, m = 1, o: Partial<Skin> = {}): Skin => bare(h, [pale[0] * m, pale[1] * m, pale[2] * m], { rough: 0.55, round: Math.min(...h) * 0.5, ...o }), dyed = (c: readonly [number, number, number], m: number): V3 => [c[0] * m * dim, c[1] * m * dim, c[2] * m * dim];
@@ -87,6 +89,28 @@ export function settler(n: number, ill = false): Body {
       b.put(hat, 0, on + 0.016, -0.006, coat([0.196, 0.036, 0.186], 0.036, [0.060, 0.034, 0.016], [0.34, 0.21, 0.11], { density: 260, clump: 0.6, comb: [0, -0.1, -0.5] })).put(hat, 0, 0.300, -0.226, coat([0.040, 0.130, 0.036], 0.040, [0.060, 0.034, 0.016], [0.46, 0.30, 0.16], { density: 240, clump: 0.7, comb: [0, -1, 0], second: [0.05, 0.035, 0.025], pattern: 4 }), [0.12, 0, 0]);
       b.add(both((s) => ({ bone: body, at: [s * 0.128, 0.350, 0.156], skin: tan([0.106, 0.200, 0.012], 1.1) }))).put(body, 0, 0.350, -0.156, tan([0.236, 0.200, 0.012], 1.05)).put(body, 0.080, 0.360, -0.205, tan([0.056, 0.180, 0.046], 0.6), [0.05, 0, 0.35]).add([0, 1, 2].map((i) => ({ bone: body, at: [0.120 + i * 0.026, 0.565 + (i % 2) * 0.02, -0.215 + (i % 2) * 0.02] as V3, tilt: [0.05, 0, 0.35] as V3, skin: coat([0.007, 0.034, 0.007], 0.014, [0.35, 0.33, 0.30], [0.86, 0.84, 0.76], { density: 300 }) })));
       break;
+    case 'butcher': // a kerchief knotted at the back, a white apron that has seen a lot, and a cleaver
+      b.put(hat, 0, on - 0.004, -0.004, cloth([0.204, 0.034, 0.194], ...dyed(top('Rowanberry'), 0.95))).put(hat, 0, on + 0.036, -0.014, cloth([0.166, 0.018, 0.160], ...dyed(top('Rowanberry'), 1.05))).put(hat, 0.012, 0.336, -0.250, cloth([0.034, 0.028, 0.030], ...dyed(top('Rowanberry'), 0.8))).add([[-0.036, 0.42], [0.056, -0.36]].map(([x, t]) => ({ bone: hat, at: [x!, 0.268, -0.268] as V3, tilt: [0.16, 0, t!] as V3, skin: cloth([0.024, 0.066, 0.010], ...dyed(top('Rowanberry'), 0.92)) })));
+      b.put(body, 0, 0.215, 0.160, cloth([0.196, 0.265, 0.011], 0.60 * dim, 0.57 * dim, 0.52 * dim)).put(body, 0, 0.495, 0.146, cloth([0.118, 0.050, 0.010], 0.60 * dim, 0.57 * dim, 0.52 * dim)).put(body, 0, 0.160, 0.170, cloth([0.200, 0.014, 0.008], 0.44 * dim, 0.42 * dim, 0.38 * dim));
+      for (const [x, y, w, h, m] of [[0.070, 0.090, 0.040, 0.034, 0.9], [-0.060, 0.030, 0.052, 0.026, 0.7], [-0.110, 0.280, 0.024, 0.030, 0.6]] as const) b.put(body, x, y, 0.1722, cloth([w, h, 0.0015], 0.30 * m * dim, 0.055 * m * dim, 0.040 * m * dim));
+      b.put(body, -0.244, 0.010, 0.050, made('metal', [0.007, 0.070, 0.056], 0.50, 0.50, 0.53)).put(body, -0.244, 0.108, 0.030, made('oak_planks', [0.012, 0.042, 0.014], 0.26, 0.15, 0.07));
+      for (const [, f] of k.arms) b.put(f, 0, -0.120, 0, cloth([0.081, 0.050, 0.089], 0.58 * dim, 0.55 * dim, 0.50 * dim));
+      break;
+    case 'tanner': // everything on them is leather, down to the gloves, and there is a rolled up hide on the back
+      b.put(hat, 0, on + 0.016, -0.006, tan([0.198, 0.040, 0.188], 0.75)).put(hat, 0, on + 0.062, -0.010, tan([0.150, 0.014, 0.142], 0.85)).add(both((s) => ({ bone: hat, at: [s * 0.208, 0.262, -0.020], tilt: [0, 0, s * 0.06], skin: tan([0.012, 0.100, 0.076], 0.70) })));
+      b.add(both((s) => ({ bone: body, at: [s * 0.124, 0.330, 0.156], skin: tan([0.104, 0.215, 0.013], 0.95) }))).put(body, 0, 0.330, -0.156, tan([0.236, 0.215, 0.013], 0.9)).add([0.230, 0.330, 0.430].map((y) => ({ bone: body, at: [0, y, 0.171] as V3, skin: tan([0.030, 0.006, 0.004], 0.4) }))).put(body, 0, 0.025, 0.158, tan([0.196, 0.110, 0.012], 0.62));
+      b.put(body, 0, 0.440, -0.222, coat([0.200, 0.052, 0.052], 0.030, [0.10 * dim, 0.055 * dim, 0.026 * dim], [0.44 * dim, 0.27 * dim, 0.14 * dim], { density: 300, clump: 0.5, comb: [0, -0.6, 0.2] })).add(both((s) => ({ bone: body, at: [s * 0.110, 0.440, -0.222], skin: tan([0.012, 0.060, 0.060], 0.45) }))).add(both((s) => ({ bone: body, at: [s * 0.202, 0.440, -0.222], skin: tan([0.004, 0.044, 0.044], 1.3) })));
+      for (const [, f] of k.arms) b.put(f, 0, -0.248, 0.004, tan([0.069, 0.064, 0.072], 0.85)).put(f, 0, -0.150, 0, tan([0.092, 0.060, 0.100], 0.80));
+      break;
+    case 'mapper': { // a soft wide hat, a lens before one eye, and a quiver full of the world on the back
+      const scroll = (h: V3, m = 1) => made('plaster', h, 0.66 * m, 0.54 * m, 0.34 * m);
+      b.put(hat, 0.012, on, -0.004, felt([0.262, 0.013, 0.250], ...dyed(top(who.trim), 0.60)), [0.05, 0, 0.07]).put(hat, 0.004, on + 0.056, -0.012, felt([0.180, 0.056, 0.170], ...dyed(top(who.trim), 0.70)), [-0.06, 0, 0.05]).put(hat, 0, on + 0.024, -0.008, cloth([0.186, 0.016, 0.176], ...dyed(top(who.tunic), 0.8))).put(hat, -0.186, on + 0.070, -0.050, coat([0.008, 0.080, 0.020], 0.030, [0.10, 0.10, 0.11], [0.82, 0.82, 0.84], { density: 300, comb: [0, 0.6, -0.6] }), [-0.7, 0, -0.18]);
+      b.put(head, 0.084, 0.226, 0.206, bare([0.034, 0.034, 0.004], [0.30, 0.42, 0.50], { rough: 0.03, clear: 0.72 })).add([[0, 0.040, 0.044, 0.006], [0, -0.040, 0.044, 0.006], [0.040, 0, 0.006, 0.044], [-0.040, 0, 0.006, 0.044]].map(([x, y, w, h]) => ({ bone: head, at: [0.084 + x!, 0.226 + y!, 0.207] as V3, skin: forged([w!, h!, 0.006], BRASS) }))).put(head, 0.138, 0.140, 0.196, forged([0.003, 0.070, 0.003], BRASS), [0, 0, -0.16]);
+      b.put(body, 0.040, 0.350, -0.215, tan([0.078, 0.200, 0.058], 0.72), [0.04, 0, 0.30]).put(body, -0.020, 0.360, 0.158, tan([0.260, 0.014, 0.006], 0.8), [0, 0, 0.95]);
+      for (const [x, y, z, t, m] of [[0.070, 0.610, -0.200, 0.30, 1], [0.130, 0.585, -0.235, 0.36, 0.9], [0.100, 0.640, -0.245, 0.25, 0.95]] as const) b.put(body, x, y, z, scroll([0.021, 0.100, 0.021], m), [0.04, 0, t]).put(body, x - Math.sin(t) * 0.060, y + Math.cos(t) * 0.060, z, cloth([0.023, 0.009, 0.023], ...dyed(top('Rowanberry'), 0.9)), [0.04, 0, t]);
+      b.put(body, -0.150, 0.250, 0.160, scroll([0.062, 0.046, 0.005])).put(body, -0.150, 0.250, 0.166, made('plaster', [0.030, 0.006, 0.002], 0.30, 0.12, 0.08), [0, 0, 0.5]).put(body, 0.190, 0.090, 0.160, forged([0.034, 0.034, 0.010], BRASS)).put(body, 0.190, 0.090, 0.171, bare([0.024, 0.024, 0.002], [0.75, 0.74, 0.70], { rough: 0.2 })).put(body, 0.190, 0.090, 0.174, forged([0.004, 0.018, 0.001], [1.6, 0.25, 0.15]), [0, 0, 0.6]);
+      break;
+    }
   }
   if (job === 'pedlar') { // a whole shop on a frame of ash wood, patches on the coat, and coins on the hat
     const [lamp, pan, kettle] = dangles as [number, number, number], ash = (h: V3, m = 1) => made('birch_planks', h, 0.46 * m, 0.32 * m, 0.17 * m), rug = (h: V3, c: readonly [number, number, number], m = 1) => knit(h, c[0] * m, c[1] * m, c[2] * m), ends = (y: number, z: number, h: number) => both((s) => ({ bone: load, at: [s * 0.330, y, z] as V3, skin: rug([0.006, h * 0.66, h * 0.66], top('Cream')) }));

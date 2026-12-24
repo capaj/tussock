@@ -1,13 +1,16 @@
 import { hash3, Rng } from '../core/math.ts';
 import * as B from '../world/blocks.ts';
+import { things } from '../world/gen/houses.ts';
 import { homesteadAt } from '../world/gen/structures.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
 import { growTree, treeShape, type TreeKindId } from '../world/gen/trees.ts';
+import { onPlot } from '../world/gen/villages.ts';
 import type { Chunk } from '../world/world.ts';
 import { clean, newKiln, portion, stow, type KilnState, type Slot, type Stack } from './inventory.ts';
 import { Circuits, type CircuitSave } from './circuits.ts';
 import { Hives, type HiveSave } from './hives.ts';
 import { SKULL, bakeTime, bakes, hangs, item, lesson, rots, smelted } from './items.ts';
+import { stock } from './loot.ts';
 import { BREW_TICKS, PER_COAL, brewed } from './potions.ts';
 import { draw, engraved } from './runes.ts';
 import { Machines } from './machines.ts';
@@ -49,6 +52,9 @@ export class Sim {
   private dirty: number[] = [];
   private readonly due = new Map<number, number[]>();
   private readonly waiting = new Map<number, number>();
+  /** Bells that still swing, and how far each of them has got. */
+  private readonly bells = new Map<number, number>();
+  private swaying = false;
   private now = 0;
 
   constructor(game: Stage) { this.game = game; this.machines = new Machines(game, this); this.circuits = new Circuits(game, this.machines); this.hives = new Hives(game); }
@@ -62,15 +68,15 @@ export class Sim {
     this.circuits.touch(x, y, z, now, before);
     this.hives.changed(x, y, z, now, before);
     if (was !== is) {
-      if (was in B.ROOM) this.spillCrate(x, y, z);
+      if (was in B.ROOM) this.spillCrate(x, y, z, was);
       if (was === B.SIGN) this.signs.delete(pos(x, y, z));
       if (was === B.CAMPFIRE) { const l = this.fires.get(pos(x, y, z)); this.fires.delete(pos(x, y, z)); if (l) this.scatter(x, y, z, l.map((r) => ({ key: r.key, n: 1 }))); }
       if (B.HEARTHS.has(was)) { const k = this.kilns.get(pos(x, y, z)); this.kilns.delete(pos(x, y, z)); if (k) { this.scatter(x, y, z, k.slots); if (k.xp) this.game.things.shed(x + 0.5, y + 0.4, z + 0.5, portion(k.xp, this.game.rng.next())); } }
       if (B.TREE_TRUNKS.has(was) && !B.TREE_TRUNKS.has(is)) this.felled(x, y, z);
-    }
+    } else if (is === B.BELL && !this.swaying && (now >> 12) & 7 && (now ^ before) & 0x7000) this.struck(x, y, z);
   }
-  private spillCrate(x: number, y: number, z: number) {
-    const c = this.crate(x, y, z);
+  private spillCrate(x: number, y: number, z: number, id: number) {
+    const c = this.crate(x, y, z, id);
     this.crates.delete(pos(x, y, z));
     this.scatter(x, y, z, c);
   }
@@ -107,6 +113,7 @@ export class Sim {
     this.grow();
     this.cook();
     this.roast();
+    if (this.bells.size && this.now % 2 === 0) this.sway();
     if (this.decay.length && g.tick % 4 === 0) this.shed();
   }
 
@@ -124,6 +131,7 @@ export class Sim {
       }
       case B.LADDER: { const [fx, fz] = FACING[s & 3]!; return B.OPAQUE[g.get(x - fx, y, z - fz) & 255] === 1; }
       case B.LANTERN: { const a = g.get(x, y + 1, z) & 255; return s & 1 ? B.SOLID[a] === 1 : B.SOLID[bid] === 1; }
+      case B.BELL: { const how = (s >> 2) & 3, [fx, fz] = FACING[s & 3]!; return B.SOLID[how === B.HANGS ? g.get(x, y + 1, z) & 255 : how === B.JUTS ? g.get(x - fx, y, z - fz) & 255 : bid] === 1; }
       case B.THRUM_TORCH: return (s & 7) === 0 ? !!top || bid === B.CRATE : wall([5, 1, 4, 0][((s & 7) - 1) & 3]!);
       case B.LEVER: case B.STONE_BUTTON: case B.WOOD_BUTTON: return (s & 7) === 2 ? !!top || bid === B.CRATE : wall((s & 7) ^ 1);
       case B.DUST: case B.REPEATER: case B.COMPARATOR: case B.RAIL: case B.DRIVE_RAIL: case B.SENSOR_RAIL: case B.TRIGGER_RAIL: return !!top;
@@ -337,15 +345,17 @@ export class Sim {
 
   // -------------------------------------------------------------- crates and kilns
 
-  crate(x: number, y: number, z: number): Slot[] {
+  /** What is in a crate. `id`: which kind of container that is, or was a moment ago. */
+  crate(x: number, y: number, z: number, id = this.game.get(x, y, z) & 255): Slot[] {
     const k = pos(x, y, z);
     let c = this.crates.get(k);
-    if (!c) this.crates.set(k, (c = this.loot(x, y, z)));
+    if (!c) this.crates.set(k, (c = this.loot(x, y, z, id)));
     return c;
   }
-  /** A crate nobody has opened yet belongs to an abandoned homestead and still holds something. */
-  private loot(x: number, y: number, z: number): Slot[] {
-    const id = this.game.get(x, y, z) & 255, slots: Slot[] = Array(B.ROOM[id] ?? 27).fill(null), t = this.game.world.terrain;
+  /** A crate nobody has opened yet belongs to a homestead or a village and still holds something. */
+  private loot(x: number, y: number, z: number, id: number): Slot[] {
+    const slots: Slot[] = Array(B.ROOM[id] ?? 27).fill(null), t = this.game.world.terrain, v = t?.villages.at(x, z), p = v && v.plots.find((q) => onPlot(q, x, z));
+    if (p && (id === B.CRATE || id === B.BARREL) && things(v, p).some((q) => q.x === x && q.y === y && q.z === z && (q.v & 255) === id)) return stock(v, p, id, new Rng(hash3(x, y, z, t!.seed)));
     if (id !== B.CRATE || !t) return slots;
     const i = Math.floor(x / 224), j = Math.floor(z / 224), h = homesteadAt(t, i, j);
     if (!h || h.x + h.w - 2 !== x || h.y !== y || h.z + h.d - 3 !== z) return slots;
@@ -447,6 +457,31 @@ export class Sim {
     g.things.drop(x + 0.5, y + 1.05, z + 0.5, { key: 'bone_meal', n: 1 });
     g.audio.dig('dirt', x + 0.5, y + 0.8, z + 0.5);
     return true;
+  }
+
+  // -------------------------------------------------------------- bells
+
+  /** Strikes a bell, for whoever does not do it by hand. */
+  strike(x: number, y: number, z: number) {
+    const g = this.game, v = g.get(x, y, z);
+    if ((v & 255) !== B.BELL) return;
+    g.audio.play('bell', x + 0.5, y + 0.6, z + 0.5, 1);
+    g.world.set(x, y, z, B.swung(v));
+  }
+  /** Somebody gave it a push. It goes on by itself for a while, and whoever lives there knows what that means. */
+  calm(x: number, y: number, z: number) { const k = pos(x, y, z); if (!this.bells.has(k)) this.bells.set(k, B.PEAL.length - 2); }
+  private struck(x: number, y: number, z: number) { this.bells.set(pos(x, y, z), 0); this.game.mobs.raids.toll(x, y, z); }
+  private sway() {
+    const g = this.game;
+    this.swaying = true;
+    for (const [k, n] of this.bells) {
+      const x = unX(k), y = unY(k), z = unZ(k), v = g.get(x, y, z);
+      if (!g.world.loaded(x, z) || (v & 255) !== B.BELL) { this.bells.delete(k); continue; }
+      const next = B.PEAL[n + 1];
+      if (next === undefined) this.bells.delete(k); else this.bells.set(k, n + 1);
+      if ((v >> 12 & 7) !== (next ?? 0)) g.world.set(x, y, z, (v & ~0x7000) | ((next ?? 0) << 12));
+    }
+    this.swaying = false;
   }
 
   // -------------------------------------------------------------- campfires

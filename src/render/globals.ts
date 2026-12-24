@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { MATERIALS } from '../data/materials.ts';
-import { DYES, POLISHED, SILVER } from '../world/blocks.ts';
+import { BRASS, DYES, POLISHED, POOL, SILVER } from '../world/blocks.ts';
 
 const u = <T>(value: T) => ({ value });
 
-const palette = Array.from({ length: 20 }, () => new THREE.Vector3(1, 1, 1));
+const palette = Array.from({ length: 22 }, () => new THREE.Vector3(1, 1, 1));
 palette[1]!.set(0.95, 0.50, 0.30); // copper
 palette[2]!.set(0.78, 0.79, 0.82); // iron
 palette[3]!.set(0.21, 0.41, 0.135); // cactus ribs
@@ -16,6 +16,8 @@ palette[8]!.set(1.05, 0.46, 0.05); // resin
 palette[9]!.set(1.25, 0.30, 0.16); // red paint on wood
 palette[SILVER]!.set(0.62, 0.67, 0.65); // the glass of mirrors
 palette[POLISHED]!.set(0.82, 0.40, 0.21); // and the edge around it
+palette[BRASS]!.set(2.30, 1.50, 0.52); // bells
+palette[POOL]!.set(0.10, 0.27, 0.33); // water in a cauldron
 DYES.forEach((d, i) => palette[10 + i]!.set(d[2] / 0.72, d[3] / 0.72, d[4] / 0.72));
 
 const layerInfo = MATERIALS.map((m) => new THREE.Vector4(1 / m.tile, m.perBlock, m.parallax / m.tile, m.metal));

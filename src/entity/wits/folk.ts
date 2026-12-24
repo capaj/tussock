@@ -1,14 +1,16 @@
 import { clamp } from '../../core/math.ts';
 import type { Stack } from '../../game/inventory.ts';
-import { FACING } from '../../game/places.ts';
+import { FACING, whither } from '../../game/places.ts';
 import type { Person, Stage } from '../../game/stage.ts';
-import { JOBS, RANKS, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
+import { RANKS, STEPS, TITLE, entry, jobOf, trades, type Calling, type Job } from '../../game/trades.ts';
 import * as B from '../../world/blocks.ts';
 import { homesteadAt } from '../../world/gen/structures.ts';
+import { REGION, type Village } from '../../world/gen/villages.ts';
 import { handy, isDoor } from '../doors.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { standable } from '../path.ts';
 import type { MobKey } from '../species.ts';
+import { employ, lodging, room } from '../town.ts';
 import { Wit, isMob, type Being, type Spot } from '../wit.ts';
 
 /** Those who live by robbing others, and whatever does their bidding. */
@@ -219,22 +221,32 @@ export abstract class Merchant extends Wit {
 /** Where somebody works and what with. */
 interface Work { at: ReadonlySet<number>; tool: string; /** Ticks one stroke takes and those between two of them; 0 = keeps still. */ swing: number; wait: number; /** How far from home. */ reach: number; /** Only under the open sky. */ open?: boolean }
 const among = (...ids: number[]): ReadonlySet<number> => new Set(ids);
-const WORKS: Record<(typeof JOBS)[number], Work> = {
+const WORKS: Record<Calling, Work> = {
   farmer: { at: among(B.WHEAT, B.COMPOSTER), tool: 'iron_hoe', swing: 24, wait: 40, reach: 14 },
   fisher: { at: among(B.WATER), tool: 'rod', swing: 0, wait: 0, reach: 24 },
-  smith: { at: among(B.ANVIL, B.FORGE, B.WHETSTONE, B.KILN), tool: 'iron_blade', swing: 18, wait: 26, reach: 12 },
-  scribe: { at: among(B.BOOKSHELF, B.RUNE_TABLE, B.WORKBENCH), tool: 'book', swing: 0, wait: 0, reach: 12 },
-  weaver: { at: among(B.WOOL, B.WORKBENCH, B.CRATE), tool: 'twine', swing: 18, wait: 24, reach: 12 },
-  mason: { at: among(B.RUBBLE, B.MOSSY_RUBBLE, B.BRICK, B.PLASTER, B.ASHLAR), tool: 'fired_brick', swing: 20, wait: 34, reach: 10, open: true },
+  smith: { at: among(B.ANVIL, B.FORGE, B.WHETSTONE, B.TOOL_BENCH, B.KILN), tool: 'iron_blade', swing: 18, wait: 26, reach: 12 },
+  scribe: { at: among(B.LECTERN, B.BOOKSHELF, B.RUNE_TABLE, B.WORKBENCH), tool: 'book', swing: 0, wait: 0, reach: 12 },
+  weaver: { at: among(B.LOOM, B.WOOL, B.WORKBENCH, B.CRATE), tool: 'twine', swing: 18, wait: 24, reach: 12 },
+  mason: { at: among(B.STONE_SAW, B.RUBBLE, B.MOSSY_RUBBLE, B.BRICK, B.PLASTER, B.ASHLAR), tool: 'fired_brick', swing: 20, wait: 34, reach: 10, open: true },
   healer: { at: among(B.STILL, B.FLOWER, B.FERN, B.MUSHROOM, B.BERRYBUSH), tool: 'vial', swing: 22, wait: 50, reach: 14 },
-  hunter: { at: among(B.WORKBENCH, B.FENCE), tool: 'bow', swing: 0, wait: 0, reach: 14 },
+  hunter: { at: among(B.ARROW_BENCH, B.WORKBENCH, B.FENCE), tool: 'bow', swing: 0, wait: 0, reach: 14 },
+  butcher: { at: among(B.SMOKER, B.CAMPFIRE), tool: 'iron_blade', swing: 18, wait: 34, reach: 12 },
+  tanner: { at: among(B.CAULDRON, B.STILL), tool: 'hide', swing: 24, wait: 40, reach: 12 },
+  mapper: { at: among(B.MAP_TABLE, B.LECTERN, B.WORKBENCH), tool: 'paper', swing: 0, wait: 0, reach: 12 },
 };
+/** How far from the middle of their workplace people of a village find something to do. */
+const YARD = 7;
 const SIDES4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const middle = ([x, y, z]: Spot): Spot => [x + 0.5, y, z + 0.5];
 
-/** Has a home, a trade and somebody to talk to. By day they work, stroll and visit each other, at night they sleep. */
+/** Has a home, a trade and somebody to talk to. By day they work, stroll and visit each other, at night they sleep. Those who live in a village meet at the bell when the work is done. */
 export class Settler extends Merchant {
   home: Spot | null = null;
+  /** Where they work, if that is not at home. */
+  post: Spot | null = null;
+  /** The home for which they have already looked up what village it is in, and that village. */
+  private asked: Spot | null = null;
+  private town: Village | null = null;
   /** The foot of the bed they have chosen for tonight, whether they lie in it, and how often they have looked for one. */
   bed: Spot | null = null;
   lying = false;
@@ -244,23 +256,54 @@ export class Settler extends Merchant {
   private yields = 0;
   /** Where they spend the night when all beds are taken. */
   nook: Spot | null = null;
-  private plan: 'stroll' | 'work' | 'visit' = 'stroll';
+  private plan: 'stroll' | 'work' | 'visit' | 'meet' = 'stroll';
   private left = this.g.rng.int(20, 200);
   private site: { at: Spot; on: Spot } | null = null;
   private pal: Mob | null = null;
-  get job(): (typeof JOBS)[number] { return JOBS[this.m.coat % JOBS.length]!; }
-  override get busy() { return super.busy || this.lying; }
+  /** Where they stand on the square. */
+  private place: Spot | null = null;
+  /** Ticks for which they stay inside, because somebody has rung the bell. */
+  private hides = 0;
+  get job(): Calling { return jobOf(this.m.coat); }
+  /** The village they live in, if it is one. */
+  get village(): Village | null {
+    const { home } = this;
+    if (home !== this.asked) { this.asked = home; this.town = home && (this.g.world.terrain?.villages.at(home[0], home[2]) ?? null); }
+    return this.town;
+  }
+  override get busy() { return super.busy || this.lying || this.hides > 0; }
   override get hushed() { return this.lying || this.m.sits; }
   /** Time to be at home. Not all of them have the same idea of when that is. */
   private get late() { const { clock } = this.g, lag = this.m.seed * 700; return clock > 12400 + lag || clock < lag / 2; }
+  /** Time to meet the others at the bell. */
+  private get gathers() { const t = this.g.clock - this.m.seed * 600; return t > 8400 && t < 10900 && this.village !== null; }
 
   override accepts(key: string, who: Person): Deed | null {
-    const { m, g } = this;
+    const { m } = this;
     if (key === 'bread' && m.graze < 0.5 && !m.anger) {
       if (m.hp < m.full - 0.01) return 'heal';
-      if (m.grow || (!m.love && !m.rest && g.mobs.list.reduce((n, q) => n + (q.kind === m.kind && !q.dead && m.near(q.body) < 24 ? 1 : 0), 0) < CROWDED)) return 'feed';
+      if (m.grow || (!m.love && !m.rest && this.roomy())) return 'feed';
     }
     return super.accepts(key, who);
+  }
+
+  /** Is there room for one more of them? In a village that depends on how many beds it had from the beginning. */
+  private roomy(): boolean {
+    const { m, g } = this, b = m.body, v = g.world.terrain?.villages.at(b.x, b.z);
+    return v ? g.mobs.people(v) < room(v) + 4 : g.mobs.list.filter((q) => q.kind === m.kind && !q.dead && m.near(q.body) < 24).length < CROWDED;
+  }
+
+  override given(what: Deed, s: Stack | null, who: Person): boolean {
+    const talks = this.partner === who, done = super.given(what, s, who);
+    if (done && what === 'ask' && !talks && this.job === 'mapper') this.news(who);
+    return done;
+  }
+  /** Whoever draws maps knows where the others live. */
+  private news(who: Person) {
+    const { villages } = this.g.world.terrain, b = this.m.body, i = Math.floor(b.x / REGION), j = Math.floor(b.z / REGION), own = this.village;
+    let best = Infinity, found: Village | null = null;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const v = villages.of(i + di, j + dj), d = v ? Math.hypot(v.x - b.x, v.z - b.z) : Infinity; if (v && v !== own && d < best) { best = d; found = v; } }
+    if (found) who.hear(`The mapmaker says: ${found.name} lies ${Math.round(best / 10) * 10} m to the ${whither(found.x - b.x, found.z - b.z)} of here`);
   }
 
   // ------------------------------------------------------------ day by day
@@ -270,6 +313,7 @@ export class Settler extends Merchant {
     this.home ??= this.settle();
     this.restock();
     for (const v of [this.recover(), this.panic(), this.attend()]) if (v >= 0) return v;
+    if (this.hides) return this.hide();
     if (m.love) return m.live(); // has eyes for somebody
     if (this.late) return this.evening();
     if (this.nook || this.bed || m.sits) { this.nook = this.bed = null; this.sought = this.jams = this.yields = 0; m.sits = false; this.left = 0; }
@@ -278,7 +322,9 @@ export class Settler extends Merchant {
   }
   /** Where they belong: the house they stand next to, or else the place where they came into being. */
   private settle(): Spot {
-    const { m, g } = this, b = m.body, { terrain } = g.world, here: Spot = [Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)];
+    const { m, g } = this, b = m.body, { terrain } = g.world, here: Spot = [Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)], v = terrain?.villages?.at(b.x, b.z), house = v && lodging(v, b.x, b.z);
+    this.post = house ? employ(v, this.job, house) : null;
+    if (house) return house;
     if (terrain) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const s = homesteadAt(terrain, Math.floor(b.x / 224) + i, Math.floor(b.z / 224) + j); if (s && Math.hypot(s.x + s.w / 2 - b.x, s.z + s.d / 2 - b.z) < 40) return [s.x + (s.w >> 1), s.y, s.z + (s.d >> 1)]; }
     return here;
   }
@@ -298,26 +344,68 @@ export class Settler extends Merchant {
     const { m, g } = this, r = g.rng;
     if (--this.left <= 0) {
       m.held = null; m.begs = false; m.halt();
-      const roll = r.next();
-      this.site = roll < 0.55 ? this.workplace() : null;
-      this.pal = this.site || roll > 0.85 ? null : this.company();
-      this.plan = this.site ? 'work' : this.pal ? 'visit' : 'stroll';
+      const roll = r.next(), { village, gathers } = this, toils = village ? g.clock > 700 && g.clock < 9000 && !gathers && roll < 0.78 : roll < 0.55;
+      this.site = toils ? this.workplace() : null;
+      this.place = null;
+      this.pal = this.site || gathers || roll > 0.85 ? null : this.company();
+      this.plan = gathers && roll < 0.9 ? 'meet' : this.site ? 'work' : this.pal ? 'visit' : 'stroll';
       this.left = r.int(300, 700) * (this.site ? 2 : 1);
       this.tried = 0;
     }
     if (this.plan === 'work') return this.work();
     if (this.plan === 'visit') return this.visit();
+    if (this.plan === 'meet') return this.meet();
     m.begs = false;
-    if (!m.walking && this.home && m.near({ x: this.home[0], y: this.home[1], z: this.home[2] }) > 16) { if ((g.tick + m.id) % 10 === 0) m.go(...this.home, 700); return m.spec.walk * 1.2; }
-    return this.idle(9, 0.01);
+    if (!m.walking && this.astray(16)) { this.homewards(); return m.spec.walk * 1.2; }
+    return this.astray(16) ? m.spec.walk * 1.2 : this.idle(9, 0.01);
+  }
+  /** Is their home farther away than that? */
+  private astray(far: number): boolean { const { home } = this; return !!home && this.m.near({ x: home[0], y: home[1], z: home[2] }) > far; }
+  private homewards() { const { m, g } = this; if (this.village) this.tread(this.village, this.home!, 2); else if ((g.tick + m.id) % 10 === 0) m.go(...this.home!, 700); }
+  /** At the end of the day everybody comes to the square, and there is always somebody to talk to. */
+  private meet(): number {
+    const { m, g } = this, v = this.village, r = g.rng;
+    if (!v) { this.left = 0; return 0; }
+    this.place ??= this.gather(v);
+    const there = this.tread(v, this.place);
+    if (there === null) { this.left = 0; return 0; }
+    if (!there) { this.left++; return m.spec.walk * 1.25; }
+    if (this.beat && r.chance(0.12) && (this.pal = this.company(7))) { this.plan = 'visit'; this.left = r.int(240, 600); return 0; }
+    if (m.look <= 0 && r.chance(0.03)) { const q = this.company(9); if (q) { m.watch(q.body.x, q.body.y + q.body.h * 0.9, q.body.z, r.int(30, 90)); m.face(q.body.x, q.body.z, 0.4); } }
+    return 0;
+  }
+  /** A free place on the square, not too close to anybody else. */
+  private gather(v: Village): Spot {
+    const { m, g } = this, r = g.rng;
+    for (let i = 0; i < 40; i++) {
+      const x = v.x + r.int(-6, 6), z = v.z + r.int(-6, 6);
+      for (const y of [v.y, v.y + 1, v.y - 1]) if (standable(this.ground, x, y, z, 0, 2) === 0 && B.OPAQUE[g.get(x, y - 1, z) & 255] && !g.mobs.list.some((q) => q !== m && q.wit instanceof Settler && q.wit.place && Math.hypot(q.wit.place[0] - x, q.wit.place[2] - z) < 1.3)) return [x, y, z];
+    }
+    return [v.x, v.y, v.z + 6];
+  }
+  /** Somebody has rung the bell: they drop everything and go inside for a while. */
+  alarm(ticks = 420) {
+    const { m } = this;
+    if (this.faint || !this.village) return;
+    if (!this.hides) { this.nook = null; this.partner = null; this.left = 0; m.held = null; m.begs = m.sits = false; m.halt(); }
+    this.hides = Math.max(this.hides, ticks);
+  }
+  private hide(): number {
+    const { m } = this;
+    this.nook ??= this.corner() ?? this.home!;
+    const there = this.tread(this.village, this.nook, 0.8);
+    if (there === null) this.nook = [Math.floor(m.body.x), Math.floor(m.body.y + 0.1), Math.floor(m.body.z)]; // as far as it goes
+    if (!there) return m.spec.run * 0.9;
+    this.hides--;
+    return 0;
   }
   private work(): number {
     const { m, g } = this, { site } = this, w = WORKS[this.job];
     if (!site || !w.at.has(g.get(...site.on) & 255)) { this.left = 0; return 0; }
-    m.held = w.tool;
-    const there = this.reach(site.at), [x, y, z] = middle(site.on);
+    const there = this.tread(this.village, site.at), [x, y, z] = middle(site.on);
     if (there === null) this.left = 0;
-    if (!there) return m.spec.walk * 1.25;
+    m.held = there || !this.post ? w.tool : null;
+    if (!there) { if (this.post) this.left++; return m.spec.walk * 1.25; }
     m.face(x, z, 0.2);
     m.watch(x, y + (this.job === 'fisher' ? -0.2 : 0.4), z);
     if (w.swing && !m.strike && !m.cooldown) { m.begin(w.swing); m.cooldown = w.wait + g.rng.int(0, 30); }
@@ -332,13 +420,15 @@ export class Settler extends Merchant {
       case 'weaver': g.audio.dig('cloth', x, b.y + 0.9, z); break;
       case 'mason': g.audio.place('stone', x, b.y + 0.9, z); g.fx.dust(x, b.y + 0.8, z, B.PLASTER, 2); break;
       case 'healer': g.audio.dig('grass', x, b.y + 0.2, z); g.fx.sparkle(x, b.y + 0.7, z, 2, [0.6, 1.5, 0.4]); break;
+      case 'butcher': g.audio.dig('wood', x, b.y + 0.9, z); break;
+      case 'tanner': g.audio.play('swim', x, b.y + 0.9, z, 0.14); g.fx.splash(x, b.y + 0.95, z, 0.12); break;
     }
   }
   /** A free place next to something they work with, not too far from home. */
   private workplace(): { at: Spot; on: Spot } | null {
-    const { m, g } = this, r = g.rng, w = WORKS[this.job], [hx, hy, hz] = this.home!, found: { at: Spot; on: Spot }[] = [];
+    const { m, g } = this, r = g.rng, w = WORKS[this.job], [hx, hy, hz] = this.post ?? this.home!, far = this.post ? YARD : w.reach, found: { at: Spot; on: Spot }[] = [];
     if (this.site && w.at.has(g.get(...this.site.on) & 255) && r.chance(0.7)) return this.site;
-    for (let dy = -3; dy <= 3; dy++) for (let dz = -w.reach; dz <= w.reach; dz++) for (let dx = -w.reach; dx <= w.reach; dx++) {
+    for (let dy = -3; dy <= 3; dy++) for (let dz = -far; dz <= far; dz++) for (let dx = -far; dx <= far; dx++) {
       const x = hx + dx, y = hy + dy, z = hz + dz;
       if (!w.at.has(g.get(x, y, z) & 255)) continue;
       for (const [sx, sz] of SIDES4) for (const down of this.job === 'fisher' ? [1] : [0]) {
@@ -351,7 +441,7 @@ export class Settler extends Merchant {
     return found.length ? r.pick(found) : null;
   }
   /** Somebody who has a moment. */
-  private company(): Mob | null { const { m, g } = this, free = g.mobs.list.filter((q) => q !== m && !q.dead && !q.grow && q.wit instanceof Settler && !q.wit.busy && q.wit.plan !== 'visit' && m.near(q.body) < 20); return free.length ? g.rng.pick(free) : null; }
+  private company(far = 20): Mob | null { const { m, g } = this, free = g.mobs.list.filter((q) => q !== m && !q.dead && !q.grow && q.wit instanceof Settler && !q.wit.busy && q.wit.plan !== 'visit' && m.near(q.body) < far); return free.length ? g.rng.pick(free) : null; }
   /** Two of them stand together and talk, one after the other. */
   private visit(): number {
     const { m, g, pal: q } = this, w = q?.wit;
@@ -372,7 +462,8 @@ export class Settler extends Merchant {
   }
   /** Children run after each other, and hop when they feel like it. */
   private play(): number {
-    const { m, g } = this, r = g.rng, b = m.body, [x, y, z] = this.home!;
+    const { m, g } = this, r = g.rng, b = m.body, v = this.gathers ? this.village : null, [x, y, z] = v ? [v.x, v.y, v.z + 6] : this.home!;
+    if (this.village && !m.walking && m.near({ x, y, z }) > 16) { this.tread(this.village, [x, y, z], 4); return m.spec.walk * 1.6; }
     if (--this.left <= 0) { this.plan = this.plan === 'work' || r.chance(0.3) ? 'stroll' : 'work'; this.left = this.plan === 'work' ? r.int(200, 500) : r.int(60, 200); }
     if (this.plan === 'stroll') return this.idle(6, 0.02);
     if (!m.walking) {
@@ -387,18 +478,19 @@ export class Settler extends Merchant {
 
   private evening(): number {
     const { m, g } = this;
-    if (!this.nook && !this.bed && m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) > 40) this.home = this.settle(); // this is where they live from now on
+    if (!this.nook && !this.bed && this.astray(40) && (!this.village || this.village !== g.world.terrain.villages.at(m.body.x, m.body.z, 12))) this.home = this.settle(); // this is where they live from now on
     m.held = null;
     m.begs = false;
     if (this.yields > 0) { this.yields--; return 0; }
     if (!this.bed && this.sought < 3 && !m.sits && (g.tick + m.id) % 20 === 0) { this.sought++; this.bed = this.resting(); }
+    if (!this.bed && m.sits && (g.tick + m.id) % 900 === 0 && (this.bed = this.resting())) m.sits = false; // perhaps there is one by now
     if (this.bed) {
-      const at = this.beside(this.bed), there = at && this.reach(at);
+      const at = this.beside(this.bed), there = at && this.tread(this.village, at);
       if (there) this.lie(); else if (there === null && !this.yield()) this.bed = null;
       return m.spec.walk * 1.4;
     }
     this.nook ??= this.corner() ?? this.home!;
-    const there = this.reach(this.nook, 0.8);
+    const there = this.tread(this.village, this.nook, 0.8);
     if (there === false) return m.spec.walk * 1.4;
     if (there === null) {
       if (this.yield()) { this.nook = null; return 0; }
@@ -484,7 +576,7 @@ export class Settler extends Merchant {
     b.vx = b.vy = b.vz = 0;
     b.fallen = b.landed = 0;
     b.onGround = true;
-    if (this.beat && (!this.late || m.fear || this.faint || !this.bed || (g.get(...this.bed) & 255) !== B.BED || this.wanted(this.bed))) { this.rise(); return false; }
+    if (this.beat && (!this.late || m.fear || this.faint || this.hides || !this.bed || (g.get(...this.bed) & 255) !== B.BED || this.wanted(this.bed))) { this.rise(); return false; }
     return true;
   }
   override pulse() {
@@ -497,13 +589,18 @@ export class Settler extends Merchant {
   /** Their children look like themselves, not like one of the two. */
   override brood(mate: Mob): boolean {
     const { m, g } = this, b = m.body, f = mate.body, k = g.mobs.add(m.kind, (b.x + f.x) / 2, Math.max(b.y, f.y), (b.z + f.z) / 2, true);
-    if (k.wit instanceof Settler) k.wit.home = this.home;
+    if (k.wit instanceof Settler) { k.wit.home = this.home; k.wit.post = this.village && this.home ? employ(this.village, k.wit.job, this.home) : null; }
     g.audio.voice(m.kind, 'idle', b.x, b.y, b.z, 1.7);
     return true;
   }
 
-  override save() { const [hx, hy, hz] = this.home ?? [0, -1, 0]; return { ...super.save(), ...(hy >= 0 ? { hx, hy, hz } : {}) }; }
-  override resume(s: Record<string, number>) { super.resume(s); if (Number.isInteger(s.hx) && Number.isInteger(s.hy) && Number.isInteger(s.hz)) this.home = [s.hx!, s.hy!, s.hz!]; }
+  override save() { const { home: h, post: p } = this; return { ...super.save(), ...(h ? { hx: h[0], hy: h[1], hz: h[2] } : {}), ...(p ? { px: p[0], py: p[1], pz: p[2] } : {}) }; }
+  override resume(s: Record<string, number>) {
+    super.resume(s);
+    const at = (x?: number, y?: number, z?: number): Spot | null => (Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z) ? [x!, y!, z!] : null);
+    this.home = at(s.hx, s.hy, s.hz) ?? this.home;
+    this.post = at(s.px, s.py, s.pz);
+  }
 }
 /** So many of them live in one place at most. */
 const CROWDED = 8;

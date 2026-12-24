@@ -1,47 +1,9 @@
 import { Noise } from '../../core/noise.ts';
 import { clamp, lerp, saturate, smoothstep } from '../../core/math.ts';
+import { Biome, SEA, WORLD_H, type BiomeId, type Column } from './biomes.ts';
+import { Villages } from './villages.ts';
 
-export const SEA = 64;
-export const WORLD_H = 256;
-
-export const Biome = {
-  Ocean: 0,
-  Beach: 1,
-  Meadow: 2,
-  Broadleaf: 3,
-  Birchwood: 4,
-  Blossom: 5,
-  Maple: 6,
-  Taiga: 7,
-  Snowfield: 8,
-  Alpine: 9,
-  Dunes: 10,
-  Canyon: 11,
-  Marsh: 12,
-} as const;
-export type BiomeId = (typeof Biome)[keyof typeof Biome];
-
-export const BIOME_NAMES = [
-  'Open Water', 'Shoreline', 'Wind Meadow', 'Broadleaf Forest', 'Birchwood', 'Blossom Terraces', 'Maple Hollow',
-  'Pine Reach', 'Snowfields', 'High Fells', 'Dunes', 'Red Canyon', 'Reed Marsh',
-];
-
-/** Everything the generator knows about one column of the world. */
-export interface Column {
-  /** Ground height; solid blocks fill every y below it. */
-  h: number;
-  /** Amplitude in blocks of the 3D noise that breaks cliffs up. */
-  crag: number;
-  biome: BiomeId;
-  temp: number;
-  moist: number;
-  /** 0..1 how mountainous this place is. */
-  mountain: number;
-  /** 0..1 strength of a river or lake bed. */
-  bed: number;
-  /** 0..1 density of trees. */
-  forest: number;
-}
+export * from './biomes.ts';
 
 const spline = (x: number, pts: readonly (readonly [number, number])[]) => {
   if (x <= pts[0]![0]) return pts[0]![1];
@@ -68,13 +30,18 @@ export class Terrain {
   private readonly b: Noise;
   private readonly c: Noise;
   readonly detail: Noise;
+  readonly villages: Villages;
+  /** The squares without a village, see there. */
+  readonly bare: string;
 
-  constructor(seed: number) {
+  constructor(seed: number, bare = '') {
     this.seed = seed >>> 0;
+    this.bare = bare;
     this.a = new Noise(this.seed ^ 0x1b56c4e9);
     this.b = new Noise(this.seed ^ 0x7f4a7c15);
     this.c = new Noise(this.seed ^ 0x3c6ef372);
     this.detail = new Noise(this.seed ^ 0x5851f42d);
+    this.villages = new Villages((x, z, out) => this.raw(x, z, out), this.seed, bare);
   }
 
   /** Ridged noise whose detail fades on steep ground, which leaves eroded, readable mountain flanks. */
@@ -97,7 +64,11 @@ export class Terrain {
     return s / t;
   }
 
-  sample(x: number, z: number, out: Column): Column {
+  /** The land as it is, with level ground where villages stand. */
+  sample(x: number, z: number, out: Column): Column { return this.villages.shape(x, z, this.raw(x, z, out)); }
+
+  /** The land before anybody came to live there. */
+  raw(x: number, z: number, out: Column): Column {
     const a = this.a, b = this.b, c = this.c;
     const wx = x + 58 * a.n2(x / 340, z / 340) + 13 * a.n2(x / 88 + 9.2, z / 88);
     const wz = z + 58 * a.n2(x / 340 + 31.7, z / 340 + 11.3) + 13 * a.n2(x / 88 - 4.1, z / 88 + 7.7);
@@ -186,5 +157,3 @@ export class Terrain {
     return 128 + 10 * this.detail.n2(x / 70, z / 70) + 5 * this.detail.n2(x / 13, z / 13) + temp * 46;
   }
 }
-
-export const newColumn = (): Column => ({ h: 0, crag: 0, biome: 0, temp: 0, moist: 0, mountain: 0, bed: 0, forest: 0 });

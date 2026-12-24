@@ -384,7 +384,7 @@ export class Effects implements Layer {
       const e = t.emitters;
       for (let i = 0; i < e.length; i += 4) {
         const k = e[i + 3]!;
-        if (k >= 128) continue; // a mirror
+        if (k >= 128 && k < 144) continue; // a mirror
         const bx = t.x + e[i]!, by = e[i + 1]!, bz = t.z + e[i + 2]!, d = Math.hypot(bx - f.eye.x, by - f.eye.y, bz - f.eye.z), seed = ((bx * 0.37 + bz * 0.61 + by * 0.17) % 1 + 1) % 1;
         if (k < 16) {
           let x = bx + 0.5, y = by + 0.715, z = bz + 0.5;
@@ -398,6 +398,8 @@ export class Effects implements Layer {
           for (let j = -1; j <= 1; j++) this.put(f, Sprite.Flame, x + fz * j * 0.14, by + 0.3, z + fx * j * 0.14, 0.15 + (j ? 0 : 0.05), 1, 1, 1, 1, (seed + j * 0.31 + 1) % 1, 0, 0, 0, 0, 0, 1);
           this.put(f, Sprite.Halo, x + fx * 0.2, by + 0.45, z + fz * 0.2, 0.9, 1, 0.42, 0.12, 0.45, seed, 0, 0, 0, 0, 0, 1);
           if (puff && d < 24) { if (r.chance(0.2)) this.embers(x, by + 0.5, z, 1); if (r.chance(0.3)) this.smoke(bx + 0.5, by + 1.1, bz + 0.5, 1, 0.16); }
+        } else if (k === 144) { // somebody is at home and has a fire
+          if (puff && r.chance(0.4)) this.bit(Sprite.Puff, bx + 0.5 + r.range(-0.06, 0.06), by + 0.95, bz + 0.5 + r.range(-0.06, 0.06), { vy: r.range(0.55, 0.85), vx: r.range(0, 0.14), vz: r.range(-0.02, 0.12), size: 0.13, grow: 0.95, life: r.range(4.5, 8), a: 0.2, r: 0.42, g: 0.42, b: 0.44, drag: 0.95 });
         } else if (k < 48) this.put(f, Sprite.Halo, bx + 0.5, by + 0.35, bz + 0.5, 0.95, 1, 0.62, 0.26, 0.55, seed, 0, 0, 0, 0, 0, 1);
         else if (k >= 112) { // honey runs over
           if (!(k & 8) || !puff || d > 30 || !r.chance(0.09)) continue;

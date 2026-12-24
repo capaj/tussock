@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LOOKS } from '../src/entity/body.ts';
 import { filled, type Mob } from '../src/entity/mobs.ts';
 import { SPECIES, type MobKey } from '../src/entity/species.ts';
-import { whither } from '../src/entity/wits/water.ts';
+import { whither } from '../src/game/places.ts';
 import type { Stack } from '../src/game/inventory.ts';
 import { ITEMS } from '../src/game/items.ts';
 import * as B from '../src/world/blocks.ts';

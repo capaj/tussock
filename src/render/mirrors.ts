@@ -153,7 +153,7 @@ export class Mirrors {
     const found: Found[] = [];
     if (this.most) for (const t of view.visible) if (t.level === 0) for (let i = 0; i < t.emitters.length; i += 4) {
       const k = t.emitters[i + 3]!;
-      if (k < 128) continue;
+      if (k < 128 || k > 131) continue;
       const x = t.x + t.emitters[i]!, y = t.emitters[i + 1]!, z = t.z + t.emitters[i + 2]!, one = this.find(x, y, z, k & 3, eye, origin, clear, w, h);
       if (one) { one.sky = view.lightAt(x, y, z).sky / 15; found.push(one); }
     }

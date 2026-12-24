@@ -975,7 +975,7 @@ class Revenant extends Camel {
   override resume(s: Record<string, number>) { this.trap = !!s.trap; }
 }
 /** On hooves it neither kneels nor bounds. */
-class GraveHorse extends Revenant { override step = 1.05; override pulse() {} override drive(_s: Steer | null) { return false; } override bound() { return false; } }
+class GraveHorse extends Revenant { override step = 1.1; override pulse() {} override drive(_s: Steer | null) { return false; } override bound() { return false; } }
 
 export const LAND_WITS: Partial<Record<MobKey, new (m: Mob, g: Stage) => Wit>> = {
   cat: Cat, ocelot: Ocelot, panda: Panda, polar_bear: IceBear, goat: Goat, llama: Llama, pack_llama: Llama, camel: Camel, grave_camel: Revenant, bone_horse: GraveHorse, grave_horse: GraveHorse, armadillo: Armadillo, mossback: Mossback, parrot: Parrot, bat: Bat, sporebrow: Sporebrow, frog: Frog, turtle: Turtle,

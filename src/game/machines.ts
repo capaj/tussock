@@ -111,6 +111,9 @@ export class Machines {
     g.hark(x + 0.5, y + 0.5, z + 0.5);
     g.fx.sparkle(x + 0.5, y + 1.15, z + 0.5, 4, [0.6 + 1.2 * hue, 1.4 - hue, 0.5 + 1.2 * Math.abs(0.5 - hue)]);
   }
+  /** Strikes a bell, and brings one to rest that was still leaning over when the world was put away. */
+  peal(x: number, y: number, z: number) { this.sim.strike(x, y, z); }
+  still(x: number, y: number, z: number) { this.sim.calm(x, y, z); }
   /** Sets off a keg. */
   light(x: number, y: number, z: number, fuse = 80) {
     const { game: g } = this;

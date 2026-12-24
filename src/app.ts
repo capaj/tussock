@@ -21,7 +21,7 @@ import { Ui } from './ui/ui.ts';
 import * as B from './world/blocks.ts';
 import { BIOME_NAMES } from './world/gen/terrain.ts';
 import { WorkerPool } from './world/pool.ts';
-import { World } from './world/world.ts';
+import { World, bareOf } from './world/world.ts';
 
 /**
  * Starts the game. ?play=survival|creative&seed=7&time=0.5&x=&z= jumps straight into a throwaway
@@ -85,7 +85,7 @@ async function boot() {
   await engine.load((f) => loading.set(0.08 + 0.42 * f, 'Unpacking stone, bark and turf'));
 
   const seedText = q.get('seed'), seed = link?.welcome.seed ?? saved?.info.seed ?? (seedText ? seedFromText(seedText) : TITLE_SEED);
-  const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool);
+  const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool, link ? link.welcome.bare : bareOf(seed, saved?.state, saved?.edits.map(([k]) => k) ?? []));
   if (saved) applyEdits(world, saved.edits);
   if (link) for (const [k, m] of link.edits) world.edits.set(k, m);
   loading.set(0.52, 'Raising the hills');

@@ -2,9 +2,11 @@ import { angleDelta, clamp } from '../../core/math.ts';
 import type { Stack } from '../../game/inventory.ts';
 import { clear, moveBy, sense, travel } from '../../game/physics.ts';
 import { holds } from '../../game/items.ts';
+import { whither } from '../../game/places.ts';
 import type { Person, Stage, Steer } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { homesteadAt } from '../../world/gen/structures.ts';
+import { REGION } from '../../world/gen/villages.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { called, type MobKey } from '../species.ts';
 import { Swimmer, isMob, type Being } from '../wit.ts';
@@ -222,9 +224,6 @@ class Squid extends Finned {
 // ------------------------------------------------------------------ dolphins
 
 const TITBITS = new Set(['raw_trout', 'raw_char', 'reef_fish']);
-const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-/** In words, which way that is. North is where z gets smaller. */
-export const whither = (dx: number, dz: number) => WINDS[Math.round(((Math.atan2(dx, -dz) / (Math.PI * 2)) * 8 + 8)) % 8]!;
 /** Swims in company, its own or that of people, jumps out of the water for the fun of it, and never forgets a fish. */
 class Dolphin extends Finned {
   override at = 0.45;
@@ -350,11 +349,13 @@ class Dolphin extends Finned {
     m.hp = Math.min(m.full, m.hp + 4);
     m.say('idle');
     m.begin(10);
-    let best = 1200, at: [number, number] | null = null;
+    let best = 1200, at: [number, number] | null = null, town: string | null = null;
     if (terrain) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const s = homesteadAt(terrain, Math.floor(b.x / 224) + i, Math.floor(b.z / 224) + j), d = s ? Math.hypot(s.x + s.w / 2 - b.x, s.z + s.d / 2 - b.z) : Infinity; if (s && d < best && d > 40) { best = d; at = [s.x + s.w / 2, s.z + s.d / 2]; } }
+    // a village is worth a longer way
+    if (terrain) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const v = terrain.villages.of(Math.floor(b.x / REGION) + i, Math.floor(b.z / REGION) + j), d = v && !v.lost ? Math.hypot(v.x - b.x, v.z - b.z) : Infinity; if (v && d < (town ? best : best * 2.5) && d > 90) { best = d; at = [v.x, v.z]; town = v.name; } }
     if (!at) { who.hear('The dolphin chirps happily'); this.mirth = 0; return true; }
     this.guide = { who, x: at[0], z: at[1], left: 2400 };
-    who.hear(`The dolphin knows of a lonely cottage about ${Math.round(best / 10) * 10} m to the ${whither(at[0] - who.body.x, at[1] - who.body.z)}. It swims ahead of you`);
+    who.hear(`The dolphin knows of ${town ? `a village called ${town}` : 'a lonely cottage'} about ${Math.round(best / 10) * 10} m to the ${whither(at[0] - who.body.x, at[1] - who.body.z)}. It swims ahead of you`);
     return true;
   }
   /** Ahead of somebody, in the direction in which there is something to be found. */

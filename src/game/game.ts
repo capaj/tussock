@@ -61,6 +61,8 @@ export interface GameSave {
   ropes?: number[][];
   slept?: [string, number][];
   stats: Stats;
+  /** Squares without a village, see `bareOf`. */
+  bare?: string;
 }
 
 /**
@@ -717,7 +719,7 @@ export class Game extends Stage {
 
   save(): GameSave {
     const p = this.player;
-    return { clock: this.clock, days: this.days, mode: p.mode, peaceful: this.peaceful, spawn: [...p.spawn, this.facing], player: p.save(this.ui.holding()), sim: this.sim.save(), mobs: this.mobs.save(), drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), slept: [...this.slept], stats: this.stats };
+    return { clock: this.clock, days: this.days, mode: p.mode, peaceful: this.peaceful, spawn: [...p.spawn, this.facing], player: p.save(this.ui.holding()), sim: this.sim.save(), mobs: this.mobs.save(), drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), slept: [...this.slept], stats: this.stats, bare: this.world.bare };
   }
   restore(s: GameSave) {
     const p = this.player;

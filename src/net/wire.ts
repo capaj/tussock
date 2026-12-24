@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['15', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['16', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -69,7 +69,7 @@ export type FromClient =
   | ['died', cause: string]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][] }
+export interface Welcome { id: number; world: string; seed: number; /** Squares without a village: part of what the land looks like. */ bare: string; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][] }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
@@ -199,7 +199,7 @@ export interface MobState {
 }
 export const ABSENT = 255;
 const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted'] as const;
-export const MOB = 46;
+export const MOB = 47;
 export function putMob(p: Pen, s: MobState) {
   p.need(MOB);
   p.u32(s.id);
@@ -212,12 +212,12 @@ export function putMob(p: Pen, s: MobState) {
   p.f32(s.stride);
   p.part(s.gait); p.part(s.graze); p.part(s.strike); p.part(s.swell);
   p.u16(s.grow); p.u8(s.dye); p.u8(Math.floor(s.seed * 255)); p.u8(Math.min(255, s.gone));
-  p.u8((s.coat & 15) | (s.collar << 4)); p.u8(s.rider); p.u8(s.owner); p.part(s.life); p.u8(s.gift[0]); p.u8(s.gift[1]); p.u8(s.aim); p.item(s.held);
+  p.u8(s.coat); p.u8(s.collar); p.u8(s.rider); p.u8(s.owner); p.part(s.life); p.u8(s.gift[0]); p.u8(s.gift[1]); p.u8(s.aim); p.item(s.held);
 }
 export function getMob(e: Eye): MobState {
-  const id = e.u32(), kind = KINDS[e.u8()] ?? 'drumlin', f = e.u16(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), headYaw = e.i8() / 100, headPitch = e.i8() / 100, stride = e.f32(), gait = e.part(), graze = e.part(), strike = e.part(), swell = e.part(), grow = e.u16(), dye = e.u8(), seed = e.u8() / 255, gone = e.u8(), hue = e.u8(), rider = e.u8(), owner = e.u8(), life = e.part(), gift: [number, number] = [e.u8(), e.u8()], aim = e.u8(), held = e.item();
+  const id = e.u32(), kind = KINDS[e.u8()] ?? 'drumlin', f = e.u16(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), headYaw = e.i8() / 100, headPitch = e.i8() / 100, stride = e.f32(), gait = e.part(), graze = e.part(), strike = e.part(), swell = e.part(), grow = e.u16(), dye = e.u8(), seed = e.u8() / 255, gone = e.u8(), coat = e.u8(), collar = e.u8(), rider = e.u8(), owner = e.u8(), life = e.part(), gift: [number, number] = [e.u8(), e.u8()], aim = e.u8(), held = e.item();
   const on = Object.fromEntries(MARKS.map((k, i) => [k, (f & (1 << i)) !== 0])) as Record<(typeof MARKS)[number], boolean>;
-  return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye, seed, gone, coat: hue & 15, collar: hue >> 4, rider, owner, life, gift, aim, held, ...on };
+  return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye, seed, gone, coat, collar, rider, owner, life, gift, aim, held, ...on };
 }
 
 export interface DropState { id: number; x: number; y: number; z: number; key: string; n: number; wear: number; age: number; seed: number; ready: boolean; /** 1 when there are runes on it, 2 when it only has a name of its own. */ lore: number; /** Who is pocketing it, 0 = nobody. */ by: number }

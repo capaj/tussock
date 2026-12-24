@@ -13,6 +13,7 @@ import type { FurRenderer, PartLight } from '../render/fur.ts';
 import type { Wings } from '../render/wings.ts';
 import * as B from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
+import type { Village } from '../world/gen/villages.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
 import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, entityLight, handOver, knotOf, plump, type BodyKey, type Motion } from './body.ts';
@@ -26,6 +27,7 @@ import { Steed } from './rides.ts';
 import { Raids } from './raids.ts';
 import { SPECIES, type MobKey, type Species } from './species.ts';
 import type { Tied } from './tethers.ts';
+import { town } from './town.ts';
 import type { Wit } from './wit.ts';
 import { WITS } from './wits.ts';
 import { raise } from './wits/golems.ts';
@@ -537,6 +539,7 @@ export class Mob {
       speed = clamp(Math.min(speed, 1.2 + (this.path.length - this.step) * 0.3), now - 0.8, now + 0.7);
     }
     if (this.kind === 'lopkin' && b.onGround && (wx || wz)) { b.vy = 0.24 + 0.04 * Math.min(1, speed / 3); }
+    hop ||= b.hitSide && (wx !== 0 || wz !== 0) && B.PITS.has(g.get(Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)) & 255); // out of whatever it has fallen into
     const broad = b.w > 1.1 && !s.equine && b.hot <= 0.1 && b.wet <= 0.25 ? (this.wit?.step ?? 0) : 0, y0 = b.y, stood = b.onGround; // the big ones do not hop, they step up
     if (hop && b.onGround && !broad) b.vy = Math.max(b.vy, 0.42);
     speed *= (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.6 : 1);
@@ -566,7 +569,7 @@ export class Mob {
       g.audio.step(B.BLOCKS[g.get(Math.floor(b.x), Math.floor(b.y - 0.2), Math.floor(b.z)) & 255]!.sound, b.x, b.y, b.z, 0.5);
     }
     const y0 = b.y, stood = b.onGround;
-    travel(this.ways, b, { wx: wish ? (sin * f - cos * side) / l : 0, wz: wish ? (cos * f + sin * side) / l : 0, speed: (0.1 * v) / 4.317, air: (v / 20) * 0.09, jump: this.swims || b.hot > 0.1, sneak: false, step: this.wit?.step ?? 1.05, drift: this.has('drift') > 0 });
+    travel(this.ways, b, { wx: wish ? (sin * f - cos * side) / l : 0, wz: wish ? (cos * f + sin * side) / l : 0, speed: (0.1 * v) / 4.317, air: (v / 20) * 0.09, jump: this.swims || b.hot > 0.1, sneak: false, step: this.wit?.step ?? 1.1, drift: this.has('drift') > 0 });
     if (stood && b.onGround && Math.abs(b.y - y0) > 0.2) this.sag -= b.y - y0;
   }
   /** A proud one that knows no rider yet tries to get rid of them, until it gives in. */
@@ -1259,7 +1262,7 @@ export class Mobs {
     this.comers.settle(c);
     if (!r.chance(0.26)) return;
     const x = c.cx * 32 + r.int(6, 25), z = c.cz * 32 + r.int(6, 25), who = FAUNA[g.world.biomeAt(x, z)];
-    if (!who) return;
+    if (!who || g.world.terrain?.villages.at(x, z)) return; // wild ones keep away from the villages
     const kind = this.comers.pick(who);
     if (only && !only.has(kind)) return;
     const herd = r.int(...(HERDS[kind] ?? [2, 5])), coat = this.colour(kind, x, z);
@@ -1268,14 +1271,22 @@ export class Mobs {
       if (y > 1 && (PASTURE.has(under) || HOMELY[kind]?.has(under)) && free(g.get, px + 0.5, y, pz + 0.5, SPECIES[kind].w, SPECIES[kind].h)) { const m = this.add(kind, px + 0.5, y, pz + 0.5, SPECIES[kind].likes.length > 0 && r.chance(0.12)); if (r.chance(0.6)) m.coat = coat; }
     }
   }
-  /** Lets somebody live at a place that may not be there yet: then they wait for it to come into being. */
-  lodge(kind: MobKey, x: number, y: number, z: number, young: boolean, coat: number): Mob {
+  /** Lets somebody live at a place that may not be there yet: then they wait for it to come into being. `own`: what they know already. */
+  lodge(kind: MobKey, x: number, y: number, z: number, young: boolean, coat?: number, own?: Record<string, number>): Mob {
     const m = this.add(kind, x, y, z, young, coat), X = Math.floor(x), Z = Math.floor(z);
+    if (own && m.wit) { m.wit.resume(own); if (own.stays) m.wit.stays = true; }
     if (this.game.world.loaded(X, Z)) return m;
     this.list.pop();
     const k = chunkKey(X >> 5, Z >> 5), l = this.asleep.get(k);
     if (l) l.push(m.save()); else this.asleep.set(k, [m.save()]);
     return m;
+  }
+  /** How many people live in a village, those included who are far away right now, and those whom nobody has ever met. Guests of a server know only of those they see. */
+  people(v: Village): number {
+    const here = (kind: MobKey, x: number, z: number) => kind === 'settler' && x > v.x0 && x < v.x1 && z > v.z0 && z < v.z1;
+    let n = this.list.filter((m) => !m.dead && here(m.kind, m.body.x, m.body.z)).length;
+    for (let cz = v.z0 >> 5; cz <= v.z1 >> 5; cz++) for (let cx = v.x0 >> 5; cx <= v.x1 >> 5; cx++) n += this.asleep.get(chunkKey(cx, cz))?.filter((s) => here(s.kind, s.x, s.z)).length ?? 0;
+    return this.settled.size ? n + town(v).filter((d) => d.kind === 'settler' && !this.settled.has(chunkKey(d.cx, d.cz))).length : n;
   }
   /** Is it still there when somebody comes back? */
   private kept(m: Mob) { return !!m.wit?.stays || (!m.spec.hostile && !((m.stray || m.spec.passing) && !this.game.tethers.of(m) && m.owner === null)); }

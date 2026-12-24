@@ -10,7 +10,7 @@ export const STRENGTH = 12;
 /** 0 nothing there, 1 gives way and breaks, 2 can be moved, 3 stays where it is. */
 const NONE = 0, FRAIL = 1, LOOSE = 2, FIRM = 3;
 const FIXED = new Set([B.ROOTROCK, B.MOVING, B.PISTON_HEAD, ...B.KILNS, B.RUNE_TABLE, B.ANVIL, B.STILL, ...B.HOMES, ...Object.keys(B.ROOM).map(Number)]);
-const DELICATE = new Set([B.TORCH, B.LADDER, B.LANTERN, ...B.TALL, B.BED, B.CAKE, B.POT, B.CACTUS, B.SNOW_LAYER, B.GLOWCRYSTAL, B.CARPET, B.CAMPFIRE, B.SIGN, B.DUST, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, B.REPEATER, B.COMPARATOR, ...B.PLATES, ...B.RAIL_KINDS]);
+const DELICATE = new Set([B.TORCH, B.LADDER, B.LANTERN, ...B.TALL, B.BED, B.CAKE, B.POT, B.CACTUS, B.SNOW_LAYER, B.GLOWCRYSTAL, B.CARPET, B.CAMPFIRE, B.SIGN, B.BELL, B.CHIMNEY, B.DUST, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, B.REPEATER, B.COMPARATOR, ...B.PLATES, ...B.RAIL_KINDS]);
 export function hold(v: number): number {
   const id = v & 255;
   if (!id) return NONE;

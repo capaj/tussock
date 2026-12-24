@@ -211,6 +211,8 @@ const MORE: Record<string, (r: Rng) => Wave> = {
   gust: (r) => level(curve(filter(noise(0.8, r), 'band', (t) => 380 + 1700 * Math.exp(-t * 5), 1.2), [[0, 0], [0.03, 1], [0.3, 0.5], [0.8, 0]]), 0.62),
   knock: (r) => { const a = silence(0.35); add(a, CONTACT.wood(r, 1), 1.1); add(a, ring(0.2, [[260, 0.7, 0.03], [610, 0.4, 0.02]], r), 0.8); return level(a, 0.62); },
   saved: (r) => { const a = silence(2.6); add(a, pluck(filter(noise(1.2, r), 'band', (t) => 5200 * Math.exp(-t * 2) + 500, 1), 0.01, 0.3), 0.7); [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => add(a, ring(1.8, [[f, 0.5, 0.4], [f * 2.76, 0.18, 0.16], [f * 5.4, 0.06, 0.06]], r), 0.6, 0.04 * i)); add(a, thump(60, 0.12), 0.9); return level(a, 0.62); },
+  // a small bronze bell: the hum an octave below, the minor third that makes a bell sound like one, and a bright stroke that is soon gone
+  bell: (r) => { const f = 523.25, a = ring(3.4, [[f * 0.5, 0.34, 0.95], [f * 0.502, 0.2, 0.9], [f, 0.5, 0.62], [f * 1.189, 0.4, 0.5], [f * 1.5, 0.18, 0.34], [f * 2, 0.62, 0.38], [f * 2.006, 0.3, 0.36], [f * 2.52, 0.2, 0.2], [f * 3.01, 0.26, 0.17], [f * 4.03, 0.17, 0.1], [f * 5.4, 0.1, 0.06], [f * 6.9, 0.06, 0.035]], r); add(a, click(r, 2600, 5200, 0.003), 0.7); add(a, thump(150, 0.02), 0.35); return level(a, 0.7); },
   horn: (r) => horn(196, r), hornHigh: (r) => horn(293.7, r), hornLow: (r) => horn(130.8, r),
   ember: (r) => { const a = silence(0.7); add(a, curve(filter(noise(0.6, r), 'band', (t) => 500 + 2300 * Math.exp(-t * 8), 0.9), [[0, 0], [0.02, 1], [0.6, 0]]), 1); add(a, crackle(0.5, 18, r), 0.7); return level(a, 0.55); },
   fireball: (r) => { const a = silence(1.1); add(a, curve(filter(noise(1, r), 'low', (t) => 300 + 2600 * Math.exp(-t * 5), 0.9), [[0, 0], [0.04, 1], [0.4, 0.5], [1, 0]]), 1); add(a, thump(58, 0.09), 1.1); add(a, crackle(0.8, 20, r), 0.4); return level(a, 0.75); },
@@ -235,4 +237,4 @@ const MORE: Record<string, (r: Rng) => Wave> = {
 };
 export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE };
 /** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, flap: 9, clank: 5, spell: 6 };
+export const FAR: Record<string, number> = { blast: 12, bell: 16, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, flap: 9, clank: 5, spell: 6 };

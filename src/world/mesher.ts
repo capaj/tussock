@@ -341,6 +341,7 @@ export function meshChunk(job: MeshJob): MeshResult {
       else if (id === B.CAMPFIRE && !(val >> 8 & 4)) emit.push(x, y, z, 96);
       else if (id === B.BEE_NEST || (id === B.HIVE && B.honeyIn(val))) emit.push(x, y, z, 112 + (val >> 8 & 3) + (id === B.HIVE ? 4 : 0) + (B.honeyIn(val) === B.BRIM ? 8 : 0));
       else if (id === B.MIRROR && !(val >> 8 & 8)) emit.push(x, y, z, 128 + (val >> 8 & 3));
+      else if (id === B.CHIMNEY && !(val >> 8 & 1)) emit.push(x, y, z, 144);
       else if (id === B.MAGMA && y < H - 1 && v[i + 1] === 0 && (hash3(x, y, z, 3) & 15) === 0) emit.push(x, y, z, 48);
     }
   }
@@ -422,7 +423,7 @@ function cellLight(ctx: Ctx, d: number, x: number, y: number, z: number): number
 }
 
 /** Logs may lie on their side: state 1 = along x, 2 = along z. */
-function logFace(id: number, st: number, d: number) {
+export function logFace(id: number, st: number, d: number) {
   const end = st === 1 ? d < 2 : d > 3;
   return B.FACE_TEX[id * 6 + (end ? 2 : 0)]!;
 }

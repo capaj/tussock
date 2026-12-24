@@ -21,6 +21,7 @@ Created in [T3 Code](https://t3.codes).
 | ![Honeybees at two hives](docs/bees.jpg) | ![Hens, a cock and chicks](docs/hens.jpg) |
 | ![Friends around a campfire](docs/together.jpg) | ![In front of a mirror with a torch in the hand](docs/mirror.jpg) |
 | ![A dragon on its ledge in the High Fells](docs/dragon.jpg) | ![Settlers in front of their house](docs/settlers.jpg) |
+| ![A village in the meadows](docs/village.jpg) | ![The same village at night](docs/village-night.jpg) |
 
 All pictures are taken in the game at the Ultra setting.
 
@@ -53,8 +54,8 @@ npm run dev      # http://localhost:5173
 | Tab | see who is here, with distance and ping, and go to somebody (when playing together) |
 | Esc | pause |
 
-- **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them.
-- **Things:** 169 blocks, 402 items (every kind of potion counted), 228 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, villages, and lonely homesteads.
+- **Things:** 179 blocks, 412 items (every kind of potion counted), 238 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. A bale of hay softens a fall, a cauldron full of water helps whoever is on fire, and a chimney pot smokes on top of the roof. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or a blast keg.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height.
 - **Creatures:** ninety kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
@@ -83,6 +84,25 @@ The slot to the left of the others is your left hand. A torch in it lights the w
 
 The left hand also acts, whenever the right one has nothing to do with a click of the right mouse button: it puts up the torch while you hold a pick, holds up a shield next to a blade, or eats. Arrows in it are shot first.
 
+### Villages
+
+![A village in the meadows, late in the afternoon](docs/village.jpg)
+
+Eight to seventeen people live in each of them, children included, together with cats, farm animals and an iron golem. On land the next one is usually less than 500 blocks away, and a new world starts between 100 and 600 blocks from one. Whoever arrives reads what it is called and how many people live there.
+
+| | |
+|---|---|
+| ![People meet at the well](docs/square.jpg) | ![A village in the dunes, with market stalls and an iron golem](docs/village-dunes.jpg) |
+
+- **What stands there:** in the middle a square with a bell, benches and a well, a fountain or a pillar of lamps. Streets with lamps lead from there to the houses and market stalls, to a smithy and other places of work, to fields, pens, a stable, gardens, beehives and stacks of hay. Workshops belong to scribes, mapmakers, masons, weavers, butchers, tanners, hunters and healers, by the water also to a fisher. No village has all of them, and no two are alike.
+- **How they build:** as the land suggests. Plaster, brick, tiles and thatch in the meadows, boards and slate among the pines and in the snow, birch and blossom wood where these trees grow, sandstone and flat roofs in the dunes and canyons.
+- **Trading:** a right click on somebody shows what they buy and sell, see [below](#creatures). Butchers, tanners and mapmakers live only in villages. A mapmaker also tells you where the next village lies, and sells a bell to those who trade with them often.
+- **Their day:** everybody has a bed and a place to work. They set out in the morning, meet at the bell in the afternoon and go home at dusk. The golem goes its rounds through the streets. Two people who were each given bread have a child, as long as there is room for one more.
+- **The bell:** ring it with a right click, and everybody nearby runs inside and stays there for twenty seconds. If robbers are close, it also tells you how many and in which direction. A signal rings it as well.
+- **Crates and barrels:** nobody minds if you look into them. What they hold depends on the house: iron at the smithy, books and now and then a rune at the library, arrows at the hunter's, food nearly everywhere.
+- **Abandoned villages:** one in about thirty. It is dark there, the walls have holes, and nobody is left but cats and the moonstruck.
+- **Worlds that exist already** get villages too, but only where nobody has been yet. Everywhere else the land and all that people have built stay as they are.
+
 ### Creatures
 
 ![A dragon on its ledge in the High Fells](docs/dragon.jpg)
@@ -103,7 +123,7 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 
 | | |
 |---|---|
-| Cat, ocelot | Most homesteads have a cat, and some stray through the marsh. Each raw fish has a chance of one in three to win it over. A right click strokes it, and it purrs; one that is not yours lets you if you sneak up on it. While you sneak, a click makes your own cat follow or sit. It brings you something in the morning, and nightkites do not dare to dive near it. Ocelots in the broadleaf woods only lose their fear |
+| Cat, ocelot | Every village has two or more cats, most homesteads have one, and some stray through the marsh. Each raw fish has a chance of one in three to win it over. A right click strokes it, and it purrs; one that is not yours lets you if you sneak up on it. While you sneak, a click makes your own cat follow or sit. It brings you something in the morning, and nightkites do not dare to dive near it. Ocelots in the broadleaf woods only lose their fear |
 | Parrot | Broadleaf and blossom woods. Seeds win it over. It sits on your shoulder, dances to music and repeats what it hears |
 | Donkey, mule, llama | They carry crates, donkeys and mules up to 15 slots. A mule has a horse and a donkey for parents. Llamas from the High Fells and the canyons walk behind each other in single file, and spit |
 | Camel | Dunes. Needs only a saddle. Hold Space and let go: a bound of a dozen blocks |
@@ -117,7 +137,7 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 | | |
 |---|---|
 | Fish | Trout, char, reef fish in many colours, and pufferfish that swell up when somebody comes too close. A bucket of water takes one along |
-| Dolphins | You swim faster next to them. Give one a fish and it leads you to a homestead |
+| Dolphins | You swim faster next to them. Give one a fish and it leads you to a village or a homestead |
 | Nautilus | Each pufferfish has a chance of one in three to win it over. With a saddle it carries you into the depths, and you need not hold your breath |
 | Axolotl | Ponds in the marsh. Hunts what lives in the water, and heals you a little if you helped |
 | Squids | Give ink, and those that glow give glowing ink |
@@ -159,13 +179,13 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 
 | | |
 |---|---|
-| Settlers | Two or three grown-ups live in every homestead, some of them with a child. They work by day and sleep at night, and close every door they open. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
-| Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
-| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and everybody in them |
+| Settlers | Live in the villages, and two or three grown-ups in every homestead, some of them with a child. They work by day and sleep at night, and close every door they open. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter, and in the villages also butcher, tanner and mapmaker, each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
+| Pedlar | Comes by on some mornings with two llamas and things that are hard to find, in a village to the square, and stays for forty minutes |
+| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects villages and homesteads and everybody in them |
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |
-| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in three waves, with a warlock and later on a war ox. Help the settlers, and they ask for less for a day and give you presents |
+| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead or village in three waves, with a warlock and later on a war ox. Help the settlers, and they ask for less for a day and give you presents |
 
 **Two giants**
 
@@ -184,7 +204,7 @@ In peaceful worlds everything that hunts people stays away, and the dragons leav
 | Bones | Left behind by skeletons, wolves, shagbrows and pigs, found in the crates of homesteads and on the hook of a fishing rod |
 | Horse | Lives in open country. Click on it with apples: each one makes it trust you more, and after seven at the most, usually two or three, it is yours. Aurora apples work faster, wheat more slowly. Or climb on with an empty hand and let it throw you off until it stops doing so. Under a saddle it goes where you look, at a walk, trot, canter or gallop, and at most 7 to 13 m/s depending on the animal. It wades through shallow water and swims through deep. Hold Space and let go to leap, 1 to 5 blocks high. Its hearts take the place of the food bar while you ride |
 | Pig | Needs no taming, only a saddle. A good deal slower than a horse |
-| Saddle | Two bars of iron and three hides at the workbench, or found in homesteads. Shears take it off again. It also fits donkeys, mules, camels, ember herons and nautiluses |
+| Saddle | Two bars of iron and three hides at the workbench, or found in homesteads, smithies and stables. Shears take it off again. It also fits donkeys, mules, camels, ember herons and nautiluses |
 | Rope | Twine and resin make two. Right click leads an animal or tows a boat, a second click on a fence ties it there. Fences can be tied to each other as well. A rope pulls from 5.5 m and snaps at 11 m |
 
 In worlds that were explored before these animals existed, they move in when somebody comes by again.
@@ -227,7 +247,7 @@ Potions heal, harm, speed up, slow down, let you see in the dark or breathe unde
 |---|---|
 | Give a signal | lever, buttons, plates and scales, thrum torch, thrum block, sensor rail, watcher (sees a block change), daylight plate |
 | Change it | torch (turns it around), repeater (refreshes, delays, holds), comparator (compares, subtracts, reads how full a crate is) |
-| Obey it | lamp, piston and sticky piston, doors, hatches and gates, dispenser, dropper, hopper, chime, blast keg, drive rail, trigger rail |
+| Obey it | lamp, piston and sticky piston, doors, hatches and gates, dispenser, dropper, hopper, chime, bell, blast keg, drive rail, trigger rail |
 
 Pistons move up to twelve blocks, resin blocks take their neighbours along. The recipe book in the workbench shows how everything is made and marks what the satchel has the materials for. Its search also understands the names these things have in other games.
 
@@ -282,7 +302,7 @@ With 32 simulated players everybody got the full 20 reports a second, at 45 to 7
 
 ## Speed
 
-Measured with `tools/bench.mjs` in fourteen demanding places (meadow, forest, lake at dusk, a herd close up, settlers at home, the creatures of the night, a shoal of fish, the dragon, fast flight and so on):
+Measured with `tools/bench.mjs` in sixteen demanding places (meadow, forest, lake at dusk, a herd close up, settlers at home, a village by day and at night, the creatures of the night, a shoal of fish, the dragon, fast flight and so on):
 
 | Graphics chip | Screen | Setting | Frames per second |
 |---|---|---|---|
@@ -310,7 +330,8 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Birds and insects** have wings drawn feather by feather, or with the markings of real butterflies. The server only announces what one is about to do, and every computer works out the same flight from that, so dozens of them cost next to no traffic.
 - **Horses** choose their gait by their speed. A hoof stays on the spot where it came down until it is lifted again, and shoulder, knee and fetlock bend as that requires. Its sound and the dust come at the moment it lands (`src/entity/gait.ts`).
 - **Sharp in motion:** every picture is refined with the ones before it. Each limb, tool and loose block has a number in a buffer of its own that tells where it was one picture ago, so moving legs and coats stay as clear as the land around them (`src/render/movers.ts`).
-- **Distance:** simplified terrain continues beyond the detailed chunks, up to 2.2 km on Ultra.
+- **Distance:** simplified terrain continues beyond the detailed chunks, up to 2.2 km on Ultra, with the houses of the villages on it.
+- **Villages** follow from the seed like everything else in the land: a square, streets that go along with the ground, and each house in the best free place beside them (`src/world/gen/villages.ts`, `houses.ts`). Every computer works out the same ones, down to the last flower pot, so nothing about them has to be sent.
 - **Sound and music** are calculated when the game starts. There are no recordings.
 
 The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`).
@@ -341,6 +362,7 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `npm run bench -- --q high --size 3840x2160 --vsync` | frame rates in demanding places, needs a running server and Chrome |
 | `npm run shot -- out.png "play=creative&seed=7&time=0.4"` | a screenshot |
 | `node tools/crowd.ts localhost:4270 32 30` | sends simulated players to a server and measures it |
+| `node tools/map.ts 7 4096 map.png` | draws a map with all villages, 4096 blocks wide and with the place 0, 0 in its middle. Takes a seed or the file of a world, such as `worlds/world.tussock`, and lists where the villages are |
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
 
 The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.

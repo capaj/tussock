@@ -120,7 +120,7 @@ export class Sound {
     const make = SOUNDS[name];
     if (!make) { console.warn(`no sound called ${name}`); return; }
     const k = this.rng.int(0, VARIANTS - 1), loud = FAR[name] ?? 3;
-    this.emit(this.buffer(`${name}:${k}`, () => make(new Rng(k * 77 + 5))), x, y, z, vol, this.vary(), this.effects, loud);
+    this.emit(this.buffer(`${name}:${k}`, () => make(new Rng(k * 77 + 5))), x, y, z, vol, name === 'bell' ? 1 : this.vary(), this.effects, loud); // a bell is cast once and keeps its tone
   }
   /** Interface sounds sit in the middle of the head. */
   ui(name: string, vol = 0.6) { this.play(name, this.at.x, this.at.y, this.at.z, vol); }

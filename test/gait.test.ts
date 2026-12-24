@@ -210,6 +210,7 @@ describe('a horse on its way', () => {
     };
     const row = (w: Workshop, x: number, high: number, id: number) => { for (let z = -3; z < 4; z++) for (let y = 0; y < high; y++) w.put(x, Y + y, z, id); };
     expect(gorge((w) => { for (const [x, h] of [[4, 1], [5, 1], [6, 2], [7, 3], [8, 3], [9, 3], [10, 2], [11, 1], [12, 1]]) row(w, x!, h!, B.STONE); })[0]).toBe(true);
+    expect(gorge((w) => { for (let x = -3; x < 6; x++) for (let z = -3; z < 4; z++) w.put(x, Y - 1, z, B.PATH); for (let x = 6; x < 20; x++) row(w, x, 1, B.TURF); })).toEqual([true, 1]); // from a trodden path that is a bit more than a block
     expect(gorge((w) => { row(w, 6, 2, B.STONE); })[0]).toBe(false);
     expect(gorge((w) => { row(w, 6, 1, FENCE); })[0]).toBe(false);
   });

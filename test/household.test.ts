@@ -4,7 +4,7 @@ import { ITEMS, RECIPES, bakes, bakeTime, craft, fits, mended, rots } from '../s
 import { isRide, type Ride } from '../src/entity/rides.ts';
 import { along, shapeOf } from '../src/game/rails.ts';
 import * as B from '../src/world/blocks.ts';
-import { Workshop } from './workshop.ts';
+import { Play, Workshop } from './workshop.ts';
 
 const Y = 11;
 const flick = (w: Workshop, x: number, y: number, z: number) => w.put(x, y, z, w.id(x, y, z), Circuits.flip(w.get(x, y, z))! >> 8);
@@ -110,6 +110,120 @@ describe('small things', () => {
     expect(w.id(0, Y, 0) === B.ANVIL || w.things.drops.some((d) => d.s.key === 'anvil')).toBe(true);
     expect(p.hurts.length).toBeGreaterThan(0);
   });
+});
+
+describe('a bell', () => {
+  const leans = (w: Workshop, x: number, y: number, z: number) => (w.state(x, y, z) >> 4) & 7, how = (w: Workshop, x: number, y: number, z: number) => [w.state(x, y, z) & 3, (w.state(x, y, z) >> 2) & 3];
+  it('stands on the ground, hangs from a ceiling or juts out of a wall, and falls without them', () => {
+    const w = new Play(10, B.TURF), lay = () => { w.hands({ key: 'bell', n: 1 }, null); w.act(1, { use: true }); w.act(5); };
+    w.face(0, 10, -2); lay(); // on the ground in front of somebody who looks north
+    expect([w.id(0, 11, -2), ...how(w, 0, 11, -2)]).toEqual([B.BELL, 0, B.STANDS]);
+    w.world.set(0, 11, -2, 0);
+    w.put(0, 14, -1, B.STONE); w.face(0, 14, -1); lay();
+    expect([w.id(0, 13, -1), how(w, 0, 13, -1)[1]]).toEqual([B.BELL, B.HANGS]);
+    w.world.set(0, 13, -1, 0); w.world.set(0, 14, -1, 0);
+    w.put(0, 12, -3, B.STONE); w.face(0, 12, -3); lay();
+    expect([w.id(0, 12, -2), ...how(w, 0, 12, -2)]).toEqual([B.BELL, 0, B.JUTS]); // its back to the wall
+    w.world.set(0, 12, -3, 0); w.run(3);
+    expect(w.id(0, 12, -2)).toBe(0);
+    expect(w.things.drops.map((d) => d.s.key)).toEqual(['bell']);
+  });
+  it('swings to and fro when somebody touches it, and hangs still again after a while', () => {
+    const w = new Play(), seen = new Set<number>();
+    w.put(0, Y, -2, B.BELL); w.face(0, Y, -2);
+    w.act(1, { use: true });
+    expect([w.heard.filter((s) => s === 'bell').length, leans(w, 0, Y, -2) > 0]).toEqual([1, true]);
+    w.run(80, () => seen.add(leans(w, 0, Y, -2)));
+    expect(seen.size).toBeGreaterThan(4);
+    expect(w.get(0, Y, -2)).toBe(B.BELL);
+  });
+  it('rings once for every signal', () => {
+    const w = new Workshop(), rang = () => w.heard.filter((s) => s === 'bell').length;
+    w.put(0, Y, 0, B.BELL); w.put(1, Y, 0, B.LEVER, 2);
+    w.run(5);
+    expect(rang()).toBe(0);
+    flick(w, 1, Y, 0); w.run(100);
+    expect([rang(), leans(w, 0, Y, 0)]).toEqual([1, 0]);
+    flick(w, 1, Y, 0); w.run(5);
+    expect(rang()).toBe(1);
+    flick(w, 1, Y, 0); w.run(5);
+    expect(rang()).toBe(2);
+  });
+  it('comes to rest, too, when the world was put away in the middle of a stroke', () => {
+    const w = new Workshop();
+    w.cells.set(`0,${Y},0`, B.voxel(B.BELL, 2 << 4)); // as it comes out of a saved game
+    w.put(1, Y, 0, B.STONE);
+    w.run(20);
+    expect(w.get(0, Y, 0)).toBe(B.BELL);
+  });
+});
+
+describe('a cauldron', () => {
+  it('takes a bucket or three vials of water and gives them back', () => {
+    const w = new Play(), pot = () => w.state(0, Y, -2), touch = (key: string, n = 1) => { w.hands({ key, n }, null); w.act(1, { use: true }); w.act(6); return w.player.inv.main?.key ?? null; };
+    w.put(0, Y, -2, B.CAULDRON); w.face(0, Y, -2);
+    expect([touch('water_bucket'), pot()]).toEqual(['bucket', B.FULL_POT]);
+    expect([touch('bucket'), pot()]).toEqual(['water_bucket', 0]);
+    for (const n of [1, 2, 3]) expect([touch('water_vial'), pot()]).toEqual(['vial', n]);
+    for (const n of [2, 1, 0]) expect([touch('vial'), pot()]).toEqual(['water_vial', n]);
+    expect([touch('vial'), touch('bucket'), pot()]).toEqual(['vial', 'bucket', 0]); // nothing left
+    w.put(0, Y, -2, B.CAULDRON, 1);
+    expect([touch('bucket'), pot()]).toEqual(['bucket', 1]); // too little for a bucket
+  });
+  it('puts out whoever stands in it, for a third of its water', () => {
+    const w = new Play(), p = w.player;
+    w.put(0, Y, 0, B.CAULDRON, B.FULL_POT);
+    p.body.put(0.5, Y + 0.32, 0.5); p.burning = 100;
+    w.act(2);
+    expect([p.burning, w.state(0, Y, 0)]).toEqual([0, B.FULL_POT - 1]);
+  });
+});
+
+describe('whatever is open at the top', () => {
+  it('lets everybody out again who has fallen in', () => {
+    for (const pot of B.PITS) for (const [kind, young] of [['settler', true], ['cat', false], ['hen', false]] as const) {
+      const w = new Workshop(10, B.TURF), m = w.mobs.add(kind, 0.5, Y + 0.32, 0.5, young), out = () => Math.hypot(m.body.x - 0.5, m.body.z - 0.5) > 0.7;
+      w.person(4.5, Y, 0.5); w.put(0, Y, 0, pot);
+      for (let i = 0; i < 4000 && !out(); i++) w.live(1);
+      expect(out(), `${kind} in a ${B.BLOCKS[pot]!.key}`).toBe(true);
+    }
+  });
+});
+
+describe('a chimney pot', () => {
+  it('smokes until somebody touches it', () => {
+    const w = new Play(), touch = () => { w.act(1, { use: true }); w.act(6); return w.state(0, Y, -2); };
+    w.put(0, Y, -2, B.CHIMNEY); w.face(0, Y, -2);
+    expect([touch(), touch()]).toEqual([1, 0]);
+  });
+});
+
+describe('a hay bale', () => {
+  it('breaks a fall, and is wheat that takes up less room', () => {
+    const drop = (floor: number) => { const w = new Play(), p = w.player; w.put(0, 10, 0, floor); p.body.put(0.5, 26, 0.5); let least = 20; for (let i = 0; i < 60; i++) { w.act(1); least = Math.min(least, p.health); } return 20 - least; };
+    expect(drop(B.STONE)).toBeGreaterThan(10);
+    expect(drop(B.HAY)).toBeLessThan(4);
+    expect([craft(Array(9).fill('wheat'), 3), craft(['hay'], 1)]).toMatchObject([{ out: 'hay', count: 1 }, { out: 'wheat', count: 9 }]);
+  });
+  it('lies the way it is put down, like a log', () => {
+    const w = new Play(10, B.TURF), lay = () => { w.hands({ key: 'hay', n: 1 }, null); w.act(1, { use: true }); w.act(5); };
+    w.face(0, 10, -2); lay();
+    expect(w.get(0, 11, -2)).toBe(B.HAY);
+    w.put(0, 12, -3, B.STONE); w.face(0, 12, -3); lay();
+    expect(w.get(0, 12, -2)).toBe(B.voxel(B.HAY, 2));
+  });
+});
+
+describe('the places where people in villages work', () => {
+  it('can be made at home, and turn towards whoever puts them down', () => {
+    for (const [i, id] of [B.LECTERN, B.LOOM, B.ARROW_BENCH, B.TOOL_BENCH, B.MAP_TABLE, B.STONE_SAW].entries()) {
+      const w = new Play(10, B.TURF), { key } = B.BLOCKS[id]!, [dx, dz] = [[0, -2], [2, 0], [0, 2], [-2, 0]][i % 4]!;
+      expect(RECIPES.some((r) => r.out === key), key).toBe(true);
+      w.face(dx!, 10, dz!); w.hands({ key, n: 1 }, null); w.act(1, { use: true });
+      expect(w.get(dx!, 11, dz!), key).toBe(B.voxel(id, [0, 3, 2, 1][i % 4]!));
+    }
+  });
+  it('have a bell that nobody can make', () => { expect(RECIPES.some((r) => r.out === 'bell')).toBe(false); });
 });
 
 describe('rails and vehicles', () => {

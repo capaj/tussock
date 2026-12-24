@@ -36,11 +36,20 @@ export class Chunk {
   }
 }
 
+/**
+ * The squares in which there never was a village, see gen/villages.ts. A world that was begun before there were any says nothing about it: then
+ * it is all those where people have been already, so that nothing they know changes. `edits`: the pieces of land in which they changed something.
+ */
+export const bareOf = (seed: number, save: { bare?: string; mobs: { chunks: number[] } } | null | undefined, edits: Iterable<number>): string =>
+  !save ? '' : typeof save.bare === 'string' ? save.bare : new Terrain(seed).villages.spared(new Set([...save.mobs.chunks, ...edits]));
+
 export type BlockListener = (x: number, y: number, z: number, now: number, before: number) => void;
 
 /** Voxel storage: streams chunks in, applies the player's edits on top and answers queries about blocks and light. */
 export class World {
   readonly seed: number;
+  /** Squares without a village, see `bareOf`. Together with the seed it says what the land looks like. */
+  readonly bare: string;
   readonly terrain: Terrain;
   readonly pool: WorkerPool;
   readonly chunks = new Map<number, Chunk>();
@@ -61,9 +70,10 @@ export class World {
   private lastKey = -1;
   private last: Chunk | undefined;
 
-  constructor(seed: number, pool: WorkerPool) {
+  constructor(seed: number, pool: WorkerPool, bare = '') {
     this.seed = seed >>> 0;
-    this.terrain = new Terrain(this.seed);
+    this.bare = bare;
+    this.terrain = new Terrain(this.seed, bare);
     this.pool = pool;
   }
 
@@ -158,7 +168,7 @@ export class World {
     if (this.chunks.has(k) || this.loading.has(k)) return;
     this.loading.add(k);
     this.pool.submit<GenResult>(
-      () => ({ job: { type: 'gen', seed: this.seed, cx, cz }, transfer: [] }),
+      () => ({ job: { type: 'gen', seed: this.seed, bare: this.bare, cx, cz }, transfer: [] }),
       (g) => {
         this.loading.delete(k);
         const c = new Chunk(cx, cz, g);
@@ -200,7 +210,7 @@ export class World {
         const v = packVolume(around), climate = c.climate.slice();
         const version = c.version;
         this.inFlight.set(chunkKey(c.cx, c.cz), version);
-        return { job: { type: this.dark ? 'light' : 'mesh', seed: this.seed, cx: c.cx, cz: c.cz, H: v.H, blocks: v.blocks, climate }, transfer: [v.blocks.buffer, climate.buffer] };
+        return { job: { type: this.dark ? 'light' : 'mesh', seed: this.seed, bare: this.bare, cx: c.cx, cz: c.cz, H: v.H, blocks: v.blocks, climate }, transfer: [v.blocks.buffer, climate.buffer] };
       },
       (m) => {
         const k = chunkKey(c.cx, c.cz), version = this.inFlight.get(k) ?? 0;

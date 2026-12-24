@@ -5,8 +5,10 @@ import type { Dose } from '../game/potions.ts';
 import type { Harm, Person, Stage, Steer } from '../game/stage.ts';
 import type { Job, Trade } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
+import { onward, type Village } from '../world/gen/villages.ts';
 import { Airway } from './airway.ts';
 import type { Deed, Mob } from './mobs.ts';
+import { standable } from './path.ts';
 import { called } from './species.ts';
 import { FALLS } from './missiles.ts';
 import type { Shot } from './things.ts';
@@ -47,8 +49,8 @@ export class Wit {
   pulse() {}
   /** Goes where its rider wants in its own way, and returns true. On every computer: it may only use what all of them know. */
   drive(_s: Steer | null): boolean { return false; }
-  /** How high it steps with somebody on its back. */
-  step = 1.05;
+  /** How high it steps with somebody on its back: a whole block, and even from a trodden path up to the grass above it. */
+  step = 1.1;
   /** Its rider wants it to jump, that hard. Returns true when it does so in its own way. Like `drive`, on every computer. */
   bound(_force: number): boolean { return false; }
   /** How much of its speed a mount has here, 0..1. */
@@ -165,6 +167,26 @@ export class Wit {
     if (!last) m.go(x, y, z, 800);
     return false;
   }
+  /** Where it is going in a village, and the corner it makes for first. */
+  private whither: Spot | null = null;
+  private bend: Spot | null = null;
+  /** The same as `reach` for a place that may be at the other end of a village: along the streets, from one corner to the next. */
+  protected tread(v: Village | null, to: Spot, near = 0.6): boolean | null {
+    if (!v) return this.reach(to, near);
+    const { m, g, bend: c } = this, b = m.body, anew = !this.whither || this.whither.some((q, i) => q !== to[i]);
+    if (anew || (c ? Math.hypot(c[0] + 0.5 - b.x, c[2] + 0.5 - b.z) < 2.4 : (g.tick + m.id) % 60 === 0 && Math.hypot(to[0] + 0.5 - b.x, to[2] + 0.5 - b.z) > 14)) {
+      const next = onward(v, Math.floor(b.x), Math.floor(b.z), to[0], to[2], b.w > 1.1 ? 0 : (m.id % 3) - 1);
+      this.whither = to;
+      this.bend = next && this.level(next);
+      if (this.bend) { this.tried = 0; m.go(...this.bend, 800); return false; }
+    }
+    if (!this.bend) return this.reach(to, near);
+    if (this.reach(this.bend, 2) !== null) return false;
+    this.whither = this.bend = null; // something is in the way
+    return null;
+  }
+  /** Where one can stand there, or just above or below. */
+  private level([x, y, z]: Spot): Spot { const { w, h } = this.m.body; for (const k of [0, 1, -1, 2, -2, 3, -3]) if (standable(this.ground, x, y + k, z, w > 1.1 ? 1 : 0, Math.ceil(h)) >= 0) return [x, y + k, z]; return [x, y, z]; }
   /** The floor of an open place somewhere around, big enough for it. */
   protected spot(c: { x: number; y: number; z: number }, reach: number, least = 0): Spot | null {
     const { m, g } = this, r = g.rng, b = m.body;

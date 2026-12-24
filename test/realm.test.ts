@@ -15,6 +15,7 @@ import { Store, readWorld } from '../src/server/store.ts';
 import { homely } from '../src/server/web.ts';
 import * as B from '../src/world/blocks.ts';
 import { WorkerPool } from '../src/world/pool.ts';
+import type { World } from '../src/world/world.ts';
 import { hire } from '../src/server/hire.ts';
 
 const options: RealmOptions = { name: 'Testing', seed: 7, mode: 'survival', peaceful: true, duel: true, most: 4 };
@@ -517,6 +518,14 @@ describe('the server world', () => {
     q.restore(old);
     expect([new Someone(q, 'New').g.id, new Someone(q, 'Moss').g.id, new Someone(q, 'Fern').g.id]).toEqual([3, 2, 1]);
   });
+  it('tells everybody where there are no villages, because the land was seen before there were any', async () => {
+    const q = new Realm(r.world.pool, { ...options, bare: '-1,-1 0,-1' }), w = new Someone(q, 'Fern').got('welcome')[0]![1], here = (v: World) => v.terrain.villages.of(-1, -1);
+    expect([w.bare, q.world.bare]).toEqual(['-1,-1 0,-1', '-1,-1 0,-1']);
+    expect([here(q.world), here(r.world)?.name]).toEqual([null, 'Badgerholt']);
+    const path = join(await mkdtemp(join(tmpdir(), 'tussock-')), 'w.tussock');
+    await new Store(path).save(q);
+    expect((await readWorld(path))!.save.bare).toBe('-1,-1 0,-1');
+  });
   it('is not upset by nonsense', () => {
     const e = vi.spyOn(console, 'error');
     for (const m of ['', '{', '[]', '[1]', '["set"]', '["break",1]', '["shift",1,[null,[1],["a","b","c","d"]]]', '["take"]', '["hit","mob"]', '["hit","person",null,5,1]', '["drop",["coal",1,0],[null,1,2],null,1]', '["shoot"]', '["open","crate"]', '["keep",{}]', '["keep",null]', '["say",{}]', '["fx"]', '["offer",1,"__proto__"]', '["visit"]', '["visit",[2]]', '["look"]', '["look",null,null]', '["look",[99,-1,"a",null,1.5],1e300]', '["look",{"frame":1},"x"]', '["__proto__"]']) r.hear(a.g, m);
@@ -538,7 +547,9 @@ describe('the server world', () => {
     await store.save(r);
     r.world.set(x + 1, y + 1, z, B.STONE);
     await store.save(r);
-    const back = (await readWorld(path))!, q = new Realm(r.world.pool, { ...options, seed: back.save.seed }, back.save.spawn);
+    const back = (await readWorld(path))!;
+    expect(back.save.bare).toBe(''); // villages everywhere, for good
+    const q = new Realm(r.world.pool, { ...options, seed: back.save.seed }, back.save.spawn);
     for (const [k, m] of back.edits) q.world.edits.set(k, m);
     q.restore(back.save);
     expect(q.world.edits).toEqual(r.world.edits);

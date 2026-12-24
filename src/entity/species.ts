@@ -119,7 +119,7 @@ const NIGHT = {
   mummy: { name: 'Mummy', also: 'husk zombie', egg: [0xcdb98a, 0x6e5a35], w: 0.62, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, drops: (_m, r) => [['rotten_meat', n(r, 0, 2)], ['twine', n(r, 0, 1)]] },
   tidewalker: { name: 'Tidewalker', also: 'drowned zombie', egg: [0x4f8f88, 0x24504e], w: 0.6, h: 1.95, hp: 20, walk: 1.0, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => (r.chance(0.12) ? 1 : 0), drops: (m, r) => [['rotten_meat', n(r, 0, 2)], rare(r, 'copper_ingot', 0.11), rare(r, 'nautilus_shell', 0.03), rare(r, 'harpoon', m.coat ? 0.3 : 0)] },
   draugr: { name: 'Draugr', also: 'frostbite zombie', egg: [0x9cc3d6, 0x40565f], w: 0.65, h: 2.0, hp: 24, walk: 1.0, run: 2.0, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => (r.chance(0.25) ? 1 : 0), drops: (_m, r) => [['rotten_meat', n(r, 0, 2)], ['ice', n(r, 0, 1)]] },
-  moonstruck: { name: 'Moonstruck Settler', also: 'zombie villager', egg: [0x6d8f63, 0x6a4a2c], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => r.int(0, 15), drops: ROT },
+  moonstruck: { name: 'Moonstruck Settler', also: 'zombie villager', egg: [0x6d8f63, 0x6a4a2c], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => r.int(0, 21), drops: ROT },
   spider: { name: 'Spider', egg: [0x2c2320, 0xb3171b], w: 1.3, h: 0.85, hp: 16, walk: 1.6, run: 3.9, hostile: true, likes: NONE, drops: WEB },
   cave_spider: { name: 'Cave Spider', egg: [0x16383d, 0x9a1c3a], w: 0.7, h: 0.5, hp: 12, walk: 1.6, run: 3.9, hostile: true, likes: NONE, drops: WEB },
   silverfish: { name: 'Silverfish', egg: [0x9aa0a4, 0x4c5156], w: 0.4, h: 0.3, hp: 8, walk: 1.4, run: 2.8, hostile: true, likes: NONE, drops: () => [] },
@@ -196,7 +196,7 @@ const WATER = {
 
 /** People, those they have built, and those that would rather take than trade. */
 const FOLK = {
-  settler: { name: 'Settler', also: 'villager', egg: [0x6a4a2c, 0xcf9a6c], w: 0.6, h: 1.95, hp: 20, walk: 1.2, run: 3.2, hostile: false, likes: ['bread'], proper: true, coats: (r) => r.int(0, 15), drops: () => [] },
+  settler: { name: 'Settler', also: 'villager', egg: [0x6a4a2c, 0xcf9a6c], w: 0.6, h: 1.95, hp: 20, walk: 1.2, run: 3.2, hostile: false, likes: ['bread'], proper: true, coats: (r) => r.int(0, 21), drops: () => [] },
   pedlar: { name: 'Pedlar', also: 'wandering trader villager', egg: [0x1f6e78, 0xd8a23a], w: 0.6, h: 1.95, hp: 20, walk: 1.2, run: 3.4, hostile: false, likes: NONE, barren: true, proper: true, coats: (r) => r.int(0, 1), drops: () => [] },
   iron_golem: { name: 'Iron Golem', egg: [0xb4b0a8, 0x5a7a30], w: 1.4, h: 2.7, hp: 100, walk: 1.1, run: 2.9, hostile: false, likes: NONE, gives: 0, light: true, sinks: true, drops: (_m, r) => [['iron_ingot', n(r, 3, 5)], ['flower_0', n(r, 0, 2)]] },
   snowman: { name: 'Snowman', also: 'snow golem', egg: [0xf2f6fc, 0xd8722a], w: 0.7, h: 1.9, hp: 4, walk: 1.1, run: 1.9, hostile: false, likes: NONE, light: true, drops: (_m, r) => [['snowball', n(r, 0, 15)]] },

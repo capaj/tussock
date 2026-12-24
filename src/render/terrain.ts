@@ -62,7 +62,7 @@ void main() {
 export const SURFACE = /* glsl */ `
 uniform sampler2DArray uMatA, uMatN;
 uniform vec4 uLayer[${MATERIALS.length}]; // 1/tile, crop per block, parallax, metal
-uniform vec3 uPalette[20];
+uniform vec3 uPalette[22];
 #define SILVERED ${SILVER}
 #define L_GRASS ${mat('grass_ground')}
 #define L_SNOW ${mat('snow')}
@@ -184,7 +184,7 @@ void main() {
   float rim = 0.0;
   // tone varies per block and across the landscape
   float var = cropped ? 0.26 : vGlow == 5 ? 0.0 : 0.10; alb *= 1.0 + (h.w - 0.5) * var; alb *= 0.90 + 0.2 * vnoise(wp.xz * 0.043 + wp.y * 0.05);
-  int tint = int(vExtra.b * 255.0 + 0.5); if (tint > 0 && tint < 20) alb *= uPalette[tint];
+  int tint = int(vExtra.b * 255.0 + 0.5); if (tint > 0 && tint < 22) alb *= uPalette[tint];
 
 #ifndef LOD
   // rounded edges: distance to each edge in metres, bending the normal outwards where the block ends
@@ -200,7 +200,7 @@ void main() {
   nt += bend * mix(0.45, 1.0, soft); if (metal > 0.5) { alb *= 1.0 + wear * 0.7; } else alb *= 1.0 + wear * 0.12;
   rim = wear;
 #endif
-  if (tint >= SILVERED) { alb = uPalette[tint]; nt = vec2(0.0); rough = tint == SILVERED ? 0.04 : 0.30; ao = pox = 1.0; } // a mirror from far away, see mirrors.ts, and its edge
+  if (tint == SILVERED || tint == SILVERED + 1) { alb = uPalette[tint]; nt = vec2(0.0); rough = tint == SILVERED ? 0.04 : 0.30; ao = pox = 1.0; } // a mirror from far away, see mirrors.ts, and its edge
   vec3 n = normalize(N * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + T * nt.x + B * nt.y);
 
   // damp ground at the waterline
@@ -215,6 +215,7 @@ void main() {
     else if (vGlow == 2) shine = FIRE * (0.35 + 6.0 * smoothstep(0.45, 0.8, vnoise(wp.xz * 9.0 + vec2(uTime * 0.25, 0.0)) * 0.6 + hgt * 0.5)) * fl;
     else if (vGlow == 3) shine = lampGlass(N.y > 0.5 ? vec2(0.0) : face * 2.0 - 1.0, hgt) * (0.7 + 0.3 * fl);
     else if (vGlow >= 16) shine = humming(alb, st, hgt, float(vGlow - 16) / 15.0);
+    else if (vGlow == 4) { alb = vec3(0.030, 0.036, 0.042); n = N; rough = 0.14; ao = 1.0; shine = FIRE * vExtra.r * (0.30 + 0.55 * h.w); } // a window far away: dark by day, and at night somebody is at home
     else if (vGlow == 5) { shine = magma(st, abs(N.y) < 0.5, hgt, alb, nt, rough); n = normalize(N * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + T * nt.x + B * nt.y); }
   }
   if (layer == L_CRYSTAL && vGlow != 3) {

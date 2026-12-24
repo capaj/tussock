@@ -75,6 +75,14 @@ function solidShape(v: number): Box[] {
   if (id === B.WHETSTONE) return [turn(px(1.6, 0, 3, 14.4, 15.8, 13), s & 3)];
   if (id === B.STILL) return [px(1, 0, 1, 15, 2, 15), px(4.6, 2, 4.6, 11.4, 15, 11.4)];
   if (id === B.CACTUS) return [px(2, 0, 2, 14, 16, 14)];
+  if (id === B.BELL) { const how = (s >> 2) & 3; return how === B.HANGS ? [px(3, 4, 3, 13, 16, 13)] : how === B.JUTS ? [turn(px(3, 4, 3, 13, 16, 13), s & 3), turn(px(5.4, 10, 0, 10.6, 16, 3), s & 3)] : [turn(px(0, 0, 4, 16, 16, 12), s & 3)]; }
+  if (id === B.LECTERN) return [px(1.4, 0, 1.4, 14.6, 2, 14.6), turn(px(4.4, 2, 4, 11.6, 11, 10.2), s & 3), turn(px(0.8, 11, 1.4, 15.2, 16, 14.4), s & 3)];
+  if (id === B.LOOM) return [turn(px(0, 0, 1, 16, 16, 14.6), s & 3)];
+  if (id === B.ARROW_BENCH) return [px(0, 0, 0, 16, 15, 16)];
+  if (id === B.TOOL_BENCH || id === B.MAP_TABLE) return [px(0, 0, 0, 16, 14, 16)];
+  if (id === B.STONE_SAW) return [px(0, 0, 0, 16, 9, 16), turn(px(7.4, 9, 2.8, 8.6, 15.2, 13.2), s & 3)];
+  if (id === B.CAULDRON) return [px(0.2, 0, 0.2, 15.8, 5, 15.8), px(0.2, 5, 0.2, 15.8, 15.6, 2.6), px(0.2, 5, 13.4, 15.8, 15.6, 15.8), px(0.2, 5, 2.6, 2.6, 15.6, 13.4), px(13.4, 5, 2.6, 15.8, 15.6, 13.4)];
+  if (id === B.CHIMNEY) return [px(1.4, 0, 1.4, 14.6, 4.4, 14.6), px(3.4, 4.4, 3.4, 12.6, 13.2, 12.6)];
   if (B.SLABS.includes(id)) return [s & 1 ? px(0, 8, 0, 16, 16, 16) : px(0, 0, 0, 16, 8, 16)];
   if (B.STAIRS.includes(id)) return s & 4 ? [px(0, 8, 0, 16, 16, 16), turn(px(0, 0, 0, 16, 8, 8), s & 3)] : [px(0, 0, 0, 16, 8, 16), turn(px(0, 8, 0, 16, 16, 8), s & 3)];
   return FULL;
@@ -317,8 +325,13 @@ export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, s
   let [mx, my, mz] = go(C, dy);
   const landing = dy < 0 && my !== dy;
   if (step > 0 && (m.onGround || landing) && (mx !== dx || mz !== dz)) {
-    const S = new Float64Array(A), [sx, sy, sz] = go(S, step), down = sweep(S, 1, -sy + Math.min(0, dy));
-    if (sx * sx + sz * sz > mx * mx + mz * mz + 1e-7) { mx = sx; mz = sz; my = sy + down; }
+    // as high as it can; and where a lintel is in the way, only as high as there is room for the head further on
+    C.set(A);
+    for (const [i, d] of [[0, dx], [2, dz]] as const) if (d > 0) C[i + 3]! += d; else C[i]! += d;
+    for (const up of [step, sweep(C, 1, step)]) {
+      const S = new Float64Array(A), [sx, sy, sz] = go(S, up), down = sweep(S, 1, -sy + Math.min(0, dy));
+      if (sx * sx + sz * sz > mx * mx + mz * mz + 1e-7) { mx = sx; mz = sz; my = sy + down; }
+    }
   }
   m.x += mx; m.y += my; m.z += mz;
   m.hitSide = Math.abs(mx - dx) > 1e-7 || Math.abs(mz - dz) > 1e-7;

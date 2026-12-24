@@ -25,7 +25,9 @@ const TRODDEN = new Set([B.TURF, B.DIRT, B.LITTER, B.SNOWTURF]);
 /** Slab id -> the full block two of them make. */
 const WHOLE = new Map(B.SLABS.map((id) => { const k = B.BLOCKS[id]!.key.replace('_slab', ''); return [id, (B.BY_KEY.get(`${k}_planks`) ?? B.BY_KEY.get(k))!.id]; }));
 /** Blocks that answer to a touch; holding the button down does not build against them. */
-const TOUCHY = new Set([B.WORKBENCH, ...B.KILNS, B.CRATE, B.BARREL, B.BED, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, ...[...B.DOORS, ...B.HATCHES, ...B.GATES].filter((id) => !B.LOCKED.has(id)), B.SIGN, B.RUNE_TABLE, B.ANVIL, B.WHETSTONE, B.STILL, B.CAKE, B.POT, B.COMPOSTER, B.MIRROR]);
+const TOUCHY = new Set([B.WORKBENCH, ...B.KILNS, B.CRATE, B.BARREL, B.BED, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, ...[...B.DOORS, ...B.HATCHES, ...B.GATES].filter((id) => !B.LOCKED.has(id)), B.SIGN, B.RUNE_TABLE, B.ANVIL, B.WHETSTONE, B.STILL, B.CAKE, B.POT, B.COMPOSTER, B.MIRROR, B.BELL, B.CAULDRON, B.CHIMNEY]);
+/** Workshops that turn towards whoever puts them down. */
+const DESKS = new Set([B.WORKBENCH, ...B.KILNS, B.CRATE, B.WHETSTONE, ...B.HOMES, B.LECTERN, B.LOOM, B.ARROW_BENCH, B.TOOL_BENCH, B.MAP_TABLE, B.STONE_SAW]);
 /** The side a direction points to most: +x -x +y -y +z -z. */
 const side = ([x, y, z]: readonly [number, number, number]) => (Math.abs(y) > Math.abs(x) && Math.abs(y) > Math.abs(z) ? (y > 0 ? 2 : 3) : SIDE_OF[heading(x, z)]!);
 /** What a creature eats out of a hand. Keeping the button down gives one after the other. */
@@ -394,6 +396,18 @@ export class Use {
         if (!was) { if (!p.creative) p.inv.spend(); } else if (!p.creative || !p.inv.slots.some((r) => r?.key === was)) { if (p.inv.add({ key: was, n: 1 })) g.toss({ key: was, n: 1 }); }
         return true;
       }
+      case B.BELL: g.world.set(x, y, z, B.swung(h.v)); g.audio.play('bell', x + 0.5, y + 0.6, z + 0.5, 1); return true;
+      case B.CHIMNEY: g.world.set(x, y, z, B.voxel(id, s ^ 1)); g.audio.play(s & 1 ? 'ember' : 'hiss', x + 0.5, y + 0.7, z + 0.5, 0.4); if (s & 1) g.fx.smoke(x + 0.5, y + 1, z + 0.5, 6); return true;
+      case B.CAULDRON: { // a bucket fills it, and so do three vials
+        const p = g.player, q = p.inv.held?.key, full = s >= B.FULL_POT, to = q === 'water_bucket' ? B.FULL_POT : q === 'water_vial' && !full ? s + 1 : q === 'bucket' && full ? 0 : q === 'vial' && s ? s - 1 : -1;
+        if (to < 0) return false;
+        if (to !== s) g.world.set(x, y, z, B.voxel(id, to));
+        g.audio.play(to > s ? 'pour' : 'scoop', x + 0.5, y + 0.8, z + 0.5, q === 'vial' || q === 'water_vial' ? 0.45 : 0.8);
+        g.fx.splash(x + 0.5, y + 0.95, z + 0.5, 0.2);
+        if (to === s) return true;
+        this.exchange(q === 'water_bucket' ? 'bucket' : q === 'water_vial' ? 'vial' : q === 'bucket' ? 'water_bucket' : 'water_vial');
+        return true;
+      }
       case B.CAKE: {
         const p = g.player;
         if (p.food >= 20 && !p.creative) return false;
@@ -553,10 +567,11 @@ export class Use {
     if (!g.sim.passable(there) || !g.world.loaded(x, z)) return false;
     const upper = face === 3 || (face !== 2 && h.fy > 0.5);
     let v = voxel;
-    if (B.TREE_TRUNKS.has(id)) v = B.voxel(id, face < 2 ? 1 : face > 3 ? 2 : 0);
+    if (B.TREE_TRUNKS.has(id) || id === B.HAY) v = B.voxel(id, face < 2 ? 1 : face > 3 ? 2 : 0);
     else if (whole !== undefined) v = B.voxel(id, upper ? 1 : 0);
     else if (B.STAIRS.includes(id)) v = B.voxel(id, toward | (upper ? 4 : 0));
-    else if (id === B.WORKBENCH || B.KILNS.has(id) || id === B.CRATE || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
+    else if (DESKS.has(id)) v = B.voxel(id, toward);
+    else if (id === B.BELL) { const f = FACES[face]!, arm = B.voxel(id, heading(f[0], f[2]) | (B.JUTS << 2)); v = face === 3 ? B.voxel(id, toward | (B.HANGS << 2)) : face !== 2 && g.sim.supported(x, y, z, arm) ? arm : B.voxel(id, toward); }
     else if (id === B.ANVIL) v = B.voxel(id, ((away + 1) & 3) | (voxel >> 8));
     else if (id === B.BARREL) v = B.voxel(id, side(look) ^ 1);
     else if (id === B.TORCH) { const f = FACES[face]!, side = B.voxel(id, 1 + heading(f[0], f[2])); v = face < 2 || face > 3 ? (g.sim.supported(x, y, z, side) ? side : id) : face === 2 ? id : -1; }
