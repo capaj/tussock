@@ -10,7 +10,7 @@ import type { CascadeView } from './shadows.ts';
 import { SHADOW_VP, SHINE, SURFACE } from './terrain.ts';
 import { inMirror, inSight } from './worldview.ts';
 
-const FLOATS = 36, ATTRS = ['aR0', 'aR1', 'aR2', 'aHalf', 'aUv', 'aTex', 'aColor', 'aAmb', 'aBounce'] as const;
+const FLOATS = 40, ATTRS = ['aR0', 'aR1', 'aR2', 'aHalf', 'aUv', 'aTex', 'aColor', 'aAmb', 'aBounce', 'aForm'] as const;
 
 /** Projection of things held in front of the camera. They keep their own field of view and a sliver of the depth range. */
 export const VIEW_PROJ = { value: new THREE.Vector2(1, 1) };
@@ -27,6 +27,7 @@ in vec4 aTex;    // six layers in two numbers, glow, flash
 in vec4 aColor;  // rgb, seed
 in vec4 aAmb;    // sky, warm, cool, 1 = seen in mirrors only
 in vec4 aBounce; // rgb, which moving thing it is
+in vec4 aForm;   // how wide the top is along x and z, sheen, how much its sides curve + 64 * (1 + the way the grain runs)
 #ifdef VIEW
 ${VIEW_GLSL}
 #endif
@@ -36,7 +37,7 @@ uniform mat4 uShadowVP;
 #ifdef ICON
 uniform mat4 uIcon;
 #endif
-out vec3 vLoc, vN, vT, vB, vCol, vAmb, vBounce; flat out int vF, vL, vGlow; flat out vec4 vHalf, vUv; flat out vec3 vMisc;
+out vec3 vLoc, vN, vT, vB, vCol, vAmb, vBounce; out vec2 vQ; flat out int vF, vL, vGlow; flat out vec4 vHalf, vUv, vForm; flat out vec3 vMisc;
 const vec2 QUAD[6] = vec2[6](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 vec3 turn(vec3 d) { return vec3(dot(aR0.xyz, d), dot(aR1.xyz, d), dot(aR2.xyz, d)); }
 void main() {
@@ -48,9 +49,9 @@ void main() {
 #define ELSEWHERE aAmb.w > 0.5 && uGlass < 0.5
 #endif
   if (ELSEWHERE) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-  int f = gl_VertexID / 6; vec2 q = QUAD[gl_VertexID - f * 6]; vec3 p = (NRM[f] + TNG[f] * q.x + BTG[f] * q.y) * aHalf.xyz; vec4 h = vec4(p, 1.0); vec3 w = vec3(dot(aR0, h), dot(aR1, h), dot(aR2, h));
+  int f = gl_VertexID / 6; vec2 q = QUAD[gl_VertexID - f * 6]; vec3 p = (NRM[f] + TNG[f] * q.x + BTG[f] * q.y) * aHalf.xyz; vec2 lean = aHalf.xz * (1.0 - aForm.xy) / (2.0 * aHalf.y); p.xz *= mix(vec2(1.0), aForm.xy, p.y / aHalf.y * 0.5 + 0.5); vQ = q; vForm = aForm; vec4 h = vec4(p, 1.0); vec3 w = vec3(dot(aR0, h), dot(aR1, h), dot(aR2, h));
   float pack = f < 3 ? aTex.x : aTex.y; int k = f < 3 ? f : f - 3; vL = int(mod(floor(pack / pow(64.0, float(k)) + 0.001), 64.0)); vF = f; vLoc = p; vHalf = aHalf; vUv = aUv; vCol = aColor.rgb; vAmb = aAmb.xyz; vBounce = aBounce.rgb; vGlow = int(aTex.z + 0.5); vMisc = vec3(aTex.w, aColor.a, aBounce.a);
-  vN = turn(NRM[f]); vT = turn(TNG[f]); vB = turn(BTG[f]);
+  vN = turn(f < 2 ? normalize(NRM[f] + vec3(0.0, lean.x, 0.0)) : f > 3 ? normalize(NRM[f] + vec3(0.0, lean.y, 0.0)) : NRM[f]); vT = turn(TNG[f]); vB = turn(BTG[f]);
 #if defined(VIEW)
   vN = viewToWorld(vN); vT = viewToWorld(vT); vB = viewToWorld(vB); gl_Position = projectView(w);
 #elif defined(SHADOW)
@@ -63,7 +64,7 @@ void main() {
 }`;
 
 const FS = SURFACE + SHINE + /* glsl */ `
-in vec3 vLoc, vN, vT, vB, vCol, vAmb, vBounce; flat in int vF, vL, vGlow; flat in vec4 vHalf, vUv; flat in vec3 vMisc;
+in vec3 vLoc, vN, vT, vB, vCol, vAmb, vBounce; in vec2 vQ; flat in int vF, vL, vGlow; flat in vec4 vHalf, vUv, vForm; flat in vec3 vMisc;
 #ifdef ICON
 out vec4 o;
 vec3 eyeward() { return vec3(0.0, 0.0, 1.0); }
@@ -73,11 +74,16 @@ vec3 eyeward() { vec2 q = gl_FragCoord.xy / uRes * 2.0 - 1.0; return -normalize(
 layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;
 #endif
 void main() {
-  vec3 T = TNG[vF], B = BTG[vF], c = vLoc + vUv.xyz; vec2 st = vec2(dot(c, T), dot(c, B)); bool turned = vUv.w < 0.0 && vF != 2 && vF != 3; if (turned) st = st.yx; vec4 info = uLayer[vL]; vec2 uv = vec2(st.x, -st.y) * info.x * abs(vUv.w) + vec2(vMisc.y, vMisc.y * 1.7);
+  vec3 T = TNG[vF], B = BTG[vF], c = vLoc + vUv.xyz; vec2 st = vec2(dot(c, T), dot(c, B)); int way = int(vForm.w / 64.0); float curve = vForm.w - float(way) * 64.0; bool turned = way > 0 ? abs(B[way - 1]) > 0.5 : vUv.w < 0.0 && vF != 2 && vF != 3; if (turned) st = st.yx; vec4 info = uLayer[vL]; vec2 uv = vec2(st.x, -st.y) * info.x * abs(vUv.w) + vec2(vMisc.y, vMisc.y * 1.7);
   vec4 A = texture(uMatA, vec3(uv, vL)), M = texture(uMatN, vec3(uv, vL)); vec3 alb = A.rgb; float rough = M.b, ao = M.a; vec2 nt = M.rg * 2.0 - 1.0; if (turned) nt = nt.yx; bool metal = info.w > 0.5; int cls = metal ? C_METAL : C_SOLID;
   if (vL == L_GRASS) { alb = turfTint(0.62, 0.55) * (0.35 + 0.9 * A.a) * mix(1.0, luma(alb) / 0.12, 0.5) * 1.25; rough = 0.85; }
-  if (vL >= L_LEAF0) cls = C_FOLIAGE; if (vL == L_SNOW) cls = C_SNOW; if (vL == L_ICE) rough *= 0.6; alb *= vCol;
-  vec2 half2 = vec2(dot(abs(T), vHalf.xyz), dot(abs(B), vHalf.xyz)), l = vec2(dot(vLoc, T), dot(vLoc, B)), e = half2 - abs(l); float r = vHalf.w; vec2 k = sat(1.0 - e / max(r, 1e-4)); nt += sign(l) * k * k * 1.1; float wear = max(k.x, k.y); alb *= 1.0 + wear * (metal ? 0.5 : 0.14);
+  if (vL >= L_LEAF0 && vL <= L_CLOTH) cls = C_FOLIAGE; if (vL == L_SNOW) cls = C_SNOW; if (vL == L_ICE) rough *= 0.6;
+  vec2 half2 = vec2(dot(abs(T), vHalf.xyz), dot(abs(B), vHalf.xyz)), l = vQ * half2, e = half2 - abs(l);
+  if (vGlow == 6) { alb = texture(uPics, vec3(vQ.x * 0.5 + 0.5, 0.5 - vQ.y * 0.5, vCol.r)).rgb; nt *= 0.4; rough = 0.5; ao = 1.0; }
+  else if (vL >= L_PAPER) { vec3 orn = texture(uMatA, vec3(uv * 2.0, L_RUG)).rgb; alb = printed(vL, vGlow - 8, alb, vCol * 0.72, st, vL >= L_RUG ? min(e.x, e.y) * 1.6 : 9.0, vec2(orn.r, orn.b)) * (0.80 + 0.35 * A.a); }
+  else finish(vL, vec4(vCol, vForm.z), A.a, alb, rough, nt, ao);
+  float r = vHalf.w; vec2 k = sat(1.0 - e / max(r, 1e-4)); if (curve > 0.0 && vF != 2 && vF != 3) { nt.x += sin(vQ.x * curve * 0.01745); k.x = 0.0; } nt += sign(l) * k * k * 1.1; float wear = max(k.x, k.y); if (r > 0.05) wear = 0.0; alb *= 1.0 + wear * (metal ? 0.5 : 0.14);
+  if (vGlow == 9) ao *= tufted(l * 4.0 + half2 * 4.0, nt);
   vec3 n = normalize(vN * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + vT * nt.x + vB * nt.y);
   alb = mix(alb, vec3(1.0), max(vMisc.x, 0.0)); vec3 glow = vec3(0.0);
   if (vMisc.x < 0.0) { // runes: a slow violet light wanders over it
@@ -85,7 +91,7 @@ void main() {
     glow = mix(vec3(0.20, 0.07, 0.95), vec3(0.62, 0.20, 1.10), 0.5 + 0.5 * sin(s * 2.0 + t)) * (0.05 + w * 0.42) * -vMisc.x;
   }
   if (vGlow > 0) { float fl = 0.85 + 0.15 * sin(uTime * 11.0); vec2 m = l / max(half2, vec2(1e-4));
-    if (vGlow == 1) { glow = burning(st, A.a, vF == 2 ? 1.0 : vF == 3 ? 0.0 : m.y * 0.5 + 0.5) * fl; alb *= 0.14; } else if (vGlow == 2) glow = FIRE * (0.35 + 5.0 * smoothstep(0.35, 0.8, A.a)) * fl; else if (vGlow == 3) glow = lampGlass(vF == 2 ? vec2(0.0) : m, A.a); else if (vGlow == 5) { glow = alb * (1.6 + 1.1 * sin(uTime * 4.0 + vMisc.y * 6.3) * sin(uTime * 2.3 + vMisc.y * 9.0)) + vec3(0.05, 0.07, 0.0); alb *= 0.6; } else if (vGlow >= 16) glow = humming(alb, st, A.a, float(vGlow - 16) / 15.0);
+    if (vGlow == 1) { glow = burning(st, A.a, vF == 2 ? 1.0 : vF == 3 ? 0.0 : m.y * 0.5 + 0.5) * fl; alb *= 0.14; } else if (vGlow == 2) glow = FIRE * (0.35 + 5.0 * smoothstep(0.35, 0.8, A.a)) * fl; else if (vGlow == 3) glow = curve > 0.0 ? lampGlass(vec2(1.05 - 1.05 * abs(dot(n, eyeward())), 0.0), 0.5) : lampGlass(vF == 2 ? vec2(0.0) : m, A.a); else if (vGlow == 7) glow = alb * vec3(5.0, 2.9, 1.25) * (0.35 + 0.8 * exp(-3.0 * (m.y + 0.15) * (m.y + 0.15))); else if (vGlow == 5) { glow = alb * (1.6 + 1.1 * sin(uTime * 4.0 + vMisc.y * 6.3) * sin(uTime * 2.3 + vMisc.y * 9.0)) + vec3(0.05, 0.07, 0.0); alb *= 0.6; } else if (vGlow >= 16) glow = humming(alb, st, A.a, float(vGlow - 16) / 15.0);
     else if (vGlow == 4) { vec3 w = eyeward(); glow = inside(uv, vec2(-dot(w, vT), dot(w, vB)), info.x, dFdx(uv), dFdy(uv)); glow = glow * glow * 2.0 * vCol + alb * wear * 0.8; alb *= 0.45; } }
   if (vGlow == 0 && vL == L_THRUM) glow = humming(alb, st, A.a, 0.30);
 #ifdef ICON
@@ -99,7 +105,7 @@ void main() {
 #else
   oPart = vMisc.z / 255.0;
 #endif
-  vec3 li = indirect(n, vAmb.x, vBounce, vAmb.y, vAmb.z) * alb * ao * (metal ? 0.10 : 1.0) + glow; oAlbedo = vec4(sqrt(sat(alb)), sat(vAmb.x * ao)); oNormal = packNR(n, rough, cls); oLight = li;
+  vec3 li = (metal ? gleam(n, eyeward(), rough, vAmb.x, vBounce, vAmb.y, vAmb.z) : indirect(n, vAmb.x, vBounce, vAmb.y, vAmb.z)) * alb * ao + glow; oAlbedo = vec4(sqrt(sat(alb)), sat(vAmb.x * ao)); oNormal = packNR(n, rough, cls); oLight = li;
 #endif
 }`;
 
@@ -139,11 +145,11 @@ class Batch {
 }
 
 /** A box prepared for drawing: centre, half extents and packed looks. */
-interface Ready { m: THREE.Matrix4; half: [number, number, number]; r: number; uv: [number, number, number, number]; t0: number; t1: number; glow: number; color: [number, number, number] }
+interface Ready { m: THREE.Matrix4; half: [number, number, number]; r: number; uv: [number, number, number, number]; t0: number; t1: number; glow: number; color: [number, number, number]; form: [number, number, number, number] }
 const prepared = new WeakMap<ItemBox[], Ready[]>();
 /** Sticks and handles are cut along one plank, so no joint shows. The scale fits a row of the texture. */
 const GRAIN = new Map([[mat('pine_planks'), 1.4], [mat('birch_planks'), 1.0]]);
-const euler = new THREE.Euler(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+const euler = new THREE.Euler(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), tmp = new THREE.Matrix4();
 function prepare(boxes: ItemBox[]): Ready[] {
   let out = prepared.get(boxes);
   if (out) return out;
@@ -151,7 +157,12 @@ function prepare(boxes: ItemBox[]): Ready[] {
     const half = [0, 1, 2].map((i) => Math.max(0.0005, (b.to[i]! - b.from[i]!) / 32)) as [number, number, number], at = [0, 1, 2].map((i) => (b.to[i]! + b.from[i]!) / 32) as [number, number, number];
     const t = typeof b.tex === 'number' ? Array<number>(6).fill(b.tex) : b.tex, m = new THREE.Matrix4(), grain = half[1] > 1.6 * Math.max(half[0], half[2]) && half[0] < 0.08 ? GRAIN.get(t[0]!) : undefined;
     m.compose(new THREE.Vector3(...at), quat.setFromEuler(euler.set(b.rot?.[0] ?? 0, b.rot?.[1] ?? 0, b.rot?.[2] ?? 0, 'XYZ')), one);
-    return { m, half, r: Math.min(0.045, Math.min(...half) * 0.5), uv: grain ? [0.5, at[1], 0.5, -grain] : [...at, b.scale ?? 1], t0: t[0]! + t[1]! * 64 + t[2]! * 4096, t1: t[3]! + t[4]! * 64 + t[5]! * 4096, glow: b.glow ?? 0, color: b.color ?? [1, 1, 1] };
+    if (b.frame) { const f = b.frame; m.premultiply(tmp.set(f[0]!, f[1]!, f[2]!, f[3]! / 16, f[4]!, f[5]!, f[6]!, f[7]! / 16, f[8]!, f[9]!, f[10]!, f[11]! / 16, 0, 0, 0, 1)); }
+    const cut = b.cut !== undefined, long = half[0] >= half[1] && half[0] >= half[2] ? 0 : half[1] >= half[2] ? 1 : 2, r = cut ? Math.min(Math.max(0.010, (b.soft ?? 0) * 0.0125), Math.min(...half) * 0.9) : Math.min(0.045, Math.min(...half) * 0.5);
+    return {
+      m, half, r, uv: cut ? [(b.cut! & 15) / 16, (b.cut! >> 4) / 16, ((b.cut! * 7) & 15) / 16, b.scale ?? 1] : grain ? [0.5, at[1], 0.5, -grain] : [...at, b.scale ?? 1], t0: t[0]! + t[1]! * 64 + t[2]! * 4096, t1: t[3]! + t[4]! * 64 + t[5]! * 4096, glow: b.glow ?? 0, color: b.color ?? [1, 1, 1],
+      form: [b.taper?.[0] ?? 1, b.taper?.[1] ?? 1, b.sheen ?? 0, Math.min(60, b.curve ?? 0) + (cut && (b.cut !== 255 || b.grain !== undefined) ? 64 * (1 + (b.grain ?? long)) : 0)],
+    };
   });
   prepared.set(boxes, out);
   return out;
@@ -159,6 +170,16 @@ function prepare(boxes: ItemBox[]): Ready[] {
 
 export interface BoxLook { flash?: number; seed?: number; shadow?: boolean; /** Casts a shadow and is seen in mirrors, but not by the camera. */ hidden?: boolean; /** Its number, see movers.ts. */ part?: number }
 const world = new THREE.Matrix4();
+
+/** The room that some boxes take up together, in blocks, once they have been turned. */
+export function extent(boxes: ItemBox[], turned?: THREE.Matrix4): THREE.Box3 {
+  const all = new THREE.Box3(), m = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (const { m: own, half } of prepare(boxes)) {
+    m.copy(own); if (turned) m.premultiply(turned);
+    for (let i = 0; i < 8; i++) all.expandByPoint(p.set(i & 1 ? half[0]! : -half[0]!, i & 2 ? half[1]! : -half[1]!, i & 4 ? half[2]! : -half[2]!).applyMatrix4(m));
+  }
+  return all;
+}
 
 /** Draws loose boxes: items on the ground and in the hand, debris, falling blocks, arrows. */
 export class BoxRenderer implements Layer {
@@ -196,6 +217,7 @@ export class BoxRenderer implements Layer {
     d[i + 24] = q.color[0]; d[i + 25] = q.color[1]; d[i + 26] = q.color[2]; d[i + 27] = look.seed ?? 0;
     d[i + 28] = l.sky; d[i + 29] = l.warm; d[i + 30] = l.cool; d[i + 31] = only;
     d[i + 32] = l.r; d[i + 33] = l.g; d[i + 34] = l.b; d[i + 35] = look.part ?? 0;
+    d[i + 36] = q.form[0]; d[i + 37] = q.form[1]; d[i + 38] = q.form[2]; d[i + 39] = q.form[3];
   }
 
   /** m maps block units (0..1 is one block) to the world. */

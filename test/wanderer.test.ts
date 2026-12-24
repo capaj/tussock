@@ -6,6 +6,7 @@ import type { BoxRenderer } from '../src/render/boxes.ts';
 import type { FurRenderer, PartLight, Skin } from '../src/render/fur.ts';
 import { itemModel, type ItemBox } from '../src/render/models.ts';
 import { Movers } from '../src/render/movers.ts';
+import { SORTS } from './sorts.ts';
 
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 const still: Act = { walked: 0, pace: 0, time: 0, headYaw: 0, headPitch: 0, speed: 0, sneak: 0, swim: 0, fly: 0, climb: 0, sit: 0, astride: 0, post: 0, crouch: 0, row: 0, y: 0, air: 0, swing: 0, draw: -1, eat: -1, item: null, sway: 0, greet: 0 };
@@ -86,7 +87,7 @@ describe('the player seen from outside', () => {
   });
   for (const side of ['item', 'aside'] as const) it(`holds any item close to the ${side === 'item' ? 'right' : 'left'} hand, in every pose`, () => {
     const poses: Partial<Act>[] = [{}, { swing: 0.4 }, { sneak: 1, pace: 0.4, walked: 3 }, { draw: 0.7 }, { eat: 0.3 }, { swim: 1, speed: 0.1 }, { fly: 1, speed: 0.5 }, { climb: 1, y: 3 }, { air: -0.8 }];
-    for (const key of ITEMS.keys()) for (const pose of poses) {
+    for (const key of SORTS) for (const pose of poses) {
       const { w } = draw({ ...pose, [side]: key, usesLeft: side === 'aside', swingsLeft: side === 'aside' }), seen: THREE.Matrix4[] = [], away = (v: THREE.Vector3) => { expect(v.distanceTo(side === 'item' ? w.hand : w.left), key).toBeLessThan(0.75); };
       const movers = new Movers(), boxes = { movers, add: (m: THREE.Matrix4, b: ItemBox[]) => { if (b.length) seen.push(m.clone()); } } as unknown as BoxRenderer, fur = { movers, add: (m: THREE.Matrix4) => { expect(finite(m), key).toBe(true); away(new THREE.Vector3().setFromMatrixPosition(m)); } } as unknown as FurRenderer;
       w.carry(boxes, fur, light, false);

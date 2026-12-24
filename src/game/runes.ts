@@ -1,5 +1,6 @@
 import { Rng } from '../core/math.ts';
 import * as B from '../world/blocks.ts';
+import { ID, PIECE, read as looks } from '../world/furniture.ts';
 import type { Slot, Stack } from './inventory.ts';
 import { GEAR, item, type ItemDef } from './items.ts';
 
@@ -148,12 +149,14 @@ export function offers(seed: number, key: string, shelves: number): (Offer | nul
 /** What such an offer makes of the thing. */
 export const engraved = (s: Stack, runes: ReadonlyMap<RuneKey, number>): Stack => inscribed({ ...s, key: s.key === 'book' ? 'rune_book' : s.key, n: 1 }, { ...read(s), runes });
 
-/** Bookshelves two blocks away, with nothing in between. */
+/** Does it hold enough books to be of any help? */
+const learned = (v: number) => (v & 255) === B.BOOKSHELF || ((v & 255) === ID.bookcase && looks(PIECE[v & 255]!, v >> 8).more >= 3);
+/** Bookshelves and well filled bookcases two blocks away, with nothing in between. */
 export function shelves(get: (x: number, y: number, z: number) => number, x: number, y: number, z: number): number {
   let n = 0;
   for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dz)) !== 2) continue;
-    for (const dy of [0, 1]) if ((get(x + dx, y + dy, z + dz) & 255) === B.BOOKSHELF && !B.SOLID[get(x + Math.trunc(dx / 2), y + dy, z + Math.trunc(dz / 2)) & 255]) n++;
+    for (const dy of [0, 1]) if (learned(get(x + dx, y + dy, z + dz)) && !B.SOLID[get(x + Math.trunc(dx / 2), y + dy, z + Math.trunc(dz / 2)) & 255]) n++;
   }
   return Math.min(15, n);
 }

@@ -21,6 +21,7 @@ Created in [T3 Code](https://t3.codes).
 | ![Honeybees at two hives](docs/bees.jpg) | ![Hens, a cock and chicks](docs/hens.jpg) |
 | ![Friends around a campfire](docs/together.jpg) | ![In front of a mirror with a torch in the hand](docs/mirror.jpg) |
 | ![A dragon on its ledge in the High Fells](docs/dragon.jpg) | ![Settlers in front of their house](docs/settlers.jpg) |
+| ![A living room with a fire, bookcases and a cat on the sofa](docs/salon.jpg) | ![A cat and two dogs in the seats they like best](docs/lounge.jpg) |
 
 All pictures are taken in the game at the Ultra setting.
 
@@ -39,10 +40,10 @@ npm run dev      # http://localhost:5173
 |---|---|
 | W A S D | walk |
 | Space | jump, swim up, climb; twice to fly in creative mode; on a horse: hold and let go to leap |
-| Shift | sneak, never step off an edge; get out of a boat or cart, get off an animal |
+| Shift | sneak, never step off an edge; get up from a seat, out of a boat or cart, off an animal |
 | W twice, Ctrl or R | sprint |
 | Left mouse | dig, attack; on an animal of your own: tell it to stay, or to come along again |
-| Right mouse | place, use, eat, stroke a dog or a cat, get in or on, tie a rope, draw the bow, hold up the shield |
+| Right mouse | place, use, eat, stroke a dog or a cat, sit down, get in or on, tie a rope, draw the bow, hold up the shield |
 | Middle mouse | pick the block in view |
 | 1 to 9, wheel | choose what to hold |
 | F | swap your hands; in the satchel: put what is under the pointer into the left one |
@@ -54,7 +55,8 @@ npm run dev      # http://localhost:5173
 | Esc | pause |
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them.
-- **Things:** 169 blocks, 402 items (every kind of potion counted), 228 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 229 blocks, 402 items (every kind of potion counted, furniture not), 230 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or a blast keg.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height.
 - **Creatures:** ninety kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
@@ -83,6 +85,32 @@ The slot to the left of the others is your left hand. A torch in it lights the w
 
 The left hand also acts, whenever the right one has nothing to do with a click of the right mouse button: it puts up the torch while you hold a pick, holds up a shield next to a blade, or eats. Arrows in it are shot first.
 
+### Furniture
+
+![A living room in the evening: a fire, a sofa with a cat on it, and bookcases up to the ceiling](docs/salon.jpg)
+
+Sixty pieces of furniture turn a house into a home, most of them in eight finishes from birch to ebony and in eight colours, many in several styles. They are made at a **joiner's bench**, which itself takes a bar of iron, three planks and two sticks at the workbench. It turns every piece around in front of you, lets you choose finish and colour, and says what that takes: mostly planks, wool and a little copper. In creative mode all of it lies under *Home*. It fits into houses that stand already.
+
+| | |
+|---|---|
+| ![A kitchen in the blossom wood, with cakes on the table](docs/kitchen.jpg) | ![A study at night, with a desk between bookcases](docs/study.jpg) |
+| ![A bedroom by the lake in the morning](docs/bedroom.jpg) | ![A bathroom at dusk](docs/bath.jpg) |
+| ![A hall with columns, a piano and a gramophone](docs/hall.jpg) | ![A cat and two dogs in the seats they like best](docs/lounge.jpg) |
+
+| | |
+|---|---|
+| Seats | Chairs, stools, benches, armchairs, sofas, poufs, and a rocking chair that rocks. A right click sits you down, and everybody else sees you sitting there. Several sofas side by side become one, around corners too |
+| Tables | Dining tables, coffee tables, writing desks, nightstands. Side by side they become one as well, and a carpet used on one is a tablecloth |
+| Storage | Cabinets, drawers, wardrobes, wall cupboards. A bookcase shows as many books as you have put in. Shelves, glass cabinets, plates and frames show the things themselves, whatever you put there |
+| Kitchen and bath | Counters that join into one worktop, a sink with running water, a cooker, an icebox. A bathtub to lie in, a washbasin, a privy, towels |
+| Lamps | Twenty-seven kinds for table, floor, wall and ceiling, from a candle to a chandelier. A click switches them on and off |
+| Beds and textiles | Beds, two side by side make a wide one. Curtains to draw. Rugs that become one with a border around it, and furniture stands on them. Baskets for dogs and cats |
+| Pictures | Thirty-two, most of them painted from places in this world. Hang the same one several times and it becomes one large picture, up to four by four |
+| Decoration | Vases for the flowers you pick, eight house plants, clocks that show the time, fireplaces, an aquarium with fish, folding screens, columns, a globe, a tea set. A gramophone has four records, and a piano sounds the key you point at. Next to each other, pianos get more octaves |
+| Walls and floors | Wallpaper in four patterns, paint, tiles, panelling, parquet and marble go on top of the blocks that are there. A click covers one side of a block, and the whole wall or floor if you sneak. Shears take it off again |
+
+Whatever you break drops, with all that was in it or on it.
+
 ### Creatures
 
 ![A dragon on its ledge in the High Fells](docs/dragon.jpg)
@@ -95,11 +123,13 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 | ![Ember herons on magma, a kindler and two brocks](docs/depths.jpg) | ![Reef fish, a pufferfish, a turtle, a nautilus and dolphins](docs/sea.jpg) |
 | ![Pandas with their reed](docs/pandas.jpg) | ![Goats and llamas high up](docs/goats.jpg) |
 | ![A pedlar with two pack llamas](docs/pedlar.jpg) | ![The barrow king rises next to a campfire](docs/king.jpg) |
+| ![Sporebrows and frogs in the marsh](docs/marsh.jpg) | ![A camel with its calf](docs/camels.jpg) |
 
 **An open door lets everybody in, a closed one holds them out**, friend and enemy alike, and gates do the same. Stout ones like horses and spiders draw in their sides on the way through. Only what is taller than the doorway stays outside, like an iron golem or a camel. Settlers and pedlars are the only ones who open doors themselves, and they close them again. An animal of your own comes in after you, and waits outside while the door is closed.
 
-**Your own animals stay where you tell them to.** That takes a left click on them, from up to six metres away, and another one lets them come along again. It works for dogs, cats, parrots, horses, donkeys, mules, llamas and nautiluses, whatever you hold in your hand, and never hurts them: in a fight, the blow goes past them. A dog or a cat that is told to stay looks for something soft within six blocks and settles there: a bed, wool, a rug, or a sofa, which is what they take wooden stairs for that lead nowhere. If there is nothing of the kind, it sits down on the spot. On a phone, tap the animal and choose.
-| ![Sporebrows and frogs in the marsh](docs/marsh.jpg) | ![A camel with its calf](docs/camels.jpg) |
+**Your own animals stay where you tell them to.** That takes a left click on them, from up to six metres away, and another one lets them come along again. It works for dogs, cats, parrots, horses, donkeys, mules, llamas and nautiluses, whatever you hold in your hand, and never hurts them: in a fight, the blow goes past them. A dog or a cat that is told to stay looks for something soft within seven blocks and lies down there: its basket, a sofa, an armchair, a bed, wool, a rug, or wooden stairs that lead nowhere, which many a sofa is built from. If there is nothing of the kind, it sits down on the spot. On a phone, tap the animal and choose.
+
+Now and then they take a nap without being told: in their basket or on a rug before the fire. Cats do so wherever they please.
 
 **By day, on land**
 
@@ -304,12 +334,14 @@ The Auto setting starts from what the graphics chip can do. When the frame rate 
 TypeScript and [three.js](https://threejs.org) with a renderer of its own on top (`src/render`):
 
 - **Grass, leaves and plants** are generated on the graphics card, blade by blade. They sway in gusts that travel over the land and part around creatures.
-- **Blocks** use 55 materials with colour, normals, height and roughness. Near surfaces have real depth (parallax).
+- **Blocks** use 63 materials with colour, normals, height and roughness. Near surfaces have real depth (parallax).
 - **Light** comes from a physical sky, shadow maps in four cascades, bounced light baked per voxel in workers, ambient occlusion, light shafts and torch light that floods through the world. The blue of crystals is kept apart from it and colours whoever stands next to them.
 - **Water** has waves, refraction, reflections, depth colour and caustics.
 - **Clouds** are real volumes: blocky puffs with soft edges that drift with the wind, let the sun through and cast shadows on the land.
 - **Mirrors:** the world is drawn a second time from behind the glass, only what can be seen through its frame, with the same grass, fur, water and light (`src/render/mirrors.ts`). On a Radeon RX 9070 XT that takes 0.6 to 0.8 ms. Two at a time are live at High and Ultra, one below that, and from far away they show plain silver.
 - **People** are put together from boxes like everything that lives here (`src/entity/clothes.ts`). Hair, beards, straw and fleece are the same strands as the animals' coats, and skirts and coats give way to the legs. A look is twelve small numbers, so it travels in one short message.
+- **Furniture** is sawn, planed, turned, bent and upholstered in code (`src/world/joinery.ts`, `src/world/pieces`) and becomes part of the same mesh as the walls around it, with their light. Every piece looks at its neighbours, which is how two sofas become one. People, animals and the things on a shelf take their light from what windows, lamps and walls send to the spot where they are (`src/world/shade.ts`).
+- **Pictures** were photographed in the game and painted over by a program, from the broad brush to the fine one, down to the ridges that the bristles leave (`tools/painter.mjs`).
 - **Birds and insects** have wings drawn feather by feather, or with the markings of real butterflies. The server only announces what one is about to do, and every computer works out the same flight from that, so dozens of them cost next to no traffic.
 - **Horses** choose their gait by their speed. A hoof stays on the spot where it came down until it is lifted again, and shoulder, knee and fetlock bend as that requires. Its sound and the dust come at the moment it lands (`src/entity/gait.ts`).
 - **Sharp in motion:** every picture is refined with the ones before it. Each limb, tool and loose block has a number in a buffer of its own that tells where it was one picture ago, so moving legs and coats stay as clear as the land around them (`src/render/movers.ts`).
@@ -345,6 +377,7 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `npm run shot -- out.png "play=creative&seed=7&time=0.4"` | a screenshot |
 | `node tools/crowd.ts localhost:4270 32 30` | sends simulated players to a server and measures it |
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
+| `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
 
 The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
 

@@ -2,12 +2,13 @@ import { Vector3, Vector4 } from 'three';
 import { clamp, damp, smoothstep } from '../core/math.ts';
 import { Ride, Steed, perchOf, type RideSave } from '../entity/rides.ts';
 import type { Post } from '../entity/tethers.ts';
+import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
 import { Aviary } from '../entity/aviary.ts';
 import type { DropSave } from '../entity/things.ts';
 import { Mobs, costs, filled, type Extra, type Mob } from '../entity/mobs.ts';
 import { SPECIES } from '../entity/species.ts';
-import { entityLight } from '../entity/body.ts';
+import { lightOn } from '../entity/body.ts';
 import { Figure } from '../entity/figure.ts';
 import type { Look } from '../entity/look.ts';
 import type { Sound } from '../audio/audio.ts';
@@ -29,6 +30,7 @@ import type { World } from '../world/world.ts';
 import { Fitting } from './fitting.ts';
 import type { Stack } from './inventory.ts';
 import { GLOW, ITEMS, hatches } from './items.ts';
+import { HIP, type Cell } from './furnish.ts';
 import { ease, fluidLevel, free, type Mover } from './physics.ts';
 import { drawRopes } from './ropes.ts';
 import { runic } from './runes.ts';
@@ -60,6 +62,7 @@ export interface GameSave {
   rides?: RideSave[];
   ropes?: number[][];
   slept?: [string, number][];
+  laid?: [number, number[]][];
   stats: Stats;
 }
 
@@ -104,6 +107,8 @@ export class Game extends Stage {
   private bearing: { of: Ride; yaw: number } | null = null;
   /** What is written on signs and lies over campfires. */
   private readonly script: Script;
+  /** What goes on in houses by itself. */
+  private readonly parlour: Parlour;
   /** Birds and insects, seen and heard. */
   private readonly aviary: Aviary;
   private yawLast = 0;
@@ -115,6 +120,8 @@ export class Game extends Stage {
   private gloom = 0;
   private torch = 0;
   private quake = 0;
+  /** How far the picture still is from where the player has just sat down or got up. */
+  private readonly slip = new Vector3();
   private wasWet = false;
   /** Moves the camera instead of the player, e.g. behind the title. */
   camera: ((now: number, dt: number) => void) | null = null;
@@ -135,16 +142,18 @@ export class Game extends Stage {
     this.people = [this.player];
     this.use = new Use(this);
     this.script = new Script(this);
+    this.parlour = new Parlour(this, engine.fx, audio);
     this.aviary = new Aviary(world, audio);
     this.figure = new Figure(link?.look);
     if (link) { this.mobs = new EchoMobs(this, link); this.things = new EchoThings(this, link); this.rides = new EchoRides(this, link); this.tethers = new EchoTethers(this); this.flock = new EchoFlock(this); }
     world.onBlock = (x, y, z, now, before) => { if (link) link.changed(x, y, z, now, before); else this.sim.changed(x, y, z, now, before); engine.touchShadows(); };
+    if (!link) world.onTorn = (x, y, z, side, v) => this.torn(x, y, z, side, v);
     world.onChunk = (c) => { this.mobs.arrive(c); if (!link) this.sim.arrive(c); };
     engine.view.onDrop = (c) => this.mobs.leave(c);
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
-    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) wanderer.carry(engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
+    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) wanderer.carry(engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
     engine.cords.collect.push((f) => { drawRopes(this, f, engine.cords, this.acc, (who) => this.handOf(who)); const { cast } = this.use; if (cast.out && this.embodied) engine.cords.rope(-1, cast.tip, cast.end, cast.slack, LINE); });
     engine.onFrame = (f) => this.onFrame(f);
   }
@@ -299,9 +308,11 @@ export class Game extends Stage {
       for (this.acc += Math.min(dt, 0.1) * 20; this.acc >= 1; this.acc--) { this.tick++; this.flock.tick(); }
       this.clock = clock;
     }
+    this.parlour.rock(dt, now, [...(this.player.seat ? [this.player.seat.cell] : []), ...(this.link?.peers.chairs(this.get) ?? [])]);
     this.view(dt, now);
-    if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list); peers.shine(now, eye, this.fx.brands); }
+    if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list, this.get, (c, t) => this.parlour.rocks(c, t)); peers.shine(now, eye, this.fx.brands); }
     this.blaze(now);
+    this.parlour.shine(now, this.engine.cam.pos);
     this.engine.sky.setTime(this.moment ?? this.day);
     this.engine.render(this.still && !this.camera ? 0 : dt, now);
   }
@@ -372,7 +383,9 @@ export class Game extends Stage {
     const { ride: seat } = p, ride = seat instanceof Ride ? seat : null, perch = seat instanceof Steed ? perchOf(seat.mob, this.acc, now) : null, bearing = ride ? ride.yawPrev + (ride.yaw - ride.yawPrev) * a : 0;
     if (ride && this.bearing?.of === ride) p.yaw += bearing - this.bearing.yaw;
     this.bearing = ride ? { of: ride, yaw: bearing } : null;
-    const x = b.px + (b.x - b.px) * a, y = b.py + (b.y - b.py) * a, z = b.pz + (b.z - b.pz) * a, eye = p.eyePrev + (p.eye - p.eyePrev) * a;
+    const { slip } = this, { seat: chair } = p;
+    slip.multiplyScalar(Math.exp(-13 * dt));
+    const x = b.px + (b.x - b.px) * a + slip.x, y = b.py + (b.y - b.py) * a + slip.y, z = b.pz + (b.z - b.pz) * a + slip.z, eye = p.eyePrev + (p.eye - p.eyePrev) * a;
     const pace = this.bobbing ? p.pacePrev + (p.pace - p.pacePrev) * a : 0, walked = p.walkedPrev + (p.walked - p.walkedPrev) * a, w = walked * 2.05;
     this.quake = damp(this.quake, 0, 5, dt);
     const shake = this.quake * Math.sin(now * 61) * 0.03;
@@ -385,11 +398,13 @@ export class Game extends Stage {
     if (p.dead) { this.lean = damp(this.lean, 0.9, 3, dt); cam.pos.y = y + Math.max(0.35, eye - this.lean * 1.3); } else this.lean = 0;
     cam.roll = Math.sin(w) * pace * 0.0042 + hurt + this.lean * 0.7 + shake * 0.6;
     cam.shift = 0;
+    const rocks = chair && this.parlour.rocks(chair.cell, now);
+    if (rocks && this.bobbing) { cam.pos.applyMatrix4(rocks); cam.pitch = clamp(cam.pitch - 0.35 * this.parlour.leans(chair.cell, now) * Math.cos(p.yaw + Math.PI - (chair.turn ?? 0)), -1.5707, 1.5707); }
     if (this.asleep) { cam.pos.y = y + 0.72; cam.roll = 0; cam.pitch = 0.35; }
     const s = this.use, wet = b.wet > 0.7 && !b.onGround && !p.flying, { model } = this;
     if (model) { model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
-      x, y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye,
-      swimming: wet, sitting: !!seat, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
+      x, y: chair ? chair.y - HIP + slip.y : y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye: chair ? 1.62 : eye,
+      swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
       swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : -1, pets: s.petting > 0,
     }, this.embodied);
     if (!model && this.outside) this.stepBack(dt, x, y + eye, z);
@@ -424,7 +439,7 @@ export class Game extends Stage {
     G.uOwl.value = damp(G.uOwl.value, owl && (owl.left > 200 || owl.left % 20 < 12) ? 1 : 0, 6, dt); // it flickers before it ends
     // the hands
     const k = Math.max(dt, 0.004), swing = s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0;
-    entityLight(l, this.handLight);
+    lightOn(this.world, x, y + eye, z, this.handLight);
     this.handLight.warm = Math.min(1, Math.max(this.handLight.warm, T * 0.3));
     this.hands.forEach((h, i) => {
       const it = i ? p.inv.off : p.inv.main, busy = s.left === (i === 1);
@@ -486,7 +501,7 @@ export class Game extends Stage {
   private drawSelf() {
     const p = this.player, spot = this.model?.spot, b = spot ?? p.body;
     if (!this.embodied && !(spot && this.camera)) return;
-    entityLight(this.world.lightAt(Math.floor(b.x), Math.floor(b.y + 1), Math.floor(b.z)), this.bodyLight);
+    lightOn(this.world, b.x, b.y + 1, b.z, this.bodyLight);
     if (spot) this.model!.fill(this.bodyLight);
     // armour would hide what somebody chooses to wear
     this.figure.wanderer.draw(this.engine.fur, spot ? NOTHING : p.inv.armor.map((s) => s?.key ?? null), this.bodyLight, p.hurtTime > 0 || p.dead ? 0.85 : 0, !spot && !this.outside);
@@ -594,6 +609,29 @@ export class Game extends Stage {
     this.link.send(['hang', x, y, z, key]);
     return true;
   }
+  /** Puts paper, paint or tiles on a side of a block, or a rug under furniture, and takes them off again with 0. `paid`: with what the player has with them. */
+  lay([x, y, z]: Cell, side: number, v: number, paid: boolean) {
+    const before = this.world.laidAt(x, y, z, side);
+    if (!this.world.cover(x, y, z, side, v)) return;
+    this.link?.send(['lay', x, y, z, side, v, before, paid && !this.player.creative]);
+    this.engine.touchShadows();
+  }
+  /** Puts one of something on show, on a plate, a shelf or the wall, or takes it off again with null. */
+  exhibit(x: number, y: number, z: number, i: number, s: Stack | null): boolean {
+    const p = this.player;
+    if (this.link) this.link.send(['show', x, y, z, i, s && [s.key, 1, s.wear ?? 0, s.lore ?? '']]);
+    else {
+      const was = this.sim.exhibit(x, y, z, i, s);
+      if (was === undefined) return false;
+      if (was && !p.creative && p.inv.wouldLeave(was)) this.toss(was); else if (was && !p.creative) p.inv.add(was);
+    }
+    if (s && !p.creative) p.inv.spend();
+    return true;
+  }
+  /** Does somebody else sit there? */
+  taken([x, y, z]: Cell): boolean { for (const q of this.link?.peers.all.values() ?? []) if (q.now.sits && !q.dead && Math.floor(q.body.x) === x && Math.floor(q.body.z) === z && Math.abs(q.body.y - y) < 0.5) return true; return false; }
+  /** The player is somewhere else from one moment to the next, but only by a step: the picture follows them there. */
+  glide(x: number, y: number, z: number) { this.slip.set(x, y, z); }
   /** Writes on a sign. */
   write(x: number, y: number, z: number, text: string) {
     if ((this.get(x, y, z) & 255) !== B.SIGN) return;
@@ -694,8 +732,8 @@ export class Game extends Stage {
   }
   /** Standing room next to a bed, if the bed is still there. */
   private beside([x, y, z]: [number, number, number]): [number, number, number] | null {
-    if (this.world.loaded(x, z) && (this.get(x, y, z) & 255) !== B.BED) return null;
-    for (let r = 1; r <= 3; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) for (const dy of [0, 1, -1]) if (B.SOLID[this.get(x + dx, y + dy - 1, z + dz) & 255] && (this.get(x + dx, y + dy, z + dz) & 255) !== B.BED && free(this.get, x + dx + 0.5, y + dy, z + dz + 0.5, 0.6, 1.8)) return [x + dx + 0.5, y + dy, z + dz + 0.5];
+    if (this.world.loaded(x, z) && !B.BEDS.has(this.get(x, y, z) & 255)) return null;
+    for (let r = 1; r <= 3; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) for (const dy of [0, 1, -1]) if (B.SOLID[this.get(x + dx, y + dy - 1, z + dz) & 255] && !B.BEDS.has(this.get(x + dx, y + dy, z + dz) & 255) && free(this.get, x + dx + 0.5, y + dy, z + dz + 0.5, 0.6, 1.8)) return [x + dx + 0.5, y + dy, z + dz + 0.5];
     return this.world.loaded(x, z) ? null : [x + 0.5, y + 0.6, z + 0.5];
   }
 
@@ -723,7 +761,7 @@ export class Game extends Stage {
 
   save(): GameSave {
     const p = this.player;
-    return { clock: this.clock, days: this.days, mode: p.mode, peaceful: this.peaceful, spawn: [...p.spawn, this.facing], player: p.save(this.ui.holding()), sim: this.sim.save(), mobs: this.mobs.save(), drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), slept: [...this.slept], stats: this.stats };
+    return { clock: this.clock, days: this.days, mode: p.mode, peaceful: this.peaceful, spawn: [...p.spawn, this.facing], player: p.save(this.ui.holding()), sim: this.sim.save(), mobs: this.mobs.save(), drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), laid: this.world.laidOut(), slept: [...this.slept], stats: this.stats };
   }
   restore(s: GameSave) {
     const p = this.player;
@@ -732,6 +770,7 @@ export class Game extends Stage {
     p.spawn = [s.spawn[0], s.spawn[1], s.spawn[2]];
     this.facing = s.spawn[3];
     p.restore(s.player);
+    this.world.layOut(s.laid ?? []);
     this.sim.restore(s.sim);
     this.mobs.restore(s.mobs);
     this.things.restore(s.drops);

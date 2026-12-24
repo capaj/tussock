@@ -1,9 +1,11 @@
 import * as B from '../world/blocks.ts';
 import type { ToolKind } from '../world/blocks.ts';
+import { COVERINGS, COVERS } from '../world/covers.ts';
+import * as F from '../world/furniture.ts';
 import { SPECIES, type MobKey } from '../entity/species.ts';
 import { BREWS, EFFECT, brewName, type Dose } from './potions.ts';
 
-export type Tab = 'build' | 'nature' | 'works' | 'gear' | 'food' | 'brews' | 'goods' | 'beasts';
+export type Tab = 'build' | 'home' | 'nature' | 'works' | 'gear' | 'food' | 'brews' | 'goods' | 'beasts';
 export interface ToolInfo { kind: ToolKind | 'bow' | 'steel' | 'rod' | 'shield'; tier: number; speed: number; damage: number; /** Attacks per second. */ rate: number; uses: number }
 export interface ItemDef {
   key: string;
@@ -12,6 +14,8 @@ export interface ItemDef {
   tab: Tab;
   /** What it becomes when placed; orientation is added by the placement code. */
   voxel?: number;
+  /** What it puts on a side of a block, see covers.ts. */
+  cover?: number;
   tool?: ToolInfo;
   food?: { hunger: number; saturation: number; leaves?: string };
   /** Can be had on a full stomach too. */
@@ -65,7 +69,7 @@ const ALSO: Record<string, string> = {
   mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
 for (const b of B.BLOCKS) {
-  if (HIDDEN.has(b.id)) continue;
+  if (HIDDEN.has(b.id) || F.PIECE[b.id]) continue;
   const wood = b.key.endsWith('_log') || b.key.endsWith('_planks');
   add(b.key, b.name, b.leaves || B.TREE_TRUNKS.has(b.id) || NATURE.has(b.id) ? 'nature' : WORKS.has(b.id) ? 'works' : 'build', { voxel: b.leaves ? B.voxel(b.id, 1) : b.id, fuel: wood ? 15 : FUEL[b.key], hint: HINTS[b.key], also: ALSO[b.key], stack: b.id === B.BED ? 1 : 64 });
 }
@@ -74,6 +78,16 @@ B.DYES.forEach(([k, n], i) => add(`carpet_${k}`, `${n} Carpet`, 'build', { voxel
 B.FLOWERS.forEach((n, i) => add(`flower_${i}`, n, 'nature', { voxel: B.voxel(B.FLOWER, i) }));
 B.SAPLING_KINDS.forEach((k, i) => add(`${k}_sapling`, `${k[0]!.toUpperCase()}${k.slice(1)} Sapling`, 'nature', { voxel: B.voxel(B.SAPLING, i), fuel: 5 }));
 add('seeds', 'Wheat Seeds', 'nature', { voxel: B.WHEAT, hint: 'Sow on tilled soil near water, or feed hens with them' });
+
+// ------------------------------------------------------------------ furniture, and what one puts on walls and floors
+
+for (const p of F.PIECES) {
+  if (!p.hint) continue; // the far half of a bed
+  const burns = (p.sound ?? 'wood') === 'wood' && p.cost.some(([k]) => k === 'planks');
+  for (const { key, name, look } of F.variants(p)) add(key, name, p.cost.length ? 'home' : 'build', { voxel: B.voxel(F.ID[p.key]!, F.fresh(p, look)), hint: p.hint, also: p.also, fuel: burns || !p.cost.length ? 15 : undefined });
+}
+COVERS.forEach((c, i) => { if (c) add(c.key, c.name, 'home', { cover: i, hint: COVERINGS[c.kind].hint, also: COVERINGS[c.kind].also }); });
+add('paintbrush', 'Paintbrush', 'gear', { stack: 1, hint: 'Use it on furniture, wool or a papered wall for the next colour, and while sneaking for the next kind of wood', also: 'dye colour color paint recolor decorate' });
 
 // ------------------------------------------------------------------ materials
 
@@ -374,6 +388,8 @@ shaped('comb_block', 1, ['CC', 'CC'], { C: 'honeycomb' });
 shaped('glass_pane', 16, ['GGG', 'GGG'], { G: 'glass' });
 shaped('iron_bars', 16, ['III', 'III'], { I: 'iron_ingot' });
 shaped('mirror', 1, ['PGP', 'PGP', 'PCP'], { P: '#planks', G: 'glass', C: 'copper_ingot' });
+shaped('joiners_bench', 1, [' I ', 'PPP', 'S S'], { I: 'iron_ingot', P: '#planks', S: 'stick' });
+shaped('paintbrush', 1, ['W', 'C', 'S'], { W: '#wool', C: 'copper_ingot', S: 'stick' });
 shaped('sign', 3, ['PPP', 'PPP', ' S '], { P: '#planks', S: 'stick' });
 shaped('paper', 3, ['RRR'], { R: 'reed' });
 mix('book', 1, ['paper', 'paper', 'paper', 'hide']);
@@ -476,10 +492,10 @@ export const roasts = (key: string) => key === 'egg' || (key.startsWith('raw_') 
 export const SKULL = 'soot_skull';
 /** Does it hang over a campfire? */
 export const hangs = (key: string) => roasts(key) || key === SKULL;
-/** What comes out of one of the kilns: a forge takes only ore, a smokehouse only food. */
+/** What comes out of one of the kilns: a forge takes only ore, a smokehouse and a kitchen stove only food. */
 export function bakes(id: number, key: string): string | null {
   const out = smelted(key);
-  if (!out || (id === B.FORGE && !/^raw_(copper|iron)$|_ore$/.test(key)) || (id === B.SMOKER && !roasts(key))) return null;
+  if (!out || (id === B.FORGE && !/^raw_(copper|iron)$|_ore$/.test(key)) || ((id === B.SMOKER || id === B.STOVE) && !roasts(key))) return null;
   return out;
 }
 /** Experience in one piece of what comes out of the fire. */

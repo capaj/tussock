@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { mat } from '../src/data/materials.ts';
 import * as B from '../src/world/blocks.ts';
+import { ASIDE, COVERS, coverOf } from '../src/world/covers.ts';
+import { ID, ORDER, PIECE, fresh, pieceOf } from '../src/world/furniture.ts';
 import { CS, cidx, generateChunk, type GenResult } from '../src/world/gen/generate.ts';
 import { BIOME_NAMES, Terrain, WORLD_H, newColumn } from '../src/world/gen/terrain.ts';
 import { PAD, PW, floodLight } from '../src/world/light.ts';
 import { lightChunk, meshChunk } from '../src/world/mesher.ts';
+import { Shades } from '../src/world/shade.ts';
 import { packVolume } from '../src/world/volume.ts';
 
 const terrain = new Terrain(7), made = new Map<string, GenResult>();
@@ -131,13 +135,27 @@ describe('light for whatever moves', () => {
     expect(blue).toMatchObject({ sky: 0, warm: 0 }); expect(blue.cool).toBeGreaterThan(8);
     expect(odd.cool).toBe(blue.cool - 1); // two places share a byte
   });
+  it('is as much of the sky as one sees from there, and has the colour of the walls', () => {
+    const room = (wall: number, open: boolean) => {
+      const blocks = volume((set) => { ground(set); for (let z = 4; z <= 12; z++) for (let x = 4; x <= 12; x++) for (let y = 1; y <= 5; y++) if (x === 4 || x === 12 || z === 4 || z === 12 || y === 5) set(x, floorY + y, z, open && z === 12 && x > 5 && x < 11 && y > 1 && y < 5 ? B.GLASS : wall); });
+      const m = lightChunk({ blocks, H }), get = (x: number, y: number, z: number) => (y < 0 || y >= H ? 0 : blocks[((z + PAD) * PW + x + PAD) * H + y]!);
+      return new Shades({ get, lightAt: (x, y, z) => { if (y >= m.H) return { sky: 15, block: 0 }; const l = m.light[(((z & 31) << 5) | (x & 31)) * m.H + y]!; return { sky: l >> 4, block: l & 15 }; } });
+    };
+    const red = B.voxel(B.WOOL, 3), shut = room(red, false).at(8, floorY + 2, 8), lit = room(red, true), near = lit.at(8, floorY + 2, 11), far = lit.at(8, floorY + 2, 5), out = lit.at(24, floorY + 2, 24);
+    expect([shut.sky, shut.r, shut.g, shut.b]).toEqual([0, 0, 0, 0]);
+    expect(out.sky).toBeGreaterThan(0.85);
+    expect(near.sky).toBeGreaterThan(far.sky); expect(far.sky).toBeGreaterThan(0.01); expect(near.sky).toBeLessThan(out.sky * 0.7);
+    const wood = room(B.OAK_PLANKS, true).at(8, floorY + 2, 9), stone = room(B.BASALT, true).at(8, floorY + 2, 9);
+    expect(wood.r / wood.b).toBeGreaterThan(stone.r / stone.b * 1.1); // warm wood all around
+    expect(wood.r).toBeGreaterThan(stone.r); // and a dark cellar
+  });
   it('costs nothing extra where no crystal shines', () => {
     expect(read((set) => { cave(set); set(5, floorY + 1, 5, B.TORCH); }).m.cool).toBeNull();
   });
 });
 
 describe('meshes', () => {
-  const build = (put: (set: (x: number, y: number, z: number, v: number) => void) => void) => meshChunk({ blocks: volume(put), H, cx: 0, cz: 0, climate: new Uint8Array(CS * CS), seed: 1 });
+  const build = (put: (set: (x: number, y: number, z: number, v: number) => void) => void, laid?: number[]) => meshChunk({ blocks: volume(put), H, cx: 0, cz: 0, climate: new Uint8Array(CS * CS), seed: 1, laid: laid && Int32Array.from(laid) });
   it('contain only faces that can be seen', () => {
     expect(build((set) => set(5, 10, 5, B.STONE)).solid.quads).toBe(6);
     expect(build((set) => { set(5, 10, 5, B.STONE); set(6, 10, 5, B.STONE); }).solid.quads).toBe(10);
@@ -146,6 +164,29 @@ describe('meshes', () => {
   it('grow blades on turf, but not under another block', () => {
     expect(build((set) => set(5, 10, 5, B.TURF)).grass.data.length).toBe(4);
     expect(build((set) => { set(5, 10, 5, B.TURF); set(5, 11, 5, B.STONE); }).grass.data.length).toBe(0);
+  });
+  it('show paper only on the side on which it hangs, and no grass grows through tiles', () => {
+    const paper = coverOf('wallpaper_damask_teal'), tiles = coverOf('tiles_plain_white'), sides = (m: ReturnType<typeof build>, tex: number) => new Set([...Array(m.solid.quads).keys()].map((q) => m.solid.face[q * 4]!).filter((f) => (f & 255) === tex).map((f) => (f >>> 24) & 7));
+    const block = (set: (x: number, y: number, z: number, v: number) => void) => set(5, 10, 5, B.OAK_PLANKS), plain = build(block), dressed = build(block, [5, 10, 5, 4, paper]);
+    expect([sides(plain, COVERS[paper]!.tex).size, sides(plain, mat('oak_planks')).size]).toEqual([0, 6]);
+    expect([[...sides(dressed, COVERS[paper]!.tex)], sides(dressed, mat('oak_planks')).has(4)]).toEqual([[4], false]);
+    const turf = (set: (x: number, y: number, z: number, v: number) => void) => set(5, 10, 5, B.TURF), floor = build(turf, [5, 10, 5, 2, tiles]);
+    expect([build(turf).grass.data.length, floor.grass.data.length, [...sides(floor, COVERS[tiles]!.tex)]]).toEqual([4, 0, [2]]);
+  });
+  it('hold every piece of furniture, and lights where lamps stand', () => {
+    const light = new Set<string>();
+    for (const key of ORDER) {
+      const v = B.voxel(ID[key]!, fresh(pieceOf(key), { on: true })), m = build((set) => { ground(set); set(9, floorY + 1, 9, v); }), bare = build(ground);
+      expect(m.solid.quads + m.fluid.quads - bare.solid.quads, key).toBeGreaterThan(4);
+      const own = [...Array(m.emitters.length / 4).keys()].filter((i) => m.emitters[i * 4 + 3]! >= B.AT_HOME);
+      if (own.length) { light.add(key); expect(m.emitters[own[0]! * 4 + 3], key).toBe(B.AT_HOME + v); expect(own, key).toHaveLength(1); }
+    }
+    expect([...B.LIVELY].filter((id) => !light.has(PIECE[id]!.key)).map((id) => PIECE[id]!.key)).toEqual([]);
+  });
+  it('leave out what somebody else draws for the moment: a rocking chair that rocks', () => {
+    const v = B.voxel(ID.rocking_chair!, 0), put = (set: (x: number, y: number, z: number, v: number) => void) => { ground(set); set(9, floorY + 1, 9, v); };
+    expect(build(put, [9, floorY + 1, 9, ASIDE, 1]).solid.quads).toBe(build(ground).solid.quads);
+    expect(build(put).solid.quads).toBeGreaterThan(build(ground).solid.quads + 50);
   });
   it('match along the border of two chunks', () => {
     const mesh = (cx: number, cz: number) => { const n: GenResult[] = []; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n.push(chunk(cx + i, cz + j)); return meshChunk({ ...packVolume(n), cx, cz, climate: n[4]!.climate, seed: 7 }); };

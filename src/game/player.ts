@@ -1,4 +1,6 @@
 import * as B from '../world/blocks.ts';
+import { ID, PIECE, read } from '../world/furniture.ts';
+import { seatAt, upFrom, type Cell, type Seat } from './furnish.ts';
 import type { Game } from './game.ts';
 import { Inventory, clean, sound, stow, type Slot, type Stack } from './inventory.ts';
 import { EFFECT, type Dose, type EffectKey } from './potions.ts';
@@ -24,6 +26,8 @@ export interface PlayerSave {
 }
 
 export const FULL_AIR = 300;
+/** How far above a seat the eyes of somebody are who sits on it. */
+const ABOVE = 0.97;
 export const newSeed = () => (Math.random() * 4294967295 + 1) >>> 0;
 
 /** The person playing: body, needs and belongings. */
@@ -80,6 +84,9 @@ export class Player implements Person {
   charge = 0;
   private gather = 0;
   private stands = 0;
+  /** The chair, the sofa or the tub the player sits in. */
+  seat: Seat | null = null;
+  private held = 0;
   private jumpWait = 0;
   /** What floats and carries somebody on its back, and where it was a moment ago. */
   raft: { m: Mob; x: number; z: number } | null = null;
@@ -116,7 +123,7 @@ export class Player implements Person {
     this.pacePrev = this.pace;
     if (!g.world.loaded(Math.floor(b.x), Math.floor(b.z))) { b.px = b.x; b.py = b.y; b.pz = b.z; return; }
     this.brew();
-    if (this.aboard(input)) return;
+    if (this.aboard(input) || this.seated(input)) return;
     const hungry = !this.creative && this.food <= 6, moving = input.forward > 0.3;
     if (input.sprint && moving && !hungry && !input.sneak && !g.use.busy) this.sprinting = true;
     if (!moving || hungry || input.sneak || (b.hitSide && !this.flying) || g.use.busy) this.sprinting = false;
@@ -198,6 +205,57 @@ export class Player implements Person {
     this.needs();
     return true;
   }
+  /** Sits down there, unless somebody else does already. */
+  sit(at: Cell) {
+    const g = this.game, b = this.body, s = seatAt(g.get, ...at);
+    if (!s || this.dead) return;
+    const [x, y, z] = s.cell, high = this.eyeY;
+    if (this.ride) { g.ui.say('Get down first'); return; }
+    if (g.taken(s.cell)) { g.ui.say('Somebody sits there already'); return; }
+    if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('There is not enough room to sit there'); return; }
+    if (!this.seat) g.ui.say(`${g.use.touch ? 'Press the lower arrow' : 'Shift'} to get up`);
+    this.flying = this.sprinting = this.sneaking = false;
+    this.stands = 0;
+    this.seat = s;
+    this.eye = this.eyePrev = s.y + ABOVE - y;
+    g.glide(b.x - s.x, high - y - this.eye, b.z - s.z);
+    b.put(s.x, y, s.z);
+    b.h = 1.8;
+    b.vx = b.vy = b.vz = b.fallen = 0;
+    b.onGround = true;
+    g.audio.play('sit', s.x, s.y, s.z, 0.6);
+  }
+  /** Gets up again. */
+  private rise(s: Seat) {
+    const g = this.game, b = this.body, high = this.eyeY, { x, z } = b, [cx, cy, cz] = s.cell, v = g.get(cx, cy, cz);
+    this.seat = null;
+    b.put(...upFrom(g.get, s, this.yaw));
+    this.eye = this.eyePrev = 1.62;
+    g.glide(x - b.x, high - this.eyeY, z - b.z);
+    this.nextStep = this.walked * 0.6 + 0.5;
+    if ((v & 255) === ID.toilet) g.audio.play('flush', s.x, s.y, s.z, 0.6);
+  }
+  /** In a chair nothing moves but the head. Returns false when the player is on their feet. */
+  private seated(input: Input): boolean {
+    const g = this.game, b = this.body, { seat: s } = this;
+    if (!s) return false;
+    if (this.ride || Math.hypot(b.x - s.x, b.y - s.cell[1], b.z - s.z) > 0.01) { this.seat = null; return false; } // something else took them away
+    const now = seatAt(g.get, ...s.cell), wants = input.sneak || input.jump || Math.hypot(input.forward, input.strafe) > 0.3;
+    // whoever still walks from before does not get up again at once
+    if (!now || this.dead || this.hurtTime > 8 || (wants && this.stands > 4)) { this.rise(s); return false; }
+    if (!wants || this.stands > 4) this.stands++; else if (++this.held > 30) { this.held = 0; this.stands = 5; }
+    this.seat = now;
+    b.vx = b.vy = b.vz = b.fallen = 0; // whoever pushes them gets nowhere
+    if (now.x !== s.x || now.z !== s.z) b.put(now.x, now.cell[1], now.z); // somebody turned it around
+    b.px = b.x; b.py = b.y; b.pz = b.z;
+    this.eye += (now.y + ABOVE - b.y - this.eye) * 0.5;
+    this.pace *= 0.6;
+    this.sprinting = this.sneaking = false;
+    if (this.burning && (g.get(...now.cell) & 255) === ID.tub && read(PIECE[ID.tub!]!, g.get(...now.cell) >> 8).on) this.burning = 0;
+    this.elements();
+    this.needs();
+    return true;
+  }
   /** How high a rider holds their eyes: in a doorway, and just before one, they duck. */
   private ducked(m: Mover): number {
     const { game: g, body: b } = this, Y = Math.floor(b.y + 1.74), shut = (v: number) => B.SOLID[v & 255] && !B.ajar(v), low = (k: number) => { const x = Math.floor(b.x + (m.x - m.px) * k), z = Math.floor(b.z + (m.z - m.pz) * k); return shut(g.get(x, Y, z)) && !shut(g.get(x, Y - 1, z)); };
@@ -248,7 +306,7 @@ export class Player implements Person {
     const x = Math.floor(b.x), y = Math.floor(b.y - 0.2), z = Math.floor(b.z);
     if (v) { g.audio.step(B.BLOCKS[v & 255]!.sound, b.x, b.y, b.z, Math.min(0.9, 0.3 + fell * 0.1)); if (fell > 1.5) g.fx.dust(b.x, b.y, b.z, v, Math.min(24, Math.round(fell * 4))); }
     if ((g.get(x, y, z) & 255) === B.TILLED && fell > 0.7 && g.rng.chance(fell - 0.5)) g.world.set(x, y, z, B.DIRT);
-    const soft = (v & 255) === B.BED ? 0.5 : B.IS_LEAF[v & 255] || (v & 255) === B.THATCH ? 0.4 : 1, harm = Math.ceil((fell - 3 - this.has('leap')) * soft);
+    const soft = B.BEDS.has(v & 255) ? 0.5 : B.IS_LEAF[v & 255] || (v & 255) === B.THATCH ? 0.4 : 1, harm = Math.ceil((fell - 3 - this.has('leap')) * soft);
     if (harm > 0) { this.hurt(harm, 'a long fall', { through: true, kind: 'fall' }); g.audio.play('thud', b.x, b.y, b.z, 0.8); }
   }
 
@@ -400,8 +458,9 @@ export class Player implements Person {
     const b = this.body;
     let { slots } = this.inv;
     if (more.length) { slots = clean(slots); for (const s of more) stow(slots, s); }
-    const at = this.ride ? this.ride.m.y + (this.ride instanceof Steed ? 0.05 : 0.65) : b.y; // back next to what they sat in
-    return { x: b.x, y: at, z: b.z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...this.effects].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
+    // back next to what they sat in
+    const [x, y, z] = this.seat ? upFrom(this.game.get, this.seat, this.yaw) : [b.x, this.ride ? this.ride.m.y + (this.ride instanceof Steed ? 0.05 : 0.65) : b.y, b.z];
+    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...this.effects].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
   }
   restore(s: PlayerSave) {
     this.body.put(s.x, s.y, s.z);

@@ -1,8 +1,14 @@
 import { MATERIALS, mat } from '../data/materials.ts';
+import { PALETTE } from '../data/palette.ts';
 import { ITEMS } from '../game/items.ts';
 import { BREWS, EFFECT, type Brew } from '../game/potions.ts';
 import { SPECIES, type MobKey } from '../entity/species.ts';
+import { otherHalf } from '../game/furnish.ts';
 import * as B from '../world/blocks.ts';
+import { COVERS } from '../world/covers.ts';
+import { PIECE } from '../world/furniture.ts';
+import { brushModel, sampleOf } from '../world/samples.ts';
+import { moved, placed, type Frame, type ModelBox } from '../world/shapes.ts';
 
 export type V3 = [number, number, number];
 /** One box of an item, in sixteenths of a block. */
@@ -17,6 +23,17 @@ export interface ItemBox {
   rot?: V3;
   /** Texture repeats per block relative to the world. */
   scale?: number;
+  // ---- fine work, see world/joinery.ts and data/palette.ts
+  cut?: number;
+  grain?: 0 | 1 | 2;
+  soft?: number;
+  taper?: readonly [number, number];
+  /** Where the part goes in the end: three rows of a matrix, in sixteenths. */
+  frame?: Frame;
+  /** What was done to its surface, see PALETTE. */
+  sheen?: number;
+  /** It is one of the sides of something round: how far that turns from the middle of the side to its edge, in degrees. */
+  curve?: number;
 }
 /** How an item sits in the hand, in a slot and on the ground. */
 export type Pose = 'block' | 'flat' | 'tool' | 'plant' | 'lamp';
@@ -29,10 +46,7 @@ const wood = { tex: mat('pine_planks') }, pale = { tex: mat('birch_planks') }, i
 const leather = tone('leather', 0.17, 0.08, 0.035), cream = tone('plaster', 0.8, 0.7, 0.5);
 
 /** Colours of the shared palette, as the block shader applies them. */
-const TINT: Record<number, V3> = { 1: [0.95, 0.5, 0.3], 2: [0.78, 0.79, 0.82], 3: [0.21, 0.41, 0.135], 4: [0.085, 0.2, 0.06], 5: [0.62, 0.4, 0.2], 6: [0.27, 0.28, 0.31], 7: [2.15, 0.6, 0.025], 8: [1.05, 0.46, 0.05], 9: [1.25, 0.3, 0.16] };
-TINT[B.SILVER] = [0.62, 0.67, 0.65];
-TINT[B.POLISHED] = [0.82, 0.4, 0.21];
-B.DYES.forEach((d, i) => { TINT[10 + i] = [d[2] / 0.72, d[3] / 0.72, d[4] / 0.72]; });
+const TINT: V3[] = PALETTE.map((p) => [p[0], p[1], p[2]]);
 
 const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {
   wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, aurorite: { tex: mat('ice'), color: [0.42, 1.0, 1.08], scale: 1.2 },
@@ -338,10 +352,40 @@ export function itemModel(key: string): ItemModel {
   if (!m) cache.set(key, (m = build(key)));
   return m;
 }
+/** A thin plate between four corners, as flat as it can be without tearing off its neighbours. */
+function plate(a: V3, b: V3, c: V3, d: V3, L: number, H: number, look: Partial<ItemBox>): ItemBox {
+  const X = a.map((_, i) => (b[i]! + c[i]! - a[i]! - d[i]!) / 2 / L), Y = a.map((_, i) => (c[i]! + d[i]! - a[i]! - b[i]!) / 2 / H), n = [X[1]! * Y[2]! - X[2]! * Y[1]!, X[2]! * Y[0]! - X[0]! * Y[2]!, X[0]! * Y[1]! - X[1]! * Y[0]!], l = Math.hypot(...n) || 1;
+  return { from: [-0.02 * L, 0, -0.1], to: [1.02 * L, H, 0.1], ...look, frame: [0, 1, 2].flatMap((i) => [X[i]!, Y[i]!, n[i]! / l, (a[i]! + b[i]! + c[i]! + d[i]!) / 4 - X[i]! * L / 2 - Y[i]! * H / 2]) } as ItemBox;
+}
+const wide = (q: ModelBox) => q.to[0] - q.from[0];
+/** Something round that is wider than it is deep, and open above: one sees what lies in it. */
+const dish = (q: ModelBox) => !!q.inside && q.glow !== 7 && q.to[1] - q.from[1] < wide(q) * 0.3;
+/** Is this the outside of that? */
+const holds = (q: ModelBox, d: ModelBox) => !!q.round && !q.inside && q.to[1] > d.from[1] + 0.1 && Math.abs(q.from[0] + q.to[0] - d.from[0] - d.to[0]) < 0.1 && wide(q) * Math.max(1, q.taper?.[0] ?? 1) > wide(d) * Math.max(1, d.taper?.[0] ?? 1) - 0.1;
+/** A part of a block as it is drawn when the block lies about, or is held: turned parts become a sheaf of boxes, each of which has two of the sides, or a ring of plates if they are `hollow`. */
+function looseParts(q: ModelBox, hollow = false): ItemBox[] {
+  const shown = q.glow === 6, look = { tex: q.tex, glow: q.glow, color: shown ? [q.tint ?? 0, 0, 0] as V3 /* the number of a picture */ : q.tint ? TINT[q.tint] : undefined, sheen: q.tint && !shown ? PALETTE[q.tint]![3] : 0, cut: q.cut, grain: q.grain, soft: q.soft, frame: q.frame, taper: q.taper };
+  if (q.glass && q.cut !== undefined) return [{ from: q.from, to: q.to, ...tone('ice', 0.50, 0.66, 0.70) }];
+  if (q.fluid) return [{ from: q.from, to: q.to, ...tone('ice', 0.16, 0.42, 0.50) }];
+  if (q.warp && q.frame) { // a strip of cloth, or one of the plates of a bent bar
+    const [L, H] = q.to, at = (u: number, w: number) => placed(q.frame!, ...q.warp!([L * u, H * w, 0]));
+    return [plate(at(0, 0), at(1, 0), at(1, 1), at(0, 1), L, H, { ...look, curve: q.bend && q.bend > 0 ? Math.min(60, q.bend) : undefined })];
+  }
+  if (!q.round) return [{ from: q.from, to: q.to, ...look }];
+  const { round: n, from: [x0, y0, z0], to: [x1, y1, z1] } = q, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2, r = Math.max(rx, rz), kx = rx / r, kz = rz / r, w = r * Math.sin(Math.PI / n), d = r * Math.cos(Math.PI / n);
+  if (hollow) {
+    const k = q.taper?.[0] ?? 1, at = (i: number, y: number, s: number): V3 => { const a = (i * Math.PI * 2) / n, p: V3 = [cx + Math.sin(a) * rx * s, y, cz + Math.cos(a) * rz * s]; return q.frame ? placed(q.frame, ...p) : p; };
+    return Array.from({ length: n }, (_, i) => plate(at(i, y0, 1), at(i + 1, y0, 1), at(i + 1, y1, k), at(i, y1, k), 2 * w * (1 + k) / 2, y1 - y0, { ...look, grain: q.grain ?? 1, taper: undefined }));
+  }
+  if (q.inside) { // one looks into it from above: a dark opening
+    const top = q.taper?.[0] ?? 1, k = top * 0.98; return look.glow === 7 ? [] : [{ from: [cx - rx * k * 0.86, y1 - 0.25, cz - rz * k * 0.86], to: [cx + rx * k * 0.86, y1 + 0.03, cz + rz * k * 0.86], ...look, taper: undefined, color: look.color ? [look.color[0] * 0.25, look.color[1] * 0.25, look.color[2] * 0.25] : [0.25, 0.25, 0.25] }];
+  }
+  return Array.from({ length: n / 2 }, (_, i) => { const a = (i * Math.PI * 2) / n, c = Math.cos(a), s = Math.sin(a), e = i * 0.004; return { from: [-w, y0 - e, -d], to: [w, y1 + e, d], ...look, grain: q.grain ?? 1, curve: 180 / n, frame: moved(([x, y, z]) => { const p: V3 = [cx + (x * c + z * s) * kx, y, cz + (z * c - x * s) * kz]; return q.frame ? placed(q.frame, ...p) : p; }) } as ItemBox; });
+}
 /** Boxes of a voxel as an object of its own. */
 export function voxelBoxes(v: number): ItemBox[] {
   const b = B.BLOCKS[v & 255]!, s = v >> 8;
-  if (b.model) return b.model(s, () => 0).filter((q) => !q.glass || b.id !== B.HIVE).map((q) => ({ from: q.from, to: q.to, tex: q.tex, glow: q.glow, color: q.tint ? TINT[q.tint] : undefined }));
+  if (b.model) { const all = b.model(s, () => 0).filter((q) => !q.glass || b.id !== B.HIVE), open = all.filter(dish); return all.flatMap((q) => looseParts(q, open.some((d) => d === q || holds(q, d)))); }
   const cube: ItemBox = { from: [0, 0, 0], to: [16, 16, 16], tex: b.tex, color: TINT[B.cubeTint(v)] };
   if (b.id === B.TURF || b.id === B.SNOWTURF || b.id === B.LITTER) { // the cover hangs over the rim a little
     const t = b.tex[2]!, rim = (from: V3, to: V3): ItemBox => ({ from, to, tex: t });
@@ -356,14 +400,27 @@ special.mirror = () => {
   const pane = (a: V3, b: V3, t: Pick<ItemBox, 'tex' | 'color'>, tilt = 0) => box(half(a), half(b), t, tilt ? [0, 0, tilt] : undefined);
   return [...whole, pane([x0, y0, z - 0.6], [x1, y1, z], glass), pane([6.2, 19, z], [7.6, 28, z + 0.12], gleam, -0.62), pane([8.6, 20.5, z], [9.2, 27.5, z + 0.12], gleam, -0.62)];
 };
+/** The same, smaller, and somewhere else. */
+const mini = (l: readonly ItemBox[], k: number, at: V3): ItemBox[] => l.map((b) => ({ ...b, frame: b.frame ? b.frame.map((v, i) => v * k + (i % 4 === 3 ? at[i >> 2]! : 0)) : [k, 0, 0, at[0], 0, k, 0, at[1], 0, 0, k, at[2]] }));
+/** A piece of furniture as one carries it about: with its other half, and no larger than a block. */
+function carried(v: number): ItemBox[] {
+  const other = otherHalf(v);
+  if (!other) return voxelBoxes(v);
+  const [x, y, z] = other.at, k = y ? 0.5 : 0.56, at: V3 = [8 - 8 * k * (1 + x), 0, 8 - 8 * k * (1 + z)];
+  return [...mini(voxelBoxes(v), k, at), ...mini(voxelBoxes(other.v), k, [at[0] + x * 16 * k, at[1] + y * 16 * k, at[2] + z * 16 * k])];
+}
+special.paintbrush = () => brushModel().flatMap((q) => looseParts(q));
 function build(key: string): ItemModel {
   const make = special[key], d = ITEMS.get(key);
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
-  if (make) return { boxes: make(), pose: key === 'glass' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
+  if (make) return { boxes: make(), pose: key === 'glass' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
   if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool' }; }
   if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
+  if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }
+  const p = PIECE[(d?.voxel ?? 0) & 255];
+  if (d?.voxel !== undefined && p) return { boxes: carried(d.voxel), pose: p.kinds || p.key === 'display_frame' || p.key === 'wall_clock' ? 'flat' : 'block' }; // what hangs on a wall is seen from the front
   if (d?.voxel !== undefined) return { boxes: voxelBoxes(d.voxel), pose: key === 'lantern' ? 'lamp' : key === 'torch' || key === 'thrum_torch' || key === 'glowcrystal' ? 'plant' : 'block' };
   return { boxes: [box([4, 4, 4], [12, 12, 12], { tex: mat('wool') })], pose: 'flat' };
 }

@@ -1,22 +1,10 @@
 import * as THREE from 'three';
 import { MATERIALS } from '../data/materials.ts';
-import { DYES, POLISHED, SILVER } from '../world/blocks.ts';
+import { PALETTE } from '../data/palette.ts';
 
 const u = <T>(value: T) => ({ value });
 
-const palette = Array.from({ length: 20 }, () => new THREE.Vector3(1, 1, 1));
-palette[1]!.set(0.95, 0.50, 0.30); // copper
-palette[2]!.set(0.78, 0.79, 0.82); // iron
-palette[3]!.set(0.21, 0.41, 0.135); // cactus ribs
-palette[4]!.set(0.085, 0.20, 0.06); // and the grooves between them
-palette[5]!.set(0.62, 0.40, 0.20); // lamp glass without light
-palette[6]!.set(0.27, 0.28, 0.31); // blackened iron
-palette[7]!.set(2.15, 0.6, 0.025); // honey
-palette[8]!.set(1.05, 0.46, 0.05); // resin
-palette[9]!.set(1.25, 0.30, 0.16); // red paint on wood
-palette[SILVER]!.set(0.62, 0.67, 0.65); // the glass of mirrors
-palette[POLISHED]!.set(0.82, 0.40, 0.21); // and the edge around it
-DYES.forEach((d, i) => palette[10 + i]!.set(d[2] / 0.72, d[3] / 0.72, d[4] / 0.72));
+const palette = PALETTE.map((p) => new THREE.Vector4(...p));
 
 const layerInfo = MATERIALS.map((m) => new THREE.Vector4(1 / m.tile, m.perBlock, m.parallax / m.tile, m.metal));
 
@@ -57,6 +45,8 @@ export const G = {
   uCoats: u<THREE.Texture | null>(null),
   uMatA: u<THREE.Texture | null>(null),
   uMatN: u<THREE.Texture | null>(null),
+  /** What hangs in frames, see pictures.ts. */
+  uPics: u<THREE.Texture | null>(null),
   uLayer: u(layerInfo),
   uPalette: u(palette),
   uSkyLut: u<THREE.Texture | null>(null),

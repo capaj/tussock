@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mat } from '../data/materials.ts';
 import { MATERIALS } from '../data/materials.ts';
-import { SILVER } from '../world/blocks.ts';
+import { GLAZED, GLOSSY, PAINTED, PALETTE, SILVER } from '../data/palette.ts';
 import type { QuadMesh } from '../world/mesher.ts';
 import { shader } from './gfx.ts';
 
@@ -60,10 +60,11 @@ void main() {
 
 /** Frame of a face direction and helpers to read materials. Shared with item and particle shaders. */
 export const SURFACE = /* glsl */ `
-uniform sampler2DArray uMatA, uMatN;
+uniform sampler2DArray uMatA, uMatN, uPics;
 uniform vec4 uLayer[${MATERIALS.length}]; // 1/tile, crop per block, parallax, metal
-uniform vec3 uPalette[20];
+uniform vec4 uPalette[${PALETTE.length}]; // see data/palette.ts
 #define SILVERED ${SILVER}
+#define POLISHED_ ${SILVER + 1}
 #define L_GRASS ${mat('grass_ground')}
 #define L_SNOW ${mat('snow')}
 #define L_LITTER ${mat('forest_floor')}
@@ -74,6 +75,16 @@ uniform vec3 uPalette[20];
 #define L_STONE ${mat('stone')}
 #define L_ICE ${mat('ice')}
 #define L_LEAF0 ${mat('leaves_oak')}
+#define L_NEST ${mat('nest')}
+#define L_METAL ${mat('metal')}
+#define MEAN_METAL vec3(${MATERIALS[mat('metal')]!.mean.map((m) => m.toFixed(4)).join(', ')})
+#define L_CLOTH ${mat('weave')}
+#define L_WOOD ${mat('fine_wood')}
+#define L_PARQUET ${mat('parquet')}
+#define L_TILES ${mat('tiles')}
+#define L_PAPER ${mat('wallpaper')}
+#define L_RUG ${mat('rug_oriental')}
+#define L_KILIM ${mat('rug_kilim')}
 const vec3 NRM[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 TNG[6] = vec3[6](vec3(0,0,-1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(1,0,0), vec3(-1,0,0));
 const vec3 BTG[6] = vec3[6](vec3(0,1,0), vec3(0,1,0), vec3(0,0,-1), vec3(0,0,1), vec3(0,1,0), vec3(0,1,0));
@@ -86,8 +97,40 @@ vec3 turfTint(float clim, float patchy) {
 float turfPatch(vec2 p) { return vnoise(p * 0.055) * 0.45 + vnoise(p * 0.21 + 3.1) * 0.33 + vnoise(p * 0.9) * 0.22; }
 `;
 
-/** Things that shine: crystal, flames, molten rock. For fragment shaders, after SURFACE. */
+/** What people did to a surface, and things that shine: crystal, flames, molten rock. For fragment shaders, after SURFACE. */
 export const SHINE = /* glsl */ `
+// What a joiner, a potter or a painter did to a surface, see data/palette.ts. mean: the average of the material itself
+void finish(int layer, vec4 pal, float hgt, inout vec3 alb, inout float rough, inout vec2 nt, inout float ao) {
+  if (layer == L_TILES) { float body = smoothstep(0.30, 0.45, hgt); alb = mix(alb, alb * pal.rgb, body); return; } // the grout stays as it is
+  alb *= pal.rgb; if (pal.a <= 0.0) return;
+  if (pal.a > 1.0) { bool glaze = pal.a < ${1 + GLOSSY}; alb = mix(pal.rgb * 0.5, alb, glaze ? ${GLAZED} : ${PAINTED}); rough = pal.a - 1.0; nt *= glaze ? 0.14 : 0.45; ao = mix(1.0, ao, glaze ? 0.15 : 0.45); }
+  else { if (layer == L_METAL) { alb = mix(pal.rgb * MEAN_METAL, alb, 0.30); nt *= 0.45; ao = mix(1.0, ao, 0.4); } rough = mix(rough, pal.a, 0.85); nt *= 0.35; }
+}
+// Printed paper and knotted rugs: the picture holds masks for up to three inks. code: which pattern; edge: distance to the nearest hem in metres
+vec3 printed(int layer, int code, vec3 mask, vec3 dye, vec2 st, float edge, vec2 along) {
+  float l = luma(dye);
+  if (layer == L_PAPER) {
+    float m = code < 3 ? mask[code] : 0.0; if (code == 3) { float px = fwidth(st.x) * 8.0, f = abs(fract(st.x * 4.0) - 0.5) * 2.0; m = max(smoothstep(0.5 - px, 0.5 + px, f) * 0.75, smoothstep(px, 0.0, abs(f - 0.36) - 0.03)); }
+    vec3 paper = mix(dye, vec3(0.62, 0.58, 0.50), 0.10), ink = l > 0.30 ? paper * vec3(0.60, 0.56, 0.47) : l > 0.10 ? mix(paper * 1.5, vec3(0.70, 0.60, 0.42), 0.22) : mix(paper * 2.0, vec3(0.62, 0.42, 0.17), 0.50);
+    return mix(paper, ink, m);
+  }
+  vec3 light = vec3(0.62, 0.52, 0.35), dark = l > 0.12 ? dye * vec3(0.16, 0.17, 0.22) : vec3(0.030, 0.024, 0.030), accent = dye.r > dye.b * 3.0 ? vec3(0.045, 0.115, 0.200) : vec3(0.50, 0.20, 0.045), field = dye;
+  if (l > 0.5) { light = vec3(0.36, 0.27, 0.17); dark = vec3(0.075, 0.055, 0.045); field = vec3(0.66, 0.60, 0.48); }
+  if (code == 2) { mask = vec3(0.0); } // plain with a hem
+  if (code == 3) { float px = fwidth(st.y) * 8.0, f = fract(st.y * 1.5); mask = vec3(smoothstep(px, 0.0, abs(f - 0.20) - 0.045) + smoothstep(px, 0.0, abs(f - 0.36) - 0.02), smoothstep(px, 0.0, abs(f - 0.62) - 0.10), smoothstep(px, 0.0, abs(f - 0.62) - 0.035) + smoothstep(px, 0.0, abs(f - 0.88) - 0.05)); mask.g *= 1.0 - mask.b; }
+  vec3 c = field; c = mix(c, light, sat(mask.r)); c = mix(c, dark, sat(mask.g)); c = mix(c, accent, sat(mask.b));
+  if (edge < 0.30) { // the border: hem, guard stripe, a band with its own ornament, guard stripe
+    float px = fwidth(edge) + 0.002; vec3 band = mix(dark, light, sat(along.x)); band = mix(band, accent, sat(along.y)); if (code == 2) band = dark;
+    vec3 b = mix(light, band, smoothstep(0.070 - px, 0.070 + px, edge)); b = mix(b, light, smoothstep(0.205 - px, 0.205 + px, edge)); b = mix(b, dark, smoothstep(0.230 - px, 0.230 + px, edge)); b = mix(dark, b, smoothstep(0.035 - px, 0.035 + px, edge)); c = mix(b, c, smoothstep(0.250 - px, 0.250 + px, edge));
+  }
+  return c;
+}
+// cloth buttoned down in a pattern of diamonds: bends the surface, returns how dark the folds are. p: one unit from button to button
+float tufted(vec2 p, inout vec2 nt) {
+  vec2 q = vec2(p.x + p.y, p.x - p.y) * 0.5, f = fract(q) - 0.5; vec2 g = vec2(sin(3.14159 * f.x) * cos(3.14159 * f.y), cos(3.14159 * f.x) * sin(3.14159 * f.y)); float h = cos(3.14159 * f.x) * cos(3.14159 * f.y), d = length(0.5 - abs(f));
+  float fold = smoothstep(0.10, 0.0, 0.5 - max(abs(f.x), abs(f.y))), knob = smoothstep(0.15, 0.12, d); nt += vec2(g.x + g.y, g.x - g.y) * 0.62 * (1.0 - knob); if (d < 0.15) { vec2 s = sign(f) * (abs(f) - 0.5); nt = vec2(s.x + s.y, s.x - s.y) * 3.0; }
+  return mix(mix(1.0, 0.42, fold * (1.0 - knob)) * (0.80 + 0.20 * h), 0.95, knob);
+}
 // looking into crystal: facets deeper down, shifted against the surface as the ray bends on its way in. v: towards the eye in the frame of the face
 vec3 inside(vec2 uv, vec2 v, float tile, vec2 dx, vec2 dy) {
   vec2 s = v / sqrt(max(2.25 - dot(v, v), 0.2)) * tile;
@@ -95,6 +138,8 @@ vec3 inside(vec2 uv, vec2 v, float tile, vec2 dx, vec2 dy) {
 // burning pitch: char with embers that breathe, livelier towards the top (up = 0..1)
 vec3 burning(vec2 p, float hgt, float up) {
   float e = sat(vnoise(p * 24.0 + vec2(3.0, uTime * 0.7)) * 0.6 + vnoise(p * 57.0 - uTime * 0.3) * 0.4 + (hgt - 0.5) * 0.6 + up * 0.55 - 0.30); return vec3(5.6, 1.75 * e, 0.34 * e * e) * e * e; }
+// coals: a deep red that breathes, brighter where air gets to them
+vec3 coals(vec2 p, float hgt) { float e = sat(vnoise(p * 23.0 + 5.0) * 0.75 + vnoise(p * 7.0 + vec2(uTime * 0.35, -uTime * 0.2)) * 0.55 + (hgt - 0.5) * 0.5 - 0.22); return vec3(4.6, 1.15 * e, 0.12 * e * e) * e * e; }
 // lamp glass: the flame behind it is brightest in the middle (m = -1..1)
 vec3 lampGlass(vec2 m, float hgt) { float k = exp(-dot(m * vec2(1.5, 1.1), m * vec2(1.5, 1.1))); return mix(vec3(1.3, 0.42, 0.08), vec3(6.5, 3.9, 1.5), k * k) * (0.75 + 0.5 * hgt); }
 
@@ -138,6 +183,15 @@ void main() {
   vec3 wp = vPos + uOrigin;
   vec3 cell = floor(wp - N * 0.02); vec4 h = hashCell(cell);
   vec2 st = vec2(dot(wp, T), dot(wp, B));
+#ifdef LOD
+  const bool cut = false, loose = false, hollow = false; const int piece = 0;
+#else
+  bool cut = ((vFace >> 30) & 1u) != 0u, loose = (vFace >> 31) != 0u, hollow = loose && (fringe & 1) != 0; float curl = loose && fringe > 1 ? 0.0698 : 0.0349; int piece = int(vExtra.a * 255.0 + 0.5); if (loose) fringe = 0;
+  if (cut && piece < 255) st = (vEdge + vec2(piece & 15, piece >> 4)) / 16.0; // from the board or the cloth this part was cut out of; 255: goes on from block to block
+  if (loose) { // it leans: its true slope, and the way its picture runs over it, from one pixel to the next
+    vec3 px = dFdx(vPos), py = dFdy(vPos); vec2 ex = dFdx(vEdge), ey = dFdy(vEdge); N = normalize(cross(px, py)); if (dot(N, V) < 0.0) N = -N; T = (px * ey.y - py * ex.y) * sign(ex.x * ey.y - ey.x * ex.y); T = normalize(T - N * dot(T, N)); B = cross(N, T);
+  }
+#endif
   vec4 info = uLayer[layer]; float tile = info.x;
   vec2 uv = rotTurn(vec2(st.x, -st.y), turned) * tile;
   bool cropped = info.y > 0.5 && vGlow != 5; // every block shows its own part of the picture
@@ -146,7 +200,7 @@ void main() {
   vec2 dx = dFdx(uv), dy = dFdy(uv);
   float pox = 1.0;
 #ifdef PARALLAX
-  if (dist < 11.0 && info.z > 0.0 && uQuality > 0.5) {
+  if (dist < 11.0 && info.z > 0.0 && uQuality > 0.5 && !cut && !loose) {
     // march the view ray into the height field, then shade a little self shadow from the light
     vec3 vt = vec3(dot(V, T), dot(V, B), max(dot(V, N), 0.12)); vec2 vv = rotTurn(vec2(vt.x, -vt.y), turned); vv.x *= mirror;
     float amt = info.z * smoothstep(11.0, 6.0, dist); vec2 stepUv = -vv / vt.z * amt; float n = mix(14.0, 7.0, vt.z), ds = 1.0 / n, z = 1.0, last = 1.0, hgt = textureGrad(uMatA, vec3(uv, layer), dx, dy).a; vec2 p = uv;
@@ -174,7 +228,7 @@ void main() {
     } else ao *= mix(0.45, 1.0, smoothstep(edge, edge + 0.10, d));
   }
   if (layer == L_SNOW) cls = C_SNOW;
-  if (layer >= L_LEAF0) {
+  if (layer >= L_LEAF0 && layer <= L_NEST) {
     float away = smoothstep(uDetailEnd.y * 0.3, uDetailEnd.y, dist); cls = C_FOLIAGE; alb *= 0.80 + 0.35 * vnoise(wp.xz * 0.11 + wp.y * 0.07); alb *= mix(0.45, 1.0, away);
     if (away > 0.0) { // too far for single leaves: clumps that catch the light and dark gaps between them, as far as pixels can show them
       float px = sqrt(length(dx) * length(dy)) / tile, big = away * sat(1.6 - px * 2.4), small = away * sat(1.6 - px * 6.0); vec2 q = st + N.xz * 7.3 + N.y * 3.1;
@@ -183,13 +237,32 @@ void main() {
 
   float rim = 0.0;
   // tone varies per block and across the landscape
-  float var = cropped ? 0.26 : vGlow == 5 ? 0.0 : 0.10; alb *= 1.0 + (h.w - 0.5) * var; alb *= 0.90 + 0.2 * vnoise(wp.xz * 0.043 + wp.y * 0.05);
-  int tint = int(vExtra.b * 255.0 + 0.5); if (tint > 0 && tint < 20) alb *= uPalette[tint];
+  float var = cropped ? 0.26 : vGlow == 5 ? 0.0 : 0.10; alb *= 1.0 + (cut ? fract(float(piece) * 0.618) - 0.5 : h.w - 0.5) * var; alb *= 0.90 + 0.2 * vnoise(wp.xz * 0.043 + wp.y * 0.05);
+  int tint = int(vExtra.b * 255.0 + 0.5); vec4 pal = uPalette[tint];
+#ifndef LOD
+  if (vGlow == 6) { // a picture: painted canvas behind a little varnish
+    // several frames show one picture together: which part this is, and how many there are; what does not fit is cut off at the sides
+    vec2 whole = vec2(((piece >> 4) & 3) + 1, (piece >> 6) + 1); float large = max(whole.x, whole.y); vec2 at = (vec2(piece & 3, (piece >> 2) & 3) + vEdge / 16.0 + (large - whole) * 0.5) / large; at.y = 1.0 - at.y; alb = texture(uPics, vec3(at, tint)).rgb * mix(0.86, 1.10, hgt); nt *= 0.55; rough = 0.42 + 0.2 * hgt; ao = 1.0; pal = vec4(1.0); tint = 0;
+  } else if (layer >= L_PAPER) {
+    vec2 hem = vec2(9.0); if (layer >= L_RUG) { vec2 far = vec2(((vFace >> 16) & 15u) + 1u, ((vFace >> 20) & 15u) + 1u) / 16.0, at = vEdge / 16.0; uint out4 = (vFace >> 8) & 15u; hem = vec2(min((out4 & 1u) != 0u ? at.x : 9.0, (out4 & 2u) != 0u ? far.x - at.x : 9.0), min((out4 & 4u) != 0u ? at.y : 9.0, (out4 & 8u) != 0u ? far.y - at.y : 9.0)); }
+    float edge = min(hem.x, hem.y); vec3 orn = textureGrad(uMatA, vec3(uv * 2.0, L_RUG), dx * 2.0, dy * 2.0).rgb;
+    alb = printed(layer, vGlow - 8, alb, pal.rgb * 0.72, st, edge, vec2(orn.r, orn.b)) * (layer >= L_RUG ? 0.62 + 0.62 * hgt : 0.94 + 0.12 * hgt);
+  } else
+#endif
+  if (tint > 0) {
+    if (layer == L_TILES && vGlow == 10 && ((int(floor(st.x * 4.0)) + int(floor(st.y * 4.0))) & 1) == 0) pal = vec4(0.97, 0.96, 0.92, 0.0); // every other tile is white
+    finish(layer, pal, hgt, alb, rough, nt, ao);
+  }
 
 #ifndef LOD
   // rounded edges: distance to each edge in metres, bending the normal outwards where the block ends
   vec2 size = vec2(((vFace >> 16) & 15u) + 1u, ((vFace >> 20) & 15u) + 1u) / 16.0, e0 = vEdge / 16.0; vec4 e = vec4(e0.x, size.x - e0.x, e0.y, size.y - e0.y);
   uint cvx = (vFace >> 8) & 15u, ccv = (vFace >> 12) & 15u; float r = min(0.075, min(size.x, size.y) * 0.22) * (0.65 + 0.7 * hgt); vec2 bend = vec2(0.0); float wear = 0.0;
+  int plump = 0;
+  if (loose && cvx != 0u) { // round: the slope turns from side to side, and along the line where it swells
+    vec2 a = (e0 / size * 2.0 - 1.0) * vec2(float(cvx) * curl, (float(ccv) - 8.0) * 0.0698) * (hollow ? -1.0 : 1.0); nt += sin(a); cvx = ccv = 0u;
+  } else if (cut || loose) { if (loose) cvx = ccv < 15u ? 15u : 0u; plump = int(ccv); r = plump == 0 ? min(0.014, min(size.x, size.y) * 0.25) : min(float(plump) * 0.0125, min(size.x, size.y) * 0.49); ccv = 0u; }
+  if (vGlow == 9 && layer < L_PAPER) ao *= tufted(vEdge / 4.0, nt); else if (plump > 4 && !(loose && plump > 14)) nt += (vec2(vnoise(st * 5.0 + wp.xz * 0.7), vnoise(st * 5.0 + wp.zx * 0.7 + 17.0)) - 0.5) * 0.30; // nobody plumps a cushion up perfectly
   float soft = min(1.0, 0.035 / max(fwidth(e0.x) + fwidth(e0.y), 1e-4)); // fades before the bevel gets thinner than a pixel
   for (int i = 0; i < 4; i++) {
     float s = (i & 1) == 0 ? -1.0 : 1.0; vec2 ax = i < 2 ? vec2(s, 0.0) : vec2(0.0, s); uint bit = 1u << uint(i);
@@ -197,10 +270,10 @@ void main() {
     else if ((ccv & bit) != 0u) { float k = sat(1.0 - e[i] / 0.14); ao *= 1.0 - 0.5 * k * k; }
     else if (cropped) { float k = sat(1.0 - e[i] / 0.022); bend += ax * k * 0.45 * soft; ao *= 1.0 - 0.42 * k * soft; }
   }
-  nt += bend * mix(0.45, 1.0, soft); if (metal > 0.5) { alb *= 1.0 + wear * 0.7; } else alb *= 1.0 + wear * 0.12;
+  nt += bend * mix(0.45, 1.0, soft); if (plump > 1) wear = 0.0; if (metal > 0.5) { alb *= 1.0 + wear * 0.7; } else alb *= 1.0 + wear * 0.12;
   rim = wear;
 #endif
-  if (tint >= SILVERED) { alb = uPalette[tint]; nt = vec2(0.0); rough = tint == SILVERED ? 0.04 : 0.30; ao = pox = 1.0; } // a mirror from far away, see mirrors.ts, and its edge
+  if (tint == SILVERED || tint == POLISHED_) { alb = pal.rgb; nt = vec2(0.0); rough = tint == SILVERED ? 0.04 : 0.30; ao = pox = 1.0; } // a mirror from far away, see mirrors.ts, and its edge
   vec3 n = normalize(N * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + T * nt.x + B * nt.y);
 
   // damp ground at the waterline
@@ -212,8 +285,10 @@ void main() {
   if (vGlow > 0) {
     float fl = 0.8 + 0.2 * sin(uTime * 11.0 + wp.x * 3.0) * sin(uTime * 7.3 + wp.z * 5.0); vec2 face = vEdge / vec2(((vFace >> 16) & 15u) + 1u, ((vFace >> 20) & 15u) + 1u);
     if (vGlow == 1) { shine = burning(st, hgt, N.y > 0.5 ? 1.0 : N.y < -0.5 ? 0.0 : face.y) * fl; alb *= 0.14; }
-    else if (vGlow == 2) shine = FIRE * (0.35 + 6.0 * smoothstep(0.45, 0.8, vnoise(wp.xz * 9.0 + vec2(uTime * 0.25, 0.0)) * 0.6 + hgt * 0.5)) * fl;
-    else if (vGlow == 3) shine = lampGlass(N.y > 0.5 ? vec2(0.0) : face * 2.0 - 1.0, hgt) * (0.7 + 0.3 * fl);
+    else if (vGlow == 2 && cut) { shine = coals(wp.xz, hgt); alb *= 0.25; }
+    else if (vGlow == 2) { float e = vnoise(wp.xz * 9.0 + vec2(uTime * 0.25, 0.0)) * 0.6 + hgt * 0.5; shine = FIRE * (0.35 + 6.0 * smoothstep(0.45, 0.8, e)) * fl; }
+    else if (vGlow == 3) shine = (loose ? lampGlass(vec2(1.05 - 1.05 * abs(dot(n, V)), 0.0), 0.5) : lampGlass(N.y > 0.5 ? vec2(0.0) : face * 2.0 - 1.0, hgt)) * (0.7 + 0.3 * fl);
+    else if (vGlow == 7) shine = alb * vec3(7.0, 4.1, 1.75) * (0.30 + 0.85 * exp(-3.2 * (face.y - 0.42) * (face.y - 0.42)) * (hollow ? 1.5 : 1.0)); // a shade with a light in it
     else if (vGlow >= 16) shine = humming(alb, st, hgt, float(vGlow - 16) / 15.0);
     else if (vGlow == 5) { shine = magma(st, abs(N.y) < 0.5, hgt, alb, nt, rough); n = normalize(N * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + T * nt.x + B * nt.y); }
   }
@@ -224,8 +299,7 @@ void main() {
   else if (layer == L_THRUMORE) shine = humming(alb, st, hgt, 0.12) * smoothstep(0.06, 0.22, alb.b - alb.g * 1.6);
   else if (layer == L_AURORITE) { float g = smoothstep(0.10, 0.34, max(alb.b, alb.g) - alb.r * 1.1); shine = alb * alb * g * 2.2 * (0.75 + 0.25 * sin(uTime * 1.1 + dot(cell, vec3(1.3, 2.1, 0.7)))); }
 
-  vec3 L = indirect(n, vLight.r, vLight.gba, vExtra.r, vExtra.g) * alb * ao;
-  if (metal > 0.5) L *= 0.10;
+  vec3 L = (metal > 0.5 ? gleam(n, V, rough, vLight.r, vLight.gba, vExtra.r, vExtra.g) : indirect(n, vLight.r, vLight.gba, vExtra.r, vExtra.g)) * alb * ao;
   if (vGlow == 5) L *= 0.30; // its own light does not fall back on it
   L += shine;
   if (layer == L_ICE) rough *= 0.6;

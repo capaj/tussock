@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rng, clamp } from '../core/math.ts';
 import { critter, CRITTERS, type CritterKey } from '../entity/birds.ts';
-import { entityLight } from '../entity/body.ts';
+import { lightOn } from '../entity/body.ts';
 import type { Box, Get } from '../game/physics.ts';
 import { solidBoxes } from '../game/physics.ts';
 import { FACING } from '../game/sim.ts';
@@ -192,7 +192,7 @@ export class Effects implements Layer {
     const r = this.rng, c = crumbs(v);
     this.chips.push({ x, y, z, vx, vy, vz, size, age: 0, life: r.range(0.7, 1.6), ax: r.range(0, 6), ay: r.range(0, 6), sx: r.range(-9, 9), sy: r.range(-9, 9), seed: r.next(), boxes: r.pick(c), light, rest: false });
   }
-  private lightHere(x: number, y: number, z: number): PartLight { return entityLight(this.world.lightAt(Math.floor(x), Math.floor(y), Math.floor(z)), { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 }); }
+  private lightHere(x: number, y: number, z: number): PartLight { return lightOn(this.world, x, y, z, { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 }); }
   private leafy(v: number) { const id = v & 255; return B.KIND[id] === 3 || B.IS_LEAF[id] === 1; }
   /** Leaves and grass shed flakes instead of crumbs. */
   private flakes(v: number, x: number, y: number, z: number, n: number, spread: number) {
@@ -344,6 +344,20 @@ export class Effects implements Layer {
   readonly pyres: Pyre[] = [];
   /** The shine around experience that lies about, in the same terms. */
   readonly motes: THREE.Vector4[] = [];
+  /** Called in every picture by whoever has more to add. `puff` is true ten times a second, for what does not go on all the time. */
+  readonly more: ((f: FrameInfo, puff: boolean) => void)[] = [];
+  /** A flame that stands on a place, so many metres wide. `k`: how bright, where several overlap. */
+  flame(f: FrameInfo, x: number, y: number, z: number, size: number, seed: number, k = 1) { this.put(f, Sprite.Flame, x, y, z, size, 1, 1, 1, k, ((seed % 1) + 1) % 1, 0, 0, 0, 0, 0, 1); }
+  /** The shine in the air around a light. */
+  halo(f: FrameInfo, x: number, y: number, z: number, size: number, [r, g, b]: readonly [number, number, number], a: number, seed = 0.5) { this.put(f, Sprite.Halo, x, y, z, size, r, g, b, a, seed, 0, 0, 0, 0, 0, 1); }
+  /** A drop at this moment. */
+  bead(f: FrameInfo, x: number, y: number, z: number, size: number, long: number, sky: number, warm: number) { this.put(f, Sprite.Drop, x, y, z, size, 0.8, 0.92, 1, 1, 0.5, 0.5, 0, sky, warm, long, 1); }
+  /** What rises from something hot. */
+  steam(x: number, y: number, z: number, wide: number, k = 1) { const r = this.rng; this.bit(Sprite.Puff, x + r.range(-wide, wide), y, z + r.range(-wide, wide), { vx: r.range(-0.04, 0.04), vy: r.range(0.16, 0.34) * k, vz: r.range(-0.04, 0.04), size: 0.03 * k, grow: 0.15 * k, life: r.range(1.2, 2.3), a: 0.15, r: 0.95, g: 0.97, b: 1, drag: 0.75 }); }
+  /** Spray where water hits water. */
+  spray(x: number, y: number, z: number) { const r = this.rng, a = r.range(0, 6.28), s = r.range(0.1, 0.4); this.bit(Sprite.Drop, x, y, z, { vx: Math.cos(a) * s, vy: r.range(0.3, 0.9), vz: Math.sin(a) * s, grav: 6, size: r.range(0.006, 0.013), stretch: 0.5, life: r.range(0.18, 0.3), r: 0.8, g: 0.92, b: 1, spin: 0 }); }
+  /** A spark that does not get far. */
+  glint(x: number, y: number, z: number) { const r = this.rng; this.bit(Sprite.Ember, x, y, z, { vx: r.range(-0.18, 0.18), vy: r.range(0.35, 0.8), vz: r.range(-0.05, 0.2), grav: 0.5, drag: 0.4, size: r.range(0.006, 0.013), life: r.range(0.25, 0.6), glow: 9, r: 1, g: 0.42, b: 0.1 }); }
   private fire = 0;
   /** What fire sends up now and then. */
   private sparks(f: FrameInfo, x: number, y: number, z: number, w: number) {
@@ -384,7 +398,7 @@ export class Effects implements Layer {
       const e = t.emitters;
       for (let i = 0; i < e.length; i += 4) {
         const k = e[i + 3]!;
-        if (k >= 128) continue; // a mirror
+        if (k >= 128) continue; // a mirror, or something about the house
         const bx = t.x + e[i]!, by = e[i + 1]!, bz = t.z + e[i + 2]!, d = Math.hypot(bx - f.eye.x, by - f.eye.y, bz - f.eye.z), seed = ((bx * 0.37 + bz * 0.61 + by * 0.17) % 1 + 1) % 1;
         if (k < 16) {
           let x = bx + 0.5, y = by + 0.715, z = bz + 0.5;
@@ -415,6 +429,7 @@ export class Effects implements Layer {
         } else if (puff && d < 40 && r.chance(0.12)) { this.embers(bx + 0.5, by + 0.95, bz + 0.5, 2); if (r.chance(0.3)) this.smoke(bx + 0.5, by + 1.2, bz + 0.5, 1, 0.1); }
       }
     }
+    for (const more of this.more) more(f, puff);
   }
 
   private wait = 0;
@@ -450,7 +465,8 @@ export class Effects implements Layer {
       if ((b.kind === Sprite.Petal || b.kind === Sprite.Feather) && b.sky > 0.3 && b.grav) { b.vx += wind * dt * 1.2; b.vz += wind * dt * 0.8; }
       if (b.kind === Sprite.Firefly) { b.vx += Math.sin(b.age * 2.1 + b.seed * 30) * dt * 0.7; b.vz += Math.cos(b.age * 1.7 + b.seed * 50) * dt * 0.7; b.vy += Math.sin(b.age * 1.3 + b.seed * 9) * dt * 0.25; }
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, nz = b.z + b.vz * dt;
-      if (b.collide) { const v = this.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)); if (v && (B.SOLID[v & 255] || (v & 255) === B.WATER)) { b.vx = b.vz = 0; b.vy = 0; b.age += dt * 2; b.collide = (v & 255) !== B.WATER; b.grav = b.collide ? b.grav : 0; } else { b.x = nx; b.y = ny; b.z = nz; } } else { b.x = nx; b.y = ny; b.z = nz; }
+      if (b.kind === Sprite.Firefly && B.SOLID[this.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)) & 255]) { b.vx *= -1; b.vy = Math.abs(b.vy); b.vz *= -1; } // not through the wall into somebody's room
+      else if (b.collide) { const v = this.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)); if (v && (B.SOLID[v & 255] || (v & 255) === B.WATER)) { b.vx = b.vz = 0; b.vy = 0; b.age += dt * 2; b.collide = (v & 255) !== B.WATER; b.grav = b.collide ? b.grav : 0; } else { b.x = nx; b.y = ny; b.z = nz; } } else { b.x = nx; b.y = ny; b.z = nz; }
       const t = b.age / b.life, fade = Math.min(1, (1 - t) * (b.kind === Sprite.Petal || b.kind === Sprite.Feather ? 6 : 1.6)) * Math.min(1, b.age * 14 + 0.2), pulse = b.kind === Sprite.Firefly ? Math.max(0, Math.sin(b.age * 2.6 + b.seed * 40)) * Math.min(1, b.age, b.life - b.age) : b.kind === Sprite.Mote ? Math.min(1, b.age, b.life - b.age) : fade;
       if (b.kind === Sprite.Bubble && (this.get(Math.floor(b.x), Math.floor(b.y), Math.floor(b.z)) & 255) !== B.WATER) continue;
       this.put(f, b.kind, b.x, b.y, b.z, b.size + b.grow * Math.sqrt(t), b.r, b.g, b.b, b.a * pulse, b.seed, t, b.spin, b.sky, b.warm, b.stretch, b.glow);

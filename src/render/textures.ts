@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MATERIALS } from '../data/materials.ts';
+import { PICTURES } from '../data/pictures.ts';
 import { LATTICE } from '../core/lattice.ts';
 import { G } from './globals.ts';
 
@@ -13,27 +14,24 @@ async function bitmap(url: string, size?: number): Promise<ImageBitmap> {
   return createImageBitmap(await res.blob(), o);
 }
 
-let current: WebGLTexture[] = [];
-/** Loads the material library into two texture arrays, uploading each layer as soon as it is decoded. */
-export async function loadMaterials(r: THREE.WebGLRenderer, size: number, progress: (f: number) => void) {
-  const gl = r.getContext() as WebGL2RenderingContext;
-  const n = MATERIALS.length, levels = Math.log2(size) + 1;
-  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-  const make = (format: number) => {
-    const t = gl.createTexture()!;
+interface Stack { files: string[]; /** Colours, not numbers. */ colour: boolean; repeat: boolean; }
+/** Loads pictures of one size into texture arrays, uploading each layer as soon as it is decoded. */
+async function stacks(r: THREE.WebGLRenderer, size: number, lists: readonly Stack[], progress: (f: number) => void): Promise<WebGLTexture[]> {
+  const gl = r.getContext() as WebGL2RenderingContext, levels = Math.log2(size) + 1, aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  r.resetState();
+  const made = lists.map(({ files, colour, repeat }) => {
+    const t = gl.createTexture()!, wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, format, size, size, n);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, colour ? gl.SRGB8_ALPHA8 : gl.RGBA8, size, size, files.length);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, wrap);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, size >= 1024 ? 8 : 4);
     return t;
-  };
-  r.resetState();
-  const color = make(gl.SRGB8_ALPHA8), normal = make(gl.RGBA8);
+  });
+  const jobs = lists.flatMap((l, i) => l.files.map((f, layer) => [f, made[i]!, layer] as const)), all = jobs.length;
   let done = 0;
-  const jobs = MATERIALS.flatMap((m, i) => [[`${m.name}.a.avif`, color, i], [`${m.name}.n.avif`, normal, i]] as [string, WebGLTexture, number][]);
   const run = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const b = await bitmap(base() + j[0], size);
@@ -45,17 +43,30 @@ export async function loadMaterials(r: THREE.WebGLRenderer, size: number, progre
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, j[1]);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, j[2], size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
       b.close();
-      progress(++done / (n * 2));
+      progress(++done / all);
     }
   };
   await Promise.all(Array.from({ length: 8 }, run));
   r.resetState();
-  for (const t of [color, normal]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+  for (const t of made) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
   r.resetState();
-  G.uMatA.value = new THREE.ExternalTexture(color);
-  G.uMatN.value = new THREE.ExternalTexture(normal);
-  for (const t of current) gl.deleteTexture(t); // replaced by another resolution
-  current = [color, normal];
+  return made;
+}
+
+let current: WebGLTexture[] = [];
+/** Loads the material library, one array for the colours and one for the shapes of the surfaces. */
+export async function loadMaterials(r: THREE.WebGLRenderer, size: number, progress: (f: number) => void) {
+  const made = await stacks(r, size, [{ files: MATERIALS.map((m) => `${m.name}.a.avif`), colour: true, repeat: true }, { files: MATERIALS.map((m) => `${m.name}.n.avif`), colour: false, repeat: true }], progress);
+  G.uMatA.value = new THREE.ExternalTexture(made[0]!);
+  G.uMatN.value = new THREE.ExternalTexture(made[1]!);
+  for (const t of current) r.getContext().deleteTexture(t); // replaced by another resolution
+  current = made;
+}
+
+/** Loads the pictures for the walls. */
+export async function loadPictures(r: THREE.WebGLRenderer, size: number) {
+  const [t] = await stacks(r, size, [{ files: PICTURES.map((_, i) => `pictures/${i}.avif`), colour: true, repeat: false }], () => {});
+  G.uPics.value = new THREE.ExternalTexture(t!);
 }
 
 export async function loadShared() {

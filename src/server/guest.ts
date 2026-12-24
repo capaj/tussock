@@ -32,6 +32,8 @@ export class Guest implements Person {
   ack = 0;
   told = 0;
   readonly fix = new Map<number, [number, number, number]>();
+  /** Places where something they did came to nothing; there they need to hear again what is on the walls. */
+  readonly mend: [number, number, number][] = [];
   /** Doings that wait for a piece of the world to be loaded. */
   readonly later: { m: FromClient; since: number }[] = [];
   /** The crate or kiln they are looking into. */
@@ -113,7 +115,7 @@ export function proper(what: string, name: unknown, args: readonly unknown[]): b
   return !!shape && args.length <= shape.length && args.length > shape.lastIndexOf('p') && args.every((a, i) => FITS[shape[i]!]!(a));
 }
 
-const slotOf = (s: unknown): Slot => {
+export const slotOf = (s: unknown): Slot => {
   const q = s as { key?: unknown; n?: unknown; wear?: unknown; lore?: unknown } | null;
   if (!q || typeof q.key !== 'string' || !whole(q.n, 1, 1024)) return null;
   const t = sound(bundle(q.key, q.n, whole(q.wear, 1, 65535) ? q.wear : 0, decent(q.lore)));

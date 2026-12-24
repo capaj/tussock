@@ -19,6 +19,7 @@ import type { FurRenderer, Skin } from '../src/render/fur.ts';
 import type { ItemBox } from '../src/render/models.ts';
 import { Movers } from '../src/render/movers.ts';
 import type { Wings } from '../src/render/wings.ts';
+import { SORTS } from './sorts.ts';
 import { Play } from './workshop.ts';
 
 const KEYS = Object.keys(SPECIES) as MobKey[], rng = new Rng(5), sound = (l: Iterable<number>) => { for (const v of l) if (!Number.isFinite(v)) return false; return true; };
@@ -49,7 +50,7 @@ const sent = <T>(put: (p: Pen, s: T) => void, get: (e: Eye) => T, s: T): T => { 
 const THINGS = [...ITEMS.keys()], part = () => (rng.chance(0.3) ? 0 : rng.chance(0.3) ? 1 : rng.next()), odd = () => rng.chance(0.25);
 const state = (kind: MobKey, coat: number, young: boolean, o: Partial<MobState> = {}): MobState => heard({
   id: 7, kind, x: 0.5, y: 11, z: 6.5, vy: 0, yaw: 0.4, headYaw: 0, headPitch: 0, stride: 0, gait: 0, graze: 0, strike: 0, swell: 0, grow: young ? 9000 : 0, dye: 255, seed: 0.3, gone: 0,
-  dead: false, hurt: false, sheared: false, keen: true, aloft: false, burning: false, saddled: false, sits: false, begs: false, mad: false, laden: false, packed: false, petted: false, waits: false, coat, collar: 1, rider: 0, owner: 0, life: 1, gift: [128, 128], aim: 0, held: null, ...o });
+  dead: false, hurt: false, sheared: false, keen: true, aloft: false, burning: false, saddled: false, sits: false, begs: false, mad: false, laden: false, packed: false, petted: false, naps: false, waits: false, coat, collar: 1, rider: 0, owner: 0, life: 1, gift: [128, 128], aim: 0, held: null, ...o });
 const anything = (kind: MobKey, coat: number, young: boolean): MobState => state(kind, coat, young, {
   x: 0.5 + rng.range(-0.3, 0.3), y: 11 + (odd() ? rng.range(0, 2) : 0), z: 6.5 + rng.range(-0.3, 0.3), vy: odd() ? rng.range(-1.5, 1) : 0, yaw: rng.range(-3.1, 3.1), headYaw: rng.range(-1.2, 1.2), headPitch: rng.range(-1.2, 1.2), stride: rng.range(0, 400), gait: part(), graze: part(), strike: part(), swell: part(),
   dye: odd() ? rng.int(0, 15) : 255, seed: rng.next(), hurt: odd(), sheared: odd(), keen: odd(), aloft: odd(), burning: odd(), saddled: odd(), sits: odd(), begs: odd(), mad: odd(), laden: odd(), packed: odd(), petted: odd(), waits: odd(), collar: rng.int(0, 15), rider: odd() ? 1 : 0, owner: odd() ? 1 : odd() ? ABSENT : 0, aim: odd() ? 1 : 0, held: odd() ? rng.pick(THINGS) : null });
@@ -86,7 +87,7 @@ describe('every creature can be seen', () => {
 /** Somebody else in the same world. */
 const person = (o: Partial<PersonState> = {}): PersonState => sent(putPerson, getPerson, {
   id: 2, x: 0.5, y: 11, z: 4.5, vy: 0, yaw: 0.3, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false,
-  sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
+  sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
 const anybody = (o: Partial<PersonState>) => person({
   x: 0.5 + rng.range(-0.3, 0.3), vy: odd() ? rng.range(-1, 1) : 0, yaw: rng.range(-3.1, 3.1), pitch: rng.range(-1.5, 1.5), walked: rng.range(0, 900), pace: part(), eye: odd() ? 1.27 : 1.62, swing: part(), draw: odd() ? rng.next() : -1, eat: odd() ? rng.next() : -1, sneaking: odd(), flying: odd(), grounded: odd(), climbing: odd(), swimming: odd(),
   dead: odd(), hurt: odd(), sprinting: odd(), burning: odd(), runed: odd(), runedLeft: odd(), swingsLeft: odd(), usesLeft: odd(), pets: odd(), ...o });
@@ -95,12 +96,12 @@ function others(herd: Mob[] = []) {
   const all = new Peers(), screen = new Screen(), { world } = new Play(10);
   all.greet(2, 'Moss', stranger(4));
   screen.at.set(0.5, 11, 4.5);
-  return { all, screen, show: (s: PersonState) => { all.follow([s], 1); for (const k of [0.1, 0.7]) { const f = screen.frame(1 / 60); all.update(f.dt, f.now, k, f.eye, herd); all.draw(screen.fur, world); all.carry(screen.boxes, screen.fur); } } };
+  return { all, screen, show: (s: PersonState) => { all.follow([s], 1); for (const k of [0.1, 0.7]) { const f = screen.frame(1 / 60); all.update(f.dt, f.now, k, f.eye, herd, world.get); all.draw(screen.fur, world); all.carry(screen.boxes, screen.fur); } } };
 }
 
 describe('every thing can be seen', () => {
   it('in either hand of somebody, whatever they do with it', () => {
-    for (const key of THINGS) {
+    for (const key of SORTS) {
       const { show, screen } = others(), shown = (o: Partial<PersonState>) => { screen.boxed = 0; show(person(o)); return screen.boxed; };
       expect([shown({}), shown({ item: key }) > 0, shown({ aside: key }) > 0], key).toEqual([0, true, true]);
       for (let i = 0; i < 6; i++) show(anybody({ item: key, aside: rng.pick(THINGS) }));

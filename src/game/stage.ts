@@ -7,7 +7,9 @@ import { Tethers } from '../entity/tethers.ts';
 import { Things } from '../entity/things.ts';
 import type { Effects } from '../render/effects.ts';
 import * as B from '../world/blocks.ts';
+import { UNDER } from '../world/covers.ts';
 import type { World } from '../world/world.ts';
+import { sheetKey } from './furnish.ts';
 import type { Stack } from './inventory.ts';
 import { SPECIES } from '../entity/species.ts';
 import { ITEMS, hatches } from './items.ts';
@@ -128,6 +130,8 @@ export abstract class Stage {
   distance(x: number, z: number): number { let d = Infinity; for (const p of this.people) d = Math.min(d, Math.hypot(p.body.x - x, p.body.z - z)); return d; }
   /** What roasts over a campfire has changed. */
   hung(_x: number, _y: number, _z: number) {}
+  /** What is on show in a place has changed. */
+  exhibited(_x: number, _y: number, _z: number) {}
   /** By lower-case name: the day on which somebody last had a proper sleep. Whoever is new here has just had one. */
   readonly slept = new Map<string, number>();
   rest(p: Person) { this.slept.set(p.name.toLowerCase(), this.days); }
@@ -165,18 +169,30 @@ export abstract class Stage {
   breakBlock(x: number, y: number, z: number, o: Breaking) {
     const v = this.get(x, y, z), id = v & 255;
     if (!v || !Number.isFinite(B.BLOCKS[id]!.hardness)) return;
+    const sheets: string[] = [];
+    this.sheets = sheets;
     this.sim.hives.gently = !!o.skill?.gentle;
     this.world.set(x, y, z, this.remains(x, y, z, id, o.drops && !o.skill?.gentle));
+    this.sheets = null;
     this.sim.hives.gently = false;
     this.crumble(x, y, z, v, o.quiet);
     if (y < 40 && !o.quiet) this.din(x + 0.5, y + 0.5, z + 0.5, 1.5, this.nearest({ x: x + 0.5, y: y + 0.5, z: z + 0.5 }));
-    if (!o.drops || (this.creative && (B.TALL.has(id) || id === B.BED))) return;
+    if (!o.drops || (this.creative && B.HALVED.has(id))) return;
+    for (const key of sheets) this.things.drop(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });
     this.dropBlock(x, y, z, v, o.skill);
     const vein = o.skill && !o.skill.gentle ? VEINS[id] : undefined;
     if (vein) this.things.shed(x + 0.5, y + 0.4, z + 0.5, this.rng.int(...vein));
   }
-  /** What is left where a block was: ice melts. */
-  protected remains(x: number, y: number, z: number, id: number, melts: boolean): number { const below = this.get(x, y - 1, z) & 255; return id === B.ICE && melts && (B.SOLID[below] || below === B.WATER) ? B.WATER : B.AIR; }
+  /** Where paper, paint and tiles go that were on a block which somebody breaks right now. */
+  private sheets: string[] | null = null;
+  /** A block is no longer there, and what was on this side of it comes down. */
+  protected torn(x: number, y: number, z: number, side: number, v: number) {
+    const key = sheetKey(side, v);
+    if (!key) return;
+    if (this.sheets) this.sheets.push(key); else this.things.drop(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });
+  }
+  /** What is left where a block was: ice melts, and the rug under a table stays where it is. */
+  protected remains(x: number, y: number, z: number, id: number, melts: boolean): number { const rug = this.world.laidAt(x, y, z, UNDER); if (rug) return rug; const below = this.get(x, y - 1, z) & 255; return id === B.ICE && melts && (B.SOLID[below] || below === B.WATER) ? B.WATER : B.AIR; }
   /** How a breaking block looks and sounds. */
   protected crumble(x: number, y: number, z: number, v: number, quiet = false, fx: Fx = this.fx, audio: Noises = this.audio) {
     const b = B.BLOCKS[v & 255]!, d = this.people.reduce((k, p) => Math.min(k, Math.hypot(x - p.body.x, y - p.body.y, z - p.body.z)), Infinity);
@@ -237,6 +253,7 @@ export abstract class Stage {
     for (const f of this.things.falling) if (f.fuse !== undefined) { const h = blow(f.m); f.m.vx += h.push[0]; f.m.vy += h.push[1]; f.m.vz += h.push[2]; }
     for (const r of [...this.rides.list]) { const h = blow(r.m); if (h.harm) { r.m.vx += h.push[0]; r.m.vz += h.push[2]; this.rides.strike(r, h.harm, null); } }
     let shown = 0;
+    this.sheets = [];
     for (const key of gone) {
       const [bx, by, bz] = key.split(',').map(Number) as [number, number, number], v = this.get(bx, by, bz);
       if (!v) continue;
@@ -245,6 +262,7 @@ export abstract class Stage {
       if (r.chance(0.33)) this.dropBlock(bx, by, bz, v);
       if (shown < 7 && r.chance(0.2)) { shown++; this.fx.shatter(bx, by, bz, v); }
     }
+    this.sheets = null;
     this.flock.startle(x, y, z, 24 + power * 6);
     this.din(x, y, z, 3, null);
     this.fx.blast(x, y, z, power);

@@ -240,7 +240,11 @@ void main() {
   if (vClear < 0.0) cls = C_FOLIAGE; // light shines through it as it does through a leaf
   if (vShade.z > 0.0 && (vF < 2 || vF > 3)) { // cloth that falls in folds, deeper towards the hem
     float u = dot(vLoc, T) * vShade.z * 6.283 + float(vF) * 1.9, a = u + 0.9 * sin(u * 0.37 + 0.8), deep = mix(1.0, 0.30, k * k); n = normalize(n - T * cos(a) * 0.62 * deep); ao *= 1.0 - deep * 0.34 * (0.5 - 0.5 * sin(a)); }
-  put(c, normalize(vRot * n), ao * vShade.x, vAmb, vBounce, vMisc.z, rough, cls, vHalf.w); if (cls == C_METAL) oLight *= 0.10; oLight += c * vMisc.w;
+  put(c, normalize(vRot * n), ao * vShade.x, vAmb, vBounce, vMisc.z, rough, cls, vHalf.w);
+#ifndef STUDIO
+  if (cls == C_METAL) oLight = gleam(normalize(vRot * n), normalize(vTo), rough, vAmb.x, vBounce, vAmb.y, vAmb.z) * c * ao * vShade.x;
+#endif
+  oLight += c * vMisc.w;
 }`;
 
 const HAIR_END = 26;

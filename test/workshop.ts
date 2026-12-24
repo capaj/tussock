@@ -2,6 +2,7 @@ import type { Flier } from '../src/entity/flock.ts';
 import type { Mob } from '../src/entity/mobs.ts';
 import type { Ride } from '../src/entity/rides.ts';
 import type { Post } from '../src/entity/tethers.ts';
+import type { Cell } from '../src/game/furnish.ts';
 import type { Game } from '../src/game/game.ts';
 import { count, type Slot, type Stack } from '../src/game/inventory.ts';
 import { Player, noInput } from '../src/game/player.ts';
@@ -13,6 +14,7 @@ import { cidx, generateChunk } from '../src/world/gen/generate.ts';
 import { Biome, SEA, Terrain } from '../src/world/gen/terrain.ts';
 import { Rng } from '../src/core/math.ts';
 import { chunkKey, type Chunk, type World } from '../src/world/world.ts';
+import { Laid } from './sandbox.ts';
 
 /** A piece of land by its place, for those who only want to know where it is. */
 export const FLUFF = (cx: number, cz: number) => ({ cx, cz, key: chunkKey(cx, cz) }) as unknown as Chunk & { key: number };
@@ -83,6 +85,7 @@ let dice = Number(process.env.DICE ?? 1) * 1e5;
 export class Workshop extends Stage {
   override readonly rng = new Rng(++dice);
   readonly cells: Map<string, number>;
+  readonly laid: Laid;
   readonly fx = nothing as Fx;
   readonly heard: string[] = [];
   readonly audio: Noises;
@@ -92,13 +95,16 @@ export class Workshop extends Stage {
   constructor(floor = 10, soil: number = B.STONE, land?: Land) {
     const cells = new Map<string, number>(), at = (x: number, y: number, z: number) => (cells.size ? cells.get(`${x},${y},${z}`) : undefined) ?? (land ? land.get(x, y, z) : y === floor ? soil : y < floor ? B.STONE : 0);
     let self: Workshop;
+    const laid = new Laid();
     const world = {
-      get: at, loaded: () => true, chunk: (cx: number, cz: number) => land?.chunk(cx, cz), lightAt: () => ({ sky: 15, block: 0 }), biomeAt: (x: number, z: number) => land?.biomeAt(x, z) ?? Biome.Broadleaf, topSolid: (x: number, z: number, trees?: boolean) => land?.topSolid(x, z, trees) ?? floor, edits: new Map(),
-      set: (x: number, y: number, z: number, v: number) => { const before = at(x, y, z); if (before === v) return false; cells.set(`${x},${y},${z}`, v); self.sim.changed(x, y, z, v, before); return true; },
+      get: at, laidAt: laid.laidAt, cover: laid.cover, loaded: () => true, chunk: (cx: number, cz: number) => land?.chunk(cx, cz), lightAt: () => ({ sky: 15, block: 0 }), biomeAt: (x: number, z: number) => land?.biomeAt(x, z) ?? Biome.Broadleaf, topSolid: (x: number, z: number, trees?: boolean) => land?.topSolid(x, z, trees) ?? floor, edits: new Map(),
+      set: (x: number, y: number, z: number, v: number) => { const before = at(x, y, z); if (before === v) return false; laid.tear(x, y, z, v); cells.set(`${x},${y},${z}`, v); self.sim.changed(x, y, z, v, before); return true; },
     };
     super(world as unknown as World);
     self = this;
+    laid.onTorn = (...what) => this.torn(...what);
     this.cells = cells;
+    this.laid = laid;
     this.floor = floor;
     this.audio = new Proxy({}, { get: (_t, k) => (name: string) => { this.heard.push(k === 'play' ? name : `${String(k)} ${name}`); } }) as Noises;
   }
@@ -139,6 +145,20 @@ export class Play extends Workshop {
   died() {}
   openBox(kind: string) { this.opened.push(kind); }
   fit(at: [number, number, number]) { this.opened.push(`mirror ${at.join()}`); }
+  /** The same as in a game somebody plays alone. */
+  lay([x, y, z]: Cell, side: number, v: number) { this.world.cover(x, y, z, side, v); }
+  exhibit(x: number, y: number, z: number, i: number, s: Stack | null) {
+    const { player: p } = this, was = this.sim.exhibit(x, y, z, i, s);
+    if (was === undefined) return false;
+    if (was && !p.creative && p.inv.wouldLeave(was)) this.toss(was); else if (was && !p.creative) p.inv.add(was);
+    if (s && !p.creative) p.inv.spend();
+    return true;
+  }
+  /** Cells in which somebody else sits. */
+  readonly seats = new Set<string>();
+  taken(at: Cell) { return this.seats.has(at.join()); }
+  glide() {}
+  lieDown(x: number, y: number, z: number) { this.opened.push(`bed ${[x, y, z].join()}`); }
   strike(m: Mob, amount: number, push: number) { return m.hurt(amount, this.player, [this.player.body.x, this.player.body.z], push); }
   offer(m: Mob, s: Stack | null) { return m.offer(s, this.player); }
   hitch(e: Mob | Ride | Post) { return this.tethers.use(this.player, e, this.player.holding) !== null; }
@@ -147,11 +167,13 @@ export class Play extends Workshop {
   has(key: string) { const { inv } = this.player; return count([...inv.slots, ...inv.left], (k) => k === key); }
   /** Looks at the middle of a block. */
   face(x: number, y: number, z: number) { const { body: b, eyeY } = this.player, dx = x + 0.5 - b.x, dy = y + 0.5 - eyeY, dz = z + 0.5 - b.z; this.player.yaw = Math.atan2(-dx, -dz); this.player.pitch = Math.atan2(dy, Math.hypot(dx, dz)); }
+  /** Looks at a point, wherever the player stands. */
+  aim(x: number, y: number, z: number) { this.face(x - 0.5, y - 0.5, z - 0.5); }
   /** Lets the hands and the body do their work for a while. */
-  act(n: number, how: { dig?: boolean; use?: boolean } = {}) {
+  act(n: number, how: { dig?: boolean; use?: boolean; sneak?: boolean } = {}) {
     const u = this.use;
     u.digPressed ||= !!how.dig; u.usePressed ||= !!how.use;
-    for (let i = 0; i < n; i++) { u.digHeld = !!how.dig; u.useHeld = !!how.use; this.tick++; this.player.tick(noInput()); this.mobs.tick(); u.tick(); this.things.tick(); }
+    for (let i = 0; i < n; i++) { u.digHeld = !!how.dig; u.useHeld = !!how.use; this.tick++; this.player.tick({ ...noInput(), sneak: !!how.sneak }); this.mobs.tick(); u.tick(); this.things.tick(); }
     u.digHeld = u.useHeld = false;
   }
 }

@@ -5,7 +5,7 @@ import { lightChunk, meshChunk, type DetailSet, type QuadMesh } from './mesher.t
 
 export type Job =
   | { type: 'gen'; id: number; seed: number; cx: number; cz: number }
-  | { type: 'mesh' | 'light'; id: number; seed: number; cx: number; cz: number; H: number; blocks: Uint16Array; climate: Uint8Array }
+  | { type: 'mesh' | 'light'; id: number; seed: number; cx: number; cz: number; H: number; blocks: Uint16Array; climate: Uint8Array; laid?: Int32Array | undefined }
   | { type: 'lod'; id: number; seed: number; x: number; z: number; size: number };
 
 let terrain: Terrain | null = null;

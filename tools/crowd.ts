@@ -37,7 +37,7 @@ const bots = Array.from({ length: Number(count) }, (_, i) => {
       const h = a + n * 0.01;
       x += Math.cos(h) * 0.216; z += Math.sin(h) * 0.216; walked += 0.216;
       pen.at = 0; pen.u8(STATE);
-      putPerson(pen, { id: 0, x, y, z, vy: 0, yaw: h, pitch: 0, walked, pace: 1, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: 'iron_pick', aside: 'torch', gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0 });
+      putPerson(pen, { id: 0, x, y, z, vy: 0, yaw: h, pitch: 0, walked, pace: 1, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: 'iron_pick', aside: 'torch', gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0 });
       ws.send(pen.done());
       if (n % 7 === 0) ws.send(JSON.stringify(['audio', 'step', 'grass', x, y, z, 0.3]));
       if (n % 40 === 0) ws.send(JSON.stringify(['set', ++seq, Math.floor(x), Math.floor(y), Math.floor(z), 1, 0]));

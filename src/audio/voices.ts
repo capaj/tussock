@@ -1,4 +1,5 @@
 import type { Rng } from '../core/math.ts';
+import { HOUSEHOLD } from './household.ts';
 import { CONTACT, EVENTS, RATE, add, bubble, click, creak, curve, filter, level, noise, pluck, ring, scatter, silence, swell, throat, thump, tone, voice, zing, type Mouth, type Wave } from './synth.ts';
 
 /** What the many creatures of this world sound like, and what is heard when they shoot, spit, hop and fade. */
@@ -233,6 +234,6 @@ const MORE: Record<string, (r: Rng) => Wave> = {
   hearts: (r) => { const a = silence(0.7); add(a, thump(46, 0.08), 1.2); add(a, thump(42, 0.07), 0.9, 0.24); add(a, filter(noise(0.01, r), 'low', 200), 0.01); return level(a, 0.7); },
   rise: (r) => { const s = 3.4, a = silence(s); add(a, curve(tone(s, (t) => 38 + 16 * t, (p) => Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.25 * Math.sin(3 * p)), [[0, 0], [2.6, 1], [s, 0]]), 1); add(a, curve(filter(noise(s, r), 'low', (t) => 160 + 420 * t, 1), [[0, 0], [2.8, 1], [s, 0]]), 1.2); for (let i = 0; i < 16; i++) add(a, CONTACT.stone(r, 1), 0.35, r.next() * 2.8); return level(a, 0.85); },
 };
-export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE };
+export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE, ...HOUSEHOLD };
 /** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, flap: 9, clank: 5, spell: 6 };
+export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, flap: 9, clank: 5, spell: 6, gong: 7 };

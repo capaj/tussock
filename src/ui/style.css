@@ -212,6 +212,31 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .tabs button:hover { color: var(--bone); background: rgba(236, 229, 211, .07); }
 .tabs button.on { color: var(--bone); background: rgba(236, 229, 211, .14); }
 .tabs .search { margin: 0 0 0 auto; width: 9em; }
+/* furniture: wood and colour, the shelf, and the piece one has in mind */
+.pots { display: flex; flex-wrap: wrap; gap: .5em 2.2em; margin-bottom: .8em; } .pots[hidden] { display: none; }
+.dabs { display: flex; align-items: center; gap: .42em; padding: .1em; }
+.dabs span { color: var(--dim); font-size: .92em; min-width: 7.2em; } .dabs span b { font-weight: 600; color: var(--bone); }
+.dabs .dab { width: 1.7em; height: 1.7em; }
+.shelf h3 { grid-column: 1 / -1; margin: .7em 0 .1em; } .shelf h3:first-child { margin-top: 0; }
+.shelf .none { grid-column: 1 / -1; color: var(--dim); }
+.joinery .main { flex: 1; min-width: 34.6em; }
+.joinery .shelf { height: 25.5em; grid-template-columns: repeat(auto-fill, 4em); align-content: start; }
+.shelf.many { grid-template-columns: repeat(auto-fill, 3.15em); }
+.joinery .shelf .slot { width: 4em; } .joinery .shelf .icon { inset: 5%; opacity: .5; transition: opacity .15s; }
+.joinery .shelf .slot.yes .icon, .joinery .shelf .slot.on .icon { opacity: 1; }
+.joinery .shelf .slot.yes { box-shadow: inset 0 0 0 1px rgba(157, 177, 101, .55); background: rgba(157, 177, 101, .12); }
+.joinery .shelf .slot.on { box-shadow: inset 0 0 0 .14em var(--copper); background: rgba(207, 138, 80, .2); }
+.split > .piece { flex: none; box-sizing: content-box; width: 16.4em; min-width: 0; }
+.piece .show { position: relative; height: 11.6em; border-radius: .6em; background: radial-gradient(circle at 50% 36%, #7c8a70, #3b4433 80%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); margin-bottom: .75em; }
+.piece .show .icon { position: absolute; left: 50%; top: 0; height: 100%; aspect-ratio: 1; translate: -50% 0; filter: drop-shadow(0 .5em .35em rgba(0, 0, 0, .35)); }
+.piece > b { font: 500 1.16em/1.25 var(--serif); }
+.piece > p { margin: .3em 0 0; color: var(--dim); font-size: .9em; }
+.bill { display: grid; gap: .16em; margin-top: .7em; }
+.bill div { display: grid; grid-template-columns: 1.8em 1fr auto; align-items: center; gap: .55em; font-size: .95em; }
+.bill .icon { width: 1.8em; height: 1.8em; } .bill b { font-weight: 600; font-variant-numeric: tabular-nums; color: #cfe07c; } .bill .lack b { color: #ef8a76; }
+.piece > .line { margin: auto 0 0; padding-top: .5em; min-height: 1.4em; font-size: .92em; }
+.piece > .line.bad { color: #ef8a76; }
+.piece .acts { margin-top: .5em; } .piece .acts .btn { flex: 1 1 auto; min-width: 0; padding: .58em .3em; font-size: .96em; white-space: nowrap; transform: none; } .piece .acts .btn.no { opacity: .5; }
 .carry { position: fixed; width: 3.2em; height: 3.2em; margin: -1.6em; pointer-events: none; z-index: 9; box-shadow: none; background: none; }
 .tip { position: fixed; z-index: 10; max-width: 19em; padding: .55em .8em .6em; border-radius: .55em; background: #14170f; box-shadow: 0 0 0 1px rgba(236, 229, 211, .22), 0 .6em 1.6em rgba(0, 0, 0, .5); pointer-events: none; }
 .tip b { font: 500 1.08em var(--serif); display: block; }
@@ -452,7 +477,7 @@ html.touch :is(.sheet, .book, .shelf, .wares, .nearby, .column, .rows, .choices,
 .touch .panel .slot:hover:not(.over) { background: rgba(10, 12, 8, .42); box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .13), inset 0 .18em .5em rgba(0, 0, 0, .38); }
 .touch .book { min-height: 8em; grid-template-columns: repeat(4, 1fr); }
 .touch .panel .book .slot.yes, .touch .panel .book .slot.yes:hover { box-shadow: inset 0 0 0 1px rgba(157, 177, 101, .6); background: rgba(157, 177, 101, .13); }
-.touch .shelf { height: 13.4em; }
+.touch .shelf { height: 13.4em; } .touch .joinery .shelf { height: 17.6em; } .touch .piece .show { height: 6.8em; margin-bottom: .5em; } .touch .joinery .slot:hover:not(.on, .yes) { background: rgba(10, 12, 8, .42); }
 .touch .tabs button { padding: .55em .85em; }
 .touch .tabs .search { margin-right: 2.4em; }
 .touch .carry { margin: -2.6em -1.6em; }

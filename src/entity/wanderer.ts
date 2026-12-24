@@ -179,13 +179,14 @@ export class Wanderer {
     return (this.worn = o);
   }
 
-  /** Feet at x, y, z, facing `yaw` (0 = towards +z), fallen over by `fall` radians, and perhaps `on` the back of an animal. */
-  pose(x: number, y: number, z: number, yaw: number, fall: number, act: Act, on: Perch | null = null) {
+  /** Feet at x, y, z, facing `yaw` (0 = towards +z), fallen over by `fall` radians, and perhaps `on` the back of an animal or in a chair that `rocks`. */
+  pose(x: number, y: number, z: number, yaw: number, fall: number, act: Act, on: Perch | null = null, rocks: THREE.Matrix4 | null = null) {
     this.act = act;
     root.makeRotationY(yaw);
     if (on) root.premultiply(t.makeRotationFromEuler(e.set(on.tip * 0.5, on.heading, on.roll * 0.8, 'YXZ')).multiply(mtx.makeRotationY(-on.heading))).multiply(t.makeTranslation(0, -SADDLE, 0)); // the hips go along with it, the trunk makes up for half of its tilt
     root.setPosition(on ? v.set(x + on.x, y + on.y + SADDLE, z + on.z).add(s.setFromMatrixPosition(root)) : v.set(x, y, z));
     if (fall) root.multiply(t.makeRotationZ(fall));
+    if (rocks) root.premultiply(rocks);
     poseBones(frameOf(this.wears).bones, root, this.bones, (set) => stance(act, set, this.ease, this.worn.skirted));
     this.hand.setFromMatrixPosition(this.bones[HAND]!);
     this.left.setFromMatrixPosition(this.bones[HAND_L]!);

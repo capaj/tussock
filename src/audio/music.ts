@@ -32,8 +32,10 @@ export class Music {
   }
   level(v: number) { this.out.gain.value = v * 0.6; }
 
-  update(dt: number, s: { night: number; under: number }) {
+  /** `other`: somebody plays a record, and two kinds of music at once are none. */
+  update(dt: number, s: { night: number; under: number; other?: boolean }) {
     const now = this.ctx.currentTime;
+    if (s.other) { this.queue = []; this.rest = Math.max(this.rest, 30); return; }
     if (this.queue.length) {
       while (this.queue.length && this.queue[0]!.at < now + 0.25) { const n = this.queue.shift()!; this.strike(n.at, n.note, n.vel); }
       if (!this.queue.length) this.rest = this.rng.range(80, 210);

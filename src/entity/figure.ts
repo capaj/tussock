@@ -1,3 +1,4 @@
+import type { Matrix4 } from 'three';
 import { angleDelta, clamp, damp, TAU } from '../core/math.ts';
 import type { Perch } from './rides.ts';
 import type { Look } from './look.ts';
@@ -18,6 +19,10 @@ export interface Stance {
   /** Sits on the back of an animal, and what that back does. */
   astride: boolean;
   perch?: Perch | null;
+  /** Where the chair points that they sit on, as an angle; whoever sits on a stool turns with their eyes. */
+  rests?: number | null;
+  /** What the chair does that rocks with them: takes everybody and everything on it from where it would be to where it is. */
+  rocks?: Matrix4 | null;
   /** 0..1 how hard they row. */
   row: number; climbing: boolean; grounded: boolean;
   /** The rest as in Act. */
@@ -48,15 +53,16 @@ export class Figure {
   /** `shown` is false while the body is nowhere in the world; its movement then only goes on. */
   update(dt: number, now: number, s: Stance, shown = true) {
     const a = this.act, look = s.yaw + Math.PI, speed = s.sitting ? 0 : Math.hypot(s.dx, s.dz), on = s.perch ?? null;
+    const firm = on?.heading ?? s.rests ?? null; // whoever rides sits the way the animal points
     this.turn ??= look;
-    if (on) this.turn += angleDelta(this.turn, on.heading) * (1 - Math.exp(-16 * dt)); // whoever rides sits the way the animal points
+    if (firm !== null) this.turn += angleDelta(this.turn, firm) * (1 - Math.exp(-16 * dt));
     else if (speed > 0.02 || s.swing > 0 || s.draw >= 0 || s.eat >= 0 || s.pets) {
       let off = speed > 0.02 ? angleDelta(look, Math.atan2(s.dx, s.dz)) : 0;
       if (Math.abs(off) > 1.75) off -= Math.sign(off) * Math.PI; // walking backwards
       this.turn += angleDelta(this.turn, look + clamp(off, -0.8, 0.8)) * (1 - Math.exp(-11 * dt));
     }
     const twist = angleDelta(this.turn, look);
-    if (!on && Math.abs(twist) > 0.85) this.turn = look - Math.sign(twist) * 0.85;
+    if (firm === null && Math.abs(twist) > 0.85) this.turn = look - Math.sign(twist) * 0.85;
     a.walked = s.walked; a.time = now; a.y = s.y; a.pace = s.pace;
     a.speed = damp(a.speed, speed, 9, dt);
     a.headYaw = clamp(twist, -0.85, 0.85);
@@ -87,6 +93,6 @@ export class Figure {
     }
     this.lastTurn = this.turn + a.headYaw * 0.5;
     a.sway = this.sway;
-    if (shown) this.wanderer.pose(s.x, s.y, s.z, this.turn, s.fall, a, on);
+    if (shown) this.wanderer.pose(s.x, s.y, s.z, this.turn, s.fall, a, on, s.rocks ?? null);
   }
 }

@@ -115,7 +115,7 @@ const PLANT_VS = CELL + /* glsl */ `
 in vec4 aPos; in vec4 aNrm; in vec4 aCol; uniform int uPlant; // 1 wheat, 2 bramble, 3 reed, 4 cactus spines, 5 in a pot
 void main() {
   uint id = aCell.x & (uPlant == 3 ? 0xfffffu : 0x0fffffffu); vec4 r = hash4(hashU(uvec3(id, 77u, 5u))); int part = int(aCol.a + 0.5), st = int((aCell.z >> 8) & 255u); float bend = aPos.w; vec3 q = aPos.xyz, c = sq3(aCol.rgb / 255.0);
-  vec3 O = cellBase(aCell.x) + vec3(0.5, uPlant == 1 ? -0.065 : uPlant == 5 ? 0.30 : -0.01, 0.5); float dist = distance(O, uCam), fade = sat((uDetail.z - dist) / (uDetail.z * 0.2)) * clearing(O, 0.9); if (fade < 0.02) { hide(); return; }
+  vec3 O = cellBase(aCell.x) + vec3(0.5, (uPlant == 1 ? -0.065 : uPlant == 5 ? 0.30 : -0.01) - float(aCell.x >> 28) / 16.0, 0.5); float dist = distance(O, uCam), fade = sat((uDetail.z - dist) / (uDetail.z * 0.2)) * clearing(O, 0.9); if (fade < 0.02) { hide(); return; }
   float clim = float(aCell.w >> 24) / 255.0; vec2 wp = O.xz + uOrigin.xz;
   if (uPlant == 1) { float g = float(st + 1) / 8.0; if (part == 2 && g < 0.6) { hide(); return; } q.y *= mix(0.2, 1.0, g); bend *= g; float ripe = smoothstep(0.62, 1.0, g); if (part == 4) c *= mix(vec3(0.10, 0.26, 0.035), vec3(0.72, 0.50, 0.17), ripe); if (part == 2) c = mix(c * vec3(0.38, 0.75, 0.3), c, ripe); }
   if (uPlant == 2) { if (part == 3 && st < 2) { hide(); return; } if (part == 3 && st == 2) c = vec3(0.25, 0.22, 0.05); q *= mix(0.42, 1.0, float(st) / 3.0); }
@@ -123,7 +123,7 @@ void main() {
     bool top = (st & 1) != 0; if (part == 5) { if (!top) { hide(); return; } q.y += aNrm.w - 1.0; }
     if (part == 4) { if (top) q.y = min(q.y, aNrm.w); if ((st & 2) != 0) c = mix(vec3(0.27, 0.20, 0.085), c, sat(q.y * 1.5)); } }
   if (uPlant == 4 && part == 5 && ((st & 1) == 0 || r.x > 0.6)) { hide(); return; }
-  if (uPlant == 5) { q *= vec3(0.52, 0.66, 0.52); bend *= 0.25; }
+  if (uPlant == 5) { q *= vec3(0.52, 0.66, 0.52); bend *= 0.25; O.xz += (vec2((aCell.z >> 16) & 15u, (aCell.z >> 20) & 15u) - 8.0) / 16.0; }
   if (part == 1) c = c * c * turfTint(clim, turfPatch(wp)) * 2.05;
   float yaw = r.x * 6.2831853, s = uPlant == 1 || uPlant > 2 ? 1.0 : 0.85 + 0.32 * r.y, cy = cos(yaw), sy = sin(yaw); if (uPlant == 1 || uPlant == 4) { cy = 1.0; sy = 0.0; } s *= fade; vec2 xz = vec2(cy * q.x - sy * q.z, sy * q.x + cy * q.z) * s; vec3 n = vec3(cy * aNrm.x - sy * aNrm.z, aNrm.y, sy * aNrm.x + cy * aNrm.z);
   if (uPlant == 0) O.xz += (r.zw - 0.5) * 0.22; vec3 p = O + vec3(xz.x, q.y * s, xz.y); vec3 W = windAt(wp + xz);

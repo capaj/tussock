@@ -6,6 +6,7 @@ import { BREWS, BREW_TICKS, EFFECT, EFFECTS, ESSENCE, PER_COAL, STIRS, brewed, l
 import { LIMIT, NAME, RUNE, RUNES, TOMES, bears, draw, engraved, grind, hammer, inscribed, needed, offers, open, proper, read, rune, runic, shelves, titled, tome, type RuneKey } from '../src/game/runes.ts';
 import { HEAT, STIR } from '../src/game/sim.ts';
 import * as B from '../src/world/blocks.ts';
+import { ID, PIECE, write } from '../src/world/furniture.ts';
 import { Workshop } from './workshop.ts';
 
 const Y = 11;
@@ -74,6 +75,11 @@ describe('runes', () => {
     expect(shelves(w.get, 0, Y, 0)).toBe(15);
     for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) if (x || z) for (const y of [Y, Y + 1]) w.put(x, y, z, B.STONE);
     expect(shelves(w.get, 0, Y, 0)).toBe(0);
+  });
+  it('take a bookcase of the joiner\'s for one as soon as there are three books in it', () => {
+    const w = new Workshop(), full = (n: number) => write(PIECE[ID.bookcase!]!, { more: n });
+    for (const [x, n] of [[-1, 0], [0, 2], [1, 3], [2, 7]] as const) w.put(x, Y, -2, ID.bookcase!, full(n));
+    expect(shelves(w.get, 0, Y, 0)).toBe(2);
   });
   it('each do something, and there is a book for each', () => {
     expect(TOMES()).toHaveLength(RUNES.length);

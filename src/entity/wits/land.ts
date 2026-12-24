@@ -5,6 +5,7 @@ import { clear, free, moveBy, sense, travel } from '../../game/physics.ts';
 import type { Harm, Person, Stage, Steer } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import type { Deed, Mob } from '../mobs.ts';
+import { Nap } from '../nook.ts';
 import { standable } from '../path.ts';
 import { SPECIES, type MobKey } from '../species.ts';
 import { Flyer, Swimmer, Wit, isMob, type Being } from '../wit.ts';
@@ -69,17 +70,12 @@ abstract class Feline extends Wit {
 
 /** What it leaves in front of its human in the morning. */
 const PRESENTS: readonly (readonly [string, number])[] = [['hide', 10], ['feather', 10], ['twine', 10], ['rotten_meat', 10], ['raw_poultry', 10], ['raw_hare', 10], ['kite_membrane', 2]];
-/** Where a cat likes to sit. */
-const COSY = new Set<number>([B.CRATE, B.BARREL, B.BED, B.WORKBENCH, B.KILN, B.SMOKER, B.FORGE]);
 /** Keeps its distance until somebody has a fish for it. After that it stays, but it still does as it likes. */
 class Cat extends Feline {
   protected eats(q: Mob) { return q.kind === 'lopkin' || (q.kind === 'turtle' && q.grow > 0); }
-  /** Ticks for which it sits somewhere because it likes the place, ticks until it looks for another one, where that is, and for how long it licks its paw. */
-  private lounge = 0;
-  private wish = this.g.rng.int(200, 900);
-  private goal: Spot | null = null;
+  /** Where it lies because it likes the place, and for how long it licks its paw. */
+  private readonly nap = (this.m.nap = new Nap(this.m, this.g, true));
   private lick = 0;
-  override get lolls() { return this.lounge > 0; }
   /** The last night its human slept through, as far as it knows; -2 = no idea yet. */
   private night = -2;
   override pulse() {
@@ -96,7 +92,7 @@ class Cat extends Feline {
     const { m, g } = this, b = m.body, r = g.rng, f = who.body;
     let roll = r.next() * PRESENTS.reduce((k, p) => k + p[1], 0), key = 'hide';
     for (const [k, n] of PRESENTS) { roll -= n; if (roll <= 0) { key = k; break; } }
-    m.sits = false; this.lounge = 0;
+    m.sits = false; this.nap.end();
     if (this.dist(who) > 3) m.rejoin(who);
     const d = about(f, b) || 1;
     m.face(f.x, f.z, 9);
@@ -105,13 +101,13 @@ class Cat extends Feline {
     who.hear('Your cat has brought you something');
   }
   override live(): number {
-    const { m, g } = this, b = m.body, r = g.rng, rope = g.tethers.of(m), who = m.master;
-    if (m.fear) { this.lounge = 0; m.sits = false; return this.flee(); }
+    const { m, g, nap } = this, b = m.body, r = g.rng, rope = g.tethers.of(m), who = m.master;
+    if (m.fear) { nap.end(); m.sits = false; return this.flee(); }
     m.graze += ((this.lick > 6 ? 1 : 0) - m.graze) * 0.2;
     if (this.lick) this.lick--;
     if (m.sits) {
-      if (b.wet > 0.2 || (this.lounge && !--this.lounge)) m.sits = false;
-      if (!this.lick && r.chance(1 / 400)) this.lick = r.int(50, 110);
+      if (nap.left || nap.sent ? !nap.lies() : b.wet > 0.2) m.sits = false;
+      if (m.naps) { if (r.chance(1 / 500)) m.say('purr'); } else if (!this.lick && r.chance(1 / 400)) this.lick = r.int(50, 110);
       return this.stay();
     }
     this.lick = 0;
@@ -123,41 +119,25 @@ class Cat extends Feline {
     }
     if (m.love) return m.live();
     if (who?.asleep && this.dist(who) < 14) { // curls up next to whoever sleeps
-      if (this.dist(who) < 1.9 && b.onGround) { m.halt(); m.sits = true; this.lounge = 1200; return 0; }
+      if (this.dist(who) < 1.9 && b.onGround) { nap.rest(1200); return 0; }
       this.follow(who.body.x, who.body.y, who.body.z);
       return m.spec.walk * 1.5;
     }
-    const v = this.heel(who);
-    if (v >= 0) { this.goal = null; return v; }
-    if (who && !rope && --this.wish <= 0) { this.wish = r.int(400, 1500); this.goal = this.cosy(); }
-    if (this.goal) {
-      const [x, y, z] = this.goal;
-      if (about(b, { x, z }) < 0.5 && b.onGround && b.y > y - 0.6) { this.goal = null; m.halt(); m.sits = true; this.lounge = r.int(500, 1600); return 0; }
-      if (this.wish < 200) this.goal = null; // cannot get there
-      if (!m.walking && this.beat) m.go(x, y, z, 400);
-      return m.spec.walk * 1.3;
-    }
+    if (!nap.drawn || !who || this.dist(who) > 9) { const v = this.heel(who); if (v >= 0) { nap.end(); return v; } }
+    if (!rope) { const v = nap.seek(); if (v >= 0) return v; }
     return m.live();
-  }
-  /** The top of a crate or of something else that is warm or belongs to somebody. */
-  private cosy(): Spot | null {
-    const { m, g } = this, b = m.body, X = Math.floor(b.x), Y = Math.floor(b.y + 0.2), Z = Math.floor(b.z), all: Spot[] = [];
-    for (let y = Y - 1; y <= Y + 1; y++) for (let z = Z - 7; z <= Z + 7; z++) for (let x = X - 7; x <= X + 7; x++) if (COSY.has(g.get(x, y, z) & 255) && !B.SOLID[g.get(x, y + 1, z) & 255]) all.push([x + 0.5, y + 1, z + 0.5]);
-    return all.length ? all[g.rng.int(0, all.length - 1)]! : null;
   }
   override accepts(key: string, who: Person) { const what = wooed(this.m, key, who); return what && what !== 'sit' ? what : this.m.word(who); }
   override given(deed: Deed, _s: Stack | null, who: Person): boolean {
     const { m, g } = this;
     if (deed === 'pet') return false; // it stays wherever it has made itself comfortable
-    if (deed === 'sit' && m.sits && this.lounge) { this.lounge = 0; m.waits = true; m.say('idle'); who.hear('The cat stays here'); return true; } // it was about to anyway
-    this.lounge = 0;
+    if (!this.nap.sent) this.nap.end();
     if (deed !== 'tame') return false;
     if (woo(m, g)) m.befriend(who); else who.hear('The cat eats the fish, but it is still wary. Try another one');
     return true;
   }
   override won(who: Person): boolean { this.m.sits = true; this.m.say('idle'); who.hear('The cat is yours now, or you are its. A left click or a tap tells it to stay or to come along'); return true; }
-  override save() { return this.lounge ? { lounge: this.lounge } : null; }
-  override resume(s: Record<string, number>) { this.lounge = clamp(s.lounge ?? 0, 0, 3000); }
+  override resume(s: Record<string, number>) { if (s.lounge) this.nap.rest(clamp(s.lounge, 1, 3000), false); } // from before there were baskets
 }
 /** Shyer still, and nobody's cat. Fish makes it lose its fear, that is all. */
 class Ocelot extends Feline {

@@ -12,7 +12,7 @@ import type { FrameInfo } from '../render/engine.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
 import { COVER, shrink } from '../render/hand.ts';
 import { itemModel, tone, voxelBoxes, type ItemBox } from '../render/models.ts';
-import { entityLight } from './body.ts';
+import { lightOn } from './body.ts';
 import { Mob } from './mobs.ts';
 import { FALLS, type Missile } from './missiles.ts';
 import { called } from './species.ts';
@@ -385,7 +385,7 @@ export class Things {
   /** alpha: how far the current moment lies between the last two ticks. */
   draw(f: FrameInfo, boxes: BoxRenderer, fur: FurRenderer, alpha: number) {
     const g = this.game, w = g.world;
-    const lit = (x: number, y: number, z: number) => entityLight(w.lightAt(Math.floor(x), Math.floor(y), Math.floor(z)), light);
+    const lit = (x: number, y: number, z: number) => lightOn(w, x, y, z, light);
     for (const d of this.drops) {
       const m = d.m, x = m.px + (m.x - m.px) * alpha, y = m.py + (m.y - m.py) * alpha, z = m.pz + (m.z - m.pz) * alpha;
       if (Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 56) continue;

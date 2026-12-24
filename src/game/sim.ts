@@ -12,6 +12,8 @@ import { BREW_TICKS, PER_COAL, brewed } from './potions.ts';
 import { draw, engraved } from './runes.ts';
 import { Machines } from './machines.ts';
 import { FACING, SIDES, pos, unX, unY, unZ } from './places.ts';
+import { stands } from './furnish.ts';
+import { PIECE, ID, type PieceKey } from '../world/furniture.ts';
 import type { Stage } from './stage.ts';
 
 export { FACING, pos };
@@ -21,10 +23,13 @@ const AROUND = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 
 const SOIL = new Set([B.TURF, B.DIRT, B.SNOWTURF, B.LITTER, B.MOSS, B.TILLED]);
 const SAND = new Set([B.SAND, B.REDSAND]);
 
-export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave }
+export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][] }
 /** Everything one can look into. Those on wheels go by their number instead of a place. */
-export type BoxKind = 'crate' | 'kiln' | 'dispenser' | 'dropper' | 'hopper' | 'crate_cart' | 'hopper_cart' | 'crate_boat' | 'packs' | 'barrel' | 'forge' | 'smoker' | 'still';
-export const BOXES: Record<BoxKind, number> = { crate: B.CRATE, kiln: B.KILN, dispenser: B.DISPENSER, dropper: B.DROPPER, hopper: B.HOPPER, crate_cart: -1, hopper_cart: -1, crate_boat: -1, packs: -1, barrel: B.BARREL, forge: B.FORGE, smoker: B.SMOKER, still: B.STILL };
+export type BoxKind = 'crate' | 'kiln' | 'dispenser' | 'dropper' | 'hopper' | 'crate_cart' | 'hopper_cart' | 'crate_boat' | 'packs' | 'barrel' | 'forge' | 'smoker' | 'still' | Cupboard;
+/** Furniture with something inside. */
+export type Cupboard = Extract<PieceKey, 'desk' | 'nightstand' | 'cabinet' | 'drawers' | 'wardrobe' | 'wall_cupboard' | 'counter' | 'icebox' | 'stove'>;
+export const CUPBOARDS = ['desk', 'nightstand', 'cabinet', 'drawers', 'wardrobe', 'wall_cupboard', 'counter', 'icebox', 'stove'] as const satisfies readonly Cupboard[];
+export const BOXES: Record<BoxKind, number> = { crate: B.CRATE, kiln: B.KILN, dispenser: B.DISPENSER, dropper: B.DROPPER, hopper: B.HOPPER, crate_cart: -1, hopper_cart: -1, crate_boat: -1, packs: -1, barrel: B.BARREL, forge: B.FORGE, smoker: B.SMOKER, still: B.STILL, ...(Object.fromEntries(CUPBOARDS.map((k) => [k, ID[k]!])) as Record<Cupboard, number>) };
 /** Slots of an alembic: three vials, what is stirred in, and the coal. */
 export const STIR = 3, HEAT = 4;
 /** Which window belongs to a vehicle that carries things. */
@@ -35,6 +40,9 @@ export const wording = (t: string) => t.replace(/[^\P{C}\n]/gu, '').split('\n').
 /** Something that hangs over a campfire. */
 export interface Roast { key: string; left: number }
 
+/** The upper half of a wardrobe has nothing in it; everything is in the lower one. */
+const upper = (v: number) => B.TALL.has(v & 255) && ((v >> 8) & 8) !== 0;
+
 /** Everything that happens to blocks on their own: gravity, water, growth, kilns. */
 export class Sim {
   readonly crates = new Map<number, Slot[]>();
@@ -42,6 +50,8 @@ export class Sim {
   /** What is written on signs, and what roasts over campfires. */
   readonly signs = new Map<number, string>();
   readonly fires = new Map<number, Roast[]>();
+  /** What is on show: on plates and shelves, behind glass and on the wall. */
+  readonly shown = new Map<number, Slot[]>();
   readonly machines: Machines;
   readonly circuits: Circuits;
   readonly hives: Hives;
@@ -62,7 +72,8 @@ export class Sim {
     this.circuits.touch(x, y, z, now, before);
     this.hives.changed(x, y, z, now, before);
     if (was !== is) {
-      if (was in B.ROOM) this.spillCrate(x, y, z);
+      if (was in B.ROOM && !upper(before)) this.spillCrate(x, y, z);
+      if (PIECE[was]?.show) { const l = this.shown.get(pos(x, y, z)); if (l) { this.shown.delete(pos(x, y, z)); this.scatter(x, y, z, l); this.game.exhibited(x, y, z); } }
       if (was === B.SIGN) this.signs.delete(pos(x, y, z));
       if (was === B.CAMPFIRE) { const l = this.fires.get(pos(x, y, z)); this.fires.delete(pos(x, y, z)); if (l) this.scatter(x, y, z, l.map((r) => ({ key: r.key, n: 1 }))); }
       if (B.HEARTHS.has(was)) { const k = this.kilns.get(pos(x, y, z)); this.kilns.delete(pos(x, y, z)); if (k) { this.scatter(x, y, z, k.slots); if (k.xp) this.game.things.shed(x + 0.5, y + 0.4, z + 0.5, portion(k.xp, this.game.rng.next())); } }
@@ -113,18 +124,20 @@ export class Sim {
   /** Does this block still have what holds it up? */
   supported(x: number, y: number, z: number, v: number): boolean {
     const g = this.game, id = v & 255, s = v >> 8, below = g.get(x, y - 1, z), bid = below & 255;
+    if (PIECE[id]) return stands(g.get, x, y, z, v, false, (a, b) => g.world.loaded(a, b));
     const wall = (d: number) => { const [dx, dy, dz] = SIDES[d]!, n = g.get(x + dx, y + dy, z + dz) & 255; return B.OPAQUE[n] === 1 || n === B.GLASS || n === B.BLAST_KEG || n === B.RESIN_BLOCK; };
     const top = B.OPAQUE[bid] || B.FENCES.has(bid) || B.WALLS.has(bid) || bid === B.GLASS || B.STAIRS.includes(bid) || B.SLABS.includes(bid) || bid === B.WORKBENCH || B.KILNS.has(bid) || bid === B.RUNE_TABLE || bid === B.ANVIL || bid === B.HOPPER || bid === B.RESIN_BLOCK || bid === B.BLAST_KEG || ((bid === B.PISTON || bid === B.STICKY_PISTON) && (below >> 8) !== 10) || (bid === B.PISTON_HEAD && ((below >> 8) & 7) === 2);
+    const board = bid === B.CRATE || (!!PIECE[bid] && B.SOLID[bid] === 1); // small things settle on whatever is there
     if (B.TALL.has(id)) return s & 8 ? bid === id : B.SOLID[bid] === 1 && (g.get(x, y + 1, z) & 255) === id;
     switch (id) {
       case B.TORCH: {
-        if (s === 0) return !!top || bid === B.CRATE;
+        if (s === 0) return !!top || board;
         const [fx, fz] = FACING[(s - 1) & 3]!;
         return B.OPAQUE[g.get(x - fx, y, z - fz) & 255] === 1 || (g.get(x - fx, y, z - fz) & 255) === B.GLASS;
       }
       case B.LADDER: { const [fx, fz] = FACING[s & 3]!; return B.OPAQUE[g.get(x - fx, y, z - fz) & 255] === 1; }
       case B.LANTERN: { const a = g.get(x, y + 1, z) & 255; return s & 1 ? B.SOLID[a] === 1 : B.SOLID[bid] === 1; }
-      case B.THRUM_TORCH: return (s & 7) === 0 ? !!top || bid === B.CRATE : wall([5, 1, 4, 0][((s & 7) - 1) & 3]!);
+      case B.THRUM_TORCH: return (s & 7) === 0 ? !!top || board : wall([5, 1, 4, 0][((s & 7) - 1) & 3]!);
       case B.LEVER: case B.STONE_BUTTON: case B.WOOD_BUTTON: return (s & 7) === 2 ? !!top || bid === B.CRATE : wall((s & 7) ^ 1);
       case B.DUST: case B.REPEATER: case B.COMPARATOR: case B.RAIL: case B.DRIVE_RAIL: case B.SENSOR_RAIL: case B.TRIGGER_RAIL: return !!top;
       case B.STONE_PLATE: case B.WOOD_PLATE: case B.COPPER_PLATE: case B.IRON_PLATE: return !!top || bid === B.CRATE;
@@ -154,7 +167,7 @@ export class Sim {
     else if (b.falls) this.schedule(x, y, z, 2);
     else if (id === B.COMPOSTER) { if (v >> 8 === 7) this.schedule(x, y, z, 20); }
     else if ((id === B.TILLED || id === B.PATH) && B.OPAQUE[g.get(x, y + 1, z) & 255]) g.world.set(x, y, z, B.DIRT);
-    else if ((b.kind === 'plant' || b.kind === 'model') && !this.supported(x, y, z, v)) g.breakBlock(x, y, z, { drops: true, quiet: B.TALL.has(id) || id === B.BED || id === B.PISTON_HEAD });
+    else if ((b.kind === 'plant' || b.kind === 'model') && !this.supported(x, y, z, v)) g.breakBlock(x, y, z, { drops: true, quiet: B.HALVED.has(id) || id === B.PISTON_HEAD });
   }
 
   /** A scheduled moment has come for this block. */
@@ -338,6 +351,7 @@ export class Sim {
   // -------------------------------------------------------------- crates and kilns
 
   crate(x: number, y: number, z: number): Slot[] {
+    if (upper(this.game.get(x, y, z))) y--;
     const k = pos(x, y, z);
     let c = this.crates.get(k);
     if (!c) this.crates.set(k, (c = this.loot(x, y, z)));
@@ -363,7 +377,7 @@ export class Sim {
   }
   /** Placing a crate starts it empty, and a head may bring something to life. */
   placed(x: number, y: number, z: number, id: number) {
-    if (id in B.ROOM) this.crates.set(pos(x, y, z), Array(B.ROOM[id]).fill(null));
+    if (id in B.ROOM && !upper(this.game.get(x, y, z))) this.crates.set(pos(x, y, z), Array(B.ROOM[id]).fill(null));
     if (B.HEARTHS.has(id)) this.kilns.set(pos(x, y, z), this.fresh(id));
     if (id === B.LANTERN || id === B.POT) this.game.mobs.crown(x, y, z);
   }
@@ -402,7 +416,7 @@ export class Sim {
       const lit = k.burn > 0;
       if (lit !== was || g.tick % 40 === 0) {
         const x = unX(at), y = unY(at), z = unZ(at), v = g.get(x, y, z);
-        if (B.KILNS.has(v & 255) && !!((v >> 8) & B.KILN_LIT_STATE) !== lit) g.world.set(x, y, z, B.voxel(v & 255, ((v >> 8) & 3) | (lit ? B.KILN_LIT_STATE : 0)));
+        if (B.KILNS.has(v & 255) && !!((v >> 8) & B.KILN_LIT_STATE) !== lit) g.world.set(x, y, z, lit ? v | (B.KILN_LIT_STATE << 8) : v & ~(B.KILN_LIT_STATE << 8));
       }
     }
   }
@@ -480,16 +494,30 @@ export class Sim {
     }
   }
 
+  // -------------------------------------------------------------- things on show
+
+  /** Puts one of something on show, or takes it off again with null. Returns what was in that place before, or undefined when there is no such place. */
+  exhibit(x: number, y: number, z: number, i: number, s: Slot): Slot | undefined {
+    const show = PIECE[this.game.get(x, y, z) & 255]?.show, k = pos(x, y, z);
+    if (!show || !(i in show.places)) return undefined;
+    const now = show.places.map((_, j) => this.shown.get(k)?.[j] ?? null), was = now[i]!;
+    now[i] = s && { ...s, n: 1 };
+    if (now.some(Boolean)) this.shown.set(k, now); else this.shown.delete(k);
+    this.game.exhibited(x, y, z);
+    return was;
+  }
+
   /** Puts something into a container as far as it fits. */
   store(slots: Slot[], s: Stack): number { return stow(slots, s); }
 
-  save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save() }; }
+  save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save(), shown: [...this.shown] }; }
   restore(s: Omit<SimSave, 'time'>) {
     for (const [k, c] of s.crates) this.crates.set(k, clean(c));
     for (const [k, c] of s.kilns) this.kilns.set(k, { ...c, slots: clean(c.slots) });
     if (s.circuits) this.circuits.restore(s.circuits);
     for (const [k, t] of s.signs ?? []) this.signs.set(k, t);
     for (const [k, l] of s.fires ?? []) this.fires.set(k, l);
+    for (const [k, l] of s.shown ?? []) this.shown.set(k, clean(l));
     this.hives.restore(s.hives ?? []);
   }
 }

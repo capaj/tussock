@@ -7,7 +7,7 @@ import { G } from './globals.ts';
 import { GpuTimer } from './gfx.ts';
 import { Post } from './post.ts';
 import { CASCADES, Shadows, type CascadeView } from './shadows.ts';
-import { loadMaterials, loadShared } from './textures.ts';
+import { loadMaterials, loadPictures, loadShared } from './textures.ts';
 import { Vegetation } from './detail.ts';
 import { Effects } from './effects.ts';
 import { Coats } from './coats.ts';
@@ -132,7 +132,7 @@ export class Engine {
   async load(progress: (f: number) => void) {
     const { water } = await loadShared();
     this.wave = water;
-    await loadMaterials(this.renderer, this.quality.textures, progress);
+    await Promise.all([loadMaterials(this.renderer, this.quality.textures, progress), loadPictures(this.renderer, this.quality.textures >= 1024 ? 512 : 256)]);
   }
 
   /** Builds everything that depends on a world. */

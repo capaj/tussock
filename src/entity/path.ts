@@ -1,5 +1,6 @@
 import * as B from '../world/blocks.ts';
 import type { Get } from '../game/physics.ts';
+import { PIECE } from '../world/furniture.ts';
 
 const R = 28, RY = 12, W = R * 2 + 1, HY = RY * 2 + 1, N = W * W * HY;
 const cost = new Float32Array(N), from = new Int32Array(N), stamp = new Uint32Array(N);
@@ -79,7 +80,7 @@ export function standable(get: Get, x: number, y: number, z: number, wide: numbe
   const under = get(x, y - 1, z), below = under & 255;
   if (fenced(below) || below === B.MAGMA || below === B.CACTUS) return -1;
   if ((!B.SOLID[below] || B.ajar(under)) && !extra) return -1;
-  return extra + close;
+  return extra + close + (PIECE[below] ? 3 : 0); // not across the table if there is a way around it
 }
 
 /**

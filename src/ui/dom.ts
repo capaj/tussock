@@ -19,11 +19,62 @@ export async function useSheet(s: IconSheet) {
   if (blob) document.documentElement.style.setProperty('--sheet', `url(${URL.createObjectURL(blob)})`);
   document.documentElement.style.setProperty('--sheet-size', `${s.cols * 100}% ${(s.canvas.height / s.cell) * 100}%`);
 }
+/** Furniture is photographed when it is first wanted, a few pieces between two frames. */
+let camera: ((keys: string[], large?: boolean) => HTMLCanvasElement[]) | null = null;
+const shots = new Map<string, string>(), wanted = new Map<string, Set<HTMLElement>>(), ROLL = 12;
+export function useCamera(take: NonNullable<typeof camera>) { camera = take; }
+function develop() {
+  // whoever has turned the page meanwhile no longer waits for it
+  for (const [key, l] of wanted) { for (const e of l) if (e.dataset.shot !== key || !e.isConnected) l.delete(e); if (!l.size) wanted.delete(key); }
+  const keys = [...wanted.keys()].slice(0, ROLL), waits = keys.map((k) => wanted.get(k)!);
+  for (const k of keys) wanted.delete(k);
+  if (keys.length) camera!(keys).forEach((c, i) => c.toBlob((b) => {
+    const key = keys[i]!, url = shots.get(key) ?? (b ? URL.createObjectURL(b) : '');
+    shots.set(key, url);
+    for (const e of waits[i]!) if (e.dataset.shot === key) e.style.backgroundImage = `url(${url})`;
+  }, 'image/webp', 0.94));
+  if (wanted.size) requestAnimationFrame(develop);
+}
 export function setIcon(e: HTMLElement, key: string | null) {
-  if (!key || !sheet) { e.style.backgroundImage = 'none'; return; }
-  const i = sheet.index.get(key) ?? 0, rows = sheet.canvas.height / sheet.cell;
-  e.style.backgroundImage = '';
+  const { style } = e, i = key ? sheet?.index.get(key) : undefined, own = !!key && i === undefined && !!camera && ITEMS.has(key);
+  if (own) { if (e.dataset.shot === key) return; e.dataset.shot = key; style.backgroundSize = '100% 100%'; style.backgroundPosition = '0 0'; } else if (e.dataset.shot) { delete e.dataset.shot; style.backgroundSize = ''; }
+  if (own) {
+    const url = shots.get(key);
+    style.backgroundImage = url ? `url(${url})` : 'none';
+    if (url) return;
+    if (!wanted.size) requestAnimationFrame(develop);
+    const l = wanted.get(key);
+    if (l) l.add(e); else wanted.set(key, new Set([e]));
+    return;
+  }
+  if (i === undefined || !sheet) { style.backgroundImage = 'none'; return; }
+  const rows = sheet.canvas.height / sheet.cell;
+  style.backgroundImage = '';
   e.style.backgroundPosition = `${((i % sheet.cols) / (sheet.cols - 1)) * 100}% ${rows > 1 ? (Math.floor(i / sheet.cols) / (rows - 1)) * 100 : 0}%`;
+}
+/** A large picture of one thing. */
+export function portrait(e: HTMLElement, key: string) {
+  if (e.dataset.of === key) return;
+  e.dataset.of = key;
+  setIcon(e, key); // the small one until it is there
+  requestAnimationFrame(() => {
+    if (e.dataset.of !== key || !camera) return;
+    camera([key], true)[0]!.toBlob((b) => {
+      if (!b || e.dataset.of !== key) return;
+      const url = URL.createObjectURL(b), img = new Image();
+      img.onload = () => { if (e.dataset.of === key) { delete e.dataset.shot; e.style.background = `url(${url}) 0 0 / 100% 100%`; } setTimeout(() => URL.revokeObjectURL(url), 30000); };
+      img.src = url;
+    });
+  });
+}
+/** On a touch screen a window grows until it fills the picture: fingers need all the room there is. */
+export function grow(veil: HTMLElement, panel: HTMLElement) {
+  const { style } = veil;
+  style.fontSize = '';
+  if (!document.documentElement.classList.contains('touch')) return;
+  style.fontSize = '10px';
+  const c = getComputedStyle(veil), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), k = Math.min((w - 12) / panel.offsetWidth, (innerHeight - 10) / panel.offsetHeight);
+  style.fontSize = `${Math.min(24, 10 * k).toFixed(2)}px`;
 }
 export const icon = (key: string): HTMLElement => { const e = h('i', 'icon'); setIcon(e, key); return e; };
 export const nameOf = (key: string) => ITEMS.get(key)?.name ?? key;

@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['15', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['16', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -34,6 +34,7 @@ export type Shift = [slot: number, key: string, wear: number, n: number, lore?: 
 export const howOf = ({ drops, skill: s }: Breaking) => (!drops ? 0 : !s ? 1 : s.gentle ? 2 : 3 + (s.bounty ?? 0));
 export const breaking = (how: number): Breaking => ({ drops: how > 0, ...(how > 1 ? { skill: how === 2 ? { gentle: true } : { bounty: how - 3 } } : {}) });
 type Triple = [number, number, number];
+type Item = [key: string, n: number, wear: number, lore?: string];
 
 export type FromClient =
   | ['hello', { dialect: string; name: string; password: string; /** Tells this browser from others, so that it can take its own place again at once. */ me: string; /** How new the page is, 0 = straight from the sources. */ built?: number; /** What they look like, see look.ts, and when they chose that, 0 = never. */ look: number[]; since: number }]
@@ -41,7 +42,7 @@ export type FromClient =
   | ['look', look: number[], since: number]
   | ['break', seq: number, x: number, y: number, z: number, id: number, how: number]
   | ['set', seq: number, x: number, y: number, z: number, v: number, before: number]
-  | ['drop', s: [key: string, n: number, wear: number, lore?: string], at: Triple, push: Triple | null, wait: number]
+  | ['drop', s: Item, at: Triple, push: Triple | null, wait: number]
   | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number]
   | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string]
   | ['hatch', /** An egg or a bucket. */ key: string, at: Triple, /** One more than the number of its colour, 0 = any. */ coat: number, young: boolean]
@@ -60,6 +61,8 @@ export type FromClient =
   | ['stoke', id: number]
   | ['spark', x: number, y: number, z: number]
   | ['hang', x: number, y: number, z: number, key: string]
+  | ['lay', x: number, y: number, z: number, /** Of the block, or 6 for a rug under furniture. */ side: number, v: number, before: number, /** It came out of their satchel, and what was there before went into it. */ paid: boolean]
+  | ['show', x: number, y: number, z: number, /** Which place on it. */ i: number, /** Null takes off what is there. */ s: Item | null]
   | ['sign', x: number, y: number, z: number, text: string]
   | ['shift', seq: number, moves: Shift[]]
   | ['shut']
@@ -69,7 +72,7 @@ export type FromClient =
   | ['died', cause: string]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][] }
+export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][] }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
@@ -86,6 +89,8 @@ export type FromServer =
   | ['slide', x: number, y: number, z: number, v: number, d: number]
   | ['sign', x: number, y: number, z: number, text: string]
   | ['fire', x: number, y: number, z: number, keys: string[]]
+  | ['laid', x: number, y: number, z: number, side: number, v: number]
+  | ['shown', x: number, y: number, z: number, slots: Slot[]]
   | ['whisk', x: number, y: number, z: number, yaw: number, flying: boolean, /** Who is there, '' = nobody, it was a pearl. */ who: string]
   | ['pings', /** Pairs of a number and how many ms their line takes there and back, -1 = not known yet. */ number[]]
   | ['join', id: number, name: string, look: number[]]
@@ -153,13 +158,13 @@ export interface PersonState {
   id: number; x: number; y: number; z: number; vy: number; yaw: number; pitch: number; walked: number; pace: number; eye: number;
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
   sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are runes on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
-  /** The left arm swings; the left hand eats, draws the bow or holds up the shield. */ swingsLeft: boolean; usesLeft: boolean; /** It strokes a dog or a cat. */ pets: boolean;
+  /** The left arm swings; the left hand eats, draws the bow or holds up the shield. */ swingsLeft: boolean; usesLeft: boolean; /** It strokes a dog or a cat. */ pets: boolean; /** On a chair, or whatever else is made for that. */ sits: boolean;
   /** The boat or cart they sit in as far as their computer knows, 0 = none; where that points, and what they want from it. */
   ride: number; turn: number; push: number; side: number;
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets'] as const;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits'] as const;
 export const PERSON = 56;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);
@@ -187,7 +192,7 @@ export interface MobState {
   /** Ticks until grown. */
   grow: number; dye: number; seed: number; gone: number;
   dead: boolean; hurt: boolean; sheared: boolean; /** Would eat now. */ keen: boolean; aloft: boolean; burning: boolean;
-  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean; /** Was told to stay. */ waits: boolean;
+  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean; /** Sleeps in its basket. */ naps: boolean; /** Was told to stay. */ waits: boolean;
   /** Which of its colours it has, and that of its collar. */
   coat: number; collar: number;
   /** Who rides it, and whose it is: 0 = nobody, ABSENT = somebody who is not here. */
@@ -198,7 +203,7 @@ export interface MobState {
   aim: number; held: string | null;
 }
 export const ABSENT = 255;
-const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted', 'waits'] as const;
+const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted', 'naps', 'waits'] as const;
 export const MOB = 46;
 export function putMob(p: Pen, s: MobState) {
   p.need(MOB);

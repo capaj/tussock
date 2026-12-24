@@ -4,6 +4,8 @@ import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight, Skin } from '../render/fur.ts';
 import { itemModel, tone } from '../render/models.ts';
 import { clamp } from '../core/math.ts';
+import * as B from '../world/blocks.ts';
+import type { World } from '../world/world.ts';
 import { CAT_BODIES, CAT_LOOKS } from './bodies/cats.ts';
 import { DEEP_BODIES, DEEP_LOOKS } from './bodies/deep.ts';
 import { HERD_BODIES, HERD_LOOKS } from './bodies/herds.ts';
@@ -173,15 +175,16 @@ function wolf([R, T, W, D]: [V3, V3, V3, V3]): Body {
   // the collar lies around the ruff, from behind the ears to the chest
   const band: Band = { bone: body, at: [0, 0.055, 0.290], tilt: [-0.52, 0, 0], flare: 0.2, radius: 0.0175, tag: [0.026, 0.032, 0.006] };
   return { ...b, band, knot: { bone: head, at: [0, 0.10, -0.06] }, pose: (m, set) => {
-    const sit = m.graze, up = 1 - sit, wet = m.swell, w = Math.sin(m.time * 42) * 0.30 * wet, joy = m.bliss ?? 0, beat = Math.sin(m.time * 17), rub = Math.sin(m.time * 4.2 + m.seed * 6), wag = (m.tame ? Math.sin(m.time * (7 + 7 * m.mood)) * (0.25 + 0.4 * m.mood) : Math.sin(m.time * 1.3 + m.seed * 8) * 0.12) * (1 - joy) + beat * 0.85 * joy;
+    const lie = m.nap ?? 0, sit = m.graze * (1 - lie), up = 1 - m.graze, turn = m.seed < 0.5 ? -1 : 1, wet = m.swell, w = Math.sin(m.time * 42) * 0.30 * wet, joy = m.bliss ?? 0, beat = Math.sin(m.time * 17), rub = Math.sin(m.time * 4.2 + m.seed * 6), wag = (m.tame ? Math.sin(m.time * (7 + 7 * m.mood)) * (0.25 + 0.4 * m.mood) : Math.sin(m.time * 1.3 + m.seed * 8) * 0.12) * (1 - joy) + beat * 0.85 * joy;
     // a hand on its head: it leans into that with closed eyes, and everything behind wags along
-    set(body, m.air * -0.05 - 0.66 * sit, beat * 0.055 * joy, w + rub * 0.035 * joy, 0, Math.abs(Math.sin(m.stride * 5.2)) * 0.030 * m.gait * up + breath(m) - 0.155 * sit, -0.03 * sit);
-    set(head, m.headPitch + 0.60 * sit - (m.mad ? 0.05 : 0) - m.strike * 0.5 - joy * (0.26 + 0.07 * Math.sin(m.time * 5.6)), m.headYaw * (1 - 0.4 * joy) + rub * 0.16 * joy, m.beg * 0.42 * (1 - joy) - w * 0.6 + rub * 0.24 * joy, 0, -0.05 * m.gait - (m.mad ? 0.05 : 0) + 0.02 * sit, m.strike * 0.10 - 0.02 * sit);
-    set(jaw, 0.05 + (m.tame ? 0.16 + 0.05 * Math.sin(m.time * 9) : 0) * (0.35 + 0.65 * Math.min(1, m.gait + 0.4 * sit)) + (m.mad ? 0.16 : 0) + 0.7 * m.strike, 0, 0);
-    if (sit <= 0.01) trot(m, legs[0]!, 5.2, 0.78, 0.42, set); else { for (const i of [0, 1]) set(legs[i]!, -0.10 * sit, 0, 0, 0, 0, -0.045 * sit); for (const i of [2, 3]) set(legs[i]!, -1.36 * sit, (i === 2 ? -0.22 : 0.22) * sit, 0, 0, -0.315 * sit, 0.02 * sit); }
+    set(body, m.air * -0.05 - 0.66 * sit, beat * 0.055 * joy, w + rub * 0.035 * joy, 0, Math.abs(Math.sin(m.stride * 5.2)) * 0.030 * m.gait * up + breath(m) * (1 + lie) - 0.155 * sit - 0.385 * lie, -0.03 * sit);
+    set(head, m.headPitch * (1 - lie) + 0.60 * sit + 0.16 * lie - (m.mad ? 0.05 : 0) - m.strike * 0.5 - joy * (0.26 + 0.07 * Math.sin(m.time * 5.6)), m.headYaw * (1 - 0.4 * joy) * (1 - lie) + rub * 0.16 * joy + 0.38 * turn * lie, m.beg * 0.42 * (1 - joy) - w * 0.6 + rub * 0.24 * joy, 0, -0.05 * m.gait - (m.mad ? 0.05 : 0) + 0.02 * sit - 0.165 * lie, m.strike * 0.10 - 0.02 * sit + 0.03 * lie);
+    set(jaw, 0.05 + (m.tame ? 0.16 + 0.05 * Math.sin(m.time * 9) : 0) * (0.35 + 0.65 * Math.min(1, m.gait + 0.4 * sit)) * (1 - lie) + (m.mad ? 0.16 : 0) + 0.7 * m.strike, 0, 0);
+    // asleep it lies flat, with its chin on its paws
+    if (m.graze <= 0.01) trot(m, legs[0]!, 5.2, 0.78, 0.42, set); else { for (const i of [0, 1]) set(legs[i]!, -0.10 * sit - 1.46 * lie, (i ? 0.10 : -0.10) * lie, 0, 0, -0.365 * lie, -0.045 * sit + 0.02 * lie); for (const i of [2, 3]) set(legs[i]!, -1.36 * sit - 1.44 * lie, (i === 2 ? -0.22 : 0.22) * sit + (i === 2 ? 0.16 : -0.16) * lie, 0, (i === 2 ? 0.05 : -0.05) * lie, -0.315 * sit - 0.365 * lie, 0.02 * sit + 0.04 * lie); }
     // a tame one carries its tail the higher the better it feels
     const lift = m.mad ? 0.05 : m.tame ? -1.05 + 1.45 * m.mood : -0.85 + 0.5 * m.gait;
-    set(tail, -lift * up + (0.42 + 0.66) * sit, wag, 0);
+    set(tail, -lift * up + (0.42 + 0.66) * sit - 0.52 * lie, wag * (1 - 0.9 * lie) + 1.05 * turn * lie, 0);
   } };
 }
 
@@ -310,6 +313,23 @@ function makeCoat(s: Skin, sheared: boolean, c: [number, number, number] | null)
   return o;
 }
 
+/** Light for something that is at a point of the world, no matter in which cell: it goes over smoothly from one to the next. */
+export function lightOn(world: { get(x: number, y: number, z: number): number; lightAt: World['lightAt']; shades?: World['shades'] }, x: number, y: number, z: number, out: PartLight): PartLight {
+  const Y = Math.floor(y), { shades } = world;
+  if (!shades) return entityLight(world.lightAt(Math.floor(x), Y, Math.floor(z)), out);
+  const X = Math.floor(x - 0.5), Z = Math.floor(z - 0.5), u = x - 0.5 - X, w = z - 0.5 - Z, now = performance.now();
+  let sum = 0;
+  out.sky = out.warm = out.cool = out.r = out.g = out.b = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = i & 1, b = i >> 1, k = (a ? u : 1 - u) * (b ? w : 1 - w);
+    if (k < 0.02 || B.OPAQUE[world.get(X + a, Y, Z + b) & 255]) continue;
+    const s = shades.at(X + a, Y, Z + b, now);
+    out.sky += s.sky * k; out.warm += s.warm * k; out.cool += s.cool * k; out.r += s.r * k; out.g += s.g * k; out.b += s.b * k; sum += k;
+  }
+  if (!sum) return entityLight(world.lightAt(Math.floor(x), Y, Math.floor(z)), out); // stuck in a wall
+  out.sky /= sum; out.warm /= sum; out.cool /= sum; out.r /= sum; out.g /= sum; out.b /= sum;
+  return out;
+}
 const LEVEL = Float32Array.from({ length: 16 }, (_, i) => Math.pow(i / 15, 1.6));
 /** Light of a voxel in the form the entity shaders expect. */
 export function entityLight(at: { sky: number; block: number; warm?: number; cool?: number }, out: PartLight): PartLight {

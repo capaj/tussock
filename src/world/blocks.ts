@@ -1,4 +1,7 @@
-import { mat } from '../data/materials.ts';
+import { DYES, POLISHED, SILVER } from '../data/palette.ts';
+import { MATERIALS } from '../data/materials.ts';
+import * as F from './furniture.ts';
+import { aimBoxes, box, faces, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
 /**
  * A voxel is a 16 bit number: low byte = block id, high byte = block state
@@ -8,24 +11,12 @@ export const idOf = (v: number) => v & 255;
 export const stateOf = (v: number) => v >> 8;
 export const voxel = (id: number, state = 0) => (state << 8) | id;
 
+export { DYES, POLISHED, SILVER };
+export { aimBoxes, moved, placed, rotateBoxes, type Frame, type Link, type ModelBox } from './shapes.ts';
+
 export type ToolKind = 'pick' | 'axe' | 'shovel' | 'hoe' | 'shears' | 'blade';
 export type SoundKind = 'stone' | 'wood' | 'grass' | 'dirt' | 'sand' | 'snow' | 'cloth' | 'glass' | 'metal' | 'leaf' | 'water' | 'gravel';
 export type Drop = [item: string, count: number, chance?: number];
-
-/** Box in sixteenths of a block with a material per face: +x -x +y -y +z -z. */
-export interface ModelBox {
-  from: [number, number, number];
-  to: [number, number, number];
-  tex: number | number[];
-  tint?: number;
-  glow?: number;
-  /** Clear like a window. */
-  glass?: boolean;
-  /** Wood of which the grain runs from the bottom to the top. */
-  upright?: boolean;
-  /** Bends the finished box: slopes, curves, tilted levers. */
-  warp?: (p: [number, number, number]) => [number, number, number];
-}
 
 export interface BlockDef {
   id: number;
@@ -49,7 +40,8 @@ export interface BlockDef {
   absorb: number;
   sound: SoundKind;
   drops: (state: number) => Drop[];
-  model?: (state: number, link: (dx: number, dy: number, dz: number) => number) => ModelBox[];
+  /** Its parts. `salt` tells blocks of the same kind apart. */
+  model?: (state: number, link: Link, salt?: number) => ModelBox[];
   replaceable: boolean;
   /** Falls when unsupported. */
   falls: boolean;
@@ -66,13 +58,6 @@ export const BLOCKS: BlockDef[] = [];
 export const BY_KEY = new Map<string, BlockDef>();
 
 type Opts = Partial<Omit<BlockDef, 'tex' | 'drops' | 'id' | 'key' | 'name'>> & { tex?: string | string[]; drops?: Drop[] | ((state: number) => Drop[]) };
-
-function faces(t: string | string[] | undefined): number[] {
-  if (!t) return [0, 0, 0, 0, 0, 0];
-  if (typeof t === 'string') return Array(6).fill(mat(t));
-  if (t.length === 3) return [t[1]!, t[1]!, t[0]!, t[2]!, t[1]!, t[1]!].map(mat); // top, side, bottom
-  return t.map(mat);
-}
 
 function def(key: string, name: string, o: Opts): number {
   const id = BLOCKS.length;
@@ -102,28 +87,6 @@ function def(key: string, name: string, o: Opts): number {
   BLOCKS.push(b);
   BY_KEY.set(key, b);
   return id;
-}
-
-// ------------------------------------------------------------------ helpers for models
-
-type V3 = [number, number, number];
-const box = (from: V3, to: V3, tex: string | string[], extra: Partial<ModelBox> = {}): ModelBox => ({ from, to, tex: typeof tex === 'string' ? mat(tex) : faces(tex), ...extra });
-
-/** Moves boxes by a rotation; `sides` names for every new side the old one that comes to lie there. */
-const mapped = (boxes: ModelBox[], to: (p: V3) => V3, back: (p: V3) => V3, sides: number[]): ModelBox[] => boxes.map((b) => {
-  const p = to(b.from), q = to(b.to), { tex, warp } = b;
-  return { ...b, from: [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.min(p[2], q[2])], to: [Math.max(p[0], q[0]), Math.max(p[1], q[1]), Math.max(p[2], q[2])], tex: typeof tex === 'number' ? tex : sides.map((f) => tex[f]!), ...(warp ? { warp: (r: V3) => to(warp(back(r))) } : {}) };
-});
-/** Rotates boxes authored facing +z (south). Facing: 0 = +z, 1 = +x, 2 = -z, 3 = -x. */
-export function rotateBoxes(boxes: ModelBox[], facing: number): ModelBox[] {
-  for (let i = 0; i < facing; i++) boxes = mapped(boxes, ([x, y, z]) => [z, y, 16 - x], ([x, y, z]) => [16 - z, y, x], [4, 5, 2, 3, 1, 0]);
-  return boxes;
-}
-/** Turns boxes authored facing +z towards any of the six sides: +x -x +y -y +z -z. */
-export function aimBoxes(boxes: ModelBox[], d: number): ModelBox[] {
-  if (d === 2) return mapped(boxes, ([x, y, z]) => [x, z, 16 - y], ([x, y, z]) => [x, 16 - z, y], [0, 1, 4, 5, 3, 2]);
-  if (d === 3) return mapped(boxes, ([x, y, z]) => [x, 16 - z, y], ([x, y, z]) => [x, z, 16 - y], [0, 1, 5, 4, 2, 3]);
-  return rotateBoxes(boxes, [1, 3, 0, 0, 0, 2][d] ?? 0);
 }
 
 // ------------------------------------------------------------------ registry
@@ -191,11 +154,6 @@ export const ROOF_SLATE = def('roof_slate', 'Slate Shingles', { ...MASON, hardne
 export const THATCH = def('thatch', 'Thatch', { tex: 'thatch', hardness: 0.6, tool: 'hoe', sound: 'grass' });
 export const GLASS = def('glass', 'Glass', { kind: 'glass', opaque: false, tex: 'ice', hardness: 0.3, sound: 'glass', drops: [] });
 
-/** Dye colours, also used to tint wool and beds. */
-export const DYES = [
-  ['white', 'White', 0.86, 0.86, 0.84], ['ochre', 'Ochre', 0.75, 0.42, 0.08], ['russet', 'Russet', 0.46, 0.10, 0.05], ['rose', 'Rose', 0.80, 0.30, 0.38],
-  ['moss', 'Moss', 0.20, 0.33, 0.07], ['teal', 'Teal', 0.05, 0.33, 0.36], ['indigo', 'Indigo', 0.08, 0.11, 0.42], ['charcoal', 'Charcoal', 0.05, 0.05, 0.06],
-] as const;
 export const WOOL = def('wool', 'Wool', { tex: 'wool', hardness: 0.8, tool: 'shears', sound: 'cloth', drops: (s) => [[`wool_${DYES[s & 7]![0]}`, 1]] });
 
 // ores and minerals
@@ -286,7 +244,6 @@ function woodDoor(rail: string, field: string) {
     return rotateBoxes(b, facing);
   };
 }
-type Link = (dx: number, dy: number, dz: number) => number;
 const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 /** The sides on which a fence goes on: +x -x +z -z. */
 export const fenceArms = (link: Link): boolean[] => WAYS.map(([dx, dz]) => { const n = BLOCKS[idOf(link(dx, 0, dz))]!; return FENCES.has(n.id) || GATES.has(n.id) || n.opaque; });
@@ -643,8 +600,6 @@ export const SMOKER = def('smoker', 'Smokehouse', {
     box([3.8, 2, 7], [12.2, 3.6, 14], 'coal_ore', s & 4 ? { glow: 2 } : {}), box([4.6, 3.6, 8.4], [11.4, 5.2, 10.2], 'pine_bark'), box([5.4, 3.6, 11], [10.8, 5, 12.6], 'pine_bark'),
   ], s & 3),
 });
-/** Everything that heats something in it, and how many times faster than a kiln. */
-export const KILNS = new Set([KILN, FORGE, SMOKER]);
 /** Compost bin: bits 0-3 how full, 7 = rotting, 8 = done. */
 export const COMPOSTER = def('composter', 'Compost Bin', {
   kind: 'model', tex: 'oak_planks', hardness: 0.6, tool: 'axe', sound: 'wood', drops: (s) => (s === 8 ? [['composter', 1], ['bone_meal', 1]] : [['composter', 1]]),
@@ -783,8 +738,6 @@ export const HIVE = def('hive', 'Box Hive', {
   },
 });
 export const COMB_BLOCK = def('comb_block', 'Comb Block', { tex: 'comb', hardness: 0.6, sound: 'cloth' });
-/** The palette's colours of metal that is not beaten but polished: silver behind glass, and copper. */
-export const SILVER = 18, POLISHED = 19;
 /** The glass of a mirror that faces +z, in sixteenths above its lower half: from the left to the right, from the bottom to the top, and how far in front of its back. */
 export const PANEL = { x0: 2.6, x1: 13.4, y0: 3.2, y1: 29.6, z: 2.5 } as const;
 /** Mirror state: bits 0-1 facing, bit 3 upper half. */
@@ -806,8 +759,35 @@ export const MIRROR = def('mirror', 'Mirror', {
     return rotateBoxes(out, s & 3);
   },
 });
+// ------------------------------------------------------------------ furniture, see furniture.ts
+
+for (const key of F.ORDER) {
+  const p = F.pieceOf(key), id = BLOCKS.length, sound = p.sound ?? 'wood', light = p.light, state = F.fresh(p, {}), first = (F.enlist(p, id), F.build(id, state, () => 0)[0]!.tex), tex = MATERIALS[typeof first === 'number' ? first : first[2]!]!.name;
+  // the farther half of what is two blocks high or long gives nothing, or there would be two of them
+  const drops = (s: number): Drop[] => { const v = F.read(p, s); return v.up || key === 'bed_head' ? [] : [[F.itemOf(p, v), 1], ...(p.drops?.(v) ?? []).map(([k, n]): Drop => [k === '$self' ? F.itemOf(p, v) : k, n])]; };
+  def(key, p.name, { kind: 'model', solid: p.solid(F.read(p, state), 0).length > 0, tex, hardness: sound === 'stone' || sound === 'metal' ? 0.9 : 0.6, tool: sound === 'stone' || sound === 'metal' ? 'pick' : sound === 'cloth' ? 'shears' : 'axe', sound, drops, model: (s, link, salt) => F.build(id, s, link, salt), ...(light ? { glows: (s: number) => light(F.read(p, s)) } : {}) });
+}
+const { bed_foot, bed_head, joiners_bench } = F.ID as Record<F.PieceKey, number>;
+export const JOINERY = joiners_bench, BED_FOOT = bed_foot, BED_HEAD = bed_head, STOVE = F.ID.stove!;
+/** Whatever one can sleep in. */
+export const BEDS: ReadonlySet<number> = new Set([BED, BED_FOOT, BED_HEAD]);
+/** Everything that heats something in it. */
+export const KILNS = new Set([KILN, FORGE, SMOKER, STOVE]);
+/** What lies on the ground and stays there when somebody puts furniture on it. */
+export const RUGS: ReadonlySet<number> = new Set([CARPET, F.ID.rug!]);
+
+/** Furniture on which something moves, burns, shines or runs: it tells whoever draws that where it stands, as this much plus the voxel. */
+export const LIVELY: ReadonlySet<number> = new Set((['stove', 'sink', 'washbasin', 'tub', 'table_lamp', 'floor_lamp', 'wall_lamp', 'pendant', 'chandelier', 'candles', 'paper_lantern', 'fairy_lights', 'wall_clock', 'grandfather_clock', 'fireplace', 'aquarium', 'gramophone', 'tea_set'] satisfies F.PieceKey[]).map((k) => F.ID[k]!));
+export const AT_HOME = 1024;
+
+const PETTY: ReadonlySet<number> = new Set([POT, CAKE, STILL, ...F.PIECES.filter((p) => p.small).map((p) => F.ID[p.key]!)]);
+/** Is it something small that stands on what is below it, be that a table or a chest of drawers? */
+export const petty = (v: number): boolean => { const id = v & 255, s = v >> 8; return PETTY.has(id) || (id === LANTERN && !(s & 1)) || (id === TORCH && s === 0) || (id === THRUM_TORCH && (s & 7) === 0); };
+
 /** What stands two blocks high: both halves are one thing, bit 3 of the state is the upper one. */
-export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR]);
+export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR, ...F.PIECES.filter((p) => p.tall).map((p) => F.ID[p.key]!)]);
+/** What takes up two blocks, one on top of or behind the other. If one half goes, so does the other. */
+export const HALVED: ReadonlySet<number> = new Set([...TALL, ...BEDS, ...F.PIECES.filter((p) => p.twin).map((p) => F.ID[p.key]!)]);
 /** Where bees live. */
 export const HOMES: ReadonlySet<number> = new Set([BEE_NEST, HIVE]);
 
@@ -826,7 +806,7 @@ for (const id of [THRUM_BLOCK, THRUM_TORCH, LEVER, STONE_BUTTON, WOOD_BUTTON, ST
 export const PLATES = new Set([STONE_PLATE, WOOD_PLATE, COPPER_PLATE, IRON_PLATE]);
 export const RAIL_KINDS = new Set([RAIL, DRIVE_RAIL, SENSOR_RAIL, TRIGGER_RAIL]);
 /** Stacks that fit into things with room inside. */
-export const ROOM: Readonly<Record<number, number>> = { [CRATE]: 27, [DISPENSER]: 9, [DROPPER]: 9, [HOPPER]: 5, [BARREL]: 27 };
+export const ROOM: Readonly<Record<number, number>> = { [CRATE]: 27, [DISPENSER]: 9, [DROPPER]: 9, [HOPPER]: 5, [BARREL]: 27, ...Object.fromEntries(F.PIECES.filter((p) => p.room).map((p) => [F.ID[p.key]!, p.room!])) };
 
 /** Does dust reach over to this neighbour, which lies in direction d? */
 function joins(v: number, d: number): boolean {
@@ -892,5 +872,8 @@ export function cubeTint(v: number): number {
 /** Lies flat on the ground: no grass comes through, and next to it the grass is kept short, so that tracks and signals stay in sight. */
 export const LOW = new Uint8Array(256);
 for (const id of [DUST, REPEATER, COMPARATOR, ...RAIL_KINDS, ...PLATES, ...HATCHES, CARPET, CAMPFIRE, DAYLIGHT, BED, CAKE, POT]) LOW[id] = 1;
+/** Furniture in the garden: the grass goes on growing between legs, but not into a sofa. */
+const LEGGED: ReadonlySet<string> = new Set(['chair', 'spindle_chair', 'stool', 'bar_stool', 'bench', 'table', 'round_table', 'coffee_table', 'desk', 'floor_lamp'] satisfies F.PieceKey[]);
+for (const p of F.PIECES) if (p.put === 'floor' && !LEGGED.has(p.key)) LOW[F.ID[p.key]!] = 1;
 
 export const TREE_TRUNKS = new Set([OAK_LOG, BIRCH_LOG, PINE_LOG, BLOSSOM_LOG]);

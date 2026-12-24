@@ -4,6 +4,7 @@ import { DEPTH, type Deferred } from './deferred.ts';
 import { shader } from './gfx.ts';
 import { BRDF, DIVE } from './glsl.ts';
 import { SHADOW_GLSL, type Shadows } from './shadows.ts';
+import { GRID } from '../world/mesher.ts';
 import { SURFACE } from './terrain.ts';
 
 const VS = /* glsl */ `
@@ -13,7 +14,7 @@ out vec3 vPos; out vec2 vEdge; out vec4 vLight; out vec4 vExtra; flat out uint v
 void main() {
   vec4 w = modelMatrix * vec4(aPos.xyz * uScale, 1.0); int packed = int(aPos.w + 0.5); uint dir = (aFace >> 24) & 7u;
   // a slow swell on open water; the amplitude fades out before the coarse distant tiles begin
-  if ((aFace & 255u) == 0u && fract(w.y) > 0.05) { vec2 q = w.xz + uOrigin.xz; float far = smoothstep(90.0, 30.0, distance(w.xz, uCam.xz)); w.y += (sin(q.x * 0.71 + uTime * 1.05) * 0.5 + sin(q.y * 0.93 - uTime * 0.82 + q.x * 0.31) * 0.5) * 0.028 * far; }
+  if ((aFace & 255u) == 0u && fract(w.y) > 0.05 && aExtra.z < 0.999) { vec2 q = w.xz + uOrigin.xz; float far = smoothstep(90.0, 30.0, distance(w.xz, uCam.xz)); w.y += (sin(q.x * 0.71 + uTime * 1.05) * 0.5 + sin(q.y * 0.93 - uTime * 0.82 + q.x * 0.31) * 0.5) * 0.028 * far; }
   vEdge = vec2(packed & 31, (packed >> 5) & 31) / 16.0; vPos = w.xyz; vLight = aLight; vExtra = aExtra; vFace = aFace; gl_Position = uViewProj * w;
 }`;
 
@@ -55,11 +56,13 @@ void main() {
     float sh = shadowAt(vPos, n, bn.yz, 1.0, fade); vec3 H = normalize(uLightDir - dir), sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02; vec3 rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3; float a = mix(F * 0.9 + 0.05, 0.55, edge);
     o = vec4(refl * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + vec3(0.6, 0.9, 0.8) * up * 0.012, a); return;
   }
-  bool falling = ((vFace >> 27) & 3u) != 0u || fd != 2; uint fl = uint(vExtra.b * 255.0 + 0.5); vec2 flow = vec2(float(fl & 15u), float(fl >> 4)) / 7.0 - 1.0; if (abs(flow.x) + abs(flow.y) < 0.08) flow = vec2(0.0);
+  uint fl = uint(vExtra.b * 255.0 + 0.5); bool still = fl == 255u, falling = !still && (((vFace >> 27) & 3u) != 0u || fd != 2); if (still) fl = 119u; // still: in a tub or behind glass
+  vec2 flow = vec2(float(fl & 15u), float(fl >> 4)) / 7.0 - 1.0; if (abs(flow.x) + abs(flow.y) < 0.08) flow = vec2(0.0);
   vec3 n; float foam = 0.0; bool below = uSubmerged > 0.5;
   if (falling && fd != 2) {
     vec2 q = vec2(dot(wp, TNG[fd]), wp.y); vec4 a = texture(uWave, vec2(q.x * 0.55, q.y * 0.11 + uTime * 0.52)), b = texture(uWave, vec2(q.x * 1.3 + 0.4, q.y * 0.23 + uTime * 0.83)); n = normalize(N + TNG[fd] * (a.r + b.r - 1.0) * 0.9 + vec3(0.0, 1.0, 0.0) * (a.g + b.g - 1.0) * 0.35); foam = smoothstep(0.52, 0.86, a.b * 0.55 + b.b * 0.55) * 0.75;
-  } else {
+  } else if (still && fd != 2) n = normalize(N + (TNG[fd] * (vnoise(wp.xy * 2.0 + uTime * 0.2) - 0.5) + BTG[fd] * (vnoise(wp.zy * 2.0 - uTime * 0.17) - 0.5)) * 0.05);
+  else {
     vec2 s = slope(wp.xz, dist);
     if (flow != vec2(0.0)) { // two phases of a pattern dragged along the current
       float p0 = fract(uTime * 0.55), p1 = fract(uTime * 0.55 + 0.5); vec2 f = flow * 1.5; vec4 a = texture(uWave, wp.xz * 0.35 - f * p0 * 0.35), b = texture(uWave, wp.xz * 0.35 + 0.37 - f * p1 * 0.35); vec4 m = mix(a, b, abs(p0 * 2.0 - 1.0)); s += (m.rg * 2.0 - 1.0) * 0.7 * length(flow); foam = smoothstep(0.62, 0.95, m.b + length(flow) * 0.12) * 0.55; }
@@ -81,7 +84,7 @@ void main() {
   vec3 col = mix(body, refl, F); float rough = mix(0.055, 0.16, smoothstep(10.0, 300.0, dist)); vec3 H = normalize(L - dir); float nl = sat(dot(n, L)); vec3 sp = uLightColor * sh * D_GGX(sat(dot(n, H)), rough * rough + 0.0012) * V_Smith(max(nv, 0.05), nl, rough) * F_Schlick(vec3(0.02), sat(dot(H, -dir))).x * nl; col += min(sp, vec3(90.0));
   // foam gathers where the water thins out against the shore
   float rim = smoothstep(0.42, 0.02, deep) * smoothstep(1.5, 0.15, thick); if (sc == C_FUR) rim *= 0.5 * smoothstep(0.05, 0.0, deep); vec4 fw = texture(uWave, wp.xz * 0.38 + uTime * vec2(0.013, 0.009)); if (fd == 2) foam = max(foam, smoothstep(0.66, 1.02, fw.b * 0.75 + rim * 0.42 + 0.05 * sin(uTime * 1.3 + wp.x + wp.z)) * rim); foam *= smoothstep(120.0, 40.0, dist);
-  vec3 white = (uLightColor * sh * (0.3 + 0.7 * max(dot(N, L), 0.0)) / PI + indirect(N, sky, vLight.gba, vExtra.r, vExtra.g)) * 0.78; col = mix(col, white, sat(foam) * 0.82); col += FIRE * sq(vExtra.r) * vExtra.r * 0.35;
+  vec3 white = (uLightColor * sh * (0.3 + 0.7 * max(dot(N, L), 0.0)) / PI + indirect(N, sky, vLight.gba, vExtra.r, vExtra.g)) * 0.78; if (still) foam = 0.0; col = mix(col, white, sat(foam) * 0.82); col += FIRE * sq(vExtra.r) * vExtra.r * 0.35;
   if (uTorch.w > 0.0) { vec3 l = uTorchAt - eye; float ld = length(l); col += uTorch.rgb * sq(sat(1.0 - ld / uTorch.w)) * (0.02 + 0.6 * pow(sat(dot(n, normalize(l / ld - dir))), 60.0)); }
   col = applyAir(col, vPos, dir, dist); if (uVolOn > 0.5) col += textureLod(uVol, uv, 0.0).rgb; o = vec4(col, 1.0);
 }`;
@@ -89,7 +92,7 @@ void main() {
 /** Water and glass, drawn over the lit opaque scene. */
 export function fluidMaterial(sky: Atmosphere, shadows: Shadows, wave: THREE.Texture, taps: THREE.IUniform): THREE.RawShaderMaterial {
   const t = (): THREE.IUniform => ({ value: null });
-  return shader('water', VS, FS, { ...sky.u, ...shadows.u, uShadowTaps: taps, uScale: { value: 1 / 128 }, uSceneDepth: t(), uSceneNormal: t(), uLit: t(), uVol: t(), uVolOn: { value: 1 }, uWave: { value: wave }, uSteps: { value: 28 } }, {
+  return shader('water', VS, FS, { ...sky.u, ...shadows.u, uShadowTaps: taps, uScale: { value: 1 / GRID }, uSceneDepth: t(), uSceneNormal: t(), uLit: t(), uVol: t(), uVolOn: { value: 1 }, uWave: { value: wave }, uSteps: { value: 28 } }, {
     side: THREE.DoubleSide, depthWrite: true, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
 }

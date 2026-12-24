@@ -14,6 +14,8 @@ import { Realm, type Likeness, type RealmOptions } from '../src/server/realm.ts'
 import { Store, readWorld } from '../src/server/store.ts';
 import { homely } from '../src/server/web.ts';
 import * as B from '../src/world/blocks.ts';
+import { ASIDE, UNDER, coverOf } from '../src/world/covers.ts';
+import { ID } from '../src/world/furniture.ts';
 import { WorkerPool } from '../src/world/pool.ts';
 import { hire } from '../src/server/hire.ts';
 
@@ -36,7 +38,7 @@ const say = (r: Realm, s: Someone, m: FromClient) => r.hear(s.g, JSON.stringify(
 const stand = (r: Realm, s: Someone, x: number, y: number, z: number, more: Partial<PersonState> = {}) => {
   const p = new Pen();
   p.u8(STATE);
-  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
+  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
   r.hear(s.g, p.done());
 };
 /** Is it a look that exists? */
@@ -442,6 +444,88 @@ describe('the server world', () => {
     next.restore(save);
     expect([...next.mobs.raids.grudges]).toEqual([['fern', 5000]]);
     for (const odd of [undefined, null, 5, [[1, 2]], [['a', null]], ['x']]) { const o = new Realm(r.world.pool, options), s = JSON.parse(JSON.stringify(save)); s.mobs.grudges = odd; o.restore(s); expect(o.mobs.raids.grudges.size).toBe(0); }
+  });
+  it('papers a wall for everybody, and tells whoever came too late what hangs there', async () => {
+    const teal = coverOf('wallpaper_damask_teal'), rose = coverOf('paint_rose'), at = [x + 1, y, z, 1] as const;
+    r.world.set(x + 1, y, z, B.OAK_PLANKS);
+    say(r, a, ['lay', ...at, teal, 0, true]);
+    expect([r.world.laidAt(...at), b.got('laid'), a.got('laid')]).toEqual([teal, [['laid', ...at, teal]], []]);
+    say(r, b, ['lay', ...at, rose, 0, true]); // Moss has not heard of it yet, and gets the pot of paint back
+    expect([r.world.laidAt(...at), b.got('laid').at(-1), b.got('give')]).toEqual([teal, ['laid', ...at, teal], [['give', 'paint_rose', 1, 0, false]]]);
+    say(r, b, ['lay', ...at, rose, teal, true]);
+    say(r, a, ['lay', ...at, 0, teal, true]); // Fern has pulled down what was not there any more
+    expect([r.world.laidAt(...at), a.got('laid').at(-1), a.got('owe')]).toEqual([rose, ['laid', ...at, rose], [['owe', 'wallpaper_damask_teal', 1, 0]]]);
+    // nonsense is not listened to
+    for (const [side, v, before] of [[2, 9999, 0], [2, 65535, 0], [ASIDE, 1, 0], [-1, 1, 0], [UNDER, ID.rug!, 0], [UNDER, teal, 0]] as const) say(r, a, ['lay', x + 1, y, z, side, v, before, false]);
+    r.world.set(x + 1, y + 1, z, B.OAK_LEAVES);
+    say(r, a, ['lay', x + 1, y + 1, z, 1, teal, 0, false]);
+    stand(r, b, x + 40.5, y, z + 0.5);
+    say(r, b, ['lay', ...at, teal, rose, false]);
+    expect([...r.world.laid.values()].map((m) => [...m.values()])).toEqual([[rose]]);
+  });
+  it('keeps what hangs on the walls with the world, and shows it to whoever comes later', () => {
+    const teal = coverOf('wallpaper_damask_teal'), at = [x + 1, y, z, 1] as const;
+    r.world.set(x + 1, y, z, B.OAK_PLANKS); r.world.set(x + 1, y + 1, z, ID.table!);
+    say(r, a, ['lay', ...at, teal, 0, true]);
+    say(r, a, ['lay', x + 1, y + 1, z, UNDER, ID.rug!, 0, true]);
+    r.world.cover(x + 1, y + 1, z, ASIDE, 1); // only for the one who draws it
+    const save = JSON.parse(JSON.stringify(r.save())) as ReturnType<Realm['save']>, next = new Realm(r.world.pool, options);
+    next.restore(save);
+    expect([next.world.laidAt(...at), next.world.laidAt(x + 1, y + 1, z, UNDER), next.world.laidAt(x + 1, y + 1, z, ASIDE)]).toEqual([teal, ID.rug, 0]);
+    const w = new Someone(r, 'Ash').got('welcome')[0]![1];
+    expect(w.laid.flatMap(([, l]) => l).filter((_, i) => i % 2).sort((p, q) => p - q)).toEqual([teal, ID.rug]);
+    const { laid: _, ...old } = structuredClone(save), before = new Realm(r.world.pool, options); // from before one could paper anything
+    before.restore(old as typeof save);
+    expect(before.world.laidAt(...at)).toBe(0);
+  });
+  it('takes paper down with the wall and leaves a rug where a table was', async () => {
+    const teal = coverOf('wallpaper_damask_teal');
+    r.world.set(x + 1, y, z, B.OAK_PLANKS);
+    say(r, a, ['lay', x + 1, y, z, 1, teal, 0, true]);
+    b.heard.length = 0;
+    say(r, a, ['break', 1, x + 1, y, z, B.OAK_PLANKS, 1]);
+    expect([r.world.laidAt(x + 1, y, z, 1), b.got('laid'), r.things.drops.map((d) => d.s.key).sort()]).toEqual([0, [['laid', x + 1, y, z, 1, 0]], ['oak_planks', 'wallpaper_damask_teal']]);
+    r.things.drops.length = 0;
+    r.world.set(x + 1, y - 1, z, B.STONE); r.world.set(x + 1, y, z, ID.rug!);
+    say(r, a, ['set', 2, x + 1, y, z, ID.table!, ID.rug!]);
+    expect([r.get(x + 1, y, z) & 255, r.world.laidAt(x + 1, y, z, UNDER), b.got('laid').at(-1)]).toEqual([ID.table, ID.rug, ['laid', x + 1, y, z, UNDER, ID.rug]]);
+    say(r, a, ['break', 3, x + 1, y, z, ID.table!, 1]);
+    expect([r.get(x + 1, y, z), r.world.laidAt(x + 1, y, z, UNDER), r.things.drops.map((d) => d.s.key)]).toEqual([ID.rug, 0, ['table_oak']]);
+  });
+  it('puts things on show for everybody, and gives back what found no place', () => {
+    const at = [x + 1, y, z] as const, shown = () => b.got('shown').at(-1)?.[4].map((s) => s?.key ?? null);
+    r.world.set(x + 1, y - 1, z, B.STONE); r.world.set(...at, ID.showcase!);
+    say(r, a, ['show', ...at, 1, ['iron_blade', 1, 7, '']]);
+    expect([shown(), r.sim.shown.size, a.got('give')]).toEqual([[null, 'iron_blade', null, null], 1, []]);
+    say(r, b, ['show', ...at, 1, null]);
+    expect([shown(), r.sim.shown.size, b.got('give')]).toEqual([[], 0, [['give', 'iron_blade', 1, 7, false, '']]]);
+    say(r, a, ['show', ...at, 9, ['clock', 1, 0, '']]); say(r, a, ['show', x + 1, y - 1, z, 0, ['clock', 1, 0, '']]);
+    expect([r.sim.shown.size, a.got('give').map((m) => m[1])]).toEqual([0, ['clock', 'clock']]);
+    say(r, a, ['show', ...at, 0, ['clock', 1, 0, '']]);
+    const next = new Realm(r.world.pool, options); next.restore(JSON.parse(JSON.stringify(r.save())));
+    expect([...next.sim.shown.values()].map((l) => l.map((s) => s?.key ?? null))).toEqual([['clock', null, null, null]]);
+    expect(new Someone(r, 'Ash').got('welcome')[0]![1].shown).toHaveLength(1);
+    say(r, a, ['break', 1, ...at, ID.showcase!, 1]);
+    expect([r.sim.shown.size, r.things.drops.map((d) => d.s.key).sort()]).toEqual([0, ['clock', 'showcase_oak']]);
+  });
+  it('lets two people look into one wardrobe, wherever they point at it', () => {
+    r.world.set(x + 1, y - 1, z, B.STONE); r.world.set(x + 1, y, z, ID.wardrobe!); r.world.set(x + 1, y + 1, z, B.voxel(ID.wardrobe!, 8));
+    say(r, a, ['open', 'wardrobe', x + 1, y, z]);
+    expect(a.g.view).toMatchObject({ kind: 'wardrobe', x: x + 1, y, z });
+    expect(r.sim.box('wardrobe', [x + 1, y, z])).toHaveLength(27);
+    say(r, b, ['open', 'cabinet', x + 1, y, z]);
+    expect(b.g.view).toBeNull();
+  });
+  it('shows somebody who sits, and puts them on their feet when they are gone for a while', async () => {
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (let h = 0; h < 4; h++) r.world.set(x + i, y + h - 1, z + j, h ? 0 : B.STONE);
+    r.world.set(x + 1, y, z, ID.sofa!);
+    stand(r, a, x + 1.5, y, z + 0.6, { sits: true });
+    await steps(r, 1);
+    expect(b.last!.people.find((p) => p.id === a.g.id)).toMatchObject({ sits: true });
+    a.g.belongings = { ...a.g.belongings!, health: 20 } as PlayerSave;
+    r.leave(a.g, 'gone');
+    const s = r.belongings.get('fern')!;
+    expect(r.get(Math.floor(s.x), Math.floor(s.y + 0.01), Math.floor(s.z))).toBe(0);
   });
   it('tells everybody once a second how good all lines are', async () => {
     a.ping = 11.6; b.ping = 0.2;

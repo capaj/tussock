@@ -3,6 +3,8 @@ import type { MobKey } from '../src/entity/species.ts';
 import { STROKE } from '../src/game/use.ts';
 import { nooks } from '../src/entity/nook.ts';
 import * as B from '../src/world/blocks.ts';
+import { ID, PIECE, write } from '../src/world/furniture.ts';
+import { otherHalf } from '../src/game/furnish.ts';
 import { Play, Workshop } from './workshop.ts';
 
 const Y = 11, one = (key: string, n = 1) => ({ key, n });
@@ -103,7 +105,62 @@ describe('stroking a dog or a cat', () => {
     const own = w.mobs.add('cat', 0.5, Y, 2.0);
     own.owner = 'dummy'; own.sits = true; own.resume({ ...own.save(), sits: true, wit: { lounge: 300 } });
     expect(own.offer(null, p)).toBe(true);
-    expect((own.save().wit as { lounge?: number }).lounge).toBeGreaterThan(200);
+    expect(own.save().nap).toBeGreaterThan(200);
+  });
+});
+
+describe('a place to sleep', () => {
+  /** A pet and the one it belongs to, with something for it at x = 3. */
+  const home = (kind: MobKey, v: number, more?: (w: Workshop) => void) => {
+    const w = new Workshop(), p = w.person(0.5, Y, 0.5), m = w.mobs.add(kind, 1.5, Y, 1.5);
+    w.clock = 6000; m.owner = 'dummy'; w.put(3, Y, 0, v & 255, v >> 8); more?.(w);
+    return { w, p, m };
+  };
+  /** Lives on until it lies down for a nap, or not. */
+  const waits = (w: Workshop, m: { naps: boolean }, most = 5000) => { for (let i = 0; i < most && !m.naps; i++) w.live(1); return m.naps; };
+  it('is a basket for dogs and for cats', () => {
+    for (const kind of ['wolf', 'cat'] as const) {
+      const { w, p, m } = home(kind, ID.pet_basket!);
+      expect(waits(w, m), kind).toBe(true);
+      w.live(60);
+      expect([m.sits, m.naps, Math.floor(m.body.x), Math.floor(m.body.z)], kind).toEqual([true, true, 3, 0]);
+      expect(m.waits, kind).toBe(false); // nobody has told it to
+      const s = JSON.parse(JSON.stringify(m.save())) as ReturnType<typeof m.save>, again = new Workshop(), q = again.mobs.add(kind, s.x, s.y, s.z);
+      expect(s.nap, kind).toBeGreaterThan(0);
+      again.person(0.5, Y, 0.5); again.put(3, Y, 0, ID.pet_basket!); q.resume(s); again.live(5);
+      expect([q.sits, q.naps, q.owner], kind).toEqual([true, true, 'dummy']);
+      p.body.put(16.5, Y, 0.5);
+      let n = 0; while (n < 2100 && (m.naps || m.sits)) { w.live(1); n++; }
+      expect([n < 2100, kind === 'cat' || n < 40], `${kind} comes along`).toEqual([true, true]); // a cat only when it has slept enough
+      expect(w.id(3, Y, 0)).toBe(ID.pet_basket);
+    }
+  });
+  it('is a rug before the fire, but only while it burns', () => {
+    const hearth = (on: boolean) => (w: Workshop) => { w.put(4, Y, 0, ID.fireplace!, write(PIECE[ID.fireplace!]!, { on })); };
+    const { w, m } = home('wolf', ID.rug!, hearth(true));
+    expect(waits(w, m)).toBe(true);
+    const cold = home('wolf', ID.rug!, hearth(false));
+    expect(waits(cold.w, cold.m, 2500)).toBe(false);
+  });
+  it('is for cats the sofa too, but not for dogs', () => {
+    const { w, m } = home('cat', ID.sofa!);
+    expect(waits(w, m)).toBe(true);
+    expect(m.body.y).toBeGreaterThan(Y + 0.3);
+    const dog = home('wolf', ID.sofa!);
+    expect(waits(dog.w, dog.m, 2500)).toBe(false);
+  });
+  it('is nothing for those that belong to nobody, and for one at a time', () => {
+    const wild = home('wolf', ID.pet_basket!); wild.m.owner = null; wild.p.creative = true;
+    expect(waits(wild.w, wild.m, 2500)).toBe(false);
+    const { w, m } = home('wolf', ID.pet_basket!), other = w.mobs.add('wolf', 1.5, Y, -0.5); other.owner = 'dummy';
+    for (let i = 0; i < 4000; i++) { w.live(1); if (m.naps && other.naps) expect(Math.hypot(m.body.x - other.body.x, m.body.z - other.body.z)).toBeGreaterThan(0.7); }
+  });
+  it('lets them get up when somebody takes it away', () => {
+    const { w, m } = home('cat', B.voxel(ID.armchair!, 0));
+    expect(waits(w, m)).toBe(true);
+    w.live(40);
+    w.world.set(3, Y, 0, 0); w.live(30);
+    expect([m.naps, m.sits]).toEqual([false, false]);
   });
 });
 
@@ -224,6 +281,57 @@ describe('a dog or a cat that stays near something soft', () => {
       w.live(200);
       expect([m.body.x, m.body.z]).toEqual(at); // and does not slip off
     }
+  });
+  const piece = (key: string, facing = 0) => B.voxel(ID[key]!, write(PIECE[ID[key]!]!, { facing }));
+  it('sleeps in its basket, on a sofa, in an armchair and on a bed from the bench', () => {
+    for (const kind of ['wolf', 'cat'] as const) for (const facing of [0, 1, 2, 3]) for (const key of ['pet_basket', 'sofa', 'armchair', 'bed_foot']) {
+      const { m, w, set, x, z } = send(kind, (q) => { const v = piece(key, facing), h = otherHalf(v); q.world.set(4, Y, -2, v); if (h) q.world.set(4 + h.at[0], Y, -2 + h.at[2], h.v); });
+      expect([kind, key, facing, set, m.sits, m.waits, m.naps]).toEqual([kind, key, facing, true, true, true, true]);
+      if (key !== 'bed_foot') expect([key, Math.floor(x), Math.floor(z)]).toEqual([key, 4, -2]);
+      w.live(200);
+      expect([key, facing, m.body.x, m.body.z]).toEqual([key, facing, x, z]);
+      // down on the seat, not on its arms, and as wide as before when it gets out again
+      const y = m.body.y - Y, p = w.people[0]!, wide = m.spec.w;
+      expect([kind, key, facing, y > 0.05 && y < 0.6]).toEqual([kind, key, facing, true]);
+      m.order(p); p.body.put(14.5, Y, 4.5);
+      w.live(300);
+      expect([kind, key, facing, m.waits, Math.hypot(m.body.x - 14.5, m.body.z - 4.5) < 8, m.body.w]).toEqual([kind, key, facing, false, true, wide]);
+    }
+  });
+  it('would rather go to its basket than lie down on the rug in front of it, and a dog leaves the chairs to people', () => {
+    for (const kind of ['wolf', 'cat'] as const) {
+      const { x, z } = send(kind, (w) => { w.world.set(2, Y, -2, piece('rug')); w.world.set(5, Y, -2, piece('pet_basket')); });
+      expect([kind, Math.floor(x), Math.floor(z)]).toEqual([kind, 5, -2]);
+      const { set } = send(kind, (w) => { w.world.set(3, Y, -2, piece('chair')); w.world.set(3, Y, -3, piece('table')); });
+      expect([kind, set]).toEqual([kind, kind === 'cat']);
+    }
+  });
+  it('is still there the next day, and stays when somebody takes the cushion away', () => {
+    for (const kind of ['wolf', 'cat'] as const) {
+      const basket = (w: Play) => w.world.set(4, Y, -2, piece('pet_basket')), { m } = send(kind, basket), s = JSON.parse(JSON.stringify(m.save())) as ReturnType<typeof m.save>;
+      const { w, m: again, look } = meet(kind);
+      basket(w); again.resume(s); again.body.put(s.x, s.y, s.z);
+      w.live(3500);
+      expect([kind, again.sits, again.naps, again.waits, Math.floor(again.body.x)]).toEqual([kind, true, true, true, 4]);
+      w.world.set(4, Y, -2, 0); w.live(20);
+      expect([kind, again.sits, again.waits, again.body.y]).toEqual([kind, true, true, Y]);
+      again.body.put(0.5, Y, -1.8); look();
+      w.act(1, { dig: true });
+      expect([kind, again.sits, again.waits, again.naps]).toEqual([kind, false, false, false]);
+    }
+  });
+  it('stays where it already sleeps when it is told to', () => {
+    const { w, m } = meet(), p = w.people[0]!;
+    w.world.set(2, Y, -2, piece('pet_basket'));
+    for (let i = 0; i < 4000 && !m.naps; i++) w.live(1);
+    expect([m.naps, m.waits]).toEqual([true, false]);
+    m.order(p);
+    p.body.put(14.5, Y, 0.5);
+    w.live(2500);
+    expect([m.naps, m.sits, m.waits, Math.floor(m.body.x)]).toEqual([true, true, true, 2]);
+    p.body.put(2.5, Y, 0.5);
+    m.order(p); w.live(5);
+    expect([m.naps, m.sits, m.waits]).toEqual([false, false, false]);
   });
   it('turns its back to that of the sofa', () => {
     for (const s of [0, 1, 2, 3]) {

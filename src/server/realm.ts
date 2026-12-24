@@ -11,6 +11,7 @@ import { beside } from '../game/landing.ts';
 import { sense } from '../game/physics.ts';
 import { isRail } from '../game/rails.ts';
 import { proper as decent, runic } from '../game/runes.ts';
+import { coverable, covers, seatAt, sheetKey, upFrom } from '../game/furnish.ts';
 import { BOXES, hold, pos, wording, type SimSave } from '../game/sim.ts';
 import { vista } from '../game/spawn.ts';
 import { clamp } from '../core/math.ts';
@@ -18,14 +19,15 @@ import { DAY, Stage, type Fx, type Noises, type Person } from '../game/stage.ts'
 import { priced } from '../game/trades.ts';
 import { ABSENT, AUDIO, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
 import * as B from '../world/blocks.ts';
+import { COVERS, UNDER } from '../world/covers.ts';
 import { cidx } from '../world/gen/generate.ts';
 import type { WorkerPool } from '../world/pool.ts';
 import { World, chunkKey } from '../world/world.ts';
-import { Guest, num, proper, spot, tidy, triple, voxelOk, whole, type Line } from './guest.ts';
+import { Guest, num, proper, slotOf, spot, tidy, triple, voxelOk, whole, type Line } from './guest.ts';
 
 export interface RealmSave {
   name: string; seed: number; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
-  sim: Omit<SimSave, 'time'>; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; slept?: [string, number][];
+  sim: Omit<SimSave, 'time'>; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; laid?: [number, number[]][]; slept?: [string, number][];
 }
 /** What somebody who knocks says about their looks. */
 export interface Likeness { look?: unknown; since?: unknown }
@@ -84,6 +86,8 @@ export class Realm extends Stage {
   onLeave: () => void = () => {};
   /** Set while something happens that the people themselves already show each other. */
   private hush = false;
+  /** Whose doings are being carried out. What follows from them at once has already happened on their screen. */
+  private doer: Guest | null = null;
   private readonly sets = new Map<number, [number, number, number]>();
   /** Everybody keeps their number for as long as this world lasts. */
   private readonly numbers = new Map<string, number>();
@@ -105,6 +109,7 @@ export class Realm extends Stage {
     this.audio = this.relay<Noises>('audio', AUDIO);
     world.dark = true;
     world.onBlock = (x, y, z, now, before) => { this.sim.changed(x, y, z, now, before); this.sets.set(pos(x, y, z), [x, y, z]); };
+    world.onTorn = (x, y, z, side, v) => { this.torn(x, y, z, side, v); this.shout(['laid', x, y, z, side, 0], this.doer); };
     world.onChunk = (c) => { this.mobs.arrive(c); this.sim.arrive(c); };
     if (spawn) this.spawn = spawn; else { const v = vista(world.terrain); this.spawn = [v.x + 0.5, v.y, v.z + 0.5, v.yaw]; }
   }
@@ -124,6 +129,7 @@ export class Realm extends Stage {
   /** Tells everybody who is close to a spot. */
   nearby(x: number, z: number, m: FromServer) { let text = ''; for (const g of this.people) if (Math.abs(g.body.x - x) < 160 && Math.abs(g.body.z - z) < 160) g.line.send((text ||= JSON.stringify(m))); }
   override hung(x: number, y: number, z: number) { this.shout(['fire', x, y, z, (this.sim.fires.get(pos(x, y, z)) ?? []).map((r) => r.key)]); }
+  override exhibited(x: number, y: number, z: number) { this.shout(['shown', x, y, z, this.sim.shown.get(pos(x, y, z)) ?? []]); }
   shout(m: FromServer, but: Guest | null = null) { const text = JSON.stringify(m); for (const g of this.guests.values()) if (g !== but) g.line.send(text); }
 
   // ------------------------------------------------------------ coming and going
@@ -150,6 +156,7 @@ export class Realm extends Stage {
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
       id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
+      laid: this.world.laidOut(), shown: [...this.sim.shown],
     };
     g.tell(['welcome', w]);
     line.send(putEdits(this.world.edits));
@@ -192,7 +199,7 @@ export class Realm extends Stage {
   private store(g: Guest) {
     const s = g.belongings, b = g.body;
     if (!s) return;
-    if (g.state && !g.dead && s.health > 0) { const r = this.rides.of(g); s.x = b.x; s.y = r instanceof Ride ? r.m.y + 0.65 : r ? r.m.y + 0.05 : b.y; s.z = b.z; s.yaw = g.state.yaw; s.pitch = g.state.pitch; s.flying = this.creative && g.state.flying; }
+    if (g.state && !g.dead && s.health > 0) { const r = this.rides.of(g), seat = g.state.sits ? seatAt(this.get, Math.floor(b.x), Math.floor(b.y + 0.01), Math.floor(b.z)) : null; [s.x, s.y, s.z] = seat ? upFrom(this.get, seat, g.state.yaw) : [b.x, r instanceof Ride ? r.m.y + 0.65 : r ? r.m.y + 0.05 : b.y, b.z]; s.yaw = g.state.yaw; s.pitch = g.state.pitch; s.flying = this.creative && g.state.flying; }
     this.belongings.set(nameless(g.name), s);
   }
 
@@ -218,7 +225,7 @@ export class Realm extends Stage {
         this.shout(['look', g.id, pack(look)], g);
         return;
       }
-      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'sign':
+      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'sign': case 'lay': case 'show':
         if (m[0] === 'open' && BOXES[m[1]] === -1) { const r = this.carrier(g, m[2]); if (r?.slots && hold(r.kind) === m[1]) { g.view = { kind: m[1], x: r.id, y: -1, z: 0, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); } return; }
         // in order, and only once that part of the world is there
         if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
@@ -305,7 +312,7 @@ export class Realm extends Stage {
       case 'shift': if (whole(m[1], 0, 1e12) && Array.isArray(m[2]) && m[2].length <= 64) this.shift(g, m[1], m[2]); return;
       case 'shut': g.view = null; return;
       case 'visit': { const to = this.guests.get(m[1]); if (to && to !== g && g.here && !g.dead && this.tick - g.went >= 10) this.visit(g, to); return; }
-      case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
+      case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
       case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
       case 'died': { const cause = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').slice(0, 60) : 'something'; this.shout(['say', null, `${g.name} fell. Undone by ${cause}`]); this.log(`${g.name} fell. Undone by ${cause}`); return; }
       case 'keep': { const s = tidy(m[1]); if (s) { g.belongings = s; this.store(g); } return; }
@@ -347,19 +354,37 @@ export class Realm extends Stage {
       g.fix.set(pos(x, y, z), [x, y, z]);
     }
     this.hush = true;
-    if (m[0] === 'break') { if (near && loaded && (v & 255) === m[5]) this.breakBlock(x, y, z, breaking(whole(m[6], 0, 6) && !this.creative ? m[6] : 0)); }
+    this.doer = g;
+    let done = false;
+    if (m[0] === 'break') { if ((done = near && loaded && (v & 255) === m[5])) this.breakBlock(x, y, z, breaking(whole(m[6], 0, 6) && !this.creative ? m[6] : 0)); }
     else if (m[0] === 'set') {
       const to = m[5], before = m[6];
       if (near && voxelOk(to) && voxelOk(before)) {
-        if (!loaded) { if (this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
-        else if ((v & 255) === (before & 255)) { this.world.set(x, y, z, to); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255); }
+        if (!loaded) { done = true; if (this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
+        else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255); }
       }
     }
     this.hush = false;
+    this.doer = null;
+    if (own && !done) g.mend.push([x, y, z]);
     if (m[0] === 'feed' && near && loaded) this.sim.nourish(x, y, z);
     if (m[0] === 'spark' && near && loaded) this.sim.machines.ignite(x, y, z);
     if (m[0] === 'hang' && near && loaded && typeof m[4] === 'string' && ITEMS.has(m[4]) && hangs(m[4]) && !this.sim.hang(x, y, z, m[4])) g.tell(['give', m[4], 1, 0, false]); // somebody was quicker
     if (m[0] === 'sign' && near && loaded && (v & 255) === B.SIGN && typeof m[4] === 'string') { const text = wording(m[4]); this.sim.signs.set(pos(x, y, z), text); this.shout(['sign', x, y, z, text]); }
+    if (m[0] === 'lay') {
+      const [, , , , side, to, before, paid] = m;
+      if (!whole(side, 0, UNDER) || !whole(to, 0, 65535) || !whole(before, 0, 65535)) return true;
+      const now = this.world.laidAt(x, y, z, side), fits = !to || (side === UNDER ? voxelOk(to) && B.RUGS.has(to & 255) && covers(v) : !!COVERS[to] && coverable(v)), back = paid === true && !this.creative;
+      if (near && loaded && fits && now === before) { this.world.cover(x, y, z, side, to); this.shout(['laid', x, y, z, side, to], g); return true; }
+      g.tell(['laid', x, y, z, side, now]); // somebody was quicker
+      const [spent, got] = [back && fits ? sheetKey(side, to) : null, back && (side !== UNDER || B.RUGS.has(before & 255)) ? sheetKey(side, before) : null];
+      if (spent) g.tell(['give', spent, 1, 0, false]);
+      if (got) g.tell(['owe', got, 1, 0]);
+    }
+    if (m[0] === 'show') {
+      const [, , , , i, s] = m, put = Array.isArray(s) ? slotOf({ key: s[0], n: 1, wear: s[2], lore: s[3] }) : null, was = near && loaded && whole(i, 0, 15) && (put || !s) ? this.sim.exhibit(x, y, z, i, put) : undefined, back = was === undefined ? put : was;
+      if (back && !this.creative) g.tell(['give', back.key, 1, back.wear ?? 0, false, back.lore ?? '']);
+    }
     if (m[0] === 'open' && near && loaded) {
       const kind = m[1];
       if ((v & 255) === BOXES[kind]) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); }
@@ -463,6 +488,7 @@ export class Realm extends Stage {
       if (g.fix.size) { list = [...all]; for (const [k, s] of g.fix) if (!this.sets.has(k)) add(list, s); g.fix.clear(); }
       g.told = g.ack;
       g.tell(['sets', g.ack, list]);
+      for (const [x, y, z] of g.mend.splice(0)) for (let side = 0; side <= UNDER; side++) { const v = this.world.laidAt(x, y, z, side); if (v) g.tell(['laid', x, y, z, side, v]); }
     }
     this.sets.clear();
   }
@@ -488,7 +514,7 @@ export class Realm extends Stage {
     const mark = <T>(l: readonly T[], far: number | ((q: T) => number), size: number, at: (q: T) => { x: number; z: number }, put: (q: T) => void) => l.map((q) => { const { x, z } = at(q), from = p.at; put(q); return { x, z, from, far: typeof far === 'number' ? far : far(q), size }; });
     const groups = [
       mark(this.people.filter((g) => g.state), 1e9, PERSON, (g) => g.body, (g) => putPerson(p, g.state!)),
-      mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, begs: m.begs, mad: m.mad, laden: m.laden, packed: !!m.packs, petted: m.fondled > 0, waits: m.waits, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
+      mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, naps: m.naps, begs: m.begs, mad: m.mad, laden: m.laden, packed: !!m.packs, petted: m.fondled > 0, waits: m.waits, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
       mark(drops, 60, DROP, (d) => d.m, (d) => putDrop(p, { id: d.id, x: d.m.x, y: d.m.y, z: d.m.z, key: d.s.key, n: d.s.n, wear: d.s.wear ?? 0, age: d.age, seed: d.seed, ready: d.wait <= 0, lore: runic(d.s) ? 1 : d.s.lore ? 2 : 0, by: d.taken >= 0 && d.by instanceof Guest ? d.by.id : 0 })),
       mark(falling, 120, FALL, (f) => f.m, (f) => putFall(p, { id: f.id, x: f.m.x, y: f.m.y, z: f.m.z, v: f.v })),
       mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a)),
@@ -511,9 +537,10 @@ export class Realm extends Stage {
 
   save(): RealmSave {
     for (const g of this.guests.values()) this.store(g);
-    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, spawn: this.spawn, sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
+    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
   }
   restore(s: RealmSave) {
+    this.world.layOut(s.laid ?? []);
     this.clock = s.clock; this.days = s.days;
     this.sim.restore(s.sim); this.mobs.restore(s.mobs); this.things.restore(s.drops); this.rides.restore(s.rides ?? []); this.tethers.restore(s.ropes ?? []);
     for (const [name, v] of s.people) { const t = tidy(v); if (t) this.belongings.set(name, t); }

@@ -65,6 +65,8 @@ export interface Motion {
   mood: number;
   /** Has its eyes closed for longer than a blink. */
   shut?: boolean;
+  /** 0..1 how far a pet that sits has lain down to sleep. */
+  nap?: number;
   /** 0..1 how far one of the giants has got with dying, which takes them a while. */
   fade?: number;
 }

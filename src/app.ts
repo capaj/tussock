@@ -13,9 +13,9 @@ import { Engine, PRESETS } from './render/engine.ts';
 import { G } from './render/globals.ts';
 import { book, built, move, start, tear, ticket, type Ticket } from './net/join.ts';
 import { Link, type Refusal } from './net/link.ts';
-import { iconSheet } from './render/icons.ts';
+import { iconSheet, photograph } from './render/icons.ts';
 import { Studio } from './render/studio.ts';
-import { useSheet } from './ui/dom.ts';
+import { useCamera, useSheet } from './ui/dom.ts';
 import { Loading, type Host } from './ui/menus.ts';
 import { Ui } from './ui/ui.ts';
 import * as B from './world/blocks.ts';
@@ -92,6 +92,7 @@ async function boot() {
   await new Promise(requestAnimationFrame);
   engine.attach(world);
   await useSheet(iconSheet(engine.renderer, 96));
+  useCamera((keys, large) => photograph(engine.renderer, keys, large ? 288 : 128));
 
   const audio = new Sound(), game = new Game(world, engine, audio, ui, link);
   const controls = new Controls(canvas, game, ui, settings, auto !== null || q.has('free'));

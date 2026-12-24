@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LodResult } from '../world/lod.ts';
-import type { DetailSet, MeshResult, QuadMesh } from '../world/mesher.ts';
+import { GRID, MARGIN, type DetailSet, type MeshResult, type QuadMesh } from '../world/mesher.ts';
 import { chunkKey, type Chunk, type World } from '../world/world.ts';
 import { disposeQuads, quadGeometry, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
 
@@ -61,8 +61,8 @@ export class WorldView {
   constructor(world: World, gl: WebGL2RenderingContext) {
     this.world = world;
     this.gl = gl;
-    this.mats = Array.from({ length: LEVELS }, (_, l) => terrainMaterial(l > 0, l ? (1 << l) / 128 : 1 / 128));
-    this.shadowMats = Array.from({ length: LEVELS }, (_, l) => terrainShadowMaterial(l ? (1 << l) / 128 : 1 / 128));
+    this.mats = Array.from({ length: LEVELS }, (_, l) => terrainMaterial(l > 0, l ? (1 << l) / 128 : 1 / GRID));
+    this.shadowMats = Array.from({ length: LEVELS }, (_, l) => terrainShadowMaterial(l ? (1 << l) / 128 : 1 / GRID));
     for (const s of [this.solidScene, this.shadowScene, this.fluidScene]) { s.matrixAutoUpdate = false; s.matrixWorldAutoUpdate = false; }
     world.onMesh = (c, m) => this.ready.push(() => this.accept(c, m));
   }
@@ -91,7 +91,7 @@ export class WorldView {
     if (fluid.quads && this.fluidMat) {
       const m = this.fluidMat as THREE.RawShaderMaterial;
       t.fluid = this.mesh(quadGeometry(this.gl, fluid), m, this.fluidScene, 0);
-      const scale = t.level ? (1 << t.level) / 128 : 1 / 128;
+      const scale = t.level ? (1 << t.level) / 128 : 1 / GRID;
       t.fluid.onBeforeRender = () => { m.uniforms.uScale!.value = scale; m.uniformsNeedUpdate = true; };
     }
     t.quads = solid.quads;
@@ -212,7 +212,7 @@ export class WorldView {
     for (const t of this.active) {
       if (!boxInside(planes, t.x - 1 - origin.x, t.yMin - 1 - origin.y, t.z - 1 - origin.z, t.x + t.span + 1 - origin.x, t.yMax + 1 - origin.y, t.z + t.span + 1 - origin.z)) continue;
       this.visible.push(t);
-      const e = (o: THREE.Mesh | null) => { if (!o) return; o.visible = true; const b = t.level ? t.span : 0; o.matrixWorld.makeTranslation(t.x - b - origin.x, -origin.y, t.z - b - origin.z); };
+      const e = (o: THREE.Mesh | null) => { if (!o) return; o.visible = true; const b = t.level ? t.span : MARGIN; o.matrixWorld.makeTranslation(t.x - b - origin.x, -origin.y, t.z - b - origin.z); };
       e(t.solid);
       e(t.fluid);
       if (t.solid && t.level === 0) {
@@ -233,7 +233,7 @@ export class WorldView {
       const along = cx * dir.x + cy * dir.y + cz * dir.z, d2 = cx * cx + cy * cy + cz * cz - along * along, reach = radius * 1.42 + Math.hypot(t.span * 0.71, (t.yMax - t.yMin) / 2);
       if (d2 > reach * reach) continue;
       t.shadow.visible = true;
-      const b = t.level ? t.span : 0; // distant meshes are stored with an offset, see lod.ts
+      const b = t.level ? t.span : MARGIN; // meshes are stored with an offset, see mesher.ts and lod.ts
       t.shadow.matrixWorld.makeTranslation(t.x - b - origin.x, -origin.y, t.z - b - origin.z);
       n++;
     }

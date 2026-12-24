@@ -1,9 +1,14 @@
 import * as B from './blocks.ts';
+import { ASIDE, UNDER } from './covers.ts';
 import { CS, cidx, type GenResult } from './gen/generate.ts';
 import { Terrain, WORLD_H } from './gen/terrain.ts';
 import type { MeshResult } from './mesher.ts';
 import type { WorkerPool } from './pool.ts';
+import { Shades } from './shade.ts';
 import { packVolume } from './volume.ts';
+
+/** Does a block hold what lies on this side of it? Papers need a whole one, and rugs lie under furniture. */
+export const keeps = (v: number, side: number) => (side === UNDER ? B.KIND[v & 255] === 2 && !B.RUGS.has(v & 255) : B.OPAQUE[v & 255] === 1);
 
 export const chunkKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 
@@ -48,9 +53,14 @@ export class World {
   /** Player made changes per chunk: voxel index -> value. This is all a save file needs. */
   readonly edits = new Map<number, Map<number, number>>();
   readonly dirtyEdits = new Set<number>();
+  /** What was put on the sides of blocks, and the rugs that furniture stands on: per chunk, voxel index * 8 + side -> what it is, see covers.ts. */
+  readonly laid = new Map<number, Map<number, number>>();
   onMesh: (c: Chunk, m: MeshResult) => void = () => {};
   onChunk: (c: Chunk) => void = () => {};
   onBlock: BlockListener = () => {};
+  onTorn: (x: number, y: number, z: number, side: number, v: number) => void = () => {};
+  /** Light for whatever moves. */
+  readonly shades = new Shades(this);
   /** Camera column, used to rank work. */
   focusX = 0;
   focusZ = 0;
@@ -98,7 +108,11 @@ export class World {
     if (y < 0 || y >= WORLD_H) return false;
     const c = this.chunk(x >> 5, z >> 5), i = cidx(x & 31, y, z & 31), before = c?.blocks[i];
     if (before === v) return false;
-    const k = chunkKey(x >> 5, z >> 5);
+    const k = chunkKey(x >> 5, z >> 5), on = this.laid.get(k);
+    if (on) { // a block that goes takes along what was on it
+      const off = (side: number) => { const was = on.get(i * 8 + side); if (was !== undefined) { on.delete(i * 8 + side); if (was !== v) this.onTorn(x, y, z, side, was); } };
+      for (let s = 0; s <= UNDER; s++) if (!keeps(v, s)) off(s);
+    }
     let e = this.edits.get(k);
     if (!e) this.edits.set(k, (e = new Map()));
     e.set(i, v);
@@ -108,6 +122,37 @@ export class World {
     if (v !== 0 && y > c.maxY) c.maxY = y;
     this.invalidate(x, z, B.idOf(v) !== B.idOf(before!) || B.lightWarm(v) !== B.lightWarm(before!));
     return true;
+  }
+
+  // -------------------------------------------------------------- paper, paint, parquet
+
+  /** What is on a side of a block, 0 = nothing. */
+  laidAt(x: number, y: number, z: number, side: number): number { return this.laid.size ? this.laid.get(chunkKey(x >> 5, z >> 5))?.get(cidx(x & 31, y, z & 31) * 8 + side) ?? 0 : 0; }
+  /** Puts something on a side of a block, or takes it off with 0. */
+  cover(x: number, y: number, z: number, side: number, v: number): boolean {
+    if (y < 0 || y >= WORLD_H) return false;
+    const k = chunkKey(x >> 5, z >> 5), i = cidx(x & 31, y, z & 31) * 8 + side;
+    let m = this.laid.get(k);
+    if ((m?.get(i) ?? 0) === v) return false;
+    if (!v) m!.delete(i); else { if (!m) this.laid.set(k, (m = new Map())); m.set(i, v); }
+    this.invalidate(x, z, false);
+    return true;
+  }
+  /** All of it, for a save file or somebody who has just come, and back again. */
+  laidOut(): [number, number[]][] { return [...this.laid].map(([k, m]): [number, number[]] => [k, [...m].filter(([i]) => (i & 7) !== ASIDE).flat()]).filter(([, l]) => l.length); }
+  layOut(all: readonly (readonly [number, readonly number[]])[]) {
+    for (const [k, a] of all) { const m = new Map<number, number>(); for (let i = 0; i + 1 < a.length; i += 2) m.set(a[i]!, a[i + 1]!); this.laid.set(k, m); const c = this.chunks.get(k); if (c) c.version++; }
+  }
+  /** What the mesher needs of it: x, y, z, side and what it is, of the chunk itself and of the rugs next to it. */
+  private laidIn(cx: number, cz: number): Int32Array | undefined {
+    if (!this.laid.size) return undefined;
+    const out: number[] = [];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const [at, v] of this.laid.get(chunkKey(cx + i, cz + j)) ?? []) {
+      const side = at & 7, y = (at >> 3) & 255, x = ((at >> 11) & 31) + i * 32, z = ((at >> 16) & 31) + j * 32;
+      if ((i || j) && (side !== UNDER || x < -1 || x > 32 || z < -1 || z > 32)) continue;
+      out.push(x, y, z, side, v);
+    }
+    return out.length ? Int32Array.from(out) : undefined;
   }
 
   /** Marks meshes for rebuilding: the block's own chunk at once, those its light can reach right after. */
@@ -200,7 +245,7 @@ export class World {
         const v = packVolume(around), climate = c.climate.slice();
         const version = c.version;
         this.inFlight.set(chunkKey(c.cx, c.cz), version);
-        return { job: { type: this.dark ? 'light' : 'mesh', seed: this.seed, cx: c.cx, cz: c.cz, H: v.H, blocks: v.blocks, climate }, transfer: [v.blocks.buffer, climate.buffer] };
+        return { job: { type: this.dark ? 'light' : 'mesh', seed: this.seed, cx: c.cx, cz: c.cz, H: v.H, blocks: v.blocks, climate, ...(this.dark ? {} : { laid: this.laidIn(c.cx, c.cz) }) }, transfer: [v.blocks.buffer, climate.buffer] };
       },
       (m) => {
         const k = chunkKey(c.cx, c.cz), version = this.inFlight.get(k) ?? 0;

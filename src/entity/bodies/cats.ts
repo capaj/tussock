@@ -66,22 +66,22 @@ function cat(c: Tom, k = 1, wild = false): Body {
   const band: Band | undefined = wild ? undefined : { bone: neck, at: S(0, 0.045, 0.016), tilt: [-1.40, 0, 0], flare: 0.2, radius: 0.0090 * k, tag: S(0.012, 0.014, 0.0035) };
   return { ...b, ...(band && { band }), knot: { bone: neck, at: S(0, 0.03, 0.01) }, pose: (m, set) => {
     // it sits on its haunches with its tail around its feet, creeps up on its prey with bent knees, and then leaps
-    const sit = m.sit * (1 - Math.min(1, m.gait * 3)), on = 1 - sit, low = (wild ? 0.085 : 0.07) * k * m.ire * on * (m.aloft > 0.5 ? 0 : 1), [s, , busy] = stalk(m, q, set, { rate: 7.4 / k / (1 + up * 2), reach: 1.05, bend: 1.15, bob: 0.022 * k, rest: sit, low }), T = 0.66 * sit, run = m.gait, lick = m.graze * sit;
-    set(body, -T + 0.05 * Math.sin(m.stride * 14.8 / k) * run * busy + m.air * -0.045, 0, 0, 0, -low - 0.128 * k * sit + Math.abs(s) * 0.018 * k * busy + 0.0035 * k * Math.sin(m.time * 2.1 + m.seed * 6), -0.012 * k * sit);
-    if (sit > 0.01) {
-      for (const i of [0, 1]) set(legs[i]![0], -0.06 * sit - (i ? 0 : 1.25 * lick), 0, 0, 0, 0.012 * k * sit, -0.030 * k * sit);
-      set(legs[0]![1], 1.9 * lick * (0.92 + 0.08 * Math.sin(m.time * 11)), 0, 0);
-      for (const i of [2, 3]) { set(legs[i]![0], -1.36 * sit, (i === 2 ? 0.20 : -0.20) * sit, 0, 0, -(0.122 + up) * k * sit, 0.012 * k * sit); set(legs[i]![1], 1.36 * sit, 0, 0); }
+    const down = m.sit * (1 - Math.min(1, m.gait * 3)), lie = (m.nap ?? 0) * down, sit = down - lie, on = 1 - down, low = (wild ? 0.085 : 0.07) * k * m.ire * on * (m.aloft > 0.5 ? 0 : 1), [s, , busy] = stalk(m, q, set, { rate: 7.4 / k / (1 + up * 2), reach: 1.05, bend: 1.15, bob: 0.022 * k, rest: down, low }), T = 0.66 * sit, run = m.gait, lick = m.graze * sit;
+    set(body, -T + 0.05 * Math.sin(m.stride * 14.8 / k) * run * busy + m.air * -0.045, 0, 0, 0, -low - 0.128 * k * sit - 0.232 * k * lie + Math.abs(s) * 0.018 * k * busy + 0.0035 * k * (1 + lie) * Math.sin(m.time * 2.1 + m.seed * 6), -0.012 * k * sit);
+    if (down > 0.01) { // asleep it lies on its folded legs, its chin on its paws and its tail around them
+      for (const i of [0, 1]) set(legs[i]![0], -0.06 * sit - (i ? 0 : 1.25 * lick) - 1.44 * lie, 0, 0, 0, 0.012 * k * sit - 0.236 * k * lie, -0.030 * k * sit - 0.050 * k * lie);
+      set(legs[0]![1], 1.9 * lick * (0.92 + 0.08 * Math.sin(m.time * 11)), 0, 0); if (lie) set(legs[1]![1], 0, 0, 0);
+      for (const i of [2, 3]) { set(legs[i]![0], -1.36 * sit - 1.46 * lie, (i === 2 ? 0.20 : -0.20) * down, 0, 0, -(0.122 + up) * k * sit - (0.232 + up) * k * lie, 0.012 * k * down); set(legs[i]![1], 1.36 * sit - 0.05 * lie, 0, 0); }
     }
     // under a hand it pushes its head up with closed eyes, now with this cheek and now with that one
     const joy = m.bliss ?? 0, rub = Math.sin(m.time * 3.6 + m.seed * 6);
-    set(neck, -0.16 * joy + 0.10 * m.graze * on * 7 + 0.42 * T - 0.35 * m.ire * on + 0.25 * lick - 0.15 * run, m.headYaw * 0.35 + rub * 0.14 * joy, 0, 0, -0.02 * k * m.ire * on);
-    set(head, m.headPitch + 0.60 * T + 0.30 * m.ire * on + 0.35 * m.graze * on + lick * (0.45 + 0.20 * Math.sin(m.time * 11)) + 0.10 * run - swing(m.strike) * 0.35 - joy * (0.22 + 0.10 * Math.sin(m.time * 5.0)), m.headYaw * 0.65 * (1 - 0.5 * joy) + rub * 0.16 * joy, 0.22 * m.beg * (1 - joy) + rub * 0.34 * joy);
+    set(neck, -0.16 * joy + 0.10 * m.graze * on * 7 + 0.42 * T - 0.35 * m.ire * on + 0.25 * lick - 0.15 * run + 1.10 * lie, m.headYaw * 0.35 * (1 - lie) + rub * 0.14 * joy, 0, 0, -0.02 * k * m.ire * on - 0.050 * k * lie);
+    set(head, m.headPitch * (1 - lie) - 0.92 * lie + 0.60 * T + 0.30 * m.ire * on + 0.35 * m.graze * on + lick * (0.45 + 0.20 * Math.sin(m.time * 11)) + 0.10 * run - swing(m.strike) * 0.35 - joy * (0.22 + 0.10 * Math.sin(m.time * 5.0)), m.headYaw * 0.65 * (1 - 0.5 * joy) * (1 - lie) + rub * 0.16 * joy, 0.22 * m.beg * (1 - joy) + rub * 0.34 * joy + 0.16 * lie);
     set(jaw, 0.55 * swing(m.strike) + 0.12 * m.graze * (0.5 + 0.5 * Math.sin(m.time * 12)), 0, 0);
     ears.forEach((e, i) => set(e, -0.10 - 0.55 * m.ire * (m.mad ? 1 : 0.3) + twitch(m, i) * 0.4, (i ? 1 : -1) * 0.12, (i ? 1 : -1) * (0.10 + 0.55 * (m.mad ? m.ire : 0))));
     // a tame one greets with its tail straight up; a wild one lets it hang and swings the end of it
     const idle = Math.sin(m.time * 1.5 + m.seed * 9), proud = (m.tame ? 1.18 : -0.55 + 0.35 * run + 1.6 * joy) * on + 0.05 * Math.sin(m.time * 26) * joy * on, whip = m.ire * Math.sin(m.time * 7) * 0.35;
-    set(tail[0]!, proud + T - 0.10 * sit, 1.15 * sit + (idle * 0.16 + whip * 0.5) * on, 0); set(tail[1]!, (m.tame ? 0.10 : 0.42) * on, 0.95 * sit + (idle * 0.22 + whip) * on, 0); set(tail[2]!, (m.tame ? -0.55 + 0.2 * idle : 0.35) * on, 0.90 * sit + idle * 0.25 + whip, 0.25 * idle * sit);
+    set(tail[0]!, proud + T - 0.10 * sit - 0.62 * lie, 1.15 * down + (idle * 0.16 + whip * 0.5) * on, 0); set(tail[1]!, (m.tame ? 0.10 : 0.42) * on + 0.30 * lie, 0.95 * down + (idle * 0.22 + whip) * on, 0); set(tail[2]!, (m.tame ? -0.55 + 0.2 * idle : 0.35) * on, 0.90 * down + idle * 0.25 * (1 - 0.7 * lie) + whip, 0.25 * idle * sit);
   } };
 }
 

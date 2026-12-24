@@ -1,4 +1,5 @@
 import * as B from '../world/blocks.ts';
+import { PIECE, shape } from '../world/furniture.ts';
 
 /** x0 y0 z0 x1 y1 z1 in blocks, relative to the voxel. */
 export type Box = readonly [number, number, number, number, number, number];
@@ -80,17 +81,60 @@ function solidShape(v: number): Box[] {
   return FULL;
 }
 
+const measured = new WeakMap<readonly (readonly number[])[], Box[]>(), lower = new WeakMap<readonly Box[], Map<number, Box[]>>();
+/** A piece of furniture there, next to whatever it stands next to. */
+function furniture(get: Get, x: number, y: number, z: number, v: number, pick: boolean): Box[] {
+  const rooms = shape(v & 255, v >> 8, (dx, dy, dz) => get(x + dx, y + dy, z + dz), pick);
+  let b = measured.get(rooms);
+  if (!b) measured.set(rooms, (b = rooms.map((r) => px(...r))));
+  return b;
+}
+/** Shapes of something small, wherever it stands. */
+function settled(get: Get, x: number, y: number, z: number, v: number, all: Box[]): Box[] {
+  const to = all.length ? rests(get, x, y, z, v) : null;
+  if (!to) return all;
+  const [dx, dy, dz] = to, key = (Math.round(dx * 256) + 256) * 262144 + (Math.round(dy * 256) + 256) * 512 + Math.round(dz * 256) + 256;
+  let by = lower.get(all);
+  if (!by) lower.set(all, (by = new Map()));
+  let b = by.get(key);
+  if (!b) by.set(key, (b = all.map(([x0, y0, z0, x1, y1, z1]): Box => [x0 + dx, y0 + dy, z0 + dz, x1 + dx, y1 + dy, z1 + dz])));
+  return b;
+}
+/** How far something that reaches from a to b has to move to lie between lo and hi. What is too large for that comes to lie in the middle, but not in the wall. */
+const reach = (a: number, b: number, lo: number, hi: number) => { const d = b - a <= hi - lo ? Math.max(lo - a, Math.min(0, hi - b)) : (lo + hi - a - b) / 2; return Math.max(-a, Math.min(1 - b, d)); };
+/**
+ * Small things have a cell of their own, but stand on whatever is below them: as low as a table is, and as close to the wall as a shelf is deep.
+ * How far that moves them, in blocks, or null.
+ */
+export function rests(get: Get, x: number, y: number, z: number, v: number): readonly [number, number, number] | null {
+  if (!B.petty(v) || y < 1) return null;
+  const under = get(x, y - 1, z), id = under & 255;
+  if (!B.SOLID[id] || B.OPAQUE[id]) return null;
+  let on: Box | null = null;
+  for (const b of solidBoxes(get, x, y - 1, z, under)) {
+    if (b[4] > 1.001 || Math.min(b[3] - b[0], b[5] - b[2]) < 0.3) continue; // too narrow to stand on
+    if (!on || b[4] > on[4] + 1e-4 || (b[4] > on[4] - 1e-4 && (b[3] - b[0]) * (b[5] - b[2]) > (on[3] - on[0]) * (on[5] - on[2]))) on = b;
+  }
+  if (!on) return null;
+  const own = PIECE[v & 255] ? furniture(get, x, y, z, v, true) : pickShape(v);
+  let [x0, z0, x1, z1] = [1, 1, 0, 0];
+  for (const b of own) { x0 = Math.min(x0, b[0]); z0 = Math.min(z0, b[2]); x1 = Math.max(x1, b[3]); z1 = Math.max(z1, b[5]); }
+  const dx = reach(x0, x1, on[0], on[3]), dy = Math.min(0, on[4] - 1), dz = reach(z0, z1, on[2], on[5]);
+  return dx || dy || dz ? [dx, dy, dz] : null;
+}
+
 /** What bodies bump into. */
 export function solidBoxes(get: Get, x: number, y: number, z: number, v: number): Box[] {
   const id = v & 255;
   if (!B.SOLID[id]) return NONE;
   if (B.KIND[id] !== 2) return FULL;
+  if (PIECE[id]) return settled(get, x, y, z, v, furniture(get, x, y, z, v, false));
   if (B.FENCES.has(id)) return fence(get, x, y, z, 1.5);
   if (B.WALLS.has(id)) return wall(get, x, y, z, 1.5);
   if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
   let s = solidCache.get(v);
   if (!s) solidCache.set(v, (s = solidShape(v)));
-  return s;
+  return settled(get, x, y, z, v, s);
 }
 
 function pickShape(v: number): Box[] {
@@ -130,9 +174,10 @@ export function pickBoxes(get: Get, x: number, y: number, z: number, v: number):
   if (B.FENCES.has(id)) return fence(get, x, y, z, 1);
   if (B.WALLS.has(id)) return wall(get, x, y, z, 1);
   if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
+  if (PIECE[id]) return settled(get, x, y, z, v, furniture(get, x, y, z, v, true));
   let s = pickCache.get(v);
   if (!s) pickCache.set(v, (s = pickShape(v)));
-  return s;
+  return settled(get, x, y, z, v, s);
 }
 
 // ------------------------------------------------------------------ rays
@@ -169,6 +214,9 @@ export function raycast(get: Get, ox: number, oy: number, oz: number, dx: number
       let best = Infinity, face = 0;
       const boxes = fluid && B.KIND[v & 255] === 4 && v >> 8 === 0 ? FULL : pickBoxes(get, x, y, z, v);
       for (const b of boxes) { const d = rayBox(ox, oy, oz, dx, dy, dz, x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); if (d < best) { best = d; face = entered; } }
+      // what stands on a table reaches down into the cell of the table
+      const w = B.SOLID[v & 255] && !B.OPAQUE[v & 255] ? get(x, y + 1, z) : 0;
+      if (w && B.petty(w)) for (const b of pickBoxes(get, x, y + 1, z, w)) { if (b[1] > -1e-4) continue; const d = rayBox(ox, oy, oz, dx, dy, dz, x + b[0], y + 1 + b[1], z + b[2], x + b[3], y + 1 + Math.min(0, b[4]), z + b[5]); if (d < best && d <= reach) return { x, y: y + 1, z, v: w, face: entered, t: d, fx: ox + dx * d - x, fy: oy + dy * d - y - 1, fz: oz + dz * d - z }; }
       if (best <= reach) return { x, y, z, v, face, t: best, fx: ox + dx * best - x, fy: oy + dy * best - y, fz: oz + dz * best - z };
     }
     if (tx <= ty && tx <= tz) { x += sx; t = tx; tx += ix; } else if (ty <= tz) { y += sy; t = ty; ty += iy; } else { z += sz; t = tz; tz += iz; }

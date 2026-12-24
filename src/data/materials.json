@@ -713,5 +713,109 @@
    0.5887
   ],
   "rough": 0.9
+ },
+ {
+  "name": "fine_wood",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.5,
+   0.5,
+   0.5
+  ],
+  "rough": 0.52
+ },
+ {
+  "name": "parquet",
+  "tile": 3,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.5,
+   0.5,
+   0.4999
+  ],
+  "rough": 0.42
+ },
+ {
+  "name": "marble",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.7952,
+   0.7866,
+   0.7704
+  ],
+  "rough": 0.172
+ },
+ {
+  "name": "tiles",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.7108,
+   0.709,
+   0.6809
+  ],
+  "rough": 0.227
+ },
+ {
+  "name": "wicker",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.42,
+   0.42,
+   0.42
+  ],
+  "rough": 0.55
+ },
+ {
+  "name": "wallpaper",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.4957,
+   0.2578,
+   0.2551
+  ],
+  "rough": 0.82
+ },
+ {
+  "name": "rug_oriental",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.1714,
+   0.0986,
+   0.1471
+  ],
+  "rough": 0.96
+ },
+ {
+  "name": "rug_kilim",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0,
+  "metal": 0,
+  "mean": [
+   0.2031,
+   0.1553,
+   0.1719
+  ],
+  "rough": 0.9
  }
 ]

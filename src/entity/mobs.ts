@@ -15,13 +15,13 @@ import * as B from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
-import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, entityLight, handOver, knotOf, plump, type BodyKey, type Motion } from './body.ts';
+import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plump, type BodyKey, type Motion } from './body.ts';
 import { Worn } from './collar.ts';
 import { bare } from './flesh.ts';
 import { Comers, FAUNA, HERDS, HOMELY, LATER, LATEST, NEWEST } from './comers.ts';
 import { adapt, beats, cadence, PACE, print, rhythm } from './gait.ts';
 import { Giants, type Tale } from './giants.ts';
-import { nooks, type Nook } from './nook.ts';
+import { Nap } from './nook.ts';
 import { clearDoorway, findPath, standable, straighten } from './path.ts';
 import { Steed } from './rides.ts';
 import { Raids } from './raids.ts';
@@ -68,6 +68,8 @@ export interface MobSave {
   wit?: Record<string, number>; held?: string; load?: Slot;
   /** What is in the crates on its back, and how much its armour still bears. */
   packs?: Slot[]; mail?: number;
+  /** For how many more ticks a pet lies in its basket. */
+  nap?: number;
 }
 /** What it lets somebody do. */
 export type Deed = 'shear' | 'feed' | 'heal' | 'tame' | 'soothe' | 'sit' | 'dye' | 'saddle' | 'strip' | 'mount' | 'give' | 'ask' | 'fill' | 'load' | 'open' | 'pet';
@@ -164,9 +166,11 @@ export class Mob {
   sits = false;
   /** Its human told it to, and it either does so or is on its way to a place where it likes to. Known to everybody. */
   waits = false;
-  /** That place, and ticks until it settles for where it is. */
-  private nook: Nook | null = null;
-  private patience = 0;
+  /** Has lain down and closed its eyes, and what makes a pet do that. */
+  naps = false;
+  nap: Nap | null = null;
+  /** 0..1: how far it has lain down, on every screen for itself. */
+  private doze = 0;
   saddled = false;
   /** What it carries in crates, null = it has none on its back. */
   packs: Slot[] | null = null;
@@ -320,6 +324,8 @@ export class Mob {
     this.stuck = 0;
   }
   get walking() { return this.step < this.path.length; }
+  /** Sets out for there. Returns whether there is a way at all, and one that is not too long. */
+  finds(x: number, y: number, z: number): boolean { this.vain = null; this.go(x, y, z, 300); return !this.vain && this.path.length < 16 * 3; }
   /** What is left of its path, x, y, z from the first place on that is not `close` yet: for those that get there in their own way. */
   ahead(close: number): number[] {
     const b = this.body;
@@ -484,14 +490,14 @@ export class Mob {
     this.swell = Math.min(1, this.shaking / 8, (26 - this.shaking) / 5);
   }
   /** The head tilts, for a bone or out of curiosity, on every screen for itself. */
-  ask() { this.beg += ((this.begs ? 1 : 0) - this.beg) * 0.2; this.bliss += ((this.fondled > 0 ? 1 : 0) - this.bliss) * 0.22; if (this.wit) { this.ire += ((this.mad ? 1 : 0) - this.ire) * 0.16; this.seated += ((this.sits || this.on ? 1 : 0) - this.seated) * 0.25; } }
+  ask() { this.beg += ((this.begs ? 1 : 0) - this.beg) * 0.2; this.bliss += ((this.fondled > 0 ? 1 : 0) - this.bliss) * 0.22; this.doze += ((this.naps && this.sits ? 1 : 0) - this.doze) * 0.09; if (this.wit) { this.ire += ((this.mad ? 1 : 0) - this.ire) * 0.16; this.seated += ((this.sits || this.on ? 1 : 0) - this.seated) * 0.25; } }
 
   /** Goes wherever it wants to. */
   private roam() {
     const g = this.game, b = this.body;
     let speed = 0;
     if (this.fondled && !this.gentle) this.fondled = 0;
-    if (g.world.loaded(Math.floor(b.x), Math.floor(b.z))) speed = this.fondled ? this.nestle() : this.ears && this.ears-- && b.onGround && !this.foe && !this.fear && !this.rider ? this.hark() : this.nook && !this.foe && !this.fear && !this.rider ? this.retire(this.nook) : this.wit && !this.rider ? this.wit.live() : this.bears ? this.haul(this.bears) : this.spec.hostile ? this.hunt() : this.rider ? this.balk(this.rider) : this.live();
+    if (g.world.loaded(Math.floor(b.x), Math.floor(b.z))) speed = this.fondled ? this.nestle() : this.ears && this.ears-- && b.onGround && !this.foe && !this.fear && !this.rider ? this.hark() : this.nap?.sent && this.nap.drawn && !this.foe && !this.fear && !this.rider ? this.nap.approach() : this.wit && !this.rider ? this.wit.live() : this.bears ? this.haul(this.bears) : this.spec.hostile ? this.hunt() : this.rider ? this.balk(this.rider) : this.live();
     if (this.spec.equine && this.strike > 0) speed = 0; // on its hind legs it goes nowhere
     this.follow(speed);
   }
@@ -501,56 +507,25 @@ export class Mob {
   heeds(who: Person) { return LOYAL.has(this.kind) && this.belongs(who) && !this.dead && !this.rider; }
   /** Does it come along with its human, or does it go its own ways? */
   get follows() { return COMPANIONS.has(this.kind) && !this.saddled; }
-  private get told() { return !!this.nook || (this.sits && this.owner !== null && !this.wit?.lolls); }
+  get told() { return this.owner !== null && (!!this.nap?.sent || (this.sits && !this.nap?.left)); }
+  /** What lets a dog or a cat lie down. */
+  private get rests(): Nap { return (this.nap ??= new Nap(this, this.game, this.kind === 'cat')); }
   /** Its human wants something from it: for a moment it stands still and looks at them. */
   listen(who: Person) { if (this.heeds(who)) { this.friend = who; this.ears = HEARS; } }
   /** Its human tells it to stay, or not to any longer. Dogs and cats make themselves comfortable if there is something soft close by. */
   order(who: Person): boolean {
     if (!this.heeds(who)) return false;
     const g = this.game, b = this.body, waits = this.told, name = this.spec.name.toLowerCase();
+    let goes = false;
     if (this.wit?.given('sit', null, who)) return true;
     this.appease();
     this.fondled = this.ears = 0;
-    this.nook = waits || (this.kind !== 'wolf' && this.kind !== 'cat') ? null : this.cosy();
-    this.sits = !waits && !this.nook;
+    if (this.kind === 'wolf' || this.kind === 'cat') { if (waits) this.rests.end(); else goes = this.rests.stay(); }
+    this.sits = !waits && !goes;
     this.waits = this.told;
     g.audio.voice(this.tongue, 'idle', b.x, b.y + b.h, b.z, 1.15 / this.size);
-    who.hear(waits ? `The ${name} ${this.follows ? 'comes along' : 'goes where it likes'}` : `The ${name} stays here${this.nook ? ' and makes itself comfortable' : ''}`);
+    who.hear(waits ? `The ${name} ${this.follows ? 'comes along' : 'goes where it likes'}` : `The ${name} stays here${goes ? ' and makes itself comfortable' : ''}`);
     return true;
-  }
-  /** Looks for something soft that nobody lies on yet, and sets out for it. */
-  private cosy(): Nook | null {
-    const g = this.game, b = this.body;
-    if (g.tethers.of(this) || b.wet > 0.2) return null;
-    const near = (a: { x: number; y: number; z: number }, n: Nook) => Math.hypot(a.x - n.x, a.y - n.y, a.z - n.z);
-    let tries = 3;
-    for (const n of nooks(g.get, b, b.w)) {
-      if (g.people.some((p) => p.asleep && near(p.body, n) < 2) || g.mobs.list.some((m) => m !== this && !m.dead && (near(m.body, n) < 0.8 || (m.nook && near(m.nook, n) < 0.8)))) continue;
-      this.patience = 240;
-      if (near(b, n) < 0.7) return n;
-      this.vain = null;
-      this.go(n.x, n.cell, n.z, 300);
-      if (this.walking && !this.vain && this.path.length < 16 * 3) return n;
-      if (!--tries) break;
-    }
-    this.halt();
-    return null;
-  }
-  /** On its way there. */
-  private retire(n: Nook): number {
-    const g = this.game, b = this.body, dx = n.x - b.x, dz = n.z - b.z, d = Math.hypot(dx, dz), up = b.onGround && b.y > n.y - 0.2, turn = n.yaw === null ? 0 : angleDelta(this.yaw, n.yaw);
-    this.begs = false;
-    if (--this.patience <= 0 || g.tethers.of(this) || (up && d < 0.08 && b.y < n.y + 0.2 && Math.abs(turn) < 0.2)) { this.nook = null; this.halt(); this.sits = true; return 0; }
-    if (d < 0.75 && up) { // the last bit it shuffles into place
-      this.halt();
-      const k = Math.min(1, 0.05 / (d || 1));
-      b.vx = dx * k; b.vz = dz * k;
-      this.yaw += clamp(turn, -0.3, 0.3);
-      return 0;
-    }
-    if (!this.walking && d < 1.8 && up) { this.lean = [dx / d, dz / d]; this.face(n.x, n.z, 0.3); return this.spec.walk; } // a path ends one step before its goal
-    if (!this.walking || (g.tick + this.id) % 20 === 0) this.go(n.x, n.cell, n.z, 300);
-    return this.spec.walk * 1.6;
   }
   /** What a hand means to it that holds nothing it wants. */
   word(_who: Person): Deed | null { return this.gentle ? 'pet' : null; }
@@ -717,6 +692,7 @@ export class Mob {
 
   live(): number {
     const g = this.game, r = g.rng, b = this.body, s = this.spec, p = g.nearest(b), pb = p.body, seen = !p.dead && this.near(pb) < 24, wolf = this.kind === 'wolf';
+    if (this.nap?.left && (this.foe || this.fear)) this.nap.end();
     if (wolf && this.owner === null) this.stalk();
     if (wolf && !this.foe) this.scent();
     if (this.foe && this.anger) { // a shagbrow does not forget at once
@@ -735,7 +711,9 @@ export class Mob {
       const treat = g.people.find((q) => !q.dead && (this.owner === null ? this.tempted(q) : q === master && this.near(q.body) < 8 && holds(q, (key) => s.likes.includes(key))));
       this.begs = !!treat;
       if (treat) this.watch(treat.body.x, treat.eyeY, treat.body.z);
-      if (this.sits && b.wet < 0.3) { this.halt(); if (this.look <= 0 && r.chance(0.02)) { const to = master && this.near(master.body) < 12 ? master : null; if (to) this.watch(to.body.x, to.eyeY, to.body.z, r.int(40, 100)); } return 0; }
+      const { nap } = this;
+      if (nap && (nap.sent ? !nap.lies() : nap.left && (treat || !nap.lies() || (master && this.near(master.body) > 9.5)))) nap.end();
+      if (this.sits && b.wet < 0.3) { this.halt(); if (this.look <= 0 && !this.naps && r.chance(0.02)) { const to = master && this.near(master.body) < 12 ? master : null; if (to) this.watch(to.body.x, to.eyeY, to.body.z, r.int(40, 100)); } return 0; }
       if (treat && !this.love) {
         const to = treat.body, d = this.near(to);
         if (d < (this.owner === null ? 2.4 : 5)) { this.halt(); return 0; }
@@ -774,6 +752,10 @@ export class Mob {
       if (this.near(to) < 2.3) { this.halt(); return 0; }
       if (!this.walking || (g.tick + ((this.seed * 20) | 0)) % 20 === 0) this.go(to.x, to.y, to.z, 260);
       return s.walk * 1.7;
+    }
+    if (wolf && this.owner !== null && !rope && !this.love) { // it has a basket of its own, as long as its human stays around
+      const nap = this.rests;
+      if (master && this.near(master.body) > 9) nap.end(); else { const v = nap.seek(master?.asleep); if (v >= 0) return v; }
     }
     if (master && !master.dead && !rope) { // a tame wolf stays with its human
       const to = master.body, d = this.near(to);
@@ -1029,7 +1011,7 @@ export class Mob {
       case 'saddle': this.saddled = true; this.mail = MAIL; this.stray = false; if (this.wit) this.wit.stays = true; g.audio.play('equip', b.x, b.y + b.h, b.z, 0.9); return true;
       case 'strip': if (this.saddled) { this.saddled = false; g.things.drop(b.x, b.y + b.h, b.z, { key: this.spec.tack ?? 'saddle', n: 1 }); } else this.unload(); g.audio.play(key ? 'shear' : 'equip', b.x, b.y + b.h, b.z, 0.8); return true;
     }
-    this.sits = false; this.nook = null;
+    this.sits = false; this.nap?.end();
     if (what === 'shear') {
       this.sheared = true;
       const k = g.rng.int(1, 3);
@@ -1149,7 +1131,7 @@ export class Mob {
     if (from) { const dx = b.x - from[0], dz = b.z - from[1], d = Math.hypot(dx, dz) || 1, give = this.spec.gives ?? 1, k = push * give; b.vx = b.vx * 0.5 + (dx / d) * k; b.vz = b.vz * 0.5 + (dz / d) * k; if (push > 0 && give > 0) b.vy = Math.min(0.4, b.vy * 0.5 + 0.34 * Math.min(1, give * 2)); }
     this.love = 0;
     if (!this.spec.boss) this.sits = false;
-    this.nook = null;
+    this.nap?.end();
     if (by && !(by instanceof Mob)) g.mobs.rally(by, this);
     if (this.hp <= 0) { this.die(by); return true; }
     if (this.kind === 'hen') g.fx.feathers(b.x, b.y + b.h * 0.6, b.z, this.grow ? 1 : 3, PLUMES[this.coat & 3]!);
@@ -1159,9 +1141,9 @@ export class Mob {
       else if (this.mind) g.mobs.enrage(b.x, b.y, b.z, by, SWARM);
       else if (this.kind === 'wolf') {
         if (!(by instanceof Mob) && this.belongs(by)) return true; // forgives its human
-        const turn = (m: Mob) => { m.foe = by; m.anger = 400; m.sits = m.prowling = false; m.truce = 0; };
+        const turn = (m: Mob) => { m.foe = by; m.anger = 400; m.sits = m.naps = m.prowling = false; m.truce = 0; };
         if (!this.grow) turn(this);
-        for (const m of g.mobs.list) if (m.kind === 'wolf' && m !== this && m !== by && m.owner === this.owner && !m.sits && !m.nook && !m.grow && !m.dead && this.near(m.body) < 16) turn(m);
+        for (const m of g.mobs.list) if (m.kind === 'wolf' && m !== this && m !== by && m.owner === this.owner && !m.told && !m.grow && !m.dead && this.near(m.body) < 16) turn(m);
       }
       else if (this.kind === 'shagbrow' && !this.grow) { this.foe = by; this.anger = 220; for (const m of g.mobs.list) if (m.kind === 'shagbrow' && m !== this && !m.grow && this.near(m.body) < 10) { m.foe = by; m.anger = 160; } }
       else { this.scare(from?.[0] ?? b.x, from?.[1] ?? b.z, 100); for (const m of g.mobs.list) if (m.kind === this.kind && m !== this && this.near(m.body) < 8) m.scare(from?.[0] ?? b.x, from?.[1] ?? b.z, 60); }
@@ -1210,12 +1192,12 @@ export class Mob {
 
   motion(alpha: number, now: number): Motion {
     const mix = (a: number, c: number) => a + (c - a) * alpha, b = this.body;
-    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.bliss > 0.55 || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
+    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), nap: this.doze, fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.doze > 0.7 || this.bliss > 0.55 || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
   }
   save(): MobSave {
     const b = this.body, tied = this.game.tethers.tied(this);
     return { kind: this.kind, x: b.x, y: b.y, z: b.z, yaw: this.yaw, hp: this.hp, dye: this.dye, sheared: this.sheared, grow: this.grow, rest: this.rest, seed: this.seed,
-      ...(this.kind in LOOKS || this.kind === 'hen' || this.spec.coats ? { look: this.coat } : {}), ...(this.egg ? { egg: this.egg } : {}), ...(this.laden ? { laden: true } : {}), ...(this.mind && this.mind.home !== null ? { home: this.mind.home } : {}), ...(this.mind?.stung ? { stung: this.mind.stung } : {}), ...(this.owner !== null ? { owner: this.owner } : {}), ...(this.stray ? { stray: true } : {}), ...(this.sits || this.nook ? { sits: true } : {}), ...(this.saddled ? { saddled: true } : {}), ...(this.spec.proud || this.spec.equine ? { temper: this.temper, gift: this.gift } : {}), ...(this.packs ? { packs: this.packs } : {}), ...(this.mail ? { mail: this.mail } : {}), ...(this.collar !== RUSSET ? { collar: this.collar } : {}), ...(tied ? { tied } : {}), ...(this.held ? { held: this.held } : {}), ...(this.wit ? this.thoughts() : {}) };
+      ...(this.kind in LOOKS || this.kind === 'hen' || this.spec.coats ? { look: this.coat } : {}), ...(this.egg ? { egg: this.egg } : {}), ...(this.laden ? { laden: true } : {}), ...(this.mind && this.mind.home !== null ? { home: this.mind.home } : {}), ...(this.mind?.stung ? { stung: this.mind.stung } : {}), ...(this.owner !== null ? { owner: this.owner } : {}), ...(this.stray ? { stray: true } : {}), ...(this.sits || this.nap?.sent ? { sits: true } : {}), ...(this.saddled ? { saddled: true } : {}), ...(this.spec.proud || this.spec.equine ? { temper: this.temper, gift: this.gift } : {}), ...(this.packs ? { packs: this.packs } : {}), ...(this.mail ? { mail: this.mail } : {}), ...(this.nap?.lasts ? { nap: this.nap.lasts } : {}), ...(this.collar !== RUSSET ? { collar: this.collar } : {}), ...(tied ? { tied } : {}), ...(this.held ? { held: this.held } : {}), ...(this.wit ? this.thoughts() : {}) };
   }
   private thoughts(): Pick<MobSave, 'wit' | 'load'> { const w = this.wit!, own = w.save(); return { ...(own || w.stays ? { wit: { ...own, ...(w.stays ? { stays: 1 } : {}) } } : {}), ...(w.freight ? { load: w.freight } : {}) }; }
   /** Takes up its life where it was put away. */
@@ -1226,6 +1208,7 @@ export class Mob {
     if (Array.isArray(s.packs) && this.room) this.packs = Array.from({ length: this.room }, (_, i) => clean([s.packs![i] ?? null])[0]!);
     if (this.kind === 'wolf' && this.saddled) this.mail = clamp(s.mail ?? MAIL, 1, MAIL);
     if (this.sits && this.kind === 'wolf') this.graze = this.grazePrev = 1;
+    if (this.sits && s.nap) this.rests.rest(Math.min(s.nap, 3000));
     this.egg = s.egg ?? this.egg; this.laden = !!s.laden;
     if (this.mind) { this.mind.home = s.home ?? null; this.mind.stung = s.stung ?? 0; }
     this.hp = s.hp;
@@ -1308,7 +1291,7 @@ export class Mobs {
   rally(who: Person, foe: Mob | Person) {
     const g = this.game, name = who.name.toLowerCase();
     if (foe === who || (foe instanceof Mob && (foe.dead || foe.owner === name || foe.rider))) return;
-    for (const m of this.list) if (m.kind === 'wolf' && m.owner === name && !m.sits && !m.waits && !m.grow && !m.dead && Math.hypot(m.body.x - who.body.x, m.body.z - who.body.z) < 24 && !(g.tethers.of(m))) { m.foe = foe; m.anger = 300; }
+    for (const m of this.list) if (m.kind === 'wolf' && m.owner === name && !m.told && !m.grow && !m.dead && Math.hypot(m.body.x - who.body.x, m.body.z - who.body.z) < 24 && !(g.tethers.of(m))) { m.foe = foe; m.anger = 300; }
   }
 
   /** Every bee around turns on somebody. They lose interest after half a minute. */
@@ -1393,7 +1376,7 @@ export class Mobs {
       const body = m.held && !m.dead ? LOOKS[m.kind as BodyKey]?.[m.coat] ?? BODIES[m.kind as BodyKey] : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
       if (!body?.grip || Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 48) continue;
       root.makeRotationY(m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha, z).scale(vast.setScalar(m.big));
-      handOver(boxes, body, m.motion(alpha, f.now), root, m.held!, entityLight(this.game.world.lightAt(Math.floor(x), Math.floor(y + b.h * 0.6), Math.floor(z)), light), m.knot);
+      handOver(boxes, body, m.motion(alpha, f.now), root, m.held!, lightOn(this.game.world, x, y + b.h * 0.6, z, light), m.knot);
     }
   }
   draw(f: FrameInfo, fur: FurRenderer, wings: Wings, alpha: number) {
@@ -1401,10 +1384,10 @@ export class Mobs {
       if (m.gone >= (m.spec.dying ?? 20) - 2) continue;
       const b = m.body, on = m.borne && this.carrier ? this.carrier(m.borne) : null, x = on ? on.at.x : b.px + (b.x - b.px) * alpha, y = on ? on.at.y : b.py + (b.y - b.py) * alpha, z = on ? on.at.z : b.pz + (b.z - b.pz) * alpha, d = Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z);
       if (d > (m.spec.boss ? 320 : m.spec.swims && m.spec.passing ? 60 : 110)) { m.knotted = -1; continue; }
-      const k = m.big, yaw = on ? on.yaw : m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha, l = this.game.world.lightAt(Math.floor(x), Math.floor(y + b.h * 0.6), Math.floor(z));
+      const k = m.big, yaw = on ? on.yaw : m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha, { world } = this.game, h = y + b.h * 0.6;
       if (m.kind === 'hen' || m.kind === 'bee') {
         if (d > (m.kind === 'hen' ? 90 : 48)) { m.knotted = -1; continue; }
-        drawYard(m, f, fur, wings, x, y, z, yaw, d, alpha, entityLight(l, light));
+        drawYard(m, f, fur, wings, x, y, z, yaw, d, alpha, lightOn(world, x, h, z, light));
         continue;
       }
       const looks = LOOKS[m.kind], body = looks?.[m.coat % looks.length] ?? BODIES[m.kind], motion = m.motion(alpha, f.now), full = plump(m.kind, motion.swell);
@@ -1412,7 +1395,7 @@ export class Mobs {
       if (m.dead && !m.spec.dying) root.multiply(rot.makeRotationZ(Math.min(1, (m.gone + alpha) / 12) * 1.5));
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
       if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d);
-      drawBody(fur, body, motion, root, entityLight(l, light), k * full, m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0, 1, dyeColor, m, b.h, !!on?.hidden);
+      drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0, 1, dyeColor, m, b.h, !!on?.hidden);
       if (!on?.hidden) collar(fur, body, motion, m.worn, light, k * full, dyeColor, m, b.h, f.now);
       knotOf(m.kind, body, m.knot);
       m.knotted = f.now;

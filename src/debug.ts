@@ -86,4 +86,4 @@ const loop = (now: number) => {
   if (++frames % 120 === 0) engine.view.collect();
 };
 requestAnimationFrame(loop);
-Object.assign(window, { __t: { engine, world, pool, q, started: performance.now() - t0 } });
+Object.assign(window, { __t: { engine, world, pool, q, started: performance.now() - t0, ready: true } });

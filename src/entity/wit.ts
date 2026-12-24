@@ -59,8 +59,6 @@ export class Wit {
   /** For those that swim, fly or hop: does the moving as well, and returns true. On a rope most of them go on their feet instead, except those that are `nimble`. */
   move(): boolean { return false; }
   readonly nimble: boolean = false;
-  /** Sits only because it likes to, not because somebody told it to stay. */
-  get lolls(): boolean { return false; }
   /** Goes straight up whatever stands in its way. */
   readonly clambers: boolean = false;
   /** Somebody struck it. Returns true when it has dealt with that itself. */
@@ -147,7 +145,7 @@ export class Wit {
   protected stay(): number {
     const { m, g } = this, r = g.rng, b = m.body, who = m.master;
     m.halt();
-    if (m.look <= 0 && r.chance(0.02)) { if (who && this.dist(who) < 12 && r.chance(0.6)) m.watch(who.body.x, who.eyeY, who.body.z, r.int(40, 100)); else m.watch(b.x + r.range(-6, 6), b.y + r.range(0, 1.5), b.z + r.range(-6, 6), r.int(20, 60)); }
+    if (m.look <= 0 && !m.naps && r.chance(0.02)) { if (who && this.dist(who) < 12 && r.chance(0.6)) m.watch(who.body.x, who.eyeY, who.body.z, r.int(40, 100)); else m.watch(b.x + r.range(-6, 6), b.y + r.range(0, 1.5), b.z + r.range(-6, 6), r.int(20, 60)); }
     return 0;
   }
   /** Runs from whatever scared it. Returns -1 when nothing did. */

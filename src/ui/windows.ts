@@ -6,11 +6,13 @@ import { newSeed } from '../game/player.ts';
 import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
 import { LIMIT, NAME, RUNE, RUNES, TOMES, engraved, grind, hammer, offers, open, read, runeName, runic, shelves, titled, type Offer, type Work } from '../game/runes.ts';
 import { BOXES, HEAT, STIR, type BoxKind } from '../game/sim.ts';
+import { SHELVES, WARES } from '../game/joiner.ts';
 import { RANKS, TITLE, barter, booked, lacking, priced } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
-import { button, glyph, h, icon, nameOf, setIcon, svg } from './dom.ts';
+import { button, glyph, grow, h, icon, nameOf, setIcon, svg } from './dom.ts';
+import { chosen, dabs, seek } from './joinery.ts';
 
-export type Kind = 'bag' | 'bench' | 'catalog' | 'sign' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | BoxKind;
+export type Kind = 'bag' | 'bench' | 'catalog' | 'sign' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | BoxKind;
 /** Whatever takes the place of the game for a while and leaves the world visible behind it. */
 export interface Sheet { readonly el: HTMLElement; readonly kind: Kind; readonly loose: Stack[]; fit(): void; owe(s: Stack): number; key(e: KeyboardEvent): boolean; refresh(): boolean; close(): void }
 /** `place`: a slot with a purpose of its own, on a rune table, an anvil, a whetstone or in an alembic. */
@@ -19,8 +21,8 @@ interface Press { button: number; shiftKey?: boolean }
 interface Cell { el: HTMLElement; list: () => Slot[]; i: number; role: Role; seen: string; recipe?: Recipe }
 
 const ARROW = '<path d="M2 9h17V4l11 8-11 8v-5H2z"/>', FLAME = '<path d="M12 2c1 4 6 6.500 6 12a6 6 0 01-12 0c0-2.500 1.200-4 2.300-5.200.3 1.500 1 2.300 1.700 2.600C9.600 8 10.500 5 12 2z"/>';
-const TABS: [Tab, string][] = [['build', 'Building'], ['nature', 'Nature'], ['works', 'Machines'], ['gear', 'Gear'], ['food', 'Food'], ['brews', 'Potions'], ['goods', 'Materials'], ['beasts', 'Creatures']];
-const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', mirror: 'Mirror', trade: 'Trade', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Rune table', anvil: 'Anvil', whetstone: 'Whetstone' };
+const TABS: [Tab, string][] = [['build', 'Building'], ['home', 'Home'], ['nature', 'Nature'], ['works', 'Machines'], ['gear', 'Gear'], ['food', 'Food'], ['brews', 'Potions'], ['goods', 'Materials'], ['beasts', 'Creatures']];
+const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Rune table', anvil: 'Anvil', whetstone: 'Whetstone' };
 /** What has to stand there for the window to stay open. */
 const STANDS: Partial<Record<Kind, number>> = { bench: B.WORKBENCH, runes: B.RUNE_TABLE, anvil: B.ANVIL, whetstone: B.WHETSTONE };
 /** How many slots lie side by side. */
@@ -28,7 +30,9 @@ const COLS: Partial<Record<Kind, number>> = { dispenser: 3, dropper: 3, hopper: 
 const matches = (d: ItemDef, what: string) => d.name.toLowerCase().includes(what) || !!d.also?.includes(what);
 const boxed = (k: Kind): k is BoxKind => k in BOXES;
 /** Those with a fire in them. */
-const oven = (k: Kind): boolean => k === 'kiln' || k === 'forge' || k === 'smoker';
+const oven = (k: Kind): boolean => k === 'kiln' || k === 'forge' || k === 'smoker' || k === 'stove';
+/** How it sounds when one closes it. */
+const SHUTS: Partial<Record<Kind, string>> = { crate: 'crateShut', crate_cart: 'crateShut', crate_boat: 'crateShut', packs: 'crateShut', barrel: 'crateShut', stove: 'crateShut', desk: 'drawer', nightstand: 'drawer', drawers: 'drawer', cabinet: 'cupboardShut', wardrobe: 'cupboardShut', wall_cupboard: 'cupboardShut', counter: 'cupboardShut', icebox: 'cupboardShut' };
 const wears = (key: string) => { const d = item(key); return !!(d.tool ?? d.armor); };
 const levels = (n: number) => `${n} level${n === 1 ? '' : 's'}`;
 /** A faint picture of what belongs into an empty slot. */
@@ -179,15 +183,7 @@ export class Window implements Sheet {
     this.refresh(true);
   }
 
-  /** On a touch screen the window grows until it fills the picture: fingers need all the room there is. */
-  fit() {
-    const { style } = this.el;
-    style.fontSize = '';
-    if (!document.documentElement.classList.contains('touch')) return;
-    style.fontSize = '10px';
-    const c = getComputedStyle(this.el), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), k = Math.min((w - 12) / this.panel.offsetWidth, (innerHeight - 10) / this.panel.offsetHeight);
-    style.fontSize = `${Math.min(24, 10 * k).toFixed(2)}px`;
-  }
+  fit() { grow(this.el, this.panel); }
 
   // ------------------------------------------------------------ fingers
 
@@ -382,22 +378,27 @@ export class Window implements Sheet {
   private catalog(main: HTMLElement) {
     const tabs = h('div', 'tabs'), find = h('input', 'search'), show = () => {
       for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', !this.filter && b.dataset.tab === this.tab);
-      const f = this.filter, all = [...ITEMS.values()].flatMap((d): Stack[] => {
+      // of all that furnishes a house there is one of each, in the wood and the colour chosen above it
+      const f = this.filter, home = f ? seek(f) : this.tab === 'home' ? WARES : [], all = [...ITEMS.values()].filter((d) => d.tab !== 'home').flatMap((d): Stack[] => {
         const here = f ? matches(d, f) : d.tab === this.tab;
         if (d.key !== 'rune_book') return here ? [{ key: d.key, n: 1 }] : [];
         return TOMES().filter((_, i) => { const r = RUNE[RUNES[i]!]; return here || (f && (r.name.toLowerCase().includes(f) || r.also.includes(f))); });
       });
-      this.shelfEl!.replaceChildren(...all.map((s) => { const list = [s], el = h('div', 'slot'), c: Cell = { el, list: () => list, i: 0, role: 'shelf', seen: '' }; paint(el, list[0]!); this.wire(c); return el; }));
-      this.shelfEl!.scrollTop = 0;
-    };
+      const put = (s: Stack) => { const list = [s], el = h('div', 'slot'), c: Cell = { el, list: () => list, i: 0, role: 'shelf', seen: '' }; paint(el, list[0]!); this.wire(c); return el; }, { scrollTop } = this.shelfEl!, same = seen === `${f}|${this.tab}`;
+      this.shelfEl!.replaceChildren(...all.map(put), ...SHELVES.flatMap(([k, name]) => { const l = home.filter((w) => w.shelf === k); return l.length ? [...(f ? [] : [h('h3', '', name)]), ...l.map((w) => put({ key: chosen(w), n: 1 }))] : []; }));
+      this.shelfEl!.scrollTop = same ? scrollTop : 0;
+      seen = `${f}|${this.tab}`;
+      pots.el.hidden = !home.length;
+      pots.show();
+    }, pots = dabs(() => show());
+    let seen = '';
     for (const [k, name] of TABS) { const b = button(name, '', () => { this.tab = k; this.filter = find.value = ''; show(); }); b.dataset.tab = k; tabs.append(b); }
     find.placeholder = 'Search';
     find.setAttribute('aria-label', 'Search items');
     find.addEventListener('input', () => { this.filter = find.value.trim().toLowerCase(); show(); });
     tabs.append(find);
-    this.shelfEl = h('div', 'grid shelf');
-    this.shelfEl.style.setProperty('--c', '12');
-    main.append(tabs, this.shelfEl, h('div', 'gap'));
+    this.shelfEl = h('div', 'grid shelf many');
+    main.append(tabs, pots.el, this.shelfEl, h('div', 'gap'));
     show();
   }
 
@@ -764,7 +765,8 @@ export class Window implements Sheet {
     if (this.carry && this.kind !== 'catalog') this.back(this.carry);
     this.carry = null;
     this.clearGrid();
-    if (this.kind === 'crate' || this.kind === 'crate_cart' || this.kind === 'crate_boat' || this.kind === 'packs' || this.kind === 'barrel') this.game.audio.play('crateShut', ...this.place3(), 0.7);
+    const shuts = SHUTS[this.kind];
+    if (shuts) this.game.audio.play(shuts, ...this.place3(), 0.7);
     this.game.link?.shut();
     this.el.remove();
   }

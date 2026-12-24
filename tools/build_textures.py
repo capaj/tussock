@@ -14,7 +14,7 @@ Usage: python3 tools/build_textures.py [--only name,name]
 import argparse, json, os, subprocess, sys
 import concurrent.futures as cf
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -388,6 +388,144 @@ def plaster():
 def moss():
     m = leaf_pile(91, 9000, 26, 0.30, [(0.30, 0.42, 0.10), (0.38, 0.50, 0.14), (0.24, 0.36, 0.09), (0.46, 0.54, 0.18)], 'needle', clusters=520, rough=0.8); return m
 
+# ---------------------------------------------------------------- for the house
+
+def whitened(m, grey=0.5, contrast=1.0, flat=0.5):
+    """Takes its own colour out of a scan and keeps how the parts differ from each other, so that a stain or a paint can be multiplied in."""
+    c = m['c']; L = lum(c); big = blur(L, 90); c = c * (1 - flat + flat * L.mean() / np.maximum(big, 1e-3))[..., None]; c = (c / c.mean((0, 1))) ** contrast
+    m['c'] = np.clip(c / c.mean((0, 1)) * grey, 0, 1); return m
+
+def fine_wood():
+    """Veneer for furniture: one broad sheet instead of planks, the grain running across the picture."""
+    m = scan('oak_veneer_01'); n = m['n']
+    out = {k: np.rot90(m[k]).copy() for k in ('c', 'r', 'ao', 'h')}; r = np.rot90(n); out['n'] = np.stack([-r[..., 1], r[..., 0], r[..., 2]], -1)
+    out = whitened(out, 0.5, 1.12); out['r'] = np.clip(0.52 + (out['r'] - out['r'].mean()) * 0.8, 0.05, 1); return out
+
+def parquet():
+    m = whitened(scan('herringbone_parquet'), 0.5, 1.05, 0.35); m['r'] = np.clip(0.42 + (m['r'] - m['r'].mean()) * 0.8, 0.05, 1); return m
+
+def marble(seed=181):
+    """White marble: clouds of pale grey, drawn-out veins that fork and fade, hairlines between them."""
+    S = SIZE; c = (np.arange(S) + 0.5) / S; X, Y = np.meshgrid(c, c); w1, w2 = noise(S, 2, seed, 6) - 0.5, noise(S, 2, seed + 1, 6) - 0.5; cloud = noise(S, 3, seed + 2, 6); fine = noise(S, 60, seed + 3, 3) - 0.5
+    def veins(across, down, bend, width, sd):  # level lines of a slanting, warped wave; whole numbers keep it seamless
+        t = (X * across + Y * down + w1 * bend + w2 * bend * 0.6 + (noise(S, 7, sd, 5) - 0.5) * bend * 0.35) * 2 * np.pi; return np.exp(-(np.abs(np.sin(t)) / width) ** 0.9) * (0.12 + 0.88 * smooth(0.34, 0.62, noise(S, 3, sd + 1, 4)))
+    bold = veins(1, 1, 0.75, 0.085, seed + 10); thin = veins(2, 1, 1.1, 0.040, seed + 20); hair = veins(3, -4, 1.4, 0.030, seed + 30)
+    grey = np.clip(bold * 0.70 + blur(bold, 14) * 0.65 + thin * 0.50 + blur(thin, 7) * 0.30 + hair * 0.30 + smooth(0.42, 0.80, cloud) * 0.24, 0, 1)
+    k = mix(solid((0.945, 0.94, 0.93)), solid((0.42, 0.43, 0.455)), grey[..., None]) * (1 + fine * 0.06)[..., None]; k = mix(k, k * np.array([1.04, 0.97, 0.86]), (smooth(0.5, 0.8, noise(S, 4, seed + 5, 5)) * thin)[..., None])
+    h = np.clip(0.5 + fine * 0.08 - bold * 0.05, 0, 1); return dict(c=np.clip(k, 0, 1), n=normal_from_height(blur(h, 1.2), 1.5), r=np.clip(0.16 + 0.10 * grey + fine * 0.08, 0.05, 1), ao=np.ones((S, S)), h=h)
+
+def tiles(seed=191, n=8):
+    """Glazed tiles, eight to a side. Each has its own tone and lies a little askew; the height tells the grout, which keeps its colour."""
+    S = SIZE; rng = np.random.default_rng(seed); c = (np.arange(S) + 0.5) / S * n; X, Y = np.meshgrid(c, c); X = X + (noise(S, 9, seed, 3) - 0.5) * 0.02; Y = Y + (noise(S, 9, seed + 1, 3) - 0.5) * 0.02
+    ix, iy = np.floor(X).astype(int) % n, np.floor(Y).astype(int) % n; u, v = X - np.floor(X) - 0.5, Y - np.floor(Y) - 0.5
+    q = np.maximum(np.maximum(np.abs(u), np.abs(v)), (np.abs(u) + np.abs(v)) * 0.545); body = smooth(0.482, 0.462, q); tone = rng.normal(0, 1, (n, n))[iy, ix]; lean = rng.normal(0, 0.012, (n, n, 2))[iy, ix]
+    f1, f2, _, _, _ = voronoi(S, 46, seed + 2); craze = smooth(0.030, 0.0, f2 - f1) * smooth(0.52, 0.72, noise(S, 5, seed + 3, 4)) * body; cloud = noise(S, 6, seed + 4, 5) - 0.5; fine = noise(S, 90, seed + 5, 3) - 0.5
+    glaze = solid((0.90, 0.90, 0.885)) * np.clip(1 + tone * 0.035 + cloud * 0.10 - craze * 0.16 - smooth(0.40, 0.47, q) * 0.10, 0, 1.2)[..., None]; grout = solid((0.60, 0.585, 0.56)) * (0.85 + fine * 0.9)[..., None]
+    h = np.clip(0.16 + fine * 0.10 + body * (0.62 + 0.10 * smooth(0.47, 0.36, q)), 0, 1); nn = normal_from_height(blur(h, 1.6), 5); nn = combine_normals(nn, np.stack([lean[..., 0] * body + cloud * 0.03, lean[..., 1] * body, np.ones((S, S))], -1))
+    return dict(c=np.clip(mix(grout, glaze, body[..., None]), 0, 1), n=nn, r=mix(np.full((S, S), 0.92), np.clip(0.10 + craze * 0.25 + (cloud + 0.5) * 0.06, 0, 1), body), ao=np.clip(ao_from_height(h, 7, 1.1), 0.35, 1), h=h)
+
+def wicker(seed=201, ribs=16, rows=32):
+    """Basketwork: split cane woven over and under upright ribs."""
+    S = SIZE; rng = np.random.default_rng(seed); c = (np.arange(S) + 0.5) / S; X, Y = np.meshgrid(c * ribs, c * rows); X = X + (noise(S, 6, seed, 4) - 0.5) * 0.35; Y = Y + (noise(S, 6, seed + 1, 4) - 0.5) * 0.5
+    i, j = np.floor(X).astype(int), np.floor(Y).astype(int); u, v = X - i - 0.5, Y - j - 0.5; up = (i + j) % 2 == 0; tone = rng.normal(0, 1, (rows, 4))[j % rows, (i // 4) % 4]; fibre = ndi.gaussian_filter(rng.random((S, S)), (0.8, 9), mode='wrap'); fibre = (fibre - fibre.mean()) / fibre.std() * 0.2
+    arc = np.cos(u * np.pi); cane = np.sqrt(np.clip(1 - (v / 0.47) ** 2, 0, 1)); rib = np.sqrt(np.clip(1 - (u / 0.24) ** 2, 0, 1))
+    front = cane * (0.42 + 0.58 * arc); back = cane * 0.34 * (1 - 0.8 * arc); h = np.where(up, np.maximum(front, rib * 0.30), np.maximum(back, rib * 0.80)); is_rib = np.where(up, rib * 0.30 > front, rib * 0.80 > back)
+    c = np.where(is_rib[..., None], solid((0.66, 0.58, 0.46)), solid((0.80, 0.72, 0.58))) * np.clip((0.30 + 0.80 * h) * (1 + tone * 0.09 + fibre * 0.8), 0.04, 1.3)[..., None]; h = np.clip(h + fibre * 0.05, 0, 1)
+    m = dict(c=np.clip(c, 0, 1), n=normal_from_height(blur(h, 1.5), 9), r=np.clip(0.55 + fibre * 0.3, 0.2, 1), ao=np.clip(ao_from_height(h, 9, 1.7), 0.25, 1), h=h); m['c'] = np.clip(m['c'] / m['c'].mean((0, 1)) * 0.42, 0, 1); return m
+
+class Print:
+    """Draws seamless ornaments: white shapes on black, four times as large as needed."""
+    K = 2
+    def __init__(self): self.n = SIZE * self.K; self.im = Image.new('L', (self.n, self.n), 0); self.d = ImageDraw.Draw(self.im)
+    def poly(self, pts, ink=255):
+        a = np.asarray(pts, float); lo, hi = np.floor(a.min(0)).astype(int), np.ceil(a.max(0)).astype(int)
+        for ox in range(-hi[0] + 0, 1 - lo[0] + 1):
+            for oy in range(-hi[1] + 0, 1 - lo[1] + 1): self.d.polygon([((x + ox) * self.n, (y + oy) * self.n) for x, y in a], fill=ink)
+    def leaf(self, x, y, length, width, angle, bend=0.0, ink=255, full=0.85, tail=0.0):
+        """A leaf that starts at (x, y) and curls by `bend` radians on its way."""
+        t = np.linspace(0, 1, 40); a = angle + bend * t; dx, dy = np.cumsum(np.cos(a)) / 40 * length, np.cumsum(np.sin(a)) / 40 * length; w = np.sin(np.pi * t ** full) ** 0.9 * width / 2 + tail * (1 - t); nx, ny = -np.sin(a), np.cos(a)
+        self.poly(list(zip(x + dx + nx * w, y + dy + ny * w)) + list(zip(x + dx - nx * w, y + dy - ny * w))[::-1], ink); return x + dx[-1], y + dy[-1]
+    def stroke(self, pts, width, ink=255):
+        a = np.asarray(pts, float); d = np.gradient(a, axis=0); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9); n = np.stack([-d[:, 1], d[:, 0]], 1) * (np.asarray(width).reshape(-1, 1) / 2); self.poly(list(map(tuple, a + n)) + list(map(tuple, a - n))[::-1], ink)
+    def dot(self, x, y, r, ink=255, squash=1.0): a = np.linspace(0, 2 * np.pi, 40); self.poly(list(zip(x + np.cos(a) * r, y + np.sin(a) * r * squash)), ink)
+    def done(self): return np.asarray(self.im.resize((SIZE, SIZE), Image.LANCZOS), float) / 255
+
+def damask():
+    p = Print(); up = -np.pi / 2; z = 1.42
+    for cx, cy in ((0.25, 0.25), (0.75, 0.25), (0.0, 0.75), (0.5, 0.75)):
+        for s in (1, -1):
+            L = lambda x, y, l, w, a, b=0.0, ink=255, **k: p.leaf(cx + s * x * z * 0.92, cy + y * z, l * z, w * z, a if s > 0 else np.pi - a, b * s, ink, **k)
+            # a crown of plumes, scrolls to both sides and a palmette below
+            L(0.012, -0.02, 0.175, 0.050, up + 0.36, -0.50); L(0.030, 0.00, 0.160, 0.044, up + 0.78, -0.9); L(0.040, 0.025, 0.140, 0.040, up + 1.24, -1.25); L(0.036, 0.055, 0.120, 0.036, up + 1.75, -1.6)
+            L(0.030, 0.075, 0.140, 0.036, up + 2.35, 1.7); L(0.012, 0.085, 0.140, 0.032, up + 2.75, 1.1); L(0.018, 0.105, 0.115, 0.026, up + 2.95, -0.9)
+            L(0.060, -0.085, 0.060, 0.016, up + 0.25, 1.9); L(0.100, 0.000, 0.050, 0.015, up + 0.9, 2.2); L(0.070, 0.128, 0.050, 0.016, up + 2.0, -2.0); L(0.022, -0.185, 0.060, 0.014, up + 0.5, 1.6); L(0.016, 0.215, 0.055, 0.013, up + 2.6, -1.5)
+            a = np.linspace(0, 1, 90); o = 0.25 * np.sin(np.pi * a) ** 2  # frames that fit into one another like scales
+            p.stroke(np.stack([cx + s * o, cy - 0.5 + a], 1), 0.0085)
+            for t in np.linspace(0.06, 0.94, 17): p.dot(cx + s * max(0.25 * np.sin(np.pi * t) ** 2 - 0.016, 0.0), cy - 0.5 + t, 0.0048)
+        p.leaf(cx, cy + 0.065, 0.335, 0.105, up); p.leaf(cx, cy + 0.045, 0.235, 0.056, up, ink=0); p.leaf(cx, cy + 0.030, 0.165, 0.028, up); p.dot(cx, cy + 0.105, 0.030); p.dot(cx, cy + 0.105, 0.014, 0); p.leaf(cx, cy + 0.14, 0.165, 0.046, -up); p.dot(cx, cy - 0.310, 0.013); p.dot(cx, cy + 0.345, 0.012)
+    return p.done()
+
+def foliage(seed=211):
+    """Winding branches with leaves and berries, as on papers from old country houses."""
+    p = Print(); rng = np.random.default_rng(seed)
+    for x0, amp, ph, k in ((0.14, 0.070, 0.0, 1.0), (0.39, 0.055, 2.6, 0.78), (0.64, 0.070, np.pi, 1.0), (0.89, 0.055, 5.4, 0.78)):
+        a = np.linspace(0, 1, 160); path = lambda t: x0 + amp * np.sin(2 * np.pi * t + ph) + 0.018 * np.sin(6 * np.pi * t + ph); p.stroke(np.stack([path(a), 1 - a], 1), 0.009 * k); n = 14 if k == 1 else 16
+        for i in range(n):
+            t = (i + 0.5) / n; s = 1 if i % 2 else -1; x, y = path(t), 1 - t; slope = np.arctan2(-1.0, (path(t + 0.01) - path(t - 0.01)) / 0.02); a0 = slope + s * rng.uniform(0.72, 1.0); l = rng.uniform(0.115, 0.160) * k
+            p.leaf(x, y, l, l * 0.42, a0, -s * rng.uniform(0.3, 0.8), full=0.9); t2 = np.linspace(0, 0.86, 30); aa = a0 - s * 0.5 * t2; p.stroke(np.stack([x + np.cumsum(np.cos(aa)) / 30 * l * 0.9, y + np.cumsum(np.sin(aa)) / 30 * l * 0.9], 1), 0.0042 * k, 0)
+            for q in (0.35, 0.55, 0.72):
+                bx, by = x + np.cos(a0 - s * 0.2) * l * q, y + np.sin(a0 - s * 0.2) * l * q
+                for o in (1, -1): p.stroke([(bx, by), (bx + np.cos(a0 + o * 0.75) * l * 0.17, by + np.sin(a0 + o * 0.75) * l * 0.17)], 0.0028 * k, 0)
+            if i % 3 == 1:
+                for j in range(3): b = a0 - s * (0.9 + j * 0.35); r = (0.045 + 0.012 * j) * k; p.stroke([(x, y), (x + np.cos(b) * r, y + np.sin(b) * r)], 0.0032); p.dot(x + np.cos(b) * r, y + np.sin(b) * r, 0.0105 * k); p.dot(x + np.cos(b) * r - 0.003, y + np.sin(b) * r - 0.003, 0.0030 * k, 0)
+    return p.done()
+
+def fans(n=4):
+    """Overlapping fans in rows, each made of thin arcs."""
+    S = SIZE; c = (np.arange(S) + 0.5) / S * n; X, Y = np.meshgrid(c, c * 2); out = np.zeros((S, S)); done = np.zeros((S, S), bool)
+    for j in range(3, -3, -1):  # those further down lie on top
+        row = np.floor(Y) + j; cx = 0.5 * (row % 2); dx = (X - cx + 0.5) % 1 - 0.5; dy = (Y - (row + 1.0)) / 2; r = np.sqrt(dx * dx + dy * dy) / 0.5; on = (r < 1) & (dy <= 0.0001) & ~done; ang = np.arctan2(dx, -dy)
+        rings_ = smooth(0.055, 0.030, np.abs(r - 0.955)) + smooth(0.030, 0.012, np.abs(r - 0.83)) + smooth(0.055, 0.030, np.abs(r - 0.30)); ribs = smooth(0.030, 0.012, np.abs((ang / (np.pi / 11) + 0.5) % 1 - 0.5) * r * 0.9) * (r > 0.33) * (r < 0.82)
+        out = np.where(on, np.clip(rings_ + ribs, 0, 1), out); done |= on
+    return blur(out, 0.6)
+
+def wallpaper():
+    """Three printed patterns, one in each colour channel. The shader picks one and the two tones of it."""
+    S = SIZE; fine = noise(S, 100, 221, 3) - 0.5; fibre = ndi.gaussian_filter(np.random.default_rng(222).random((S, S)), (1.0, 5), mode='wrap'); fibre = (fibre - fibre.mean()) / fibre.std() * 0.2; h = np.clip(0.5 + fine * 0.25 + fibre * 0.4, 0, 1)
+    return dict(c=np.clip(np.stack([damask(), foliage(), fans()], -1), 0, 1), n=normal_from_height(blur(h, 0.8), 1.6), r=np.clip(0.82 + fine * 0.15, 0, 1), ao=np.ones((S, S)), h=h)
+
+def rug_pile(seed):
+    """Knots in rows, seen as a fine ribbing."""
+    S = SIZE; c = (np.arange(S) + 0.5) / S; X, Y = np.meshgrid(c * 96, c * 128); X = X + (noise(S, 6, seed, 4) - 0.5) * 0.8; Y = Y + (noise(S, 6, seed + 1, 4) - 0.5) * 0.8; u, v = (X + 0.5 * (np.floor(Y) % 2)) % 1 - 0.5, Y % 1 - 0.5
+    k = np.sqrt(np.clip(1 - (u / 0.55) ** 2, 0, 1)) * np.sqrt(np.clip(1 - (v / 0.52) ** 2, 0, 1)); fine = noise(S, 130, seed + 2, 2) - 0.5; h = np.clip(0.25 + 0.62 * k + fine * 0.35, 0, 1); return dict(n=normal_from_height(blur(h, 0.9), 4.5), r=np.full((S, S), 0.96), ao=np.clip(0.55 + 0.5 * h, 0, 1), h=h)
+
+def snapped(a, across, down):
+    """A pattern as it comes out of the loom: in steps of one knot."""
+    S = SIZE; xs = ((np.floor((np.arange(S) + 0.5) / S * across) + 0.5) / across * S).astype(int); ys = ((np.floor((np.arange(S) + 0.5) / S * down) + 0.5) / down * S).astype(int); return a[np.ix_(ys, xs)]
+
+def rug_oriental():
+    """Field of an oriental rug: medallions and vines, in three inks: light, dark and an accent."""
+    light, dark, accent = Print(), Print(), Print()
+    for cx, cy, k in ((0.25, 0.25, 1.0), (0.75, 0.75, 1.0), (0.75, 0.25, 0.62), (0.25, 0.75, 0.62)):
+        for i in range(8):
+            a = i * np.pi / 4; dark.leaf(cx, cy, 0.215 * k, 0.092 * k, a, full=1.0); light.leaf(cx + np.cos(a) * 0.05 * k, cy + np.sin(a) * 0.05 * k, 0.150 * k, 0.056 * k, a, full=1.0); accent.leaf(cx + np.cos(a) * 0.07 * k, cy + np.sin(a) * 0.07 * k, 0.110 * k, 0.030 * k, a, full=1.0)
+            b = a + np.pi / 8; light.leaf(cx + np.cos(b) * 0.10 * k, cy + np.sin(b) * 0.10 * k, 0.085 * k, 0.022 * k, b); light.dot(cx + np.cos(b) * 0.21 * k, cy + np.sin(b) * 0.21 * k, 0.012 * k)
+        dark.dot(cx, cy, 0.066 * k); light.dot(cx, cy, 0.052 * k); accent.dot(cx, cy, 0.034 * k); dark.dot(cx, cy, 0.014 * k)
+    for s in (1, -1):  # vines between them
+        for x0 in (0.0, 0.5):
+            a = np.linspace(0, 1, 200); y = a; x = x0 + s * 0.030 * np.sin(a * 8 * np.pi); light.stroke(np.stack([x, y], 1), 0.0075); light.stroke(np.stack([y, x], 1), 0.0075)
+            for i in range(16):
+                t = (i + 0.5) / 16; x = x0 + s * 0.030 * np.sin(t * 8 * np.pi)
+                accent.leaf(x, t, 0.050, 0.022, (0.6 if i % 2 else np.pi - 0.6), 0.4 * s); accent.leaf(t, x, 0.050, 0.022, (0.6 if i % 2 else -0.6) + (0 if s > 0 else np.pi), 0.4 * s)
+    l, d, a = (snapped(blur(p.done(), 2.0), 128, 128) > 0.5 for p in (light, dark, accent)); m = rug_pile(231); a = a & ~(d & ~l); l = l & ~a
+    m['c'] = np.clip(np.stack([blur(l.astype(float), 0.8), blur((d & ~l & ~a).astype(float), 0.8), blur(a.astype(float), 0.8)], -1), 0, 1); return m
+
+def rug_kilim():
+    """Stepped diamonds and arrows, woven flat, in the same three inks."""
+    S = SIZE; c = (np.arange(S) + 0.5) / S; X, Y = np.meshgrid(c, c); q = lambda n: (np.abs((X * n + 0.5) % 1 - 0.5) * 2, np.abs((Y * n + 0.5) % 1 - 0.5) * 2); x, y = q(2); X2, Y2 = np.abs(((X + 0.25) * 2 + 0.5) % 1 - 0.5) * 2, np.abs(((Y + 0.25) * 2 + 0.5) % 1 - 0.5) * 2
+    d = x + y; e = X2 + Y2; hook = (np.abs(x - y) < 0.10) & (d > 0.35) & (d < 1.02); light = ((d < 0.92) & (d > 0.74)) | (d < 0.20) | ((e < 0.30) & (e > 0.16)); dark = (d <= 0.74) & (d > 0.56) | ((d <= 0.32) & (d >= 0.20)) | (e <= 0.16); accent = ((d <= 0.56) & (d > 0.32)) | ((d > 0.98) & (d < 1.06)) | hook & (d > 0.92)
+    l, dk, a = (snapped(v.astype(float), 64, 64) > 0.5 for v in (light, dark, accent)); m = weave(241, 128); a = a & ~l & ~dk; m['c'] = np.clip(np.stack([blur(v.astype(float), 0.8) for v in (l, dk & ~l, a)], -1), 0, 1); return m
+
 # ---------------------------------------------------------------- material table
 # name, builder, tile (blocks per repeat), options: b = random crop per block, p = parallax depth (m), m = metalness
 
@@ -453,6 +591,14 @@ MATERIALS = [
     ('nest', nest, 1, dict(p=0.03)),
     ('knit', knit, 1, dict()),
     ('weave', weave, 1, dict()),
+    ('fine_wood', fine_wood, 1, dict()),
+    ('parquet', parquet, 3, dict()),
+    ('marble', marble, 2, dict()),
+    ('tiles', tiles, 2, dict()),
+    ('wicker', wicker, 1, dict()),
+    ('wallpaper', wallpaper, 1, dict()),
+    ('rug_oriental', rug_oriental, 2, dict()),
+    ('rug_kilim', rug_kilim, 2, dict()),
 ]
 
 def save(name, m):

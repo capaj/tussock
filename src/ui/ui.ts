@@ -17,6 +17,7 @@ import { Dial } from './dial.ts';
 import { Heading } from './heading.ts';
 import { Looks } from './looks.ts';
 import { Roll } from './roll.ts';
+import { Joinery } from './joinery.ts';
 import { Window, paint, type Kind, type Sheet } from './windows.ts';
 import { Writing } from './writing.ts';
 import * as B from '../world/blocks.ts';
@@ -163,7 +164,7 @@ export class Ui {
     if (this.window || this.menu || this.game.player.dead) return false;
     this.list(false, false);
     this.controls.letGo();
-    this.window = new Window(this.game, kind, at, () => this.closeWindow());
+    this.window = kind === 'joiner' ? new Joinery(this.game, at!, () => this.closeWindow()) : new Window(this.game, kind, at, () => this.closeWindow());
     this.root.append(this.window.el);
     this.window.fit();
     return true;

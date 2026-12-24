@@ -1,15 +1,28 @@
 import { MATERIALS } from '../data/materials.ts';
 import { hash3 } from '../core/math.ts';
 import * as B from './blocks.ts';
+import { rests, type Get } from '../game/physics.ts';
+import { ASIDE, COVERS, UNDER, panels, trims } from './covers.ts';
 import { PAD, PW, floodLight } from './light.ts';
 
 /*
  * Vertex layout shared by near chunks and distant terrain, 20 bytes:
- *   pos   u16x4  xyz in 1/128 block, w = u | v << 5 (sixteenths) | glow << 10
- *   face  u32    layer:8 convex:4 concave:4 w-1:4 h-1:4 dir:3 fringe:2
+ *   pos   u16x4  xyz in 1/GRID block, x and z counted from one block outside the chunk (distant terrain 1/128), w = u | v << 5 (sixteenths) | glow << 10
+ *   face  u32    layer:8 convex:4 concave:4 w-1:4 h-1:4 dir:3 fringe:2 turned:1 cut:1 loose:1
  *   light u8x4   sky visibility, bounced light rgb
  *   extra u8x4   warm light, cool light, palette index, climate
+ *
+ * Fine work: with `cut` the texture lies in the part's own coordinates u, v and starts at the place the climate byte names;
+ * `concave` then says how soft its edges are. With `loose` the way it faces is taken from its true slope instead of `dir`; `convex`
+ * then says how much it curves across (steps of 2 degrees from the middle to the edge, 4 with bit 1 of `fringe`; hollow with bit 0) and `concave` how much along (8 = straight,
+ * steps of 4), or for a flat part once more how soft its edges are (15 = none).
  */
+/** Steps into which a block is divided for the corners of the near mesh. */
+export const GRID = 256;
+/** Blocks by which the near mesh is moved along x and z, so that a table top or a curtain rail may reach over the edge of its chunk. */
+export const MARGIN = 1;
+/** A height in those steps; the upper rim of the world would not fit into 16 bits. */
+const high = (y: number) => Math.min(65535, Math.max(0, y) * GRID);
 export interface QuadMesh { pos: Uint16Array; face: Uint32Array; light: Uint8Array; extra: Uint8Array; quads: number }
 
 export interface DetailSet {
@@ -113,13 +126,13 @@ function buildRays(H: number): RaySet {
 }
 
 /** Linear albedo per block, split into the top face and the rest. */
-const ALB = new Float32Array(256 * 6);
+export const ALBEDO = new Float32Array(256 * 6);
 for (const b of B.BLOCKS) {
   const top = MATERIALS[b.tex[2]!]!.mean, side = MATERIALS[b.tex[0]!]!.mean;
   const turf = b.id === B.TURF || b.id === B.TALLGRASS;
   for (let k = 0; k < 3; k++) {
-    ALB[b.id * 6 + k] = turf ? [0.105, 0.14, 0.045][k]! : top[k]!;
-    ALB[b.id * 6 + 3 + k] = b.id === B.WOOL ? 0.5 : side[k]!;
+    ALBEDO[b.id * 6 + k] = turf ? [0.105, 0.14, 0.045][k]! : top[k]!;
+    ALBEDO[b.id * 6 + 3 + k] = b.id === B.WOOL ? 0.5 : side[k]!;
     b.mean[k] = turf ? [0.12, 0.18, 0.035][k]! : top[k]!;
   }
 }
@@ -129,18 +142,19 @@ let sky = new Uint8Array(0), warm = new Uint8Array(0), cool = new Uint8Array(0);
 /** Per corner results: sky, r, g, b, warm, cool. */
 let vals = new Float32Array(6 * 65536);
 let nVals = 0;
-const stamp = new Int32Array(33 * 33 * 257), slot = new Int32Array(33 * 33 * 257);
-let epoch = 0;
+/** Where the results of a corner are, one more than its number and counted on from chunk to chunk, so that nothing has to be cleared. */
+const memo = new Int32Array(6 * 33 * 33 * 257);
+let base = 0;
 
-interface Ctx { v: Uint16Array; H: number; rays: RaySet }
+interface Ctx { v: Uint16Array; H: number; rays: RaySet; X0: number; Z0: number }
 
 /**
  * Light arriving at a block corner for faces pointing in direction d. (x, y, z) is the corner in chunk space;
  * the four cells in front of the face that touch it are sampled, blocked ones contribute darkness.
  */
 function corner(ctx: Ctx, d: number, x: number, y: number, z: number): number {
-  const key = (z * 33 + x) * 257 + y;
-  if (stamp[key] === epoch) return slot[key]!;
+  const key = ((d * 33 + z) * 33 + x) * 257 + y, known = memo[key]! - base;
+  if (known > 0) return known - 1;
   const { v, H } = ctx, R = ctx.rays;
   const n = DIRS[d]!, t = TAN[d]!, b = BIT[d]!;
   let s = 0, r = 0, g = 0, bl = 0, w = 0, c = 0, openCells = 0;
@@ -170,9 +184,9 @@ function corner(ctx: Ctx, d: number, x: number, y: number, z: number): number {
         const j = at + R.off[i]!, h = v[j]! & 255;
         if (h !== 0 && B.OPAQUE[h]) {
           const o = h * 6 + (R.up[ri] ? 3 : 0), f = LEVEL[prev]! * (B.IS_LEAF[h] ? 1.15 : 1);
-          r += ALB[o]! * f;
-          g += ALB[o + 1]! * f;
-          bl += ALB[o + 2]! * f;
+          r += ALBEDO[o]! * f;
+          g += ALBEDO[o + 1]! * f;
+          bl += ALBEDO[o + 2]! * f;
           done = true;
           break;
         }
@@ -193,9 +207,8 @@ function corner(ctx: Ctx, d: number, x: number, y: number, z: number): number {
   vals[o + 3] = bl * k;
   vals[o + 4] = w * l * crease;
   vals[o + 5] = c * l * crease;
-  stamp[key] = epoch;
-  slot[key] = nVals;
-  return nVals++;
+  memo[key] = base + ++nVals;
+  return nVals - 1;
 }
 
 const cellOff = (n: number, t: number, b: number, a: number, e: number) => {
@@ -239,7 +252,7 @@ class Cells {
 
 // ------------------------------------------------------------------ main entry
 
-export interface MeshJob { blocks: Uint16Array; H: number; cx: number; cz: number; climate: Uint8Array; seed: number }
+export interface MeshJob { blocks: Uint16Array; H: number; cx: number; cz: number; climate: Uint8Array; seed: number; /** What is on the sides of blocks, five numbers each, see World.laidIn. */ laid?: Int32Array | undefined }
 
 const FLUID_TOP = 14.2 / 16;
 const fluidHeight = (st: number) => (st & 8 ? 1 : st === 0 ? FLUID_TOP : Math.max(0.12, FLUID_TOP * (1 - (st & 7) / 8)));
@@ -271,18 +284,27 @@ export function meshChunk(job: MeshJob): MeshResult {
   const N = PW * PW * H, X0 = job.cx * 32, Z0 = job.cz * 32;
   if (sky.length < N) { sky = new Uint8Array(N); warm = new Uint8Array(N); cool = new Uint8Array(N); }
   floodLight(v, H, sky, warm, cool);
-  const ctx: Ctx = { v, H, rays: buildRays(H) };
+  const ctx: Ctx = { v, H, rays: buildRays(H), X0, Z0 };
   day.n = cave.n = wet.n = 0;
+  base += nVals;
   nVals = 0;
+  if (base > 1e9) { memo.fill(0); base = 0; }
   const OFF = DIRS.map((d) => (d[2] * PW + d[0]) * H + d[1]);
   const TOFF = TAN.map((d) => (d[2] * PW + d[0]) * H + d[1]), BOFF = BIT.map((d) => (d[2] * PW + d[0]) * H + d[1]);
   const at = (x: number, y: number, z: number) => ((z + PAD) * PW + x + PAD) * H + y;
   const get = (i: number, y: number) => (y < 0 || y >= H ? 0 : v[i]!);
+  const world: Get = (x, y, z) => (y < 0 || y >= H ? 0 : v[at(x, y, z)]!);
+
+  // paper, tiles and the like by voxel and side, and rugs under furniture, also those just outside
+  let cover: Map<number, number> | null = null, under: Map<number, number> | null = null;
+  for (let k = 0, l = job.laid; l && k < l.length; k += 5) if (l[k + 3] === UNDER) (under ??= new Map()).set(at(l[k]!, l[k + 1]!, l[k + 2]!), l[k + 4]!); else (cover ??= new Map()).set(((l[k + 2]! << 13) | (l[k]! << 8) | l[k + 1]!) * 8 + l[k + 3]!, l[k + 4]!);
 
   // one sweep collects exposed faces per direction and handles everything that is not a plain cube
   const lists: number[][] = [[], [], [], [], [], []];
   const models: number[] = [], fluids: number[] = [], glass: number[] = [], emit: number[] = [];
   const grass = new Cells(), leaves = new Cells(6), plants = new Cells();
+  /** Something that gives light, wherever it stands. */
+  const flare = (x: number, y: number, z: number, val: number, kind: number) => { const [dx, dy, dz] = rests(world, x, y, z, val) ?? ON; emit.push(x + dx, y + dy, z + dz, kind); };
   let yMin = H, yMax = 0;
   for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
     const o = at(x, 0, z), clim = climate[z * 32 + x]!;
@@ -302,7 +324,7 @@ export function meshChunk(job: MeshJob): MeshResult {
           if (y > yMax) yMax = y;
           if (id === B.TURF && mask & 4) {
             const up = get(i + 1, y + 1) & 255;
-            if (up !== B.SNOW_LAYER && B.KIND[up] !== 4 && !B.LOW[up]) {
+            if (up !== B.SNOW_LAYER && B.KIND[up] !== 4 && !B.LOW[up] && !cover?.has(((z << 13) | (x << 8) | y) * 8 + 2)) {
               // which sides drop away, so blades can spill over the rim
               let rim = 0;
               let mown = 0;
@@ -313,10 +335,11 @@ export function meshChunk(job: MeshJob): MeshResult {
           }
         }
       } else if (kind === 2) {
+        if (cover?.has(((z << 13) | (x << 8) | y) * 8 + ASIDE)) continue; // it moves: somebody else draws it
         models.push(x, y, z);
         if (id === B.POT) {
           const L = cellLight(ctx, 2, x, y, z);
-          if (val >> 8) plants.add(x, z, 0, packXYZ(X0 + x, y, Z0 + z, 0), L[0]!, val >>> 0, withClimate(L, clim));
+          if (val >> 8) { const [dx, dy, dz] = rests(world, x, y, z, val) ?? ON; plants.add(x, z, 0, packXYZ(X0 + x, y, Z0 + z, Math.min(15, Math.round(-dy * 16))), L[0]!, (val | ((Math.round(dx * 16) + 8) << 16) | ((Math.round(dz * 16) + 8) << 20)) >>> 0, withClimate(L, clim)); }
           if (y > yMax) yMax = y;
         }
         if (id === B.CACTUS) { // the spines are drawn like a plant
@@ -333,10 +356,10 @@ export function meshChunk(job: MeshJob): MeshResult {
         if (y > yMax) yMax = y;
       } else if (kind === 4) fluids.push(x, y, z);
       else if (kind === 5) glass.push(x, y, z);
-      if (id === B.TORCH) emit.push(x, y, z, B.stateOf(val));
+      if (id >= B.JOINERY) { if (B.LIVELY.has(id)) flare(x, y, z, val, B.AT_HOME + val); } else if (id === B.TORCH) flare(x, y, z, val, B.stateOf(val));
       else if (B.KILNS.has(id) && B.stateOf(val) & B.KILN_LIT_STATE) emit.push(x, y, z, 16 + (B.stateOf(val) & 3));
-      else if (id === B.LANTERN) emit.push(x, y, z, 32);
-      else if (id === B.THRUM_TORCH && !(val >> 8 & 8)) emit.push(x, y, z, 64 + (val >> 8));
+      else if (id === B.LANTERN) flare(x, y, z, val, 32);
+      else if (id === B.THRUM_TORCH && !(val >> 8 & 8)) flare(x, y, z, val, 64 + (val >> 8));
       else if (id === B.LAMP && val >> 8 & 1) emit.push(x, y, z, 80);
       else if (id === B.CAMPFIRE && !(val >> 8 & 4)) emit.push(x, y, z, 96);
       else if (id === B.BEE_NEST || (id === B.HIVE && B.honeyIn(val))) emit.push(x, y, z, 112 + (val >> 8 & 3) + (id === B.HIVE ? 4 : 0) + (B.honeyIn(val) === B.BRIM ? 8 : 0));
@@ -347,7 +370,6 @@ export function meshChunk(job: MeshJob): MeshResult {
 
   // plain cubes, one direction at a time so corner results can be shared between neighbours
   for (let d = 0; d < 6; d++) {
-    epoch++;
     const t = TAN[d]!, b = BIT[d]!, list = lists[d]!, fo = OFF[d]!, to = TOFF[d]!, bo = BOFF[d]!;
     for (let k = 0; k < list.length; k++) {
       const p = list[k]!, x = (p >> 8) & 31, z = p >> 13, y = p & 255, i = at(x, y, z), val = v[i]!, id = val & 255;
@@ -367,10 +389,19 @@ export function meshChunk(job: MeshJob): MeshResult {
       let layer = B.FACE_TEX[id * 6 + d]!, fringe = 0;
       if ((id === B.TURF || id === B.SNOWTURF || id === B.LITTER) && d !== 2 && d !== 3 && !top && !B.OPAQUE[v[i + 1]! & 255]) fringe = id === B.TURF ? 1 : id === B.SNOWTURF ? 2 : 3;
       if (d === 2 && id === B.TURF && (get(i + 1, y + 1) & 255) === B.SNOW_LAYER) layer = B.FACE_TEX[B.SNOW * 6]!;
-      const isLog = B.TREE_TRUNKS.has(id) && B.stateOf(val) !== 0;
-      if (isLog) layer = logFace(id, B.stateOf(val), d);
+      const dressed = cover?.get(p * 8 + d), on = dressed ? COVERS[dressed] : null, isLog = !on && B.TREE_TRUNKS.has(id) && B.stateOf(val) !== 0;
+      if (on) { layer = on.tex; fringe = 0; } else if (isLog) layer = logFace(id, B.stateOf(val), d);
       const face = packFace(layer, convex, concave, 16, 16, d, fringe) | (isLog && logTurn(B.stateOf(val), d) ? 1 << 29 : 0);
-      quad(out, ctx, d, x, y, z, face >>> 0, B.cubeTint(val), climate[z * 32 + x]!, 0);
+      quad(out, ctx, d, x, y, z, face >>> 0, on ? on.tint : B.cubeTint(val), climate[z * 32 + x]!, on ? on.glow : 0);
+      if (on) { // panels stand out from the wall, and a papered one gets a skirting board and a cornice
+        const s: Site = { ctx, x, y, z, out, clim: climate[z * 32 + x]!, front: 1, corners: unknown() };
+        if (on.kind === 'panelling') for (const bx of panels(on.tint, d)) parts(s, bx, () => false, d);
+        else if (d !== 2 && d !== 3 && (on.kind === 'wallpaper' || on.kind === 'paint')) {
+          const l = (convex & 1) !== 0, r = (convex & 2) !== 0;
+          if (y > 0 && B.OPAQUE[v[i + fo - 1]! & 255]) for (const bx of trims(1, d, l, r)) parts(s, bx, () => false, d);
+          if (y < H - 1 && B.OPAQUE[v[i + fo + 1]! & 255]) for (const bx of trims(2, d, l, r)) parts(s, bx, () => false, d);
+        }
+      }
       if (B.IS_LEAF[id] && front > 0) {
         // twigs grow on every open face and reuse the light baked for it
         let open = 0;
@@ -380,8 +411,8 @@ export function meshChunk(job: MeshJob): MeshResult {
     }
   }
 
-  epoch++;
-  for (let m = 0; m < models.length; m += 3) modelBlock(ctx, models[m]!, models[m + 1]!, models[m + 2]!, at, climate, OFF);
+  for (let m = 0; m < models.length; m += 3) modelBlock(ctx, models[m]!, models[m + 1]!, models[m + 2]!, at, climate, OFF, under);
+  for (const [i, rug] of under ?? []) { const y = i % H, c = (i - y) / H, x = c % PW - PAD, z = ((c / PW) | 0) - PAD; if (x >= 0 && x < 32 && z >= 0 && z < 32) modelBlock(ctx, x, y, z, at, climate, OFF, under, rug); }
   // glass blends over water, so it comes last
   for (const list of [fluids, glass]) for (let m = 0; m < list.length; m += 3) fluidBlock(ctx, list[m]!, list[m + 1]!, list[m + 2]!, at, climate, OFF);
 
@@ -406,9 +437,7 @@ let corners = 0;
 /** Mean light of the last quad, packed like cellLight. */
 const faceLight = [0, 0];
 const withClimate = (L: number[], clim: number) => ((L[1]! & 0x00ffffff) | (clim << 24)) >>> 0;
-let cellEpochOwner = -1;
 function cellLight(ctx: Ctx, d: number, x: number, y: number, z: number): number[] {
-  if (cellEpochOwner !== epoch) { epoch++; cellEpochOwner = epoch; }
   let s = 0, r = 0, g = 0, b = 0, w = 0, c = 0;
   corners = 0;
   for (let k = 0; k < 4; k++) {
@@ -442,9 +471,9 @@ function quad(out: Quads, ctx: Ctx, d: number, x: number, y: number, z: number, 
   faceLight[1] = u8s(m4(1)) | (u8s(m4(2)) << 8) | (u8s(m4(3)) << 16);
   for (let k = 0; k < 4; k++) {
     const m = (k + turn) & 3, u = m === 1 || m === 2 ? 1 : 0, w = m > 1 ? 1 : 0, o = m === 0 ? c0 : m === 1 ? c1 : m === 2 ? c2 : c3, i = (q * 4 + k) * 4;
-    out.pos[i] = (ox + t[0]! * u + b[0]! * w) * 128;
-    out.pos[i + 1] = (oy + t[1]! * u + b[1]! * w) * 128;
-    out.pos[i + 2] = (oz + t[2]! * u + b[2]! * w) * 128;
+    out.pos[i] = (ox + t[0]! * u + b[0]! * w + MARGIN) * GRID;
+    out.pos[i + 1] = high(oy + t[1]! * u + b[1]! * w);
+    out.pos[i + 2] = (oz + t[2]! * u + b[2]! * w + MARGIN) * GRID;
     out.pos[i + 3] = (u * 16) | ((w * 16) << 5) | (glow << 10);
     out.face[q * 4 + k] = face;
     out.light[i] = u8(vals[o]!); out.light[i + 1] = u8s(vals[o + 1]!); out.light[i + 2] = u8s(vals[o + 2]!); out.light[i + 3] = u8s(vals[o + 3]!);
@@ -452,59 +481,155 @@ function quad(out: Quads, ctx: Ctx, d: number, x: number, y: number, z: number, 
   }
 }
 
-function modelBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y: number, z: number) => number, climate: Uint8Array, OFF: number[]) {
-  const { v, H } = ctx, i = at(x, y, z), val = v[i]!, def = B.BLOCKS[val & 255]!;
-  const boxes = def.model!(val >> 8, (dx, dy, dz) => (y + dy < 0 || y + dy >= H ? 0 : v[at(x + dx, y + dy, z + dz)]!));
+/** Everything a part of a model needs to know about its place. */
+interface Site { ctx: Ctx; x: number; y: number; z: number; out: Quads; clim: number; front: number; /** Where the light of its corners is, four for each side, as far as it is known. */ corners: Int32Array; /** How far it stands from the middle of its cell, see rests. */ off?: readonly [number, number, number] }
+const unknown = () => new Int32Array(24).fill(-1);
+type V3 = [number, number, number];
+/** Right where its cell is. */
+const ON = [0, 0, 0] as const;
+const CUT = 1 << 30, LOOSE = 1 << 31, TURNED = 1 << 29;
+const least = (n: number) => Math.max(1, Math.min(16, Math.round(n)));
+
+/** Which way the first and the second corner of a side lie from each other: 0 x, 1 y, 2 z. */
+const ALONG = [2, 2, 0, 0, 0, 0] as const, ACROSS = [1, 1, 2, 2, 1, 1] as const;
+/** What falls on the point that is looked at: sky, r, g, b, warm, cool. */
+const soaked = new Float64Array(6);
+/** Adds a share of what falls on one side of the cell, `f` along x, y and z of the way through it. */
+function soak(s: Site, side: number, share: number, f: readonly number[]) {
+  const a = f[ALONG[side]!]!, b = f[ACROSS[side]!]!;
+  for (let m = 0; m < 4; m++) {
+    const k = share * (m & 1 ? a : 1 - a) * (m > 1 ? b : 1 - b);
+    if (k <= 0.001) continue;
+    let c = s.corners[side * 4 + m]!;
+    if (c < 0) {
+      const at = [0, 0, 0]; at[side >> 1] = side & 1 ? 1 - s.front : s.front; at[ALONG[side]!] = m & 1; at[ACROSS[side]!] = m >> 1;
+      c = s.corners[side * 4 + m] = corner(s.ctx, side, s.x + at[0]!, s.y + at[1]!, s.z + at[2]!) * 6;
+    }
+    for (let i = 0; i < 6; i++) soaked[i]! += vals[c + i]! * k;
+  }
+}
+
+/**
+ * One quad of a model. P are its corners in sixteenths of the cell, against the clock for whoever looks at it, `u` and `w` where they lie in its picture.
+ * Light is taken from this block's own layer of cells and blended across the face. `N`: where a leaning or a round part looks at each of its corners.
+ * It gets some of what falls on each side of the cell that it looks at, or one would see where one side ends and the next begins.
+ */
+function facet(s: Site, out: Quads, d: number, P: readonly V3[], u: readonly number[], w: readonly number[], face: number, glow: number, tint: number, last: number, N?: readonly V3[]) {
+  out.reserve();
+  const q = out.n++, { x, y, z, off = ON } = s, in01 = (c: number) => (c < 0 ? 0 : c > 16 ? 1 : c / 16);
+  for (let k = 0; k < 4; k++) {
+    const p = P[k]!, o = (q * 4 + k) * 4, f = [in01(p[0]), in01(p[1]), in01(p[2])], n = N?.[k];
+    soaked.fill(0);
+    if (!n) soak(s, d, 1, f); else for (let a = 0; a < 3; a++) { const share = n[a]! * n[a]!; if (share > 0.004) soak(s, a * 2 + (n[a]! < 0 ? 1 : 0), share, f); }
+    out.pos[o] = Math.round((x + p[0] / 16 + off[0] + MARGIN) * GRID);
+    out.pos[o + 1] = Math.round(high(y + p[1] / 16 + off[1]));
+    out.pos[o + 2] = Math.round((z + p[2] / 16 + off[2] + MARGIN) * GRID);
+    out.pos[o + 3] = u[k]! | (w[k]! << 5) | (glow << 10);
+    out.face[q * 4 + k] = face;
+    out.light[o] = u8(soaked[0]!); out.light[o + 1] = u8s(soaked[1]!); out.light[o + 2] = u8s(soaked[2]!); out.light[o + 3] = u8s(soaked[3]!);
+    out.extra[o] = u8(soaked[4]!); out.extra[o + 1] = u8(soaked[5]!); out.extra[o + 2] = tint; out.extra[o + 3] = last;
+  }
+}
+
+/** Where a facet looks, one long. */
+function normal(P: readonly V3[]): V3 {
+  const [a, b, c, d] = P as [V3, V3, V3, V3], e = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const, f = [d[0] - b[0], d[1] - b[1], d[2] - b[2]] as const;
+  return unit(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]);
+}
+const unit = (x: number, y: number, z: number): V3 => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+/** The side of a cell that is most like it. */
+function facing(n: V3): number {
+  const m = n.map(Math.abs), k = m[0]! > m[1]! && m[0]! > m[2]! ? 0 : m[1]! >= m[2]! ? 1 : 2;
+  return k * 2 + (n[k]! < 0 ? 1 : 0);
+}
+
+/** How far a part curves on the way up, in the four bits there are for it: 8 is not at all. Seen from inside it is hollow by as much. */
+const belly = (bx: B.ModelBox) => Math.max(0, Math.min(14, 8 + Math.round((bx.swell ?? 0) / 4)));
+/** A turned part: a leg, a shade, a vase, a round table top. */
+function turnedPart(s: Site, bx: B.ModelBox) {
+  const n = bx.round!, [x0, y0, z0] = bx.from, [x1, y1, z1] = bx.to, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2, [kx, kz] = bx.taper ?? [1, 1], hide = bx.hide ?? 0, F = bx.frame, step = (Math.PI * 2) / n;
+  const at = (x: number, y: number, z: number): V3 => (F ? B.placed(F, x, y, z) : [x, y, z]), sin: number[] = [], cos: number[] = [];
+  for (let k = 0; k <= n + 1; k++) { sin.push(Math.sin((k - 0.5) * step)); cos.push(Math.cos((k - 0.5) * step)); }
+  const rim = (k: number, top: boolean): V3 => (top ? [cx + sin[k]! * rx * kx, y1, cz + cos[k]! * rz * kz] : [cx + sin[k]! * rx, y0, cz + cos[k]! * rz]);
+  const tex = (d: number) => (typeof bx.tex === 'number' ? bx.tex : bx.tex[d]!), glow = bx.glow ?? 0, tint = bx.tint ?? 0, seed = bx.cut ?? 0, wide = Math.max(rx, rz) * Math.max(1, kx, kz), grain = bx.grain ?? 1;
+  if (!(hide & 1)) {
+    const w16 = least(2 * Math.sin(step / 2) * wide), h16 = least(Math.hypot(y1 - y0, rx * (1 - kx))), bend = Math.min(15, Math.round(90 / n)), swell = belly(bx);
+    // where it looks at its edges: outwards, up or down as it widens, and more so where it bulges
+    const rise = Math.atan2(rx * (1 - kx), y1 - y0), bulge = ((bx.swell ?? 0) * Math.PI) / 180, way = bx.inside ? -1 : 1, look = (k: number, e: number): V3 => {
+      const [sx, , sz] = unit(sin[k]! * rz, 0, cos[k]! * rx), c = Math.cos(e) * way, l: V3 = [sx * c, Math.sin(e) * way, sz * c];
+      return F ? unit(F[0]! * l[0] + F[1]! * l[1] + F[2]! * l[2], F[4]! * l[0] + F[5]! * l[1] + F[6]! * l[2], F[8]! * l[0] + F[9]! * l[1] + F[10]! * l[2]) : l;
+    };
+    const foot: V3[] = [], head: V3[] = [], footN: V3[] = [], headN: V3[] = [];
+    for (let k = 0; k <= n; k++) { foot.push(at(...rim(k, false))); head.push(at(...rim(k, true))); footN.push(look(k, rise - bulge)); headN.push(look(k, rise + bulge)); }
+    for (let k = 0; k < n; k++) {
+      const [i, j] = bx.inside ? [k + 1, k] : [k, k + 1], P = [foot[i]!, foot[j]!, head[j]!, head[i]!], N = [footN[i]!, footN[j]!, headN[j]!, headN[i]!], dir = facing(normal(P));
+      const face = (packFace(tex(0), bend, swell, w16, h16, dir, bx.inside ? 1 : 0) | (grain === 1 ? TURNED : 0) | CUT | LOOSE) >>> 0;
+      facet(s, s.out, dir, P, [0, w16, w16, 0], [0, 0, h16, h16], face, glow, tint, ((seed + (bx.inside ? n - k : k) * w16) & 15) | (seed & 240), N);
+    }
+  }
+  for (const top of [true, false]) {
+    if (hide & (top ? 4 : 8)) continue;
+    const up = top !== (bx.inside === true), y = top ? y1 : y0, k2 = top ? [kx, kz] : [1, 1], mid: V3 = [cx, y, cz];
+    for (let k = 0; k < n; k += 2) {
+      const a = rim(k, top), b = rim(k + 1, top), c = rim(k + 2, top), L = up ? [mid, a, b, c] : [mid, c, b, a], P = L.map((p) => at(...p)), lean = normal(P), dir = facing(lean), in16 = (v: number) => Math.max(0, Math.min(31, Math.round(v)));
+      const face = (bx.fluid ? packFace(0, 0, 0, 16, 16, dir) : packFace(tex(top ? 2 : 3), 0, F ? 15 : 0, 16, 16, dir) | CUT | (F ? LOOSE : 0)) >>> 0;
+      facet(s, bx.fluid ? wet : s.out, dir, P, L.map((p) => in16(p[0] - cx + rx * k2[0]!)), L.map((p) => in16(up ? cz + rz * k2[1]! - p[2] : p[2] - cz + rz * k2[1]!)), face, glow, bx.fluid ? 255 : tint, seed, F && [lean, lean, lean, lean]);
+    }
+  }
+}
+
+/** `under`: rugs that lie under furniture. Rugs see each other there, and with `rug` it is such a one that is drawn. */
+function modelBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y: number, z: number) => number, climate: Uint8Array, OFF: number[], under: Map<number, number> | null, rug = 0) {
+  const { v, H } = ctx, i = at(x, y, z), val = rug || v[i]!, def = B.BLOCKS[val & 255]!, flat = under !== null && B.RUGS.has(val & 255);
+  const boxes = def.model!(val >> 8, (dx, dy, dz) => { if (y + dy < 0 || y + dy >= H) return 0; const n = at(x + dx, y + dy, z + dz); return (flat && under!.get(n)) || v[n]!; }, hash3(ctx.X0 + x, y, ctx.Z0 + z, 21) & 7);
   // a full block of its own shape is lit from the cells around it, anything else from its own cell
-  const own = sky[i]! > 0 || def.opaque ? day : cave, clim = climate[z * 32 + x]!, front = def.opaque ? 1 : 0;
-  for (const bx of boxes) for (let d = 0; d < 6; d++) {
+  const s: Site = { ctx, x, y, z, out: sky[i]! > 0 || def.opaque ? day : cave, clim: climate[z * 32 + x]!, front: def.opaque ? 1 : 0, corners: unknown(), off: rests((a, b, c) => (b < 0 || b >= H ? 0 : v[at(a, b, c)]!), x, y, z, val) ?? ON };
+  for (const bx of boxes) parts(s, bx, (d) => !(d === 2 && y === H - 1) && !(d === 3 && y === 0) && (B.OPAQUE[v[i + OFF[d]!]! & 255] === 1 || (bx.glass === true && (v[i + OFF[d]!]! & 255) === (val & 255))));
+}
+
+/** All sides of a box; those that lie on the edge of the cell are left out where something is `shut` in front of them. `lit`: all of them get the light that falls on that side of the block. */
+function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) {
+  if (bx.round) { turnedPart(s, bx); return; }
+  const { from, to, taper, frame, warp } = bx, bent = frame !== undefined || taper !== undefined, seed = bx.cut, fine = seed !== undefined;
+  const long = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], grain = bx.grain ?? (seed === 255 ? -1 : long[0]! >= long[1]! && long[0]! >= long[2]! ? 0 : long[1]! >= long[2]! ? 1 : 2); // masonry lies in rows, however tall the part
+  for (let d = 0; d < 6; d++) {
+    if (bx.hide && (bx.hide >> d) & 1) continue;
     const n = DIRS[d]!, t = TAN[d]!, b = BIT[d]!, axis = d >> 1, positive = (d & 1) === 0;
-    const plane = positive ? bx.to[axis]! : bx.from[axis]!;
-    if (!bx.warp && (positive ? plane === 16 : plane === 0) && !(d === 2 && y === H - 1) && !(d === 3 && y === 0) && (B.OPAQUE[v[i + OFF[d]!]! & 255] || (bx.glass && (v[i + OFF[d]!]! & 255) === (val & 255)))) continue;
-    const out = bx.glass ? wet : own;
-    out.reserve();
-    const P: number[][] = [];
+    const plane = positive ? to[axis]! : from[axis]!;
+    if (!warp && !bent && (positive ? plane === 16 : plane === 0) && shut(d)) continue;
+    const flat: V3[] = [], u: number[] = [], w: number[] = [];
     for (let k = 0; k < 4; k++) {
-      const u = k === 1 || k === 2 ? 1 : 0, w = k > 1 ? 1 : 0, p = [0, 0, 0];
+      const right = k === 1 || k === 2, up = k > 1, p: V3 = [0, 0, 0];
       for (let a = 0; a < 3; a++) {
         if (n[a] !== 0) p[a] = plane;
-        else if (t[a] !== 0) p[a] = (t[a]! > 0 ? u : 1 - u) ? bx.to[a]! : bx.from[a]!;
-        else p[a] = (b[a]! > 0 ? w : 1 - w) ? bx.to[a]! : bx.from[a]!;
+        else if (t[a] !== 0) p[a] = t[a]! > 0 === right ? to[a]! : from[a]!;
+        else p[a] = b[a]! > 0 === up ? to[a]! : from[a]!;
       }
-      P.push(p);
+      flat.push(p);
     }
-    const ta = t.findIndex((q) => q !== 0), ba = b.findIndex((q) => q !== 0);
-    const w16 = Math.max(1, Math.min(16, Math.round(bx.to[ta]! - bx.from[ta]!))), h16 = Math.max(1, Math.min(16, Math.round(bx.to[ba]! - bx.from[ba]!)));
-    const layer = typeof bx.tex === 'number' ? bx.tex : bx.tex[d]!;
-    const face = bx.glass ? packFace(1, 12, 0, 16, 16, d, 0) : packFace(layer, 15, 0, w16, h16, d, 0) | (bx.upright && axis !== 1 ? 1 << 29 : 0);
-    const q = out.n++;
-    // light is taken from this block's own layer of cells and blended across the face
-    if (cellEpochOwner !== -100 - d) { epoch++; cellEpochOwner = -100 - d; }
+    const ta = t.findIndex((q) => q !== 0), ba = b.findIndex((q) => q !== 0), w16 = least(long[ta]!), h16 = least(long[ba]!);
     for (let k = 0; k < 4; k++) {
-      const flat = P[k]!, p = bx.warp ? bx.warp(flat as [number, number, number]) : flat, o = (q * 4 + k) * 4, in01 = (c: number) => (c < 0 ? 0 : c > 16 ? 1 : c / 16);
-      const fx = in01(p[0]!), fy = in01(p[1]!), fz = in01(p[2]!);
-      const L = [0, 0, 0, 0, 0, 0];
-      for (let m = 0; m < 4; m++) {
-        const cu = m & 1, cw = m >> 1;
-        const cc = [0, 0, 0], f = [fx, fy, fz];
-        let weight = 1;
-        for (let a = 0; a < 3; a++) {
-          if (n[a] !== 0) cc[a] = positive ? front : 1 - front;
-          else { const s = t[a] !== 0 ? cu : cw; cc[a] = s; weight *= s ? f[a]! : 1 - f[a]!; }
-        }
-        if (weight <= 0.001) continue;
-        const c = corner(ctx, d, x + cc[0]!, y + cc[1]!, z + cc[2]!) * 6;
-        for (let a = 0; a < 6; a++) L[a]! += vals[c + a]! * weight;
-      }
-      out.pos[o] = Math.max(0, x + p[0]! / 16) * 128;
-      out.pos[o + 1] = Math.max(0, y + p[1]! / 16) * 128;
-      out.pos[o + 2] = Math.max(0, z + p[2]! / 16) * 128;
-      const along = (a: number, s: number) => Math.round(s > 0 ? flat[a]! : 16 - flat[a]!), u = bx.glass ? along(ta, t[ta]!) : k === 1 || k === 2 ? w16 : 0, w = bx.glass ? along(ba, b[ba]!) : k > 1 ? h16 : 0;
-      out.pos[o + 3] = u | (w << 5) | ((bx.glow ?? 0) << 10);
-      out.face[q * 4 + k] = face;
-      out.light[o] = u8(L[0]!); out.light[o + 1] = u8s(L[1]!); out.light[o + 2] = u8s(L[2]!); out.light[o + 3] = u8s(L[3]!);
-      out.extra[o] = u8(L[4]!); out.extra[o + 1] = u8(L[5]!); out.extra[o + 2] = bx.tint ?? 0; out.extra[o + 3] = clim;
+      const along = (a: number, e: number) => Math.max(0, Math.min(16, Math.round(e > 0 ? flat[k]![a]! : 16 - flat[k]![a]!)));
+      u.push(bx.glass ? along(ta, t[ta]!) : k === 1 || k === 2 ? w16 : 0);
+      w.push(bx.glass ? along(ba, b[ba]!) : k > 1 ? h16 : 0);
     }
+    let P: V3[] = flat, dir = d, N: V3[] | undefined;
+    if (taper) { const cx = (from[0] + to[0]) / 2, cz = (from[2] + to[2]) / 2; P = P.map((p) => { const h = (p[1] - from[1]) / Math.max(1e-6, long[1]!); return [cx + (p[0] - cx) * (1 + (taper[0] - 1) * h), p[1], cz + (p[2] - cz) * (1 + (taper[1] - 1) * h)]; }); }
+    if (warp) P = P.map(warp);
+    if (frame) { P = P.map((p) => B.placed(frame, p[0], p[1], p[2])); const lean = normal(P); dir = facing(lean); N = [lean, lean, lean, lean]; }
+    const layer = typeof bx.tex === 'number' ? bx.tex : bx.tex[d]!;
+    let face: number;
+    if (bx.glass) face = packFace(1, 12, 0, 16, 16, dir, 0);
+    else if (bx.fluid) face = packFace(0, 0, 0, 16, 16, dir, 0);
+    else if (bx.bend !== undefined && d > 3) { const e = Math.abs(bx.bend), far = e > 30, c = Math.min(15, Math.round(e / (far ? 4 : 2))); face = packFace(layer, c, c ? belly(bx) : 15, w16, h16, dir, (c && (bx.bend < 0) === (d === 4) ? 1 : 0) | (far ? 2 : 0)) | (grain === ba ? TURNED : 0) | CUT | LOOSE; }
+    else if (!fine) face = packFace(layer, bent ? 0 : 15, 0, w16, h16, dir, 0) | (bx.upright && axis !== 1 ? TURNED : 0) | (bent ? LOOSE : 0);
+    else {
+      // an edge on the border of the cell goes on in the next one
+      const rim = (a: number, far: boolean) => (far ? to[a]! !== 16 : from[a]! !== 0), edges = (rim(ta, t[ta]! < 0) ? 1 : 0) | (rim(ta, t[ta]! > 0) ? 2 : 0) | (rim(ba, b[ba]! < 0) ? 4 : 0) | (rim(ba, b[ba]! > 0) ? 8 : 0);
+      face = packFace(layer, bent ? 0 : edges, bent ? Math.min(14, bx.soft ?? 0) : bx.soft ?? 0, w16, h16, dir, 0) | (grain === ba ? TURNED : 0) | CUT | (bent ? LOOSE : 0);
+    }
+    // still water has a flow nothing else has, so that it neither heaves nor foams
+    facet(s, bx.glass || bx.fluid ? wet : s.out, lit < 0 ? dir : lit, P, u, w, face >>> 0, bx.glow ?? 0, bx.fluid ? 255 : bx.tint ?? 0, fine ? seed! & 255 : s.clim, lit < 0 ? N : undefined);
   }
 }
 
@@ -537,7 +662,6 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
     const topOpen = d === 2 && y === H - 1, nb = topOpen ? 0 : v[i + OFF[d]!]! & 255;
     if (nb === id || (B.OPAQUE[nb] && !(d === 2 && !covered && !glass))) continue;
     if (d === 2 && covered) continue;
-    if (cellEpochOwner !== -200 - d) { epoch++; cellEpochOwner = -200 - d; }
     out.reserve();
     const n = DIRS[d]!, t = TAN[d]!, b = BIT[d]!, q = out.n++;
     const ox = (n[0]! > 0 ? 1 : 0) + (t[0]! < 0 ? 1 : 0) + (b[0]! < 0 ? 1 : 0), oy = n[1]! > 0 ? 1 : 0, oz = (n[2]! > 0 ? 1 : 0) + (t[2]! < 0 ? 1 : 0) + (b[2]! < 0 ? 1 : 0);
@@ -546,9 +670,9 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
       const u = k === 1 || k === 2 ? 1 : 0, w = k > 1 ? 1 : 0;
       const px = ox + t[0]! * u + b[0]! * w, py = oy + t[1]! * u + b[1]! * w, pz = oz + t[2]! * u + b[2]! * w;
       const c = corner(ctx, d, x + px, y + py, z + pz) * 6, o = (q * 4 + k) * 4;
-      out.pos[o] = (x + px) * 128;
-      out.pos[o + 1] = (y + (py ? hs[(pz << 1) | px]! : 0)) * 128;
-      out.pos[o + 2] = (z + pz) * 128;
+      out.pos[o] = (x + px + MARGIN) * GRID;
+      out.pos[o + 1] = high(y + (py ? hs[(pz << 1) | px]! : 0));
+      out.pos[o + 2] = (z + pz + MARGIN) * GRID;
       out.pos[o + 3] = (u * 16) | ((w * 16) << 5) | ((magma ? 5 : 0) << 10);
       out.face[q * 4 + k] = face;
       out.light[o] = u8(vals[c]!); out.light[o + 1] = u8s(vals[c + 1]!); out.light[o + 2] = u8s(vals[c + 2]!); out.light[o + 3] = u8s(vals[c + 3]!);

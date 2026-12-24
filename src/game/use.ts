@@ -5,6 +5,7 @@ import { Post } from '../entity/tethers.ts';
 import type { Limb } from '../entity/wit.ts';
 import type { Peer } from '../net/peers.ts';
 import * as B from '../world/blocks.ts';
+import { PIECE } from '../world/furniture.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
 import type { Game } from './game.ts';
 import type { Slot, Stack } from './inventory.ts';
@@ -13,13 +14,13 @@ import { LOBS, lobbed, thrown } from '../entity/things.ts';
 import { SKULL, digRate, digging, hangs, hatches, item, rots, sturdy, type ItemDef } from './items.ts';
 import { FACES, free, pickBoxes, rayBox, raycast, solidBoxes, solids, type Box, type Hit } from './physics.ts';
 import { Cast } from './cast.ts';
-import { FACING, SIDE_OF } from './places.ts';
+import { otherHalf } from './furnish.ts';
+import { Housework } from './housework.ts';
+import { FACING, SIDE_OF, heading } from './places.ts';
 import { rune } from './runes.ts';
 import { isRail, layRail } from './rails.ts';
 import { hold } from './sim.ts';
 
-/** Index into FACING of the horizontal direction closest to (x, z). */
-export const heading = (x: number, z: number): number => (Math.abs(z) >= Math.abs(x) ? (z > 0 ? 0 : 2) : x > 0 ? 1 : 3);
 const TILLABLE = new Set([B.TURF, B.DIRT, B.PATH, B.LITTER, B.SNOWTURF]);
 const TRODDEN = new Set([B.TURF, B.DIRT, B.LITTER, B.SNOWTURF]);
 /** Slab id -> the full block two of them make. */
@@ -103,11 +104,13 @@ export class Use {
   /** The button that gave an order is still down: it does not dig as well. */
   private told = false;
   readonly cast: Cast;
+  /** Furniture, paint and paper. */
+  readonly house: Housework;
   private inHand: string | null = null;
   private inLeft: string | null = null;
   private readonly game: Game;
 
-  constructor(game: Game) { this.game = game; this.cast = new Cast(game); }
+  constructor(game: Game) { this.game = game; this.cast = new Cast(game); this.house = new Housework(game, this); }
 
   get busy() { return this.eating > 0 || this.drawing > 0 || this.guarding > 0; }
   /** 0..1 readiness of the held weapon. */
@@ -313,7 +316,7 @@ export class Use {
     if (rush) { b.vx *= 0.6; b.vz *= 0.6; p.sprinting = false; }
     if (tool && sturdy(tool) && !p.creative) this.wear(tool.kind === 'blade' ? 1 : 2);
   }
-  private wear(n: number) {
+  wear(n: number) {
     const g = this.game, p = g.player, held = p.inv.held;
     if (!held || !n || p.creative) return;
     if (p.inv.wear(n)) { g.audio.play('snap', p.body.x, p.eyeY, p.body.z, 1); g.ui.say(`Your ${item(held.key).name.toLowerCase()} broke`); }
@@ -374,7 +377,7 @@ export class Use {
     if (!this.petting) this.left = false;
     if (this.attempt(fresh)) return true;
     // whoever builds with the right hand does not want the left one to step in where a block does not fit
-    if (this.eating || (this.hit && main && item(main.key).voxel !== undefined)) return false;
+    if (this.eating || (this.hit && main && (item(main.key).voxel ?? item(main.key).cover) !== undefined)) return false;
     const done = this.aside(() => this.attempt(fresh)) ?? false;
     if (!this.petting) this.left = this.busy;
     return done;
@@ -390,6 +393,9 @@ export class Use {
       if ((fresh || feeds) && g.offer(this.mob, held)) { if (feeds) { this.fed = what; this.again = 8; } this.wave(); return true; }
     }
     if (this.mob instanceof Mob && fresh && held?.key === `egg_${this.mob.kind}`) { const m = this.mob.body; if (g.hatch(held.key, [m.x, m.y, m.z], this.mob.coat + 1, true)) { if (!p.creative) p.inv.spend(); this.wave(); } return true; }
+    // these mean the thing itself, whatever else it can do
+    if (h && fresh && held?.key === 'paintbrush' && this.house.paint(h)) { this.wave(); return true; }
+    if (h && fresh && def?.tool?.kind === 'shears' && this.house.strip(h)) { this.wave(); this.wear(1); return true; }
     if (h && !(p.sneaking && (p.inv.main || p.inv.off)) && this.operate(h, fresh)) { this.wave(); return true; }
     if (!held || !def) return false;
     if (held.key === 'bucket' && this.scoop()) { this.wave(); return true; }
@@ -400,7 +406,7 @@ export class Use {
     if (held.key === 'rod') { if (fresh) { const caught = this.cast.pull(this.way()); this.wave(); if (caught) this.wear(caught); } return true; }
     if (held.key === 'shield') { this.guarding = 1; return true; }
     if (isRide(held.key) && this.launch(held.key)) { this.wave(); return true; }
-    if (h && this.apply(h, held, def)) { this.wave(); return true; }
+    if (h && this.apply(h, held, def, fresh)) { this.wave(); return true; }
     if (!fresh && !def.food && !def.tool) return false;
     if (def.food && this.fed) return false;
     if (def.food && (def.always || p.food < 20 || p.creative)) { this.eating = 1; return false; }
@@ -412,6 +418,7 @@ export class Use {
   /** Blocks that do something when touched. */
   private operate(h: Hit, fresh: boolean): boolean {
     const g = this.game, id = h.v & 255, s = h.v >> 8, { x, y, z } = h;
+    if (PIECE[id]) return this.house.touch(h, fresh);
     const chosen = Circuits.flip(h.v);
     if (B.FENCES.has(id)) { const post = new Post(x, y, z); return fresh ? g.hitch(post) : g.player.holding === 'rope' || g.tethers.of(post) !== null; }
     if (!fresh) return chosen !== null || TOUCHY.has(id);
@@ -490,7 +497,7 @@ export class Use {
   }
 
   /** Tools and materials used on a block, then plain building. */
-  private apply(h: Hit, held: Stack, def: ItemDef): boolean {
+  private apply(h: Hit, held: Stack, def: ItemDef, fresh: boolean): boolean {
     const g = this.game, p = g.player, id = h.v & 255, { x, y, z } = h, above = g.get(x, y + 1, z);
     if (def.tool?.kind === 'steel') { if (!g.spark(x, y, z)) return false; g.audio.play('strikeSteel', x + 0.5, y + 0.5, z + 0.5, 0.7); g.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 8, [1.8, 1.0, 0.3]); this.wear(1); return true; }
     if (def.tool?.kind === 'shovel' && id === B.CAMPFIRE && !((h.v >> 8) & 4)) { g.world.set(x, y, z, h.v | (4 << 8)); g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.6); g.fx.smoke(x + 0.5, y + 0.6, z + 0.5, 8); this.wear(1); return true; }
@@ -502,6 +509,7 @@ export class Use {
     if (def.tool?.kind === 'shovel' && h.face !== 3 && TRODDEN.has(id) && !above) { g.world.set(x, y, z, B.PATH); g.audio.dig('dirt', x + 0.5, y + 1, z + 0.5); g.fx.dust(x + 0.5, y + 1, z + 0.5, B.DIRT, 6); this.wear(1); return true; }
     if (held.key === 'bone_meal') { if (!g.nourish(x, y, z)) return false; if (!p.creative) p.inv.spend(); return true; }
     if (held.key === 'water_bucket' || held.key === 'magma_bucket') return this.empty(h, held.key === 'water_bucket' ? B.WATER : B.MAGMA);
+    if (def.cover) return this.house.cover(h, def.cover, fresh);
     if (def.voxel === undefined) return false;
     return this.place(h, def.voxel);
   }
@@ -603,6 +611,8 @@ export class Use {
 
   private place(h: Hit, voxel: number): boolean {
     const g = this.game, p = g.player, id = voxel & 255, b = B.BLOCKS[id]!, look = p.look(), away = heading(look[0], look[2]), toward = (away + 2) & 3;
+    if (PIECE[id]) return this.house.place(h, voxel);
+    if (id === B.CARPET && this.house.spread(h, voxel)) return true;
     let { x, y, z, face } = h;
     const whole = WHOLE.get(id), half = h.v >> 8;
     if (whole !== undefined && (h.v & 255) === id && ((half === 0 && face === 2) || (half === 1 && face === 3))) return this.commit(x, y, z, whole, id);
@@ -655,7 +665,8 @@ export class Use {
     const g = this.game, id = g.get(x, y, z) & 255;
     return (id === B.TURF || id === B.DIRT || id === B.SAND || id === B.CLAY || id === B.GRAVEL || id === B.LITTER) && FACING.some(([dx, dz]) => (g.get(x + dx, y, z + dz) & 255) === B.WATER);
   }
-  private blocked(x: number, y: number, z: number, v: number): boolean {
+  /** Does somebody stand where this would come to be? */
+  blocked(x: number, y: number, z: number, v: number): boolean {
     const g = this.game;
     if (!B.SOLID[v & 255]) return false;
     const boxes = solidBoxes(g.get, x, y, z, v), hits = (m: { x: number; y: number; z: number; w: number; h: number }) => { const r = m.w / 2 - 0.001; return boxes.some((b) => m.x + r > x + b[0] && m.x - r < x + b[3] && m.y + m.h > y + b[1] + 0.001 && m.y < y + b[4] - 0.001 && m.z + r > z + b[2] && m.z - r < z + b[5]); };
@@ -669,7 +680,8 @@ export class Use {
     this.done(x, y, z, id);
     return true;
   }
-  private done(x: number, y: number, z: number, id: number) {
+  /** Something has been put down: that is heard and counted, and one less is left of it. */
+  done(x: number, y: number, z: number, id: number) {
     const g = this.game, p = g.player;
     g.sim.placed(x, y, z, id);
     g.audio.place(B.BLOCKS[id]!.sound, x + 0.5, y + 0.5, z + 0.5);
@@ -735,7 +747,7 @@ export class Use {
     const g = this.game, p = g.player, h = this.hit;
     if (!h) return;
     const id = h.v & 255, s = h.v >> 8, named = B.BLOCKS[id]!.drops(s)[0]?.[0];
-    const key = id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.BLOCKS[id]!.key;
+    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.BLOCKS[id]!.key);
     if (!key) return;
     const inv = p.inv, at = inv.slots.findIndex((q) => q?.key === key);
     if (at >= 0 && at < 9) inv.selected = at;
@@ -749,6 +761,12 @@ export class Use {
     if (!h || g.player.dead || g.ui.bare) { g.fx.select(null); return; }
     // both halves of a door or a mirror are one thing
     const tall = B.TALL.has(h.v & 255), y = tall && h.v >> 8 & 8 ? h.y - 1 : h.y, boxes = pickBoxes(g.get, h.x, y, h.z, tall ? g.get(h.x, y, h.z) : h.v);
+    const twin = PIECE[h.v & 255] ? otherHalf(h.v) : null;
+    if (twin) { // and so is all of a bed or a tub
+      const [dx, dy, dz] = twin.at, o = g.get(h.x + dx, h.y + dy, h.z + dz), own = pickBoxes(g.get, h.x, h.y, h.z, h.v), more = (o & 255) === (twin.v & 255) ? pickBoxes(g.get, h.x + dx, h.y + dy, h.z + dz, o) : [];
+      g.fx.select({ x: h.x, y: h.y, z: h.z, boxes: [...own, ...more.map(([x0, y0, z0, x1, y1, z1]): Box => [x0 + dx, y0 + dy, z0 + dz, x1 + dx, y1 + dy, z1 + dz])].slice(0, 8) });
+      return;
+    }
     g.fx.select({ x: h.x, y, z: h.z, boxes: tall ? boxes.map(([x0, y0, z0, x1, y1, z1]): Box => [x0, y0, z0, x1, y1 + 1, z1]) : boxes });
   }
 }

@@ -97,6 +97,14 @@ vec3 indirect(vec3 n, float sky, vec3 bounceEnc, float warm, float cool) {
   float flick = 0.94 + 0.06 * sin(uTime * 9.0 + sin(uTime * 13.7) * 1.4);
   return skyLight(n) * sky + bounceLight() * bounce + FIRE * (warm * warm * (0.25 + 0.75 * warm * warm) * 3.4 * flick) + CRYSTAL * (cool * cool * 1.5) + vec3(0.0035, 0.004, 0.006);
 }
+// Metal has no colour of its own but mirrors what is around it. Under the open sky that is the sky, see deferred.ts; in a house or a cave it is a room
+// somewhat darker at the floor, uneven all over, with a lamp here and there. v: towards the eye
+vec3 gleam(vec3 n, vec3 v, float rough, float sky, vec3 bounceEnc, float warm, float cool) {
+  vec3 r = reflect(-v, n); float roof = 1.0 - sat(sky * 1.7), sharp = mix(70.0, 5.0, sat(rough * 1.6));
+  vec3 l = indirect(r, sky * 0.10, bounceEnc * mix(0.32, 1.0, roof), warm * mix(0.6, 1.0, roof), cool); l = mix(l, vec3(luma(l)), 0.14);
+  float room = mix(0.16, 1.08, smoothstep(-0.80, 0.50, r.y)) * mix(0.30 + 1.40 * vnoise(r.xz * 2.7 + r.y * 1.9 + 5.0), 1.0, sat(rough * 1.1));
+  return l * (room + (pow(sat(dot(r, vec3(0.48, 0.68, 0.55))), sharp) * 3.2 + pow(sat(dot(r, vec3(-0.66, 0.42, -0.62))), sharp) * 2.0) * mix(1.0, 0.45, sat(rough * 1.6)));
+}
 
 // wind: large rolling gusts plus flutter, evaluated in world space
 vec3 windAt(vec2 p) {

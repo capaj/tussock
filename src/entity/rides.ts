@@ -11,7 +11,7 @@ import type { FrameInfo } from '../render/engine.ts';
 import type { PartLight } from '../render/fur.ts';
 import { rideModel } from '../render/models.ts';
 import * as B from '../world/blocks.ts';
-import { BODIES, entityLight, swayOf, type BodyKey, type Sway } from './body.ts';
+import { BODIES, lightOn, swayOf, type BodyKey, type Sway } from './body.ts';
 import { PACE, paces } from './gait.ts';
 
 export const RIDES = ['oak_boat', 'birch_boat', 'pine_boat', 'blossom_boat', 'cart', 'crate_cart', 'kiln_cart', 'hopper_cart', 'oak_crate_boat', 'birch_crate_boat', 'pine_crate_boat', 'blossom_crate_boat', 'keg_cart'] as const;
@@ -428,7 +428,7 @@ export class Rides {
     for (const r of this.list) {
       const [x, y, z, yaw, pitch] = this.pose(r, k);
       if (Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 110) continue;
-      entityLight(this.game.world.lightAt(Math.floor(x), Math.floor(y + 0.7), Math.floor(z)), light);
+      lightOn(this.game.world, x, y + 0.7, z, light);
       const keg = r.kind === 'keg_cart', model = rideModel(r.kind, r.lit && !keg), sway = r.shake * Math.sin(f.now * 40) * 0.09;
       mtx.compose(p.set(x, y, z), q.setFromEuler(e.set(pitch, yaw, sway)), ONE);
       if (r.boat) for (const i of [0, 1] as const) {
