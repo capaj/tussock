@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DROP, Eye, FALL, MOB, PERSON, Pen, RIDE, ORB, SHOT, SNAPSHOT, getEdits, getPerson, getSnapshot, putDrop, putEdits, putFall, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, TETHER, type TetherState, type DropState, type MobState, type PersonState, type RideState, type ShotState } from '../src/net/wire.ts';
 
 const person: PersonState = { id: 7, x: -1234.567, y: 71.25, z: 98765.4, vy: -0.42, yaw: 2.5, pitch: -1.1, walked: 512.5, pace: 0.5, eye: 1.62, swing: 0.25, draw: -1, eat: 0.5, health: 13, item: 'iron_blade', aside: 'torch', gear: ['hide_hood', null, null, 'iron_boots'], sneaking: false, flying: true, grounded: false, climbing: true, swimming: false, dead: false, asleep: true, hurt: false, sprinting: true, burning: true, runed: true, runedLeft: true, swingsLeft: true, usesLeft: false, pets: true, ride: 70000, turn: -2.25, push: 1, side: -0.5, raft: 81234, rx: 1.4, rz: -2.05 };
-const mob: MobState = { id: 99999, kind: 'cragling', x: 1, y: 2, z: 3, vy: 0.3, yaw: -3, headYaw: 0.4, headPitch: -0.2, stride: 33.25, gait: 1, graze: 0, strike: 0.5, swell: 0, grow: 24000, dye: 5, seed: 0.5, gone: 3, dead: true, hurt: false, sheared: true, keen: false, aloft: true, burning: true, saddled: true, sits: false, begs: true, mad: false, laden: true, packed: true, petted: true, coat: 6, collar: 7, rider: 32, owner: 255, life: 0.5, gift: [10, 250], aim: 32, held: 'wool_red' };
+const mob: MobState = { id: 99999, kind: 'cragling', x: 1, y: 2, z: 3, vy: 0.3, yaw: -3, headYaw: 0.4, headPitch: -0.2, stride: 33.25, gait: 1, graze: 0, strike: 0.5, swell: 0, grow: 24000, dye: 5, seed: 0.5, gone: 3, dead: true, hurt: false, sheared: true, keen: false, aloft: true, burning: true, saddled: true, sits: false, begs: true, mad: false, laden: true, packed: true, petted: true, waits: true, coat: 6, collar: 7, rider: 32, owner: 255, life: 0.5, gift: [10, 250], aim: 32, held: 'wool_red' };
 const drop: DropState = { id: 5, x: 1, y: 2, z: 3, key: 'iron_pick', n: 1, wear: 200, age: 5999, seed: 0.25, ready: true, by: 32, lore: 2 };
 const ride: RideState = { id: 70000, kind: 'pine_boat', x: 4, y: 62.5, z: -9, yaw: 1.5, pitch: -0.5, shake: 0.5, lit: false, riders: [7, 32], row: [1, -0.25] };
 const shot: ShotState = { id: 6, kind: 'arrow', x: 1, y: 2, z: 3, vx: 1.5, vy: -0.25, vz: 0, age: 10, seed: 0.75, stuck: true, keep: true, fire: 1, item: 'flask_venom' };
@@ -32,7 +32,7 @@ describe('what goes over the wire', () => {
     expect(e.left).toBe(0);
     expect(s).toMatchObject({ tick: 1234567, clock: 23999, days: 12 });
     expect(s.people.map((q) => [q.id, q.item])).toEqual([[7, 'iron_blade'], [8, null]]);
-    expect(s.mobs[39]).toMatchObject({ id: 39, kind: 'cragling', grow: 24000, dye: 5, gone: 3, dead: true, sheared: true, aloft: true, burning: true, saddled: true, sits: false, begs: true, mad: false, laden: true, packed: true, petted: true, coat: 6, collar: 7, rider: 32, owner: 255, gift: [10, 250] });
+    expect(s.mobs[39]).toMatchObject({ id: 39, kind: 'cragling', grow: 24000, dye: 5, gone: 3, dead: true, sheared: true, aloft: true, burning: true, saddled: true, sits: false, begs: true, mad: false, laden: true, packed: true, petted: true, waits: true, coat: 6, collar: 7, rider: 32, owner: 255, gift: [10, 250] });
     expect(s.mobs[39]!.life).toBeCloseTo(0.5, 2);
     expect(s.tethers).toEqual(ropes);
     expect(s.drops[0]).toMatchObject({ key: 'iron_pick', wear: 200, by: 32, ready: true, lore: 2 });

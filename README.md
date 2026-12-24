@@ -41,8 +41,8 @@ npm run dev      # http://localhost:5173
 | Space | jump, swim up, climb; twice to fly in creative mode; on a horse: hold and let go to leap |
 | Shift | sneak, never step off an edge; get out of a boat or cart, get off an animal |
 | W twice, Ctrl or R | sprint |
-| Left mouse | dig, attack |
-| Right mouse | place, use, eat, get in or on, tie a rope, draw the bow, hold up the shield |
+| Left mouse | dig, attack; on an animal of your own: tell it to stay, or to come along again |
+| Right mouse | place, use, eat, stroke a dog or a cat, get in or on, tie a rope, draw the bow, hold up the shield |
 | Middle mouse | pick the block in view |
 | 1 to 9, wheel | choose what to hold |
 | F | swap your hands; in the satchel: put what is under the pointer into the left one |
@@ -97,13 +97,15 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 | ![A pedlar with two pack llamas](docs/pedlar.jpg) | ![The barrow king rises next to a campfire](docs/king.jpg) |
 
 **An open door lets everybody in, a closed one holds them out**, friend and enemy alike, and gates do the same. Stout ones like horses and spiders draw in their sides on the way through. Only what is taller than the doorway stays outside, like an iron golem or a camel. Settlers and pedlars are the only ones who open doors themselves, and they close them again. An animal of your own comes in after you, and waits outside while the door is closed.
+
+**Your own animals stay where you tell them to.** That takes a left click on them, from up to six metres away, and another one lets them come along again. It works for dogs, cats, parrots, horses, donkeys, mules, llamas and nautiluses, whatever you hold in your hand, and never hurts them: in a fight, the blow goes past them. A dog or a cat that is told to stay looks for something soft within six blocks and settles there: a bed, wool, a rug, or a sofa, which is what they take wooden stairs for that lead nowhere. If there is nothing of the kind, it sits down on the spot. On a phone, tap the animal and choose.
 | ![Sporebrows and frogs in the marsh](docs/marsh.jpg) | ![A camel with its calf](docs/camels.jpg) |
 
 **By day, on land**
 
 | | |
 |---|---|
-| Cat, ocelot | Most homesteads have a cat, and some stray through the marsh. Each raw fish has a chance of one in three to win it over. A right click strokes it, and it purrs; one that is not yours lets you if you sneak up on it. While you sneak, a click makes your own cat follow or sit. It brings you something in the morning, and nightkites do not dare to dive near it. Ocelots in the broadleaf woods only lose their fear |
+| Cat, ocelot | Most homesteads have a cat, and some stray through the marsh. Each raw fish has a chance of one in three to win it over. A right click strokes it, and it purrs; one that is not yours lets you if you sneak up on it. A left click tells your own cat to stay, and another one to come along. It brings you something in the morning, and nightkites do not dare to dive near it. Ocelots in the broadleaf woods only lose their fear |
 | Parrot | Broadleaf and blossom woods. Seeds win it over. It sits on your shoulder, dances to music and repeats what it hears |
 | Donkey, mule, llama | They carry crates, donkeys and mules up to 15 slots. A mule has a horse and a donkey for parents. Llamas from the High Fells and the canyons walk behind each other in single file, and spit |
 | Camel | Dunes. Needs only a saddle. Hold Space and let go: a bound of a dozen blocks |
@@ -180,7 +182,7 @@ In peaceful worlds everything that hunts people stays away, and the dragons leav
 
 | | |
 |---|---|
-| Wolf | Lives in packs in the woods (broadleaf, birch, maple, pine) and in the snow. By day it leaves people alone unless somebody strikes it, which brings the pack down on them. At night it hunts them, and more packs come by, which move on in the morning. Click on one with bones: it eats every one of them, and each has a chance of one in three to make it your ally, even in the middle of an attack. An ally sits down first. A right click strokes it for as long as you hold the button: it closes its eyes and wags its tail. While you sneak, the same click makes it follow or sit. It catches up when you get too far ahead and goes for whatever you fight. Meat heals it, and two well-fed ones have pups. Flowers, ferns and coal recolour its collar, and six armadillo plates make armour for it |
+| Wolf | Lives in packs in the woods (broadleaf, birch, maple, pine) and in the snow. By day it leaves people alone unless somebody strikes it, which brings the pack down on them. At night it hunts them, and more packs come by, which move on in the morning. Click on one with bones: it eats every one of them, and each has a chance of one in three to make it your ally, even in the middle of an attack. An ally sits down first. A right click strokes it for as long as you hold the button: it closes its eyes and wags its tail. A left click tells it to stay, and another one to come along. It catches up when you get too far ahead and goes for whatever you fight. Meat heals it, and two well-fed ones have pups. Flowers, ferns and coal recolour its collar, and six armadillo plates make armour for it |
 | Bones | Left behind by skeletons, wolves, shagbrows and pigs, found in the crates of homesteads and on the hook of a fishing rod |
 | Horse | Lives in open country. Click on it with apples: each one makes it trust you more, and after seven at the most, usually two or three, it is yours. Aurora apples work faster, wheat more slowly. Or climb on with an empty hand and let it throw you off until it stops doing so. Under a saddle it goes where you look, at a walk, trot, canter or gallop, and at most 7 to 13 m/s depending on the animal. It wades through shallow water and swims through deep. Hold Space and let go to leap, 1 to 5 blocks high. Its hearts take the place of the food bar while you ride |
 | Pig | Needs no taming, only a saddle. A good deal slower than a horse |
@@ -240,6 +242,7 @@ Start the server (see below) and open the address it shows in the browser of the
 | Stick on the left | Walk |
 | Drag anywhere | Look around |
 | Tap the world | Build, use, open, get in, strike what is under the finger |
+| Tap your own dog, cat or parrot | A bubble over its head asks what it is to do: **Pet** and **Stay**, or **Pet** and **Follow** if it is staying already. The parrot only has the second one. A tap on a horse still gets you on; keep the finger on it for **Stay** and **Roam** |
 | Keep a finger on it | Dig. With a bow in hand: draw it. With a shield: hold it up. With food: eat, or feed the animal under the finger |
 | Upper arrow | Jump, swim up. Twice: fly (creative). On a horse: hold and let go to leap |
 | Lower arrow | Sneak until the next touch. In the air and in water: down. In a boat or cart, on an animal: get off |

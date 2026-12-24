@@ -106,6 +106,15 @@ describe('the server world', () => {
     expect(a.got('note').at(-1)![1]).toContain('ally');
     say(r, b, ['offer', wolf.id, '', 'sit']); // Moss has nothing to say here
     expect(wolf.sits).toBe(true);
+    say(r, a, ['offer', wolf.id, 'bone', 'sit']); // Fern has, whatever is in their hands
+    expect([wolf.sits, wolf.waits]).toEqual([false, false]);
+    const ears = () => (wolf as unknown as { ears: number }).ears;
+    say(r, b, ['offer', wolf.id, '', 'ask']);
+    expect(ears()).toBe(0);
+    say(r, a, ['offer', wolf.id, '', 'ask']);
+    expect(ears()).toBeGreaterThan(0);
+    say(r, a, ['offer', wolf.id, '', 'sit']);
+    expect([wolf.sits, wolf.waits, ears()]).toEqual([true, true, 0]);
     a.heard.length = b.heard.length = 0;
     say(r, a, ['offer', wolf.id, 'bone', 'tame']); // one click too many: the bone comes back, and the wolf stays where it is
     say(r, b, ['offer', wolf.id, 'bone', 'tame']);

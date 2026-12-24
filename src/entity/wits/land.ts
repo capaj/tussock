@@ -79,6 +79,7 @@ class Cat extends Feline {
   private wish = this.g.rng.int(200, 900);
   private goal: Spot | null = null;
   private lick = 0;
+  override get lolls() { return this.lounge > 0; }
   /** The last night its human slept through, as far as it knows; -2 = no idea yet. */
   private night = -2;
   override pulse() {
@@ -148,12 +149,13 @@ class Cat extends Feline {
   override given(deed: Deed, _s: Stack | null, who: Person): boolean {
     const { m, g } = this;
     if (deed === 'pet') return false; // it stays wherever it has made itself comfortable
+    if (deed === 'sit' && m.sits && this.lounge) { this.lounge = 0; m.waits = true; m.say('idle'); who.hear('The cat stays here'); return true; } // it was about to anyway
     this.lounge = 0;
     if (deed !== 'tame') return false;
     if (woo(m, g)) m.befriend(who); else who.hear('The cat eats the fish, but it is still wary. Try another one');
     return true;
   }
-  override won(who: Person): boolean { this.m.sits = true; this.m.say('idle'); who.hear('The cat is yours now, or you are its. Click on it to stroke it. Sneak, and a click tells it to sit or to follow'); return true; }
+  override won(who: Person): boolean { this.m.sits = true; this.m.say('idle'); who.hear('The cat is yours now, or you are its. A left click or a tap tells it to stay or to come along'); return true; }
   override save() { return this.lounge ? { lounge: this.lounge } : null; }
   override resume(s: Record<string, number>) { this.lounge = clamp(s.lounge ?? 0, 0, 3000); }
 }
@@ -424,7 +426,7 @@ export class Llama extends Wit {
       return 0;
     }
     if (m.fear) return this.flee();
-    if (g.tethers.of(m)) { this.part(); return m.live(); }
+    if (g.tethers.of(m) || m.sits) { this.part(); return m.live(); }
     // others follow the one that is led, one behind the other
     if (this.ahead && (this.ahead.dead || this.ahead.lost || !g.mobs.list.includes(this.ahead) || this.dist(this.ahead) > 26 || !this.led)) this.part();
     if (!this.ahead && this.beat && !m.grow && !m.sits) {

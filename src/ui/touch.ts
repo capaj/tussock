@@ -1,4 +1,5 @@
 import { clamp } from '../core/math.ts';
+import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
 import { item } from '../game/items.ts';
 import { button, h, svg } from './dom.ts';
@@ -11,12 +12,17 @@ const ICON = {
   talk: '<path fill-rule="evenodd" d="M3 4h18v12.500h-9.500L7 21v-4.500H3zm4 5v2.600h2.600V9zm3.700 0v2.600h2.600V9zm3.700 0v2.600H17V9z"/>',
   people: '<circle cx="8.400" cy="7.800" r="3.700"/><path d="M1.800 20c0-4.300 2.700-6.900 6.600-6.900s6.600 2.600 6.600 6.900z"/><path d="M14.200 10.600a3.300 3.300 0 100-5.200c.6 1.700.6 3.500 0 5.200zM16.900 20h5.300c0-4.300-2.400-6.900-6.300-6.900-.5 0-.9 0-1.300.1 1.500 1.600 2.300 3.900 2.300 6.800z"/>',
   menu: '<path d="M4 5h16v3H4zm0 5.500h16v3H4zM4 16h16v3H4z"/>',
+  pet: '<path d="M12 20.800C5.800 16 2.600 12.700 2.600 8.900c0-2.800 2.100-4.900 4.700-4.900 1.900 0 3.700 1.100 4.700 2.900 1-1.800 2.800-2.900 4.700-2.900 2.600 0 4.700 2.100 4.700 4.900 0 3.800-3.200 7.100-9.400 11.900z"/>',
+  stay: '<path fill-rule="evenodd" d="M12 2a7 7 0 00-7 7c0 4.700 7 12.500 7 12.500S19 13.700 19 9a7 7 0 00-7-7zm0 4.400a2.700 2.700 0 110 5.400 2.700 2.700 0 010-5.400z"/>',
+  follow: '<ellipse cx="7.800" cy="9.200" rx="3.100" ry="4.700"/><ellipse cx="7.600" cy="16.900" rx="2.200" ry="2"/><ellipse cx="16.200" cy="6.700" rx="3.100" ry="4.700"/><ellipse cx="16.400" cy="14.400" rx="2.200" ry="2"/>',
   more: '<path d="M3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z"/>',
 } as const;
 export const touchIcon = (k: keyof typeof ICON) => svg('0 0 24 24', ICON[k], 'mark');
 
 /** How long a finger has to rest before it digs instead of tapping, and how far it may stray meanwhile. */
 const REST = 300, STRAY = 11;
+/** How long an animal that was touched waits for an answer, how far away it may get meanwhile, and how often a hand goes over it then. */
+const PATIENCE = 9000, LEAVES = 8, STROKES = 5;
 /** Radians a view turns for every pixel a finger moves. */
 const TURN = 0.0046;
 
@@ -43,6 +49,11 @@ export class Pad {
   private readonly thumb = h('b');
   private readonly stick = h('div', 'stick', this.thumb);
   private readonly ring = svg('0 0 60 60', '<circle cx="30" cy="30" r="26"/><circle class="now" cx="30" cy="30" r="26" pathLength="100" stroke-dasharray="0 100"/>', 'ring');
+  /** What one may do with an animal of one's own hangs over its head: which one that is, since when, and what it says. */
+  private readonly bubble = h('div', 'bubble');
+  private about: Mob | null = null;
+  private since = 0;
+  private says = '';
   private readonly keys: Record<'jump' | 'sneak' | 'sprint', HTMLElement>;
   private readonly game: Game;
   private readonly acts: Acts;
@@ -54,7 +65,8 @@ export class Pad {
     this.keys = { jump: key('jump', 'Jump'), sneak: key('sneak', 'Sneak'), sprint: key('sprint', 'Sprint') };
     const small = (k: 'view' | 'people' | 'talk' | 'menu', label: string, act: () => void) => { const b = button('', 'key', act); b.append(touchIcon(k)); b.setAttribute('aria-label', label); return b; };
     const tops = h('div', 'tops', small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Talk', acts.talk), small('menu', 'Pause', acts.menu));
-    this.el = h('div', 'pad', this.stick, this.keys.jump, this.keys.sneak, this.keys.sprint, tops, this.ring);
+    this.el = h('div', 'pad', this.stick, this.keys.jump, this.keys.sneak, this.keys.sprint, tops, this.ring, this.bubble);
+    this.bubble.setAttribute('role', 'menu');
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     this.el.addEventListener('pointermove', (e) => this.move(e));
     this.el.addEventListener('pointerup', (e) => this.lift(e, true));
@@ -82,13 +94,13 @@ export class Pad {
     this.slot = null;
     this.x = this.y = 0;
     this.jump = this.sprint = this.ran = false;
-    this.game.use.finger = null;
+    this.game.use.finger = this.game.use.asked = null;
     this.show();
   }
 
   private press(e: PointerEvent) {
     const at = e.target as HTMLElement;
-    if (e.pointerType === 'mouse' || at.closest('.tops')) return;
+    if (e.pointerType === 'mouse' || at.closest('.tops, .bubble')) return;
     e.preventDefault(); // no mouse events afterwards, no magnifier, no selection
     if (!this.game.ui.playing) { this.game.ui.away(); return; } // done talking
     if (e.isPrimary && this.fingers.size) { const u = this.game.use; u.digHeld = u.useHeld = false; this.reset(); } // the first finger down: whatever is still listed has left unnoticed
@@ -156,6 +168,32 @@ export class Pad {
     u.digHeld = u.digPressed = true;
   }
 
+  /** Keeps the bubble above the animal, and up to date. */
+  private ask(now: number) {
+    const g = this.game, u = g.use, p = g.player, m = u.asked;
+    if (m !== this.about) { this.about = m; this.since = now; this.says = ''; }
+    if (m && (now - this.since > PATIENCE || !g.mobs.list.includes(m) || !m.heeds(p) || m.near(p.body) > LEAVES)) u.asked = null;
+    const b = m?.body, at = b && u.asked ? g.onScreen(b.x, b.y + b.h * 1.25, b.z) : null;
+    this.bubble.classList.toggle('on', !!at);
+    if (!m || !at) return;
+    const pets = m.accepts(null, p) === 'pet', word = !m.waits ? 'Stay' : m.follows ? 'Follow' : 'Roam', says = `${pets} ${word}`;
+    if (says !== this.says) {
+      this.says = says;
+      const act = (k: 'pet' | 'stay' | 'follow', label: string, does: () => void) => {
+        const e = h('div', 'choice', touchIcon(k), h('span', '', label));
+        e.setAttribute('role', 'menuitem');
+        // a second finger never makes a click, and one thumb may well be on the stick
+        e.addEventListener('pointerdown', (q) => q.preventDefault());
+        e.addEventListener('pointerup', (q) => { if (!e.contains(document.elementFromPoint(q.clientX, q.clientY))) return; u.asked = null; does(); });
+        return e;
+      };
+      this.bubble.replaceChildren(...(pets ? [act('pet', 'Pet', () => u.fondle(m, STROKES))] : []), act(m.waits ? 'follow' : 'stay', word, () => u.order(m)));
+    }
+    const { offsetWidth: w, offsetHeight: t } = this.bubble, x = ((at[0] + 1) / 2) * innerWidth, y = ((1 - at[1]) / 2) * innerHeight, left = clamp(x, w / 2 + 10, innerWidth - w / 2 - 10);
+    this.bubble.style.transform = `translate(${left.toFixed(1)}px, ${clamp(y, t + 58, innerHeight - 90).toFixed(1)}px) translate(-50%, -100%)`;
+    this.bubble.style.setProperty('--tip', `${clamp(x - left, 24 - w / 2, w / 2 - 24).toFixed(1)}px`);
+  }
+
   /** Every frame of play. */
   update(now: number) {
     const g = this.game, u = g.use, p = g.player;
@@ -163,6 +201,7 @@ export class Pad {
     if (this.slot && now > this.slot.next) { this.slot.next = now + 260; g.letGo(false); }
     if (this.y > 0.3) this.ran ||= this.sprint; else if (this.ran) { this.sprint = this.ran = false; }
     if (this.sneak && p.flying && ![...this.fingers.values()].some((f) => f.role === 'sneak')) this.sneak = false;
+    this.ask(now);
     if (u.missed) { u.missed = false; if (this.lessons-- > 0) g.ui.say('Keep your finger down to dig'); }
     this.show();
     const digs = [...this.fingers.values()].find((f) => f.holds === 'dig'), share = digs ? clamp(u.share, 0, 1) : 0;

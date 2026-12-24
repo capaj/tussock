@@ -59,6 +59,8 @@ export class Wit {
   /** For those that swim, fly or hop: does the moving as well, and returns true. On a rope most of them go on their feet instead, except those that are `nimble`. */
   move(): boolean { return false; }
   readonly nimble: boolean = false;
+  /** Sits only because it likes to, not because somebody told it to stay. */
+  get lolls(): boolean { return false; }
   /** Goes straight up whatever stands in its way. */
   readonly clambers: boolean = false;
   /** Somebody struck it. Returns true when it has dealt with that itself. */

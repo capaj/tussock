@@ -46,10 +46,9 @@ describe('cats', () => {
     p.body.put(12.5, Y, 0.5);
     g.live(200);
     expect(apart(p, m)).toBeGreaterThan(9);
-    p.body.put(m.body.x + 1, Y, 0.5); p.sneaking = true;
-    expect(m.offer(null, p)).toBe(true);
+    p.body.put(m.body.x + 1, Y, 0.5);
+    expect(m.order(p)).toBe(true);
     expect(m.sits).toBe(false);
-    p.sneaking = false;
     p.body.put(12.5, Y, 0.5);
     g.live(160);
     expect(apart(p, m)).toBeLessThan(6);

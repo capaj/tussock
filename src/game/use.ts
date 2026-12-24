@@ -34,6 +34,10 @@ const EAT = 32, DRAW = 20, SWING = 6;
 /** Ticks for one stroke along the back of a dog or a cat, and from where its beginning the hand is on it. A click is worth two. */
 export const STROKE = 15;
 const TOUCH = 4;
+/** Ticks after a blow in which another one that lands on an animal of one's own was not meant for it. */
+const FRAY = 30;
+/** How far away an animal of one's own still hears what it is told, and how close it has to be to be stroked; ticks to come over for that. */
+const CALL = 6, HAND = 3.6, COME = 100;
 /** How fast things leave the hand, and how many ticks go by until the next one. */
 const THROWS: Record<string, readonly [speed: number, wait: number]> = { flicker_pearl: [1.5, 20], gust: [1.5, 10], snowball: [1.5, 4], harpoon: [2.5, 12] };
 /** Ticks until somebody has the breath to blow a horn again. */
@@ -85,6 +89,19 @@ export class Use {
   private enough = 0;
   private stroked = false;
   private advised = false;
+  /** An animal of the player's own that a finger has touched. It waits to be told what that was about. */
+  asked: Mob | null = null;
+  /** One that is out of reach, but close enough to hear its human. */
+  called: Mob | null = null;
+  /** Ticks it still has to come over to the hand that is held out. */
+  private coming = 0;
+  /** Ticks until it is asked for its attention again. */
+  private calls = 0;
+  /** An enemy behind it, and for how many ticks somebody has not been struck for certain. */
+  private past: Mob | null = null;
+  private fray = 0;
+  /** The button that gave an order is still down: it does not dig as well. */
+  private told = false;
   readonly cast: Cast;
   private inHand: string | null = null;
   private inLeft: string | null = null;
@@ -101,12 +118,13 @@ export class Use {
   private way(): [number, number, number] { return (this.finger && this.game.through(...this.finger)) ?? this.game.player.look(); }
   /** Finds what the crosshair or the finger rests on. */
   aim() {
-    if (this.touch && !this.finger) { this.hit = this.mob = null; return; }
+    if (this.touch && !this.finger) { this.hit = this.mob = this.called = null; return; }
     const g = this.game, p = g.player, d = this.way(), b = p.body, ey = p.eyeY, reach = p.creative ? 5 : 4.5, arm = p.creative ? 5 : 3, hit = raycast(g.get, b.x, ey, b.z, d[0], d[1], d[2], reach);
     // grass gives way to a hand that holds something out, and to a blow against whoever attacks from behind it
     const first = hit ? hit.t : Infinity, wall = hit && !B.SOLID[hit.v & 255] ? raycast(solids(g.get), b.x, ey, b.z, d[0], d[1], d[2], reach)?.t ?? Infinity : first;
     // boats and carts are within reach a little further away than anything one fights
-    let best = Math.min(first, p.creative ? 5 : 4), mob: Mob | Peer | Ride | null = null;
+    let best = Math.min(first, p.creative ? 5 : 4), mob: Mob | Peer | Ride | null = null, behind = Math.min(arm, wall), heard = CALL, others = Infinity;
+    this.past = this.called = null;
     for (const r of g.rides.list) {
       if (r === p.ride) continue;
       const { m } = r, k = m.w / 2, t = rayBox(b.x, ey, b.z, d[0], d[1], d[2], m.x - k, m.y, m.z - k, m.x + k, m.y + m.h, m.z + k);
@@ -116,8 +134,13 @@ export class Use {
     for (const m of [...g.mobs.list, ...g.rivals()]) {
       if (m.dead || (p.ride instanceof Steed && p.ride.mob === m) || (m instanceof Mob && m.borne === p)) continue;
       const box = (q: Limb) => { const r = q.w / 2 + 0.1; return rayBox(b.x, ey, b.z, d[0], d[1], d[2], q.x - r, q.y, q.z - r, q.x + r, q.y + q.h + 0.1, q.z + r); }, t = Math.min(box(m.body), ...(m instanceof Mob && m.wit ? m.wit.limbs.map(box) : []));
-      if (t < best && ((t < arm && (t < first || (m instanceof Mob && (m.spec.hostile || m.mad)))) || this.treats(m))) { best = t; mob = m; }
+      const own = m instanceof Mob && m.heeds(p), foe = m instanceof Mob && !own && (m.spec.hostile || m.mad);
+      if (foe && t < behind) { behind = t; this.past = m; }
+      if (!own) others = Math.min(others, foe && t < CALL ? 0 : t); else if (t < heard) { heard = t; this.called = m; }
+      if (t < best && ((t < arm && (t < first || foe || own)) || this.treats(m))) { best = t; mob = m; }
     }
+    // nobody gives orders through a wall, or while there is an enemy to be struck
+    if (this.called && (mob || others < heard || raycast(solids(g.get), b.x, ey, b.z, d[0], d[1], d[2], heard))) this.called = null;
     this.mob = mob;
     this.far = !(mob instanceof Ride) && best > arm;
     this.hit = mob ? null : hit;
@@ -132,22 +155,46 @@ export class Use {
   private treats(m: Mob | Peer | Ride | null): Deed | null { return this.gift(m) ?? this.aside(() => this.gift(m)); }
   /** Would whoever is in view eat out of the player's hand now? */
   get feeds() { return FEEDS.has(this.treats(this.mob)); }
-  /** Is there a dog or a cat in view that would let itself be stroked, or be told what to do? */
+  /** Is there a dog or a cat in view that would let itself be stroked, or a parrot that would hop off? */
   get tame() { const m = this.mob, p = this.game.player, what = m instanceof Mob && !this.far ? m.accepts(p.inv.held, p) : null; return what === 'pet' || what === 'sit'; }
   /** Begins to stroke a creature that likes it. A hand that holds something leaves that to the other one, which puts away what it has for as long. */
   private pet(m: Mob): boolean {
     const g = this.game, p = g.player;
     if (this.far || m.accepts(p.inv.held, p) !== 'pet') return false;
     this.stroked = true;
-    if (this.petting && this.friend === m) { this.enough = this.petting + STROKE * 2; return true; }
-    this.friend = m; this.petting = 1; this.enough = STROKE * 2; this.left = !!p.inv.main;
-    if (!this.advised && m.belongs(p)) { this.advised = true; g.ui.say(this.touch ? 'Press the lower arrow and tap it to make it sit or follow' : 'Shift and a right click make it sit or follow'); }
+    this.fondle(m, 2);
+    if (!this.advised && m.heeds(p)) { this.advised = true; g.ui.say(this.touch ? 'Tap it to make it stay or come along' : 'A left click makes it stay or come along'); }
     return true;
+  }
+  /** Strokes a dog or a cat, that many times at least. */
+  fondle(m: Mob, times: number) {
+    const p = this.game.player, reached = m.near(p.body) < HAND;
+    if (!reached && m.sits) { this.game.ui.say('Go closer to pet it'); return; }
+    this.coming = reached ? 0 : COME;
+    if (this.petting && this.friend === m) { this.enough = this.petting + STROKE * times; return; }
+    this.friend = m; this.petting = 1; this.enough = STROKE * times; this.left = !!p.inv.main;
+  }
+  /** Tells an animal of one's own to stay where it is, or to come along again. */
+  order(m: Mob) {
+    const g = this.game;
+    this.petting = 0; this.friend = null;
+    if (g.link) g.link.offer(m, '', 'sit'); else m.order(g.player);
+    this.wave();
+  }
+  /** Left button or finger on an animal of one's own: nobody strikes that. In a fight the blow goes past it. */
+  private own(m: Mob) {
+    this.told = true;
+    if (this.past) this.strike(this.past);
+    else if (this.fray) this.wave();
+    else if (this.touch) { this.asked = m; this.calls = 0; }
+    else this.order(m);
   }
   /** Goes on with that while the button is down, and to the end of a stroke after that. */
   private stroke() {
     const g = this.game, p = g.player, m = this.friend!, b = m.body;
-    if (this.digHeld || this.digPressed || !g.mobs.list.includes(m) || m.accepts(null, p) !== 'pet' || Math.hypot(b.x - p.body.x, b.y - p.body.y, b.z - p.body.z) > 4.5 || (this.petting > this.enough && this.petting % STROKE === 1 && !this.useHeld)) { this.petting = 0; this.friend = null; return; }
+    if (this.digHeld || this.digPressed || !g.mobs.list.includes(m) || m.accepts(null, p) !== 'pet' || Math.hypot(b.x - p.body.x, b.y - p.body.y, b.z - p.body.z) > (this.coming ? CALL + 1 : 4.5) || (this.petting > this.enough && this.petting % STROKE === 1 && !this.useHeld)) { this.petting = 0; this.friend = null; return; }
+    // from further away it comes to the hand first
+    if (this.coming) { if (m.near(p.body) < 2) this.coming = 0; else { if (--this.coming % 10 === 0) g.offer(m, null); if (this.coming) return; } }
     if (this.petting % STROKE === TOUCH) g.offer(m, null);
     this.petting++;
   }
@@ -170,24 +217,30 @@ export class Use {
     if (this.wait) this.wait--;
     if (this.again) this.again--;
     if (this.heave) this.heave--;
+    if (this.fray) this.fray--;
+    if (this.asked && --this.calls < 0) { this.calls = 10; if (g.link) g.link.offer(this.asked, '', 'ask'); else this.asked.listen(p); }
     if (this.blown) this.blown--;
     if (this.left ? other !== this.inLeft : key !== this.inHand) this.eating = this.drawing = this.guarding = 0;
     if (key !== this.inHand) { this.inHand = key; this.rest = 0; }
     this.inLeft = other;
     const idle = p.dead || g.travelling;
     this.cast.tick((key === 'rod' || other === 'rod') && !idle);
-    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.eating = this.drawing = this.guarding = this.petting = 0; return; }
+    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.eating = this.drawing = this.guarding = this.petting = 0; this.asked = null; return; }
     this.aim();
     if (this.petting) this.stroke();
     if (this.tapped) this.tap();
     // left button
     if (this.digPressed) {
+      this.asked = null;
       if (this.swat()) { this.wave(); this.rest = 0; }
+      else if (this.called) this.own(this.called);
+      else if (this.mob instanceof Mob && this.mob.heeds(p)) this.own(this.mob);
       else if (this.mob) { if (!this.treat(this.mob)) { if (this.far) this.wave(); else this.strike(this.mob); } }
       else if (!this.hit) { this.wave(); this.rest = 0; }
       else if ((this.hit.v & 255) === B.CHIME) g.sim.machines.ring(this.hit.x, this.hit.y, this.hit.z, (this.hit.v >> 8) & 31);
     }
-    if (this.digHeld && !this.busy) this.dig(); else this.stop();
+    if (!this.digHeld) this.told = false;
+    if (this.digHeld && !this.busy && !this.told) this.dig(); else this.stop();
     // right button
     if (this.useHeld || this.usePressed) {
       if (this.eating) busy(() => this.chew());
@@ -205,18 +258,22 @@ export class Use {
 
   /** One touch does what makes sense: feeds or strikes a creature, uses or builds on a block. */
   private tap() {
-    const g = this.game, { held } = g.player.inv;
+    const g = this.game, p = g.player, { held } = p.inv, { asked, called } = this, meant = this.mob ?? called;
     this.tapped = false;
+    this.asked = null;
+    if (asked && (!meant || meant === asked)) { this.finger = null; return; } // never mind
     if (this.mob instanceof Ride) { const r = this.mob; if (g.hitch(r)) this.wave(); else if (!this.board(r, held) && !this.aside(() => g.hitch(r) || this.board(r, g.player.inv.off))) this.strike(r); }
     else if (this.mob) {
       const m = this.mob, armed = !!held && sturdy(item(held.key).tool);
       if (m !== this.friend) this.petting = 0;
       if (m instanceof Mob && g.hitch(m)) this.wave();
+      else if (m instanceof Mob && m.heeds(p) && this.leaves(m, held, armed)) this.own(m);
       else if (m instanceof Mob && this.pet(m)) { /* the hand is on its way */ }
       else if (m instanceof Mob && !(armed && this.idle(m, held)) && g.offer(m, held)) this.wave();
       else if (this.aside(() => m instanceof Mob && (g.hitch(m) || (this.gift(m) !== null && g.offer(m, g.player.inv.off))))) this.wave(true);
       else if (!this.treat(m)) { if (this.far) this.wave(); else this.strike(m); }
     }
+    else if (called) this.own(called);
     else {
       const busy = this.interact(true);
       this.eating = this.drawing = this.guarding = 0; // those need a finger that rests
@@ -224,6 +281,8 @@ export class Use {
     }
     this.finger = null;
   }
+  /** Is there nothing it would let the player do with that, apart from what one may ask of it anyway? */
+  private leaves(m: Mob, s: Stack | null, armed: boolean) { const what = this.far ? 'feed' : m.accepts(s, this.game.player); return what === null || what === 'pet' || what === 'sit' || (armed && what === 'mount'); }
   /** Would it only let itself be ridden? A finger with a weapon means something else. */
   private idle(m: Mob, s: Stack | null) { return m.accepts(s, this.game.player) === 'mount'; }
   wave(left = this.game.player.inv.lefty) { this.swing = this.swingPrev = 0.001; this.swingsLeft = left; }
@@ -243,6 +302,7 @@ export class Use {
     const fierce = s > 0.9 && b.vy < -0.08 && !b.onGround && !b.ladder && b.wet < 0.1 && !p.sprinting && !p.flying, rush = p.sprinting && s > 0.9;
     this.wave();
     this.rest = 0;
+    this.fray = FRAY;
     const by = p.inv.held, keen = rune(by, 'keen'), scorch = rune(by, 'scorch'), force = Math.max(0.5, (sturdy(tool) ? tool!.damage : 1) + 3 * p.has('might') - 4 * p.has('weak'));
     const dealt = force * (0.2 + s * s * 0.8) * (fierce ? 1.5 : 1) + (keen ? (0.5 + 0.5 * keen) * s : 0);
     if (!g.strike(m, dealt, (rush ? 0.8 : 0.4) + 0.4 * rune(by, 'shove'), { fire: 80 * scorch, spoils: rune(by, 'spoils') })) return;

@@ -460,6 +460,12 @@ export class Game extends Stage {
     const x = -sy * cp + cy * tx + sy * sp * ty, y = sp + cp * ty, z = -cy * cp - sy * tx + cy * sp * ty, l = Math.hypot(x, y, z);
     return [x / l, y / l, z / l];
   }
+  /** The other way round: where a place in the world is on the screen, -1..1 each. null = behind the camera. */
+  onScreen(x: number, y: number, z: number): [number, number] | null {
+    const { cam, outW, outH } = this.engine, dx = x - cam.pos.x, dy = y - cam.pos.y, dz = z - cam.pos.z, sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch), t = Math.tan((cam.fov * Math.PI) / 360);
+    const deep = -sy * cp * dx + sp * dy - cy * cp * dz;
+    return deep < 0.1 ? null : [(cy * dx - sy * dz) / deep / t / (outW / outH), (sy * sp * dx + cp * dy + cy * sp * dz) / deep / t];
+  }
   /** The camera looks at the player from outside. */
   get outside() { return (this.angle > 0 || this.model !== null) && this.embodied; }
   /** Next of the three views. */

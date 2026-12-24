@@ -187,7 +187,7 @@ export interface MobState {
   /** Ticks until grown. */
   grow: number; dye: number; seed: number; gone: number;
   dead: boolean; hurt: boolean; sheared: boolean; /** Would eat now. */ keen: boolean; aloft: boolean; burning: boolean;
-  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean;
+  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean; /** Was told to stay. */ waits: boolean;
   /** Which of its colours it has, and that of its collar. */
   coat: number; collar: number;
   /** Who rides it, and whose it is: 0 = nobody, ABSENT = somebody who is not here. */
@@ -198,7 +198,7 @@ export interface MobState {
   aim: number; held: string | null;
 }
 export const ABSENT = 255;
-const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted'] as const;
+const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted', 'waits'] as const;
 export const MOB = 46;
 export function putMob(p: Pen, s: MobState) {
   p.need(MOB);

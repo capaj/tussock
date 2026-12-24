@@ -484,7 +484,9 @@ class Nautilus extends Finned {
     if (this.rush) { this.shoot(); return; }
     const foe = this.quarry();
     if (foe) { this.duel(foe); return; }
-    if (this.led() || this.courts() || this.tempted()) return;
+    if (this.led()) return;
+    if (m.sits) { this.goal = null; this.hover(); return; }
+    if (this.courts() || this.tempted()) return;
     const who = m.master;
     if (who && !m.saddled && who.body.wet > 0.4 && this.dist(who) > 7 && this.dist(who) < 40) { this.goal = null; this.trail(who.body.x, who.body.y + 0.5, who.body.z, m.spec.run * 0.6); return; }
     if (this.clings()) return;

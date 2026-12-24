@@ -141,15 +141,12 @@ describe('a wolf', () => {
     const { w, p, m } = scene('wolf'), other = w.person(3, Y, 3);
     other.name = 'Moss';
     own(m, p);
-    other.sneaking = p.sneaking = true;
-    m.offer(null, other); // may stroke it, but has nothing to say
-    expect(m.sits).toBe(false);
-    m.fondled = 0;
-    expect([m.offer(null, p), m.sits]).toEqual([true, true]);
+    expect([m.order(other), m.sits]).toEqual([false, false]); // may stroke it, but has nothing to say
+    expect([m.order(p), m.sits]).toEqual([true, true]);
     p.body.put(12.5, Y, 0.5);
     w.live(80);
     expect(m.body.x).toBeCloseTo(2.5, 0);
-    m.offer(null, p);
+    m.order(p);
     w.live(160);
     expect(apart(m, p)).toBeLessThan(7.5);
   });
@@ -192,8 +189,6 @@ describe('a wolf', () => {
     own(m, p);
     expect([m.offer(s('flower_1'), p), B.DYES[m.collar]![0], m.sits]).toEqual([true, 'indigo', false]);
     expect(m.accepts(s('flower_1'), p)).toBe('pet');
-    p.sneaking = true;
-    expect(m.accepts(s('flower_1'), p)).toBe('sit');
   });
 });
 
