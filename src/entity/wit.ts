@@ -5,6 +5,7 @@ import type { Dose } from '../game/potions.ts';
 import type { Harm, Person, Stage, Steer } from '../game/stage.ts';
 import type { Job, Trade } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
+import { Airway } from './airway.ts';
 import type { Deed, Mob } from './mobs.ts';
 import { called } from './species.ts';
 import { FALLS } from './missiles.ts';
@@ -134,9 +135,10 @@ export class Wit {
     if (!who || who.dead || m.sits || g.tethers.of(m)) { this.heels = false; return -1; }
     const to = who.body, d = this.dist(who);
     if (d > far && m.rejoin(who)) return 0;
-    if (d <= near && !(this.heels && m.walking && d > 2.6)) { if (this.heels) { this.heels = false; m.halt(); } return -1; }
+    const enters = d <= near && m.enters(who);
+    if (!enters && d <= near && !(this.heels && m.walking && d > 2.6)) { if (this.heels) { this.heels = false; m.halt(); } return -1; }
     this.heels = true;
-    if (!m.walking || (g.tick + m.id) % 10 === 0) m.go(to.x, to.y, to.z, 400);
+    if (!enters && (!m.walking || (g.tick + m.id) % 10 === 0)) m.go(to.x, to.y, to.z, 400);
     return d > 8 ? m.spec.run : m.spec.run * 0.6;
   }
   /** Stays where it was told to, and looks around. */
@@ -256,7 +258,7 @@ export abstract class Rover extends Wit {
     const { m, g } = this, rope = g.tethers.of(m);
     if (!rope) return false;
     const to = g.tethers.place(rope.a === m ? rope.b : rope.a);
-    if (m.near(to) > 3.4) { this.steer(to.x, to.y + 0.6, to.z, Math.max(3, m.spec.walk * 1.5)); return true; }
+    if (m.near(to) > 3.4) { this.wend(to.x, to.y + 0.6, to.z, Math.max(3, m.spec.walk * 1.5)); return true; }
     if (this.goal && Math.hypot(this.goal[0] - to.x, this.goal[1] - to.y, this.goal[2] - to.z) > 3) this.goal = null;
     return false;
   }
@@ -289,6 +291,8 @@ export abstract class Rover extends Wit {
   }
   /** The same behind something that moves, with whatever is in the way left to that. */
   protected trail(x: number, y: number, z: number, speed: number): number { this.best = Infinity; this.detour = null; return this.steer(x, y, z, speed); }
+  /** On the way to somebody or something that may be in another room. Returns how far it is. */
+  protected wend(x: number, y: number, z: number, speed: number): number { return this.steer(x, y, z, speed); }
   /** Comes to rest where it is. */
   protected hover() { const { m, g } = this, b = m.body; b.vx *= 0.88; b.vy *= 0.88; b.vz *= 0.88; moveBy(g.get, b, b.vx, b.vy, b.vz); }
 
@@ -371,7 +375,14 @@ export abstract class Swimmer extends Rover {
 
 /** Something with wings, or simply lighter than air. */
 export abstract class Flyer extends Rover {
-  protected open(x: number, y: number, z: number) { const { get } = this.g, id = get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255; return !B.SOLID[id] && B.KIND[id] !== 4; }
+  protected readonly airway = new Airway();
+  protected open(x: number, y: number, z: number) { const v = this.g.get(Math.floor(x), Math.floor(y), Math.floor(z)), id = v & 255; return (!B.SOLID[id] || B.ajar(v)) && B.KIND[id] !== 4; }
+  protected override wend(x: number, y: number, z: number, speed: number): number {
+    const { m, g } = this, b = m.body, via = this.airway.via(g.get, b, x, y, z, g.tick);
+    if (!via) return this.steer(x, y, z, speed);
+    this.trail(...via, speed);
+    return Math.hypot(x - b.x, y - b.y - b.h / 2, z - b.z);
+  }
   protected override keep() {
     const b = this.m.body, ahead = this.g.get(Math.floor(b.x + b.vx * 6), Math.floor(b.y - 0.4), Math.floor(b.z + b.vz * 6)) & 255;
     if (B.KIND[ahead] === 4 && b.vy < 0.03) b.vy += 0.03; // never low over water

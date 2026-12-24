@@ -192,11 +192,21 @@ export class Player implements Person {
     this.sprinting = this.sneaking = false;
     b.px = b.x; b.py = b.y; b.pz = b.z;
     b.h = 1.8;
-    this.eye += (1.62 - this.eye) * 0.5;
+    this.eye += (this.ducked(on.m) - this.eye) * 0.5;
     this.pace *= 0.6;
     this.elements();
     this.needs();
     return true;
+  }
+  /** How high a rider holds their eyes: in a doorway, and just before one, they duck. */
+  private ducked(m: Mover): number {
+    const { game: g, body: b } = this, Y = Math.floor(b.y + 1.74), shut = (v: number) => B.SOLID[v & 255] && !B.ajar(v), low = (k: number) => { const x = Math.floor(b.x + (m.x - m.px) * k), z = Math.floor(b.z + (m.z - m.pz) * k); return shut(g.get(x, Y, z)) && !shut(g.get(x, Y - 1, z)); };
+    let k = 0;
+    while (k < 6 && !low(k)) k++;
+    if (k === 6) return 1.62;
+    const eye = Math.max(0.8, Math.min(1.62, Y - 0.14 - b.y));
+    if (k < 2) this.eye = eye;
+    return eye;
   }
   /** A pig hops at once. A horse gathers itself for as long as the key is held; too long is not the best either. */
   private urge(on: Steed, { jump }: Input, s: Steer) {

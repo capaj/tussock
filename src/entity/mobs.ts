@@ -20,7 +20,7 @@ import { bare } from './flesh.ts';
 import { Comers, FAUNA, HERDS, HOMELY, LATER, LATEST, NEWEST } from './comers.ts';
 import { adapt, beats, cadence, PACE, print, rhythm } from './gait.ts';
 import { Giants, type Tale } from './giants.ts';
-import { findPath, standable, straighten } from './path.ts';
+import { clearDoorway, findPath, standable, straighten } from './path.ts';
 import { Steed } from './rides.ts';
 import { Raids } from './raids.ts';
 import { SPECIES, type MobKey, type Species } from './species.ts';
@@ -227,6 +227,7 @@ export class Mob {
     this.grow = young ? GROW_UP : 0;
     const k = young ? this.spec.small ?? 0.55 : 1;
     this.body = new Mover(this.spec.w * k, this.spec.h * k);
+    this.body.supple = this.spec.w < 2.1;
     this.body.put(x, y, z);
     this.hp = this.spec.hp;
     if (young && this.spec.undead) this.grow = AGELESS;
@@ -274,22 +275,35 @@ export class Mob {
 
   /** Where there was no way to, how often in a row it has looked for one, and when it does so again. */
   private vain: { x: number; y: number; z: number; n: number; at: number } | null = null;
+  /** The way it is on is so long that only the longer search finds it. */
+  private roundabout = false;
   go(x: number, y: number, z: number, limit = 500) {
     if (this.on) return; // that is up to whatever carries it
-    const { vain } = this, same = !!vain && Math.hypot(vain.x - x, vain.y - y, vain.z - z) < 1.5, now = this.game.tick;
-    if (same && now < vain.at && now >= vain.at - 30) return; // a search that leads nowhere is the longest there is
+    const { vain } = this, now = this.game.tick, lately = !!vain && now < vain.at + 60 && now >= vain.at - 30, tries = lately ? vain.n : 0;
+    if (lately && now < vain.at && Math.hypot(vain.x - x, vain.y - y, vain.z - z) < 1.5) return; // a search that leads nowhere is the longest there is
+    const far = tries % 4 === 2 || (this.roundabout && this.walking); // the door may be on the other side of the house: now and then it looks farther
+    if (far) limit *= 3;
     const b = this.body, tall = Math.ceil(b.h), wide = b.w > 1.1 ? 1 : 0, sx = Math.floor(b.x), sy = Math.floor(b.y + 0.4), sz = Math.floor(b.z);
     this.step = 0;
     const d = Math.hypot(x - b.x, z - b.z), k = d > 24 ? 24 / d : 1; // far goals are approached in stages
-    const tx = Math.floor(b.x + (x - b.x) * k), ty = Math.floor(y), tz = Math.floor(b.z + (z - b.z) * k), way = (high: number) => findPath(this.ways, sx, sy, sz, tx, ty, tz, wide, high, limit), broad = b.w >= 1.4;
+    const tx = Math.floor(b.x + (x - b.x) * k), ty = Math.floor(y), tz = Math.floor(b.z + (z - b.z) * k), broad = b.w >= 1.4, wedged = wide > 0 && !free(this.ways, b.x, b.y + 0.02, b.z, b.w - 0.02, b.h - 0.04), way = (high: number) => findPath(this.ways, sx, sy, sz, tx, ty, tz, wide, high, limit, wedged);
+    const rest = (p: number[]) => { const [ex, ey, ez] = p.length ? p.slice(-3) as [number, number, number] : [sx, sy, sz]; return Math.hypot(ex - tx, (ey - ty) * 1.2, ez - tz); };
     this.path = way(tall + (broad ? 1 : 0)); // the big ones often stand with one foot on a step, and need room for that
-    if (broad && !this.walking) this.path = way(tall);
-    const [ex, ey, ez] = this.walking ? this.path.slice(-3) as [number, number, number] : [sx, sy, sz], n = same ? Math.min(vain.n + 1, 4) : 1;
-    this.vain = Math.hypot(ex - tx, (ey - ty) * 1.2, ez - tz) < 1.1 ? null : { x, y, z, n, at: now + n * 5 + (this.id % 5) };
+    let left = rest(this.path);
+    if (broad && left >= 1.1) { const low = way(tall), k = rest(low); if (k < left - 0.4) { this.path = low; left = k; } } // but not in every doorway
+    this.roundabout = far && left < 1.1;
+    this.vain = left < 1.1 ? null : { x, y, z, n: tries + 1, at: now + Math.min(tries + 1, 4) * 5 + (this.id % 5) };
+    clearDoorway(this.ways, this.path, tx, ty, tz, tall);
     if (this.spec.equine || this.kind === 'puffcap') this.path = straighten(this.game.get, this.path, b.x - 0.5, sy, b.z - 0.5, wide, tall, wide ? 0 : b.w / 2 + 0.1);
     this.stuck = 0;
   }
   get walking() { return this.step < this.path.length; }
+  /** What is left of its path, x, y, z from the first place on that is not `close` yet: for those that get there in their own way. */
+  ahead(close: number): number[] {
+    const b = this.body;
+    while (this.walking && Math.hypot(this.path[this.step]! + 0.5 - b.x, this.path[this.step + 2]! + 0.5 - b.z) < close) this.step += 3;
+    return this.path.slice(this.step);
+  }
   /** Time for a horse on the run to choose where to go next, before it slows down for its goal. */
   private get arriving() { return !this.walking || (!!this.spec.equine && this.step > 0 && this.step + 21 >= this.path.length && this.step * 2 >= this.path.length); }
   halt() { this.path = []; this.step = 0; }
@@ -300,7 +314,7 @@ export class Mob {
       const x = Math.floor(b.x + r.range(-reach, reach)), z = Math.floor(b.z + r.range(-reach, reach));
       for (let y = Math.floor(b.y) + 4; y > Math.floor(b.y) - 6; y--) {
         const e = standable(this.ways, x, y, z, 0, Math.ceil(b.h));
-        if (e < 0 || !B.SOLID[this.ways(x, y - 1, z) & 255]) continue;
+        if (e < 0 || !B.SOLID[this.ways(x, y - 1, z) & 255] || B.ajar(this.ways(x, y, z))) continue; // nobody stops in a doorway
         const under = g.get(x, y - 1, z) & 255, score = (away ? Math.hypot(x - away.x, z - away.z) * 2 : 0) + (under === B.TURF ? 3 : 0) - e + r.next() * 4;
         if (score > best) { best = score; bx = x; by = y; bz = z; }
         break;
@@ -654,9 +668,10 @@ export class Mob {
     if (master && !master.dead && !rope) { // a tame wolf stays with its human
       const to = master.body, d = this.near(to);
       if (d > 13 && this.rejoin(master)) return 0;
-      if (d > 5.5 || (this.walking && this.heeling && d > 2.6)) {
+      const enters = d <= 5.5 && this.enters(master);
+      if (enters || d > 5.5 || (this.walking && this.heeling && d > 2.6)) {
         this.heeling = true;
-        if (!this.walking || (g.tick + ((this.seed * 20) | 0)) % 10 === 0) this.go(to.x, to.y, to.z, 400);
+        if (!enters && (!this.walking || (g.tick + ((this.seed * 20) | 0)) % 10 === 0)) this.go(to.x, to.y, to.z, 400);
         return d > 8 ? s.run * 1.2 : s.run * 0.7;
       }
       if (this.heeling) { this.heeling = false; this.halt(); }
@@ -820,6 +835,23 @@ export class Mob {
     return false;
   }
   private heeling = false;
+  /** Is somebody in another room: behind a wall, or on the other side of a doorway? Leaves do not count. */
+  apart(who: Person): boolean {
+    const { get } = this.game, b = this.body, f = who.body;
+    return !clear((x, y, z) => { const v = get(x, y, z); return B.ajar(v) ? B.STONE : B.IS_LEAF[v & 255] ? 0 : v; }, b.x, b.y + b.h * 0.85, b.z, f.x, who.eyeY, f.z);
+  }
+  private inward = false;
+  /** Its human is close by, but in another room. It goes in to them, or out; where there is no way, it waits until there is one. Returns whether it is under way. */
+  enters(who: Person): boolean {
+    const { game: g, body: b } = this, f = who.body, sill = (d: number) => B.ajar(g.get(Math.floor(b.x + d), Math.floor(b.y + 0.1), Math.floor(b.z))) || B.ajar(g.get(Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z + d)));
+    if (this.near(f) < 1.5 || (!this.apart(who) && !(this.inward && (sill(0.8) || sill(-0.8))))) return (this.inward = false); // not on the doorstep
+    if ((g.tick + this.id) % 10 === 0 || (this.inward && !this.walking)) {
+      this.go(f.x, f.y, f.z, 400);
+      if (this.vain) this.halt();
+      this.inward = this.walking;
+    }
+    return this.inward;
+  }
 
   /** What it would let somebody do who holds this. */
   accepts(s: Stack | null, who: Person): Deed | null {

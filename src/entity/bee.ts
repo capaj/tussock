@@ -4,6 +4,7 @@ import { clear, moveBy, sense } from '../game/physics.ts';
 import { FACING, unX, unY, unZ } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
+import { Airway } from './airway.ts';
 import { TALL, bloomOf, type Cell } from './meadow.ts';
 import type { Mob } from './mobs.ts';
 
@@ -39,7 +40,8 @@ export class Bee {
   private search = 0;
   private goal: [number, number, number] | null = null;
   private bored = 0;
-  /** A point it flies to first because something is in the way. */
+  /** Its way around houses, and a point it flies to first where it knows none. */
+  private readonly airway = new Airway(1200);
   private detour: [number, number, number] | null = null;
   private left = 0;
   private best = Infinity;
@@ -220,8 +222,9 @@ export class Bee {
   /** One tick on the way to a place, around whatever stands there. Returns how far it is. */
   private fly(x: number, y: number, z: number, speed: number): number {
     const { m, g } = this, b = m.body, r = g.rng, mid = b.y + b.h / 2, far = Math.hypot(x - b.x, y - mid, z - b.z);
+    const via = this.airway.via(g.get, b, x, y, z, g.tick);
     // no closer than a second ago? Then around it
-    if (far < this.best - 0.25 || far > this.best + 6) { this.best = far; this.stuck = 0; this.left = 0; }
+    if (via) { this.best = Infinity; this.left = 0; this.detour = null; } else if (far < this.best - 0.25 || far > this.best + 6) { this.best = far; this.stuck = 0; this.left = 0; }
     else if (++this.left > 26) {
       this.left = 0; this.stuck++;
       let score = Infinity;
@@ -233,7 +236,7 @@ export class Bee {
       }
     }
     if (this.detour && (Math.hypot(this.detour[0] - b.x, this.detour[1] - mid, this.detour[2] - b.z) < 0.4 || r.chance(0.02))) { this.detour = null; this.best = far; }
-    const [X, Y, Z] = this.detour ?? [x, y, z], dx = X - b.x, dy = Y - mid, dz = Z - b.z, d = Math.hypot(dx, dy, dz) || 1e-6, v = Math.min(speed, d * 0.24) / d;
+    const [X, Y, Z] = via ?? this.detour ?? [x, y, z], dx = X - b.x, dy = Y - mid, dz = Z - b.z, d = Math.hypot(dx, dy, dz) || 1e-6, v = Math.min(speed, d * 0.24) / d;
     // never quite straight ahead
     const t = g.tick * 0.31 + m.seed * 60, sway = Math.sin(t) * Math.min(0.32, d * 0.12) * v;
     b.vx += (dx * v - dz * sway - b.vx) * 0.24; b.vz += (dz * v + dx * sway - b.vz) * 0.24;

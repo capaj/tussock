@@ -628,16 +628,22 @@ class Parrot extends Flyer {
     if (m.sits && !b.onGround) { this.stand(); return; }
     const far = who && !who.dead ? this.dist(who) : 0;
     if (who && far > 14 && !m.sits && who.body.onGround && m.rejoin(who)) { this.rest = 60; return; }
+    if (who && far > 1.6 && !m.sits && !m.fear && !who.dead && !this.airway.shut(g.tick) && m.apart(who)) { // they are in another room
+      const f = who.body;
+      this.goal = this.via = null; this.lands = false; this.away = true; this.rest = 0;
+      this.wend(f.x, f.y + f.h * 0.85, f.z, m.spec.run * (far > 9 ? 1 : 0.75));
+      return;
+    }
     if (b.onGround && (m.sits || this.rest > 0)) { // on its perch
       if (this.rest > 0) this.rest--;
       this.stand();
-      if (who && !m.sits && !who.dead) { if (far < 2.3 && this.welcome(who)) { this.hopOn(who); return; } if (far > 6) this.rest = 0; }
+      if (who && !m.sits && !who.dead) { if (far < 2.3 && this.welcome(who) && !m.apart(who)) { this.hopOn(who); return; } if (far > 6) this.rest = 0; }
       if (m.look <= 0 && r.chance(0.04)) { const p = g.nearest(b); if (this.dist(p) < 8 && r.chance(0.5)) m.watch(p.body.x, p.eyeY, p.body.z, r.int(20, 60)); else m.watch(b.x + r.range(-5, 5), b.y + r.range(-1, 2), b.z + r.range(-5, 5), r.int(15, 50)); }
       if (!this.peck && r.chance(0.006)) this.peck = r.int(20, 50);
       return;
     }
     const pace = m.fear || far > 9 ? m.spec.run : m.spec.run * 0.75;
-    if (this.lands && who) { if (!this.welcome(who) || far > 12) this.lands = false; else { const f = who.body; if (far < 1.7) this.hopOn(who); else this.steer(f.x, f.y + f.h * 0.85, f.z, pace); return; } }
+    if (this.lands && who) { if (!this.welcome(who) || far > 12) this.lands = false; else { const f = who.body; if (far < 1.7 && !m.apart(who)) this.hopOn(who); else this.wend(f.x, f.y + f.h * 0.85, f.z, pace); return; } }
     if (this.via) { const [x, y, z] = this.via; if (--this.bored < 0 || this.steer(x, y, z, pace) < 0.7) this.via = null; return; }
     if (this.toGoal(pace)) return;
     if (this.away && this.settles()) { if (b.onGround) { this.away = false; this.rest = r.int(120, 700); } return; } // it is there
@@ -802,7 +808,13 @@ class Frog extends Leaper {
   }
   /** Off to the next tuft, or as far as it gets on its way to somebody. */
   private jump(to?: { x: number; y: number; z: number }) {
-    const { m, g } = this, b = m.body, r = g.rng, away = m.fear ? m.scared : null, base = to ? Math.atan2(to.x - b.x, to.z - b.z) : away ? Math.atan2(b.x - away.x, b.z - away.z) : m.yaw + r.range(-1.6, 1.6);
+    const { m, g } = this, b = m.body, r = g.rng;
+    if (to && !clear(g.get, b.x, b.y + b.h, b.z, to.x, to.y + 0.6, to.z)) { // around whatever is in between
+      m.go(to.x, to.y, to.z);
+      const way = m.ahead(0.7);
+      for (let i = Math.min(way.length, 15) - 3; i >= 0; i -= 3) if (Math.hypot(way[i]! + 0.5 - b.x, way[i + 2]! + 0.5 - b.z) < 3.4 && this.spring([way[i]! + 0.5, way[i + 1]!, way[i + 2]! + 0.5], 0.35)) return;
+    }
+    const away = m.fear ? m.scared : null, base = to ? Math.atan2(to.x - b.x, to.z - b.z) : away ? Math.atan2(b.x - away.x, b.z - away.z) : m.yaw + r.range(-1.6, 1.6);
     for (let i = 0; i < 8; i++) {
       const a = base + r.range(-0.3, 0.3) * (1 + i * 0.6), d = to ? Math.min(3.4, Math.max(0.8, about(to, b) - 1.4)) : r.range(1.2, 3.6), x = Math.floor(b.x + Math.sin(a) * d), z = Math.floor(b.z + Math.cos(a) * d);
       for (let y = Math.floor(b.y) + 2; y > b.y - 4; y--) {

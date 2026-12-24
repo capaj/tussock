@@ -175,8 +175,8 @@ export function raycast(get: Get, ox: number, oy: number, oz: number, dx: number
   }
   return null;
 }
-/** The world without grass, flowers, torches and whatever else gives way. */
-export const solids = (get: Get): Get => (x, y, z) => { const v = get(x, y, z); return B.SOLID[v & 255] ? v : 0; };
+/** The world without grass, flowers, torches, open gates and whatever else gives way. */
+export const solids = (get: Get): Get => (x, y, z) => { const v = get(x, y, z); return B.SOLID[v & 255] && !(B.GATES.has(v & 255) && B.ajar(v)) ? v : 0; };
 /** Nothing solid between two points. */
 export function clear(get: Get, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
@@ -227,16 +227,19 @@ export class Mover {
   fallen = 0;
   /** Set for the tick in which it hit the ground: how far it fell. */
   landed = 0;
+  /** Draws in its sides when it comes to an open door, however stout it is, until there is room for all of it again. */
+  supple = false;
   constructor(w: number, h: number) { this.w = w; this.h = h; }
   put(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = this.fallen = 0; }
 }
 
-const near: number[] = [];
+const near: number[] = [], opened: number[] = [];
 function gather(get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
-  near.length = 0;
+  near.length = opened.length = 0;
   for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let y = Math.floor(y0) - 1; y <= Math.floor(y1); y++) {
     const v = get(x, y, z);
     if (!v || !B.SOLID[v & 255]) continue;
+    if (B.ajar(v)) opened.push(x, y, z);
     for (const b of solidBoxes(get, x, y, z, v)) near.push(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]);
   }
 }
@@ -252,8 +255,24 @@ function sweep(a: Float64Array, axis: number, d: number): number {
   return d;
 }
 const shift = (a: Float64Array, axis: number, d: number) => { a[axis]! += d; a[axis + 3]! += d; };
-const A = new Float64Array(6), C = new Float64Array(6);
-const place = (m: Mover) => { const r = m.w / 2; A[0] = m.x - r; A[1] = m.y; A[2] = m.z - r; A[3] = m.x + r; A[4] = m.y + m.h; A[5] = m.z + r; };
+const A = new Float64Array(6), C = new Float64Array(6), F = new Float64Array(6);
+const place = (m: Mover, w = m.w) => { const r = w / 2; A[0] = m.x - r; A[1] = m.y; A[2] = m.z - r; A[3] = m.x + r; A[4] = m.y + m.h; A[5] = m.z + r; };
+/** Does this box overlap something gathered earlier? */
+const inside = (a: Float64Array): boolean => { for (let i = 0; i < near.length; i += 6) if (a[3]! > near[i]! + EPS && a[0]! < near[i + 3]! - EPS && a[4]! > near[i + 1]! + EPS && a[1]! < near[i + 4]! - EPS && a[5]! > near[i + 2]! + EPS && a[2]! < near[i + 5]! - EPS) return true; return false; };
+/** How wide whoever draws in their sides still is: an open leaf takes up some of the doorway as well. */
+const SLIM = 0.4;
+/** Is one of the open doors gathered earlier within reach of its feet, and high enough for it? */
+function invited(get: Get, m: Mover): boolean {
+  const tall = Math.ceil(m.h - 0.05), low = Math.floor(m.y + 0.01);
+  for (let i = 0; i < opened.length; i += 3) {
+    const x = opened[i]!, y = opened[i + 1]!, z = opened[i + 2]!;
+    if (y < low || y > m.y + 1.1) continue;
+    let k = 0;
+    while (k < tall) { const v = get(x, y + k, z); if (B.SOLID[v & 255] && !B.ajar(v)) break; k++; }
+    if (k === tall) return true;
+  }
+  return false;
+}
 
 /** Gets a body out of what it only just touches, because its place was rounded on the way. False if it is really stuck. */
 export function ease(get: Get, b: Mover, h: number): boolean {
@@ -269,8 +288,8 @@ export function ease(get: Get, b: Mover, h: number): boolean {
 export function free(get: Get, x: number, y: number, z: number, w: number, h: number): boolean {
   const r = w / 2;
   gather(get, x - r, y, z - r, x + r, y + h, z + r);
-  for (let i = 0; i < near.length; i += 6) if (x + r > near[i]! + EPS && x - r < near[i + 3]! - EPS && y + h > near[i + 1]! + EPS && y < near[i + 4]! - EPS && z + r > near[i + 2]! + EPS && z - r < near[i + 5]! - EPS) return false;
-  return true;
+  F[0] = x - r; F[1] = y; F[2] = z - r; F[3] = x + r; F[4] = y + h; F[5] = z + r;
+  return !inside(F);
 }
 
 /** Moves a body, sliding along what it hits and climbing steps no higher than `step`. */
@@ -284,6 +303,7 @@ export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, s
   }
   place(m);
   gather(get, Math.min(A[0]!, A[0]! + dx), Math.min(A[1]!, A[1]! + dy) - 0.01, Math.min(A[2]!, A[2]! + dz), Math.max(A[3]!, A[3]! + dx), Math.max(A[4]!, A[4]! + dy) + step, Math.max(A[5]!, A[5]! + dz));
+  if (m.supple && near.length && m.w > SLIM && ((opened.length && invited(get, m)) || inside(A))) place(m, SLIM);
   const xFirst = Math.abs(dx) > Math.abs(dz);
   const go = (box: Float64Array, up: number): [number, number, number] => {
     const my = sweep(box, 1, up); shift(box, 1, my);

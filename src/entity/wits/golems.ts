@@ -279,7 +279,7 @@ export class Pixie extends Flyer {
     if (m.held && !this.rest && this.gather(who)) return;
     if (who && !who.dead && this.dist(who) < LEASH) {
       const f = who.body, d = this.dist(who);
-      if (d > 5) { this.goal = null; this.trail(f.x, f.y + 2, f.z, d > 12 ? m.spec.run * 1.5 : m.spec.run); return; }
+      if (d > 5 || (d > 1.6 && !this.airway.shut(g.tick) && m.apart(who))) { this.goal = null; this.wend(f.x, f.y + (this.open(f.x, f.y + 2, f.z) ? 2 : 1.4), f.z, d > 12 ? m.spec.run * 1.5 : m.spec.run); return; }
       if (this.toGoal(m.spec.walk)) return;
       if (r.chance(0.03)) { this.goal = this.dream(f.x, f.y + 1.9, f.z, 3, 0.7); this.bored = 100; }
       if (m.look <= 0 && r.chance(0.04)) m.watch(f.x, who.eyeY, f.z, r.int(30, 80));
@@ -305,7 +305,7 @@ export class Pixie extends Flyer {
       return true;
     }
     this.goal = null;
-    this.steer(found.m.x, found.m.y + 0.5, found.m.z, m.spec.run);
+    this.wend(found.m.x, found.m.y + 0.5, found.m.z, m.spec.run);
     return true;
   }
   /** Brings it to where the music plays, or else to its person, and throws it over. */
@@ -314,7 +314,7 @@ export class Pixie extends Flyer {
     m.begs = false;
     if (!to) { this.hover(); return; }
     this.goal = null;
-    if (m.near(to) > 2.2) { this.trail(to.x, to.y + 0.3, to.z, m.spec.run * 1.2); return; }
+    if (m.near(to) > 2.2) { this.wend(to.x, to.y + 0.3, to.z, m.spec.run * 1.2); return; }
     const dx = to.x - b.x, dy = to.y - 0.4 - b.y, dz = to.z - b.z, d = Math.hypot(dx, dy, dz) || 1;
     m.yaw += angleDelta(m.yaw, Math.atan2(dx, dz));
     g.things.drop(b.x, b.y + 0.3, b.z, this.freight!, [(dx / d) * 0.16, 0.1, (dz / d) * 0.16], 4);

@@ -94,6 +94,8 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 | ![Ember herons on magma, a kindler and two brocks](docs/depths.jpg) | ![Reef fish, a pufferfish, a turtle, a nautilus and dolphins](docs/sea.jpg) |
 | ![Pandas with their reed](docs/pandas.jpg) | ![Goats and llamas high up](docs/goats.jpg) |
 | ![A pedlar with two pack llamas](docs/pedlar.jpg) | ![The barrow king rises next to a campfire](docs/king.jpg) |
+
+**An open door lets everybody in, a closed one holds them out**, friend and enemy alike, and gates do the same. Stout ones like horses and spiders draw in their sides on the way through. Only what is taller than the doorway stays outside, like an iron golem or a camel. Settlers and pedlars are the only ones who open doors themselves, and they close them again. An animal of your own comes in after you, and waits outside while the door is closed.
 | ![Sporebrows and frogs in the marsh](docs/marsh.jpg) | ![A camel with its calf](docs/camels.jpg) |
 
 **By day, on land**

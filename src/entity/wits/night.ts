@@ -295,13 +295,15 @@ export class Jelly extends Wit {
   protected wait = 20;
   private heading = this.g.rng.range(-3, 3);
   private aired = false;
+  /** Ticks for which it goes around whatever it has run into on its way to somebody. */
+  private balked = 0;
   protected get fierce() { return true; }
   protected power() { const { m } = this; return m.kind === 'magma_slime' ? [3, 4, 6][m.coat]! : [0, 2, 4][m.coat]!; }
   override move(): boolean {
     const { m, g } = this, b = m.body, r = g.rng, hot = m.kind === 'magma_slime';
     if (!g.world.loaded(Math.floor(b.x), Math.floor(b.z))) { b.px = b.x; b.py = b.y; b.pz = b.z; return true; }
     const foe = this.fierce ? this.seek(16) : null, big = b.w / 2.04;
-    if (foe) { this.heading = Math.atan2(foe.body.x - b.x, foe.body.z - b.z); m.watch(foe.body.x, foe.body.y + 1, foe.body.z); }
+    if (foe) { const [x, z] = this.toward(foe); this.heading = Math.atan2(x - b.x, z - b.z); m.watch(foe.body.x, foe.body.y + 1, foe.body.z); }
     m.yaw += clamp(angleDelta(m.yaw, this.heading), -0.16, 0.16);
     // it goes flat where it lands, and gathers itself before the next hop
     if (b.onGround && this.aired) { m.swell = 1; g.audio.play('squelch', b.x, b.y, b.z, 0.15 + 0.4 * big); if (b.w > 0.6) g.fx.dust(b.x, b.y, b.z, hot ? B.MAGMA : B.MOSS, Math.round(3 + 6 * big)); }
@@ -321,6 +323,15 @@ export class Jelly extends Wit {
     if (b.hitSide && !foe) this.heading += r.range(0.6, 2.4);
     if (foe && !m.cooldown) this.touch(foe);
     return true;
+  }
+  /** Straight at somebody it can see, or else along the way that leads to them. */
+  private toward(foe: Being): readonly [number, number] {
+    const { m } = this, b = m.body, f = foe.body;
+    if (b.hitSide) this.balked = 60; else if (this.balked) this.balked--;
+    if (!this.balked && this.sees(foe)) return [f.x, f.z];
+    this.follow(f.x, f.y, f.z);
+    const way = m.ahead(0.45 + b.w * 0.15);
+    return way.length ? [way[0]! + 0.5, way[2]! + 0.5] : [f.x, f.z];
   }
   /** It hurts by falling onto people. */
   private touch(foe: Being) {

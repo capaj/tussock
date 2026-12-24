@@ -40,7 +40,7 @@ class Kindler extends Flyer {
     if (d < 2.1 && !m.cooldown && !m.strike) { m.begin(12); m.cooldown = 20; }
     if (this.more) { if (g.tick % 6 === 0) { this.spit(foe); if (!--this.more) { this.load = 0; this.wait = 100; } } } else if (this.clearly && d < 26 && !this.wait) { if (++this.load >= 60) this.more = 3; } else if (this.load) this.load--;
     m.swell += ((this.more ? 1 : this.load / 60) - m.swell) * 0.3;
-    if (!this.clearly) { this.steer(f.x, f.y + 1.6, f.z, m.spec.run); return; }
+    if (!this.clearly) { this.wend(f.x, f.y + 1.6, f.z, m.spec.run); return; }
     // keeps away while it gathers fire, comes for them in between
     const far = this.load || this.more ? 8 : 1.2;
     this.steer(f.x + ((b.x - f.x) / flat) * far, f.y + f.h / 2 + (far > 2 ? 1.7 : 0.4) + Math.sin(g.tick * 0.05 + m.seed * 9) * 0.5, f.z + ((b.z - f.z) / flat) * far, m.spec.run, false);
