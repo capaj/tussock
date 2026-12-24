@@ -1,6 +1,7 @@
 import { mat } from '../../data/materials.ts';
 import { BRASS, DYED } from '../../data/palette.ts';
-import type { Link } from '../shapes.ts';
+import type { Extra, Kit } from '../joinery.ts';
+import type { Link, V3 } from '../shapes.ts';
 import { beside, mates, openly, piece, room, type Look, type Piece } from './piece.ts';
 
 /** Another bed beside it, as long as it looks the same way, makes one wide bed of the two. */
@@ -8,6 +9,28 @@ import { beside, mates, openly, piece, room, type Look, type Piece } from './pie
 const bedJoint = (v: Look, link: Link, id: number) => { const j = mates(link, id, v.facing, (s) => (s & 31) === (v.facing | (v.finish << 2))); return ((j & 1) << 1) | ((j >> 1) & 1); };
 /** How it was made. */
 const RUGS = [['oriental', 'Knotted'], ['kilim', 'Woven'], ['plain', 'Plain'], ['striped', 'Striped']] as const;
+
+/**
+ * A curtain drawn aside, one block of it: `much` cloth at the rod sweeps down to a cord that holds it to the wall, and falls apart again below.
+ * `base` is how far this block is above the hem, `more` how many blocks it hangs down besides one, up to three.
+ */
+function drape(k: Kit, base: number, [y0, y1]: readonly [number, number], more: number, much: number, left: number, right: number, o: Extra & { flare: number }, tint: number) {
+  const cord = [6, 12, 18, 23][more]!, reach = Math.min(24, more * 16 + 14.7 - cord), held = 2 + much * 0.2, n = much > 8 ? 4 : much > 5 ? 3 : 2, { flare, ...rest } = o;
+  // how wide it is and how deep its folds are, so far above the hem
+  const wide = (h: number) => (h > cord ? held + (much - held) * Math.sin(Math.min(1, (h - cord) / reach) * 1.5708) : held + (much - held) * 0.45 * (1 - h / cord)), deep = (h: number) => 2 - 0.7 * Math.max(0, 1 - Math.abs(h - cord) / 7);
+  const at = [y0, ...[0, 0.22, 0.5, 1].map((q) => cord + reach * q - base).filter((y) => y > y0 + 1 && y < y1 - 1), y1];
+  for (let i = 0; i + 1 < at.length; i++) {
+    const a = at[i]!, b = at[i + 1]!, lo = wide(base + a), hi = wide(base + b), d = deep(base + b), foot = deep(base + a), cloth = { ...rest, flare: i ? 0 : flare };
+    if (left) k.folds([0.2, 1.4], [0.2 + hi, 1.4], a, b, n, d, { ...cloth, foot: [0, lo, foot] }); if (right) k.folds([15.8 - hi, 1.4], [15.8, 1.4], a, b, n, d, { ...cloth, foot: [hi - lo, hi, foot] });
+  }
+  const y = cord - base; if (y < 0 || y >= 16) return;
+  for (const [on, side] of [[left, (x: number) => x], [right, (x: number) => 16 - x]] as const) if (on) {
+    // it goes around the cloth, from a knob on the wall down to the front, where its tassel hangs
+    const r = held / 2 + 0.35, x = side(0.2 + held * 0.6); k.tube(Array.from({ length: 14 }, (_, i): V3 => { const a = i * 0.4488, c = Math.cos(a); return [side(0.2 + held / 2 - c * r), y + c * 0.45, 2 + Math.sin(a) * 1.05]; }), 0.36, 'knit', tint, 6, { closed: true });
+    k.dial(side(0.35), y + 0.75, 0, [[0, 0.7], [0.3, 0.7], [0.4, 0.3], [1.5, 0.3], [1.7, 0.75], [2.1, 0.6]], 'metal', BRASS, 8);
+    k.lathe(x, 3.2, [[y - 4.2, 0.78], [y - 2.1, 0.5], [y - 1.6, 0.62], [y - 1, 0.55], [y - 0.7, 0.2], [y, 0.2]], 'knit', tint, 8);
+  }
+}
 
 export const TEXTILES: Piece[] = [
   piece('bed_foot', 'Bed', 'textiles', {
@@ -38,14 +61,17 @@ export const TEXTILES: Piece[] = [
   }),
   piece('curtain', 'Curtain', 'textiles', {
     bits: { facing: 0, on: 2, style: 3, colour: 5 }, styles: [['plain', 'Plain'], ['damask', 'Patterned']], put: 'wall', cost: [['wool', 2], ['stick', 1]], makes: 3, also: 'drapes blinds window', hint: 'Hang them in front of a window, side by side and below each other. Use them to draw them', sound: 'cloth',
-    // 1, 2: another to the right, to the left. 4, 8: above and below
-    joint: (v, link, id) => { const is = (n: number) => (n & 255) === id && ((n >> 8) & 3) === v.facing; return (is(beside(link, v.facing, 1, 0, 0)) ? 1 : 0) | (is(beside(link, v.facing, -1, 0, 0)) ? 2 : 0) | (is(link(0, 1, 0)) ? 4 : 0) | (is(link(0, -1, 0)) ? 8 : 0); },
+    // 1, 2: another to the right, to the left. 4: above. 8: at least three side by side. From 16 on: how many are below it, and from 64 on how many hang from the same rod, up to three each
+    joint: (v, link, id) => {
+      const is = (n: number) => (n & 255) === id && ((n >> 8) & 3) === v.facing, row = (x: number, y: number) => { let n = 0; while (n < 3 && is(beside(link, v.facing, x * (n + 1), y * (n + 1), 0))) n++; return n; }, r = row(1, 0), l = row(-1, 0), above = row(0, 1), below = row(0, -1);
+      return (r ? 1 : 0) | (l ? 2 : 0) | (above ? 4 : 0) | (r > 1 || l > 1 ? 8 : 0) | (below << 4) | (Math.min(3, above + below) << 6);
+    },
     build(k, v, j) {
-      const R = j & 1, L = j & 2, up = j & 4, down = j & 8, y0 = down ? 0 : 0.5, y1 = up ? 16 : 14.7, o = { flare: down ? 0 : 0.4, ...(v.style ? { tex: mat('wallpaper'), glow: 8 } : {}) };
-      if (!v.on) k.folds([0, 1.5], [16, 1.5], y0, y1, 4, 1.35, o); else { if (!L) k.folds([0.2, 1.4], [4.2, 1.4], y0, y1, 2, 1.6, o); if (!R) k.folds([11.8, 1.4], [15.8, 1.4], y0, y1, 2, 1.6, o); if (!down) { if (!L) k.part(0, 6.4, 1, 4.5, 7.2, 3.5, 'weave', DYED + (v.colour === 1 ? 0 : 1), { soft: 6 }); if (!R) k.part(11.5, 6.4, 1, 16, 7.2, 3.5, 'weave', DYED + (v.colour === 1 ? 0 : 1), { soft: 6 }); } }
+      const R = j & 1, L = j & 2, up = j & 4, below = (j >> 4) & 3, y0 = below ? 0 : 0.5, y1 = up ? 16 : 14.7, o = v.style ? { tex: mat('wallpaper'), glow: 8 } : {}, flare = below ? 0 : 0.4, much = L || R ? (j & 8 ? 8.8 : 6.8) : 4.4;
+      if (!v.on) k.folds([0, 1.5], [16, 1.5], y0, y1, 4, 1.35, { ...o, flare }); else drape(k, below * 16, [y0, y1], j >> 6, much, L ? 0 : 1, R ? 0 : 1, { ...o, flare }, DYED + (v.colour === 1 ? 0 : 1));
       if (up) return;
       k.rod([L ? 0 : -0.6, 15.2, 2.1], [R ? 16 : 16.6, 15.2, 2.1], 0.42, 'metal', BRASS, 8, { hide: 12 }); for (const [x, on] of [[-0.9, !L], [16.9, !R]] as const) if (on) k.lathe(x, 2.1, [[14.3, 0.3], [14.8, 0.8], [15.5, 0.85], [16.1, 0.3]], 'metal', BRASS, 8); for (const [x, on] of [[1.2, !L], [14.8, !R]] as const) if (on) k.board(x - 0.35, 14.6, 0, x + 0.35, 15, 2.4);
-      const rings = v.on ? [...(L ? [] : [0.8, 1.9, 3, 4]), ...(R ? [] : [12, 13, 14.1, 15.2])] : [1.3, 4, 6.7, 9.3, 12, 14.7]; for (const x of rings) k.wire([[x, 14.5, 2.1], [x, 15, 1.4], [x, 15.8, 1.6], [x, 15.8, 2.6], [x, 15, 2.8], [x, 14.5, 2.1]], 0.12, BRASS, 4);
+      const some = [0.07, 0.3, 0.53, 0.76, 0.98].map((q) => 0.2 + much * q), rings = v.on ? [...(L ? [] : some), ...(R ? [] : some.map((x) => 16 - x))] : [1.3, 4, 6.7, 9.3, 12, 14.7]; for (const x of rings) k.wire([[x, 14.5, 2.1], [x, 15, 1.4], [x, 15.8, 1.6], [x, 15.8, 2.6], [x, 15, 2.8], [x, 14.5, 2.1]], 0.12, BRASS, 4);
     },
     solid: () => [], pick: () => [room(0, 0, 0, 16, 16, 3.4)],
   }),

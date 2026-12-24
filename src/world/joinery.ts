@@ -165,12 +165,13 @@ export class Kit {
    * Cloth that hangs in folds from a to b, seen from above, with the outer side on the right hand of whoever walks that way: one closed sheet of ridges, valleys and what lies between them.
    * `flare`: how far it stands off at the bottom. `ends`: how much wider it gets there at both ends for every bit it stands off, so that it goes around a corner. `hem`: height and colour of a border.
    * `lies`: flat at the top, as over the edge of a table. Folds that belong together have `n` a whole number.
+   * `foot`: gathered or falling apart on its way down: where its two ends are at the bottom, measured from a, and how deep the folds are there.
    */
-  folds(a: readonly [number, number], b: readonly [number, number], y0: number, y1: number, n: number, deep: number, o: Extra & { flare?: number; ends?: readonly [number, number]; hem?: readonly [number, number]; lies?: boolean } = {}) {
-    const { flare = 0, ends = [0, 0], hem, lies = false, tex = WEAVE, tint = this.cloth, ...rest } = o, dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, h = y1 - y0, m = n * 4, step = l / m;
+  folds(a: readonly [number, number], b: readonly [number, number], y0: number, y1: number, n: number, deep: number, o: Extra & { flare?: number; ends?: readonly [number, number]; hem?: readonly [number, number]; lies?: boolean; foot?: readonly [number, number, number] } = {}) {
+    const { flare = 0, ends = [0, 0], hem, lies = false, foot, tex = WEAVE, tint = this.cloth, ...rest } = o, dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, h = y1 - y0, m = n * 4, step = l / m;
     const wave = (i: number) => deep * (0.5 - 0.5 * Math.cos((i + 0.5) * Math.PI * 0.5)), out = wave(0) + flare, turn = (Math.atan2(deep * 0.7071, step) * 180) / Math.PI * (lies ? 0.75 : 1);
     // where the sheet is at the i-th crease, t = 0 at the bottom and 1 at the top
-    const at = (i: number, t: number): V3 => { const q = i / m, low = q * l + (ends[1] * q - ends[0] * (1 - q)) * out; return [low + (q * l - low) * t, y0 + h * t, (wave(i) + flare) * (1 - t) + (lies ? 0 : wave(i)) * t]; };
+    const at = (i: number, t: number): V3 => { const q = i / m, low = foot ? foot[0] + (foot[1] - foot[0]) * q : q * l + (ends[1] * q - ends[0] * (1 - q)) * out; return [low + (q * l - low) * t, y0 + h * t, (wave(i) * (foot ? foot[2] / deep : 1) + flare) * (1 - t) + (lies ? 0 : wave(i)) * t]; };
     this.group([ux, 0, -uz, a[0], 0, 1, 0, 0, uz, 0, ux, a[1]], () => {
       for (let i = 0; i < m; i++) for (const [t0, t1, dye] of hem ? [[0, hem[0] / h, hem[1]], [hem[0] / h, 1, tint]] as const : [[0, 1, tint]] as const) {
         const A = at(i, t0), B = at(i + 1, t0), C = at(i + 1, t1), D = at(i, t1), H = h * (t1 - t0), kind = i % 4;

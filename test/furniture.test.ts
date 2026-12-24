@@ -277,6 +277,18 @@ describe('somebody at home', () => {
     use(w, null, [0.2, Y + 1.5, -1.9]);
     for (let x = -1; x < 2; x++) for (let y = Y; y < Y + 3; y++) expect(lookAt(w, x, y, -2).on).toBe(true);
   });
+  it('lets the cloth of a curtain drawn aside run on from block to block, held by one cord at each end', () => {
+    const v = of('curtain', { on: true }), is = (q: ModelBox, what: string) => MATERIALS[q.tex as number]!.name === what;
+    /** From where to where the cloth reaches at a height, in sixteenths. */
+    const reach = (l: readonly ModelBox[], y: number) => { const x = l.filter((q) => is(q, 'weave') && q.warp).flatMap((q) => [0, 1, 2, 3].map((i) => placed(q.frame!, ...q.warp!([i & 1 ? q.to[0] : 0, i & 2 ? q.to[1] : 0, 0])))).filter((c) => Math.abs(c[1] - y) < 0.01).map((c) => c[0]); return [Math.min(...x), Math.max(...x)] as const; };
+    for (let wide = 1; wide < 5; wide++) for (let high = 1; high < 6; high++) for (let x = 0; x < wide; x++) {
+      const row = Array.from({ length: high }, (_, y) => build(v & 255, v >> 8, (a, b, c) => (c === 0 && x + a >= 0 && x + a < wide && y + b >= 0 && y + b < high ? v : 0))), end = x === 0 || x === wide - 1, name = `${wide} x ${high}, ${x}`;
+      expect(row.filter((l) => l.some((q) => is(q, 'knit'))).length, name).toBe(end ? 1 : 0);
+      if (!end) { expect(row.flat().some((q) => is(q, 'weave')), name).toBe(false); continue; }
+      for (let y = 0; y + 1 < high; y++) { const [a0, a1] = reach(row[y]!, 16), [b0, b1] = reach(row[y + 1]!, 0); expect(a1 - a0, name).toBeGreaterThan(2); expect([a0 - b0, a1 - b1].every((d) => Math.abs(d) < 0.01), `${name}, ${y}: ${[a0, a1, b0, b1]}`).toBe(true); }
+      const [top0, top1] = reach(row[high - 1]!, 14.7), all = row.flatMap((_, y) => [0, 16].map((h) => reach(row[y]!, h))).filter((r) => Number.isFinite(r[0])); for (const [l, r] of all) { expect(l, name).toBeGreaterThan(top0 - 0.01); expect(r, name).toBeLessThan(top1 + 0.01); }
+    }
+  });
   it('fills a bookcase with seven books, and takes them out again', () => {
     const w = new Play(); w.world.set(0, Y, -2, of('bookcase'));
     use(w, one('book', 9), [0.5, Y + 0.5, -1.5]);
