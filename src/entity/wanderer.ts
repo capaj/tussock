@@ -98,7 +98,7 @@ function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
   }
   // one hand does something, perhaps with the help of the other
   const [busy, idle, k] = a.usesLeft ? [L, R, -1] : [R, L, 1], put = (arm: number[], x: number, y: number, z: number) => { arm[0] = x; arm[1] = y; arm[2] = z; };
-  if (a.draw >= 0 && (a.usesLeft ? a.aside : a.item) === 'shield') put(busy, -1.30 + a.headPitch * 0.6 - lean, 0.62 * k, 0.05 * k);
+  if (a.draw >= 0 && (a.usesLeft ? a.aside : a.item) === 'shield') put(busy, -1.30 + a.headPitch * 0.6 - lean, 0.30 * k, 0.05 * k);
   else if (a.draw >= 0) { const up = -Math.PI / 2 + a.headPitch - lean; put(busy, up, a.headYaw + 0.06 * k, 0); put(idle, up + 0.10, a.headYaw - (0.62 - 0.22 * a.draw) * k, 0); }
   else if (a.eat >= 0) put(busy, -1.42 + 0.10 * Math.abs(Math.sin(a.eat * 26)) - lean * 0.5, 0.52 * k, 0.1 * k);
   if (a.greet > 0.01) { R[0] = mix(R[0]!, -0.12, a.greet); R[2] = mix(R[2]!, -2.62 + 0.30 * Math.sin(a.time * 9.5), a.greet); }
@@ -222,7 +222,7 @@ export class Wanderer {
     }
     mtx.copy(hand);
     if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // blades point forward in both
-    else if (key === 'shield') mtx.multiply(at(0.02, -0.05, 0.10, Math.PI / 2, 0, 0, 0.72)).multiply(t.makeTranslation(-0.5, -0.5, -0.35));
+    else if (key === 'shield') mtx.multiply(uses && a.draw >= 0 ? at(0.02, -0.05, 0.10, Math.PI / 2, 0, 0, 0.72) : at(-0.07, 0.04, 0.02, 0.26, -Math.PI / 2, 0, 0.72)).multiply(t.makeTranslation(-0.5, -0.5, -0.35)); // held up in front, or hanging outside the arm
     else if (m.pose === 'block') mtx.multiply(at(0, -0.035, 0.175, 0.28, 0.6, 0, 0.27)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
     else if (m.pose === 'lamp') mtx.multiply(at(0, 0.02, 0.145, 1.0, 0.4, 0, 0.42)).multiply(t.makeTranslation(-0.5, -0.36, -0.5));
     else if (m.pose === 'plant') mtx.multiply(at(0, 0.01, 0.065, key in GLOW ? 1.10 : 0.85, 0, 0, 0.62)).multiply(t.makeTranslation(-0.5, -0.22, -0.5));

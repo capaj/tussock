@@ -4,7 +4,7 @@ import { Wanderer, type Act } from '../src/entity/wanderer.ts';
 import { ARMOR_KEYS, ITEMS } from '../src/game/items.ts';
 import type { BoxRenderer } from '../src/render/boxes.ts';
 import type { FurRenderer, PartLight, Skin } from '../src/render/fur.ts';
-import type { ItemBox } from '../src/render/models.ts';
+import { itemModel, type ItemBox } from '../src/render/models.ts';
 import { Movers } from '../src/render/movers.ts';
 
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
@@ -43,6 +43,21 @@ describe('the player seen from outside', () => {
     expect(dig.left.distanceTo(rest.left)).toBeLessThan(0.12); // the body turns a little
     expect(put.left.distanceTo(rest.left)).toBeGreaterThan(0.2);
     expect(rest.left.y - draw({}).w.left.y).toBeGreaterThan(0.15); // the torch is held up
+  });
+  it('holds a shield up in front of the chest, and lets it hang beside the arm otherwise', () => {
+    for (const left of [true, false]) {
+      const side = left ? 1 : -1, bear = (act: Partial<Act>) => {
+        const { w } = draw({ ...(left ? { item: 'iron_blade', aside: 'shield' } : { item: 'shield' }), ...act }), found: THREE.Matrix4[] = [];
+        const boxes = { movers: new Movers(), add: (m: THREE.Matrix4, b: ItemBox[]) => { if (b === itemModel('shield').boxes) found.push(m.clone()); } } as unknown as BoxRenderer;
+        w.carry(boxes, { movers: new Movers() } as unknown as FurRenderer, light, false);
+        expect(found.length).toBe(1);
+        const along = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).transformDirection(found[0]!);
+        return { at: new THREE.Vector3(0.5, 0.5, 0.5).applyMatrix4(found[0]!), up: along(0, 1, 0), face: along(0, 0, 1) };
+      };
+      const high = bear({ draw: 1, usesLeft: left }), low = bear({});
+      expect([high.face.z > 0.9, high.up.y > 0.85, high.at.z > 0.4, Math.abs(high.at.x) < 0.25, high.at.y > 1], `up ${left}`).toEqual([true, true, true, true, true]);
+      expect([low.face.x * side > 0.95, low.up.y > 0.95, low.at.x * side > 0.35, low.at.y < 1, low.at.y > 0.5], `down ${left}`).toEqual([true, true, true, true, true]);
+    }
   });
   it('crouches lower and keeps its feet near the ground', () => {
     const up = draw({}).box, low = draw({ sneak: 1 }).box;
