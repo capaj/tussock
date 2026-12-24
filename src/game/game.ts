@@ -36,7 +36,7 @@ import { Player, noInput, type Input, type Mode, type PlayerSave } from './playe
 import { FACING, hold, pos, wording, type BoxKind, type SimSave } from './sim.ts';
 import { vista } from './spawn.ts';
 import { DAY, Stage, type Breaking, type Person } from './stage.ts';
-import { Use } from './use.ts';
+import { STROKE, Use } from './use.ts';
 
 /** How far in front of the eyes the tip of a fishing rod is, in metres. */
 const REACH = 1.8;
@@ -93,7 +93,7 @@ export class Game extends Stage {
   private readonly other = new Hand(true);
   private readonly handLight: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
   /** What the right and the left hand do. */
-  private readonly hands = [false, true].map((): HandState => ({ item: null, runed: false, swing: 0, pace: 0, walked: 0, eat: -1, draw: -1, guard: false, away: false, turnX: 0, turnY: 0, lift: 0, light: this.handLight }));
+  private readonly hands = [false, true].map((): HandState => ({ item: null, runed: false, swing: 0, pace: 0, walked: 0, eat: -1, draw: -1, guard: false, pet: -1, away: false, turnX: 0, turnY: 0, lift: 0, light: this.handLight }));
   private readonly figure: Figure;
   private readonly bodyLight: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
   /** The player seen through their own eyes (0), from behind (1) or from the front (2). */
@@ -390,7 +390,7 @@ export class Game extends Stage {
     if (model) { model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
       x, y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye,
       swimming: wet, sitting: !!seat, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
-      swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : -1,
+      swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : -1, pets: s.petting > 0,
     }, this.embodied);
     if (!model && this.outside) this.stepBack(dt, x, y + eye, z);
     const kick = (p.sprinting ? 1.12 : 1) * (p.flying && p.sprinting ? 1.05 : p.flying ? 1.02 : 1) * (this.use.drawing ? 1 - 0.16 * this.use.pull : 1) * (p.headUnder ? 0.92 : 1);
@@ -428,8 +428,10 @@ export class Game extends Stage {
     this.handLight.warm = Math.min(1, Math.max(this.handLight.warm, T * 0.3));
     this.hands.forEach((h, i) => {
       const it = i ? p.inv.off : p.inv.main, busy = s.left === (i === 1);
-      h.item = it?.key ?? null;
-      h.runed = runic(it);
+      const pets = busy && s.petting > 0; // with the bare hand
+      h.item = pets ? null : it?.key ?? null;
+      h.runed = !pets && runic(it);
+      h.pet = pets ? ((s.petting + a) % STROKE) / STROKE : -1;
       h.swing = s.swingsLeft === (i === 1) ? swing : 0;
       h.pace = pace;
       h.walked = walked;

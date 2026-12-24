@@ -39,7 +39,7 @@ export class EchoMobs extends Mobs {
       c.rider = rider === me && s.id === this.left.id && now < this.left.until ? null : rider;
       if (c.coat !== s.coat || !s.grow !== !c.grow) { c.coat = s.coat; c.grow = s.grow; c.fit(); }
       c.grow = s.grow; c.aim = s.aim ? who(s.aim) : null; c.held = s.held; c.borne = s.laden && s.kind === 'parrot' ? c.aim : null;
-      c.saddled = s.saddled; c.sits = s.sits; c.begs = s.begs; c.anger = s.mad ? 1 : 0; c.laden = s.laden; if (s.packed !== !!c.packs) c.packs = s.packed ? [] : null; c.collar = s.collar; c.gift = s.gift;
+      c.saddled = s.saddled; c.sits = s.sits; c.begs = s.begs; c.fondled = s.petted ? 1 : 0; c.anger = s.mad ? 1 : 0; c.laden = s.laden; if (s.packed !== !!c.packs) c.packs = s.packed ? [] : null; c.collar = s.collar; c.gift = s.gift;
       c.owner = s.owner === 0 ? null : s.owner === ABSENT ? '\n' : (nameOf(s.owner) ?? '\n').toLowerCase(); // no name has a line break in it
       c.hp = s.life * c.full;
       c.headYaw = s.headYaw; c.headPitch = s.headPitch;

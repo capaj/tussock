@@ -51,6 +51,8 @@ export interface Act {
   /** It is the left arm that swings, and the left hand that eats, draws the bow or holds up the shield. */
   swingsLeft?: boolean;
   usesLeft?: boolean;
+  /** 0..1 how far they bend down to a dog or a cat to stroke it, with the hand that is at work and empty for that long. */
+  pets?: number;
   /** Radians by which everything that hangs swings to the side after a turn. */
   sway: number;
   /** 0..1 how much they raise a hand to say hello. */
@@ -74,9 +76,9 @@ const lift = (key: string | null | undefined) => (key ? (key in GLOW ? -1.02 : -
 interface Ease { along: number[]; aside: number }
 
 function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
-  const p = a.walked * 2.66, run = Math.min(1, a.speed / 0.28), step = Math.sin(p) * (skirted ? 0.66 : 0.86) * a.pace, breath = Math.sin(a.time * 1.7) * 0.5 + 0.5, wave = Math.sin(a.time * 1.1);
+  const pets = (a.pets ?? 0) * (1 - a.sit), p = a.walked * 2.66, run = Math.min(1, a.speed / 0.28), step = Math.sin(p) * (skirted ? 0.66 : 0.86) * a.pace, breath = Math.sin(a.time * 1.7) * 0.5 + 0.5, wave = Math.sin(a.time * 1.1);
   // the trunk leans into whatever it does
-  const rides = a.sit * a.astride, post = a.post * rides, stroke = Math.min(1, a.speed / 0.09), lean = a.crouch * rides + 0.52 * a.sneak + a.swim * (0.18 + 1.05 * stroke) + a.fly * 0.95 * Math.min(1, a.speed / 0.7) + 0.13 * run * a.pace * (1 - a.sneak);
+  const rides = a.sit * a.astride, post = a.post * rides, stroke = Math.min(1, a.speed / 0.09), lean = a.crouch * rides + 0.52 * a.sneak + 0.40 * pets * (1 - a.sneak) + a.swim * (0.18 + 1.05 * stroke) + a.fly * 0.95 * Math.min(1, a.speed / 0.7) + 0.13 * run * a.pace * (1 - a.sneak);
   const root = Math.sqrt(a.swing), s1 = Math.sin(root * Math.PI), s2 = Math.sin(a.swing * Math.PI), blow = a.swingsLeft ? -1 : 1, twist = Math.sin(root * Math.PI * 2) * 0.24 * blow;
   set(HIPS, lean, twist, 0, 0, -0.05 * a.sneak + Math.abs(Math.cos(p)) * 0.035 * a.pace + post, -0.06 * a.sneak);
   set(HEAD, a.headPitch - lean, a.headYaw - twist, 0);
@@ -101,6 +103,7 @@ function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
   if (a.draw >= 0 && (a.usesLeft ? a.aside : a.item) === 'shield') put(busy, -1.30 + a.headPitch * 0.6 - lean, 0.30 * k, 0.05 * k);
   else if (a.draw >= 0) { const up = -Math.PI / 2 + a.headPitch - lean; put(busy, up, a.headYaw + 0.06 * k, 0); put(idle, up + 0.10, a.headYaw - (0.62 - 0.22 * a.draw) * k, 0); }
   else if (a.eat >= 0) put(busy, -1.42 + 0.10 * Math.abs(Math.sin(a.eat * 26)) - lean * 0.5, 0.52 * k, 0.1 * k);
+  if (pets > 0.01) { const t = a.time * 7, far = -1.42 + Math.min(1.1, Math.max(-0.4, a.headPitch)) * 0.8 - lean * 0.7; put(busy, mix(busy[0]!, far + 0.17 * Math.sin(t), pets), mix(busy[1]!, (0.20 + 0.10 * Math.cos(t)) * k, pets), mix(busy[2]!, 0.04 * k, pets)); }
   if (a.greet > 0.01) { R[0] = mix(R[0]!, -0.12, a.greet); R[2] = mix(R[2]!, -2.62 + 0.30 * Math.sin(a.time * 9.5), a.greet); }
   const strikes = a.swingsLeft ? L : R;
   put(strikes, strikes[0]! - (s1 * 1.25 + s2 * 0.45 - (a.headPitch * 0.5) * s1), strikes[1]! + s1 * 0.28 * blow, strikes[2]! + s2 * -0.22 * blow);
@@ -205,8 +208,9 @@ export class Wanderer {
   carry(boxes: BoxRenderer, fur: FurRenderer, light: PartLight, hidden: boolean) {
     const a = this.act;
     for (const f of this.flames) f.w = 0;
-    if (a?.item) this.bear(a, a.item, false, boxes, fur, light, hidden);
-    if (a?.aside) this.bear(a, a.aside, true, boxes, fur, light, hidden);
+    const pets = (a?.pets ?? 0) > 0.4;
+    if (a?.item && !(pets && !a.usesLeft)) this.bear(a, a.item, false, boxes, fur, light, hidden);
+    if (a?.aside && !(pets && a.usesLeft)) this.bear(a, a.aside, true, boxes, fur, light, hidden);
   }
   /** One of them. The left hand holds everything the way a mirror would show the right one. */
   private bear(a: Act, key: string, left: boolean, boxes: BoxRenderer, fur: FurRenderer, light: PartLight, hidden: boolean) {

@@ -97,7 +97,15 @@ const laugh = (f: number, n: number, loud: number, m: Mouths, r: Rng): Wave => {
 const metal = (f: number, s: number, r: Rng): Wave => ring(s, [[f, 0.6, s * 0.24], [f * 2.32, 0.5, s * 0.17], [f * 3.9, 0.3, s * 0.1], [f * 5.6, 0.18, s * 0.05]], r);
 /** A growl, or a roar when it is long. */
 const growl = (f: number, loud: number, s: readonly [number, number] = [0.7, 1.2], m: Mouths = [[300, 1, 3], [680, 0.7, 3.5], [1500, 0.3, 4]]): Call => ({ f, s, mouth: m, bend: hump(0.2), breath: 0.35, rough: [27, 0.65], edge: 280, loud });
+/** Breath that a cat lets through its throat in small beats, in and out again. */
+const purr = (r: Rng): Wave => {
+  const s = r.range(1.35, 1.6), rate = r.range(23, 27), a = filter(noise(s, r), 'low', 520, 0.9);
+  add(a, tone(s, () => rate * 3), 0.35);
+  for (let i = 0; i < a.length; i++) { const t = i / RATE, u = t / s, pace = u < 0.52 ? rate : rate * 0.9; a[i]! *= (0.12 + 0.88 * Math.max(0, Math.sin(TAU * pace * t)) ** 1.6) * (0.35 + 0.65 * Math.abs(Math.cos(Math.PI * (u + 0.02)))); }
+  return level(curve(a, [[0, 0], [0.14, 1], [s - 0.2, 0.9], [s, 0]]), 0.34);
+};
 const meow = (f: number, loud: number, rough?: [number, number]): Beast => (what, r) => {
+  if (what === 'purr') return purr(r);
   if (what === 'bite' || (what === 'alert' && r.chance(0.5))) return level(curve(filter(noise(0.55, r), 'high', 2300, 0.8), [[0, 0], [0.03, 1], [0.3, 0.6], [0.55, 0]]), loud); // hisses
   const s = what === 'hurt' ? 0.3 : what === 'death' ? 0.8 : r.range(0.4, 0.75), k = r.range(0.92, 1.1) * (what === 'hurt' ? 1.35 : 1), a = silence(s + 0.05), part = (m: Mouths, env: [number, number][]) => add(a, throat({ s, pitch: (t) => f * k * (0.88 + 0.32 * Math.sin(Math.PI * Math.min(1, (t / s) * 1.25)) - (what === 'death' ? (0.5 * t) / s : 0)), formants: deep(m, 1.35), breath: 0.1, rough, env, edge: 700 }, r));
   part(I, [[0, 0], [s * 0.12, 1], [s * 0.4, 0]]); part(A, [[0, 0], [s * 0.18, 0.1], [s * 0.42, 1], [s * 0.75, 0.5], [s, 0]]); part(U, [[0, 0], [s * 0.6, 0], [s * 0.8, 0.8], [s, 0]]); // mi-a-ow

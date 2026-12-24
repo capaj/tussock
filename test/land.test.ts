@@ -46,9 +46,10 @@ describe('cats', () => {
     p.body.put(12.5, Y, 0.5);
     g.live(200);
     expect(apart(p, m)).toBeGreaterThan(9);
-    p.body.put(m.body.x + 1, Y, 0.5);
+    p.body.put(m.body.x + 1, Y, 0.5); p.sneaking = true;
     expect(m.offer(null, p)).toBe(true);
     expect(m.sits).toBe(false);
+    p.sneaking = false;
     p.body.put(12.5, Y, 0.5);
     g.live(160);
     expect(apart(p, m)).toBeLessThan(6);
@@ -56,7 +57,7 @@ describe('cats', () => {
     g.live(20);
     expect(apart(p, m)).toBeLessThan(6);
     const other = g.person(m.body.x, Y, 1.5); other.name = 'Rowan';
-    expect(m.accepts(null, other)).toBe(null);
+    expect(m.accepts(null, other)).toBe('pet');
   });
   it('bring something in the morning to whoever slept', () => {
     const got = count(30, () => {

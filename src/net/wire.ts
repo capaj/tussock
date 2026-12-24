@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['14', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['15', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -153,13 +153,13 @@ export interface PersonState {
   id: number; x: number; y: number; z: number; vy: number; yaw: number; pitch: number; walked: number; pace: number; eye: number;
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
   sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are runes on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
-  /** The left arm swings; the left hand eats, draws the bow or holds up the shield. */ swingsLeft: boolean; usesLeft: boolean;
+  /** The left arm swings; the left hand eats, draws the bow or holds up the shield. */ swingsLeft: boolean; usesLeft: boolean; /** It strokes a dog or a cat. */ pets: boolean;
   /** The boat or cart they sit in as far as their computer knows, 0 = none; where that points, and what they want from it. */
   ride: number; turn: number; push: number; side: number;
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft'] as const;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets'] as const;
 export const PERSON = 56;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);
@@ -187,7 +187,7 @@ export interface MobState {
   /** Ticks until grown. */
   grow: number; dye: number; seed: number; gone: number;
   dead: boolean; hurt: boolean; sheared: boolean; /** Would eat now. */ keen: boolean; aloft: boolean; burning: boolean;
-  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean;
+  saddled: boolean; sits: boolean; begs: boolean; mad: boolean; /** Carries pollen. */ laden: boolean; /** Carries crates. */ packed: boolean; /** Is being stroked. */ petted: boolean;
   /** Which of its colours it has, and that of its collar. */
   coat: number; collar: number;
   /** Who rides it, and whose it is: 0 = nobody, ABSENT = somebody who is not here. */
@@ -198,7 +198,7 @@ export interface MobState {
   aim: number; held: string | null;
 }
 export const ABSENT = 255;
-const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed'] as const;
+const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted'] as const;
 export const MOB = 46;
 export function putMob(p: Pen, s: MobState) {
   p.need(MOB);

@@ -73,7 +73,7 @@ export class Peer implements Person {
     const steed = s.ride >= STEED ? herd.find((m) => m.rider === this) : undefined;
     const st: Stance = {
       x: at.x, y: at.y, z: at.z, dx: b.x - b.px, dz: b.z - b.pz, vy: s.vy, yaw: a.yaw + angleDelta(a.yaw, s.yaw) * k, pitch: mix(a.pitch, s.pitch), walked: mix(a.walked, s.walked), pace: mix(a.pace, s.pace), eye: mix(a.eye, s.eye),
-      swimming: s.swimming, sitting: s.ride > 0, astride: s.ride >= STEED, perch: steed ? perchOf(steed, k, now) : null, row: s.ride > 0 && s.ride < STEED && s.turn !== 0 ? Math.max(Math.abs(s.push), Math.abs(s.side)) : 0, flying: s.flying, climbing: s.climbing, grounded: s.grounded, swing: s.swing > 0 ? (a.swing <= s.swing ? mix(a.swing, s.swing) : s.swing * k) : 0, draw: s.draw < 0 ? -1 : mix(Math.max(0, a.draw), s.draw), eat: s.eat < 0 ? -1 : mix(Math.max(0, a.eat), s.eat), item: s.item, aside: s.aside, runed: s.runed, runedLeft: s.runedLeft, swingsLeft: s.swingsLeft, usesLeft: s.usesLeft, dead: s.dead, fall: this.lean,
+      swimming: s.swimming, sitting: s.ride > 0, astride: s.ride >= STEED, perch: steed ? perchOf(steed, k, now) : null, row: s.ride > 0 && s.ride < STEED && s.turn !== 0 ? Math.max(Math.abs(s.push), Math.abs(s.side)) : 0, flying: s.flying, climbing: s.climbing, grounded: s.grounded, swing: s.swing > 0 ? (a.swing <= s.swing ? mix(a.swing, s.swing) : s.swing * k) : 0, draw: s.draw < 0 ? -1 : mix(Math.max(0, a.draw), s.draw), eat: s.eat < 0 ? -1 : mix(Math.max(0, a.eat), s.eat), item: s.item, aside: s.aside, runed: s.runed, runedLeft: s.runedLeft, swingsLeft: s.swingsLeft, usesLeft: s.usesLeft, pets: s.pets, dead: s.dead, fall: this.lean,
     };
     this.figure.update(dt, now, st);
   }

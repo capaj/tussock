@@ -59,6 +59,15 @@ describe('the player seen from outside', () => {
       expect([low.face.x * side > 0.95, low.up.y > 0.95, low.at.x * side > 0.35, low.at.y < 1, low.at.y > 0.5], `down ${left}`).toEqual([true, true, true, true, true]);
     }
   });
+  it('bends down to a pet and strokes it with an empty hand', () => {
+    const holds = (act: Partial<Act>) => { const { w } = draw({ item: 'iron_blade', aside: 'torch', headPitch: 0.7, ...act }); let n = 0; w.carry({ movers: new Movers(), add: () => { n++; } } as unknown as BoxRenderer, { movers: new Movers() } as unknown as FurRenderer, light, false); return { w, n }; };
+    for (const left of [true, false]) {
+      const rest = holds({}), at = holds({ pets: 1, usesLeft: left }), later = holds({ pets: 1, usesLeft: left, time: 0.22 }), hand = (q: typeof at) => (left ? q.w.left : q.w.hand);
+      expect(rest.n - at.n, `${left}`).toBe(1);
+      expect([hand(at).z > 0.55, hand(at).y > 0.55, hand(at).y < 1.15], `${left}`).toEqual([true, true, true]);
+      expect(hand(at).distanceTo(hand(later))).toBeGreaterThan(0.05); // to and fro
+    }
+  });
   it('crouches lower and keeps its feet near the ground', () => {
     const up = draw({}).box, low = draw({ sneak: 1 }).box;
     expect(up.max.y - low.max.y).toBeGreaterThan(0.12);

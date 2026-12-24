@@ -116,7 +116,7 @@ export function throat(v: Throat, r: Rng): Wave {
   return curve(out, v.env);
 }
 export const swell = (s: number, a = 0.06): [number, number][] => [[0, 0], [a, 1], [s * 0.6, 0.8], [s, 0]];
-export type Mouth = 'idle' | 'alert' | 'hurt' | 'death' | 'bite' | 'howl';
+export type Mouth = 'idle' | 'alert' | 'hurt' | 'death' | 'bite' | 'howl' | 'purr';
 
 /** Wings beating in anger. */
 export const zing = (s: number, f: (t: number) => number, r: Rng): Wave => curve(add(tone(s, f, (p) => Math.sin(p) + 0.7 * Math.sin(2 * p + 0.5) + 0.5 * Math.sin(3 * p + 1) + 0.35 * Math.sin(5 * p)), filter(noise(s, r), 'band', 1500, 0.8), 0.35), [[0, 0], [0.012, 1], [s * 0.7, 0.8], [s, 0]]);
@@ -130,8 +130,8 @@ export function voice(who: string, what: Mouth, r: Rng): Wave {
     case 'lopkin': { if (what === 'idle') { const a = silence(0.4); for (let i = 0; i < 3; i++) add(a, curve(filter(noise(0.06, r), 'band', r.range(2600, 3600), 2), [[0, 0], [0.02, 1], [0.06, 0]]), 0.5, 0.02 + i * 0.1); return level(a, 0.16); } const s = what === 'death' ? 0.34 : 0.17, f = 1650 * k; return level(throat({ s, pitch: (t) => f * (1 + 0.35 * Math.sin((Math.PI * t) / s) - fall * t), formants: [[1900, 1, 3], [3300, 0.6, 4]], breath: 0.25, env: swell(s, 0.02), edge: 2500 }, r), 0.4); }
     case 'cindertail': { const n = what === 'idle' ? r.int(1, 3) : 1, a = silence(0.2 * n + 0.35); for (let i = 0; i < n; i++) { const s = what === 'death' ? 0.4 : what === 'hurt' ? 0.22 : r.range(0.11, 0.16), f = (what === 'hurt' ? 760 : 560) * k; add(a, throat({ s, pitch: (t) => f * (1 + 0.55 * Math.sin((Math.PI * Math.min(1, (t / s) * 1.3))) - fall * t), formants: [[980, 1, 3], [1750, 0.7, 4], [3100, 0.3, 5]], breath: 0.22, env: swell(s, 0.015), edge: 900 }, r), 1, i * r.range(0.17, 0.23)); } return level(a, 0.45); }
     case 'wolf': {
-      if (what === 'idle') { // panting, or a soft whine
-        if (r.chance(0.35)) { const s = r.range(0.35, 0.55), f = 720 * k; return level(throat({ s, pitch: (t) => f * (1 + 0.22 * Math.sin((Math.PI * t) / s) + 0.03 * Math.sin(t * 46)), formants: [[900, 1, 4], [1900, 0.4, 5]], breath: 0.18, env: swell(s, 0.09), edge: 800 }, r), 0.24); }
+      if (what === 'idle' || what === 'purr') { // panting, or a soft whine; both sound happy to whoever strokes it
+        if (r.chance(what === 'purr' ? 0.5 : 0.35)) { const s = r.range(0.35, 0.55), f = 720 * k; return level(throat({ s, pitch: (t) => f * (1 + 0.22 * Math.sin((Math.PI * t) / s) + 0.03 * Math.sin(t * 46)), formants: [[900, 1, 4], [1900, 0.4, 5]], breath: 0.18, env: swell(s, 0.09), edge: 800 }, r), 0.24); }
         const n = r.int(3, 5), a = silence(n * 0.24 + 0.2);
         for (let i = 0; i < n; i++) add(a, curve(filter(noise(0.17, r), 'band', i % 2 ? 1250 : 1750, 1.1), [[0, 0], [0.05, 1], [0.17, 0]]), i % 2 ? 0.7 : 1, i * 0.21 + r.next() * 0.02);
         return level(a, 0.2);

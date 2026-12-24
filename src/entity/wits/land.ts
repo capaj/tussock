@@ -144,15 +144,16 @@ class Cat extends Feline {
     for (let y = Y - 1; y <= Y + 1; y++) for (let z = Z - 7; z <= Z + 7; z++) for (let x = X - 7; x <= X + 7; x++) if (COSY.has(g.get(x, y, z) & 255) && !B.SOLID[g.get(x, y + 1, z) & 255]) all.push([x + 0.5, y + 1, z + 0.5]);
     return all.length ? all[g.rng.int(0, all.length - 1)]! : null;
   }
-  override accepts(key: string, who: Person) { return wooed(this.m, key, who); }
+  override accepts(key: string, who: Person) { const what = wooed(this.m, key, who); return what && what !== 'sit' ? what : this.m.word(who); }
   override given(deed: Deed, _s: Stack | null, who: Person): boolean {
     const { m, g } = this;
+    if (deed === 'pet') return false; // it stays wherever it has made itself comfortable
     this.lounge = 0;
     if (deed !== 'tame') return false;
     if (woo(m, g)) m.befriend(who); else who.hear('The cat eats the fish, but it is still wary. Try another one');
     return true;
   }
-  override won(who: Person): boolean { this.m.sits = true; this.m.say('idle'); who.hear('The cat is yours now, or you are its. With an empty hand you tell it to sit or to follow'); return true; }
+  override won(who: Person): boolean { this.m.sits = true; this.m.say('idle'); who.hear('The cat is yours now, or you are its. Click on it to stroke it. Sneak, and a click tells it to sit or to follow'); return true; }
   override save() { return this.lounge ? { lounge: this.lounge } : null; }
   override resume(s: Record<string, number>) { this.lounge = clamp(s.lounge ?? 0, 0, 3000); }
 }
@@ -166,7 +167,7 @@ class Ocelot extends Feline {
     const v = this.hunt();
     return v >= 0 ? v : m.live();
   }
-  override accepts(key: string): Deed | null { const { m } = this; return !FISH.has(key) ? null : m.grow ? 'feed' : !m.laden ? 'tame' : m.hp < m.full - 0.01 ? 'heal' : !m.love && !m.rest ? 'feed' : null; }
+  override accepts(key: string, who: Person): Deed | null { const { m } = this; return !FISH.has(key) ? m.word(who) : m.grow ? 'feed' : !m.laden ? 'tame' : m.hp < m.full - 0.01 ? 'heal' : !m.love && !m.rest ? 'feed' : m.word(who); }
   override given(deed: Deed, _s: Stack | null, who: Person): boolean {
     const { m, g } = this, b = m.body;
     if (deed !== 'tame') return false;

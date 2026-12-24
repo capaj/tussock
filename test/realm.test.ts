@@ -36,7 +36,7 @@ const say = (r: Realm, s: Someone, m: FromClient) => r.hear(s.g, JSON.stringify(
 const stand = (r: Realm, s: Someone, x: number, y: number, z: number, more: Partial<PersonState> = {}) => {
   const p = new Pen();
   p.u8(STATE);
-  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
+  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
   r.hear(s.g, p.done());
 };
 /** Is it a look that exists? */

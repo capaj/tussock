@@ -59,6 +59,8 @@ export interface Motion {
   gleam: boolean;
   /** 0..1 how nicely it asks for something, or how curious it is. */
   beg: number;
+  /** 0..1 how much it enjoys being stroked. */
+  bliss?: number;
   /** 0..1 how well it feels. */
   mood: number;
   /** Has its eyes closed for longer than a blink. */

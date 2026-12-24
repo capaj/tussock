@@ -22,7 +22,7 @@ export interface Stance {
   row: number; climbing: boolean; grounded: boolean;
   /** The rest as in Act. */
   runed?: boolean; runedLeft?: boolean;
-  swing: number; draw: number; eat: number; swingsLeft?: boolean; usesLeft?: boolean;
+  swing: number; draw: number; eat: number; swingsLeft?: boolean; usesLeft?: boolean; pets?: boolean;
   item: string | null; aside?: string | null;
   dead: boolean;
   /** Radians it has toppled over. */
@@ -50,7 +50,7 @@ export class Figure {
     const a = this.act, look = s.yaw + Math.PI, speed = s.sitting ? 0 : Math.hypot(s.dx, s.dz), on = s.perch ?? null;
     this.turn ??= look;
     if (on) this.turn += angleDelta(this.turn, on.heading) * (1 - Math.exp(-16 * dt)); // whoever rides sits the way the animal points
-    else if (speed > 0.02 || s.swing > 0 || s.draw >= 0 || s.eat >= 0) {
+    else if (speed > 0.02 || s.swing > 0 || s.draw >= 0 || s.eat >= 0 || s.pets) {
       let off = speed > 0.02 ? angleDelta(look, Math.atan2(s.dx, s.dz)) : 0;
       if (Math.abs(off) > 1.75) off -= Math.sign(off) * Math.PI; // walking backwards
       this.turn += angleDelta(this.turn, look + clamp(off, -0.8, 0.8)) * (1 - Math.exp(-11 * dt));
@@ -73,6 +73,7 @@ export class Figure {
     a.row = damp(a.row, s.row, 6, dt);
     a.air = s.grounded || s.flying || s.climbing || s.swimming ? 0 : s.vy || -0.01;
     a.swing = s.swing; a.draw = s.draw; a.eat = s.eat;
+    a.pets = damp(a.pets ?? 0, s.pets ? 1 : 0, 9, dt);
     a.swingsLeft = !!s.swingsLeft; a.usesLeft = !!s.usesLeft;
     a.item = s.dead ? null : s.item;
     a.aside = (!s.dead && s.aside) || null;

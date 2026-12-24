@@ -31,6 +31,9 @@ const side = ([x, y, z]: readonly [number, number, number]) => (Math.abs(y) > Ma
 /** What a creature eats out of a hand. Keeping the button down gives one after the other. */
 const FEEDS = new Set<Deed | null>(['tame', 'soothe', 'heal', 'feed']);
 const EAT = 32, DRAW = 20, SWING = 6;
+/** Ticks for one stroke along the back of a dog or a cat, and from where its beginning the hand is on it. A click is worth two. */
+export const STROKE = 15;
+const TOUCH = 4;
 /** How fast things leave the hand, and how many ticks go by until the next one. */
 const THROWS: Record<string, readonly [speed: number, wait: number]> = { flicker_pearl: [1.5, 20], gust: [1.5, 10], snowball: [1.5, 4], harpoon: [2.5, 12] };
 /** Ticks until somebody has the breath to blow a horn again. */
@@ -76,6 +79,12 @@ export class Use {
   rest = 100;
   /** Holding up a shield. */
   guarding = 0;
+  /** Ticks spent stroking a dog or a cat, 0 = not at it; which one, until when at least, and whether it went on until this button was let go. */
+  petting = 0;
+  private friend: Mob | null = null;
+  private enough = 0;
+  private stroked = false;
+  private advised = false;
   readonly cast: Cast;
   private inHand: string | null = null;
   private inLeft: string | null = null;
@@ -117,12 +126,31 @@ export class Use {
   /** What a creature would let the player do with the thing in the hand at work. */
   private gift(m: Mob | Peer | Ride | null): Deed | null {
     const p = this.game.player, { held } = p.inv, what = held && m instanceof Mob ? m.accepts(held, p) : null;
-    return what === 'mount' || what === 'sit' ? null : what;
+    return what === 'mount' || what === 'sit' || what === 'pet' ? null : what;
   }
   /** The same for whichever hand it cares about, the right one first. */
   private treats(m: Mob | Peer | Ride | null): Deed | null { return this.gift(m) ?? this.aside(() => this.gift(m)); }
   /** Would whoever is in view eat out of the player's hand now? */
   get feeds() { return FEEDS.has(this.treats(this.mob)); }
+  /** Is there a dog or a cat in view that would let itself be stroked, or be told what to do? */
+  get tame() { const m = this.mob, p = this.game.player, what = m instanceof Mob && !this.far ? m.accepts(p.inv.held, p) : null; return what === 'pet' || what === 'sit'; }
+  /** Begins to stroke a creature that likes it. A hand that holds something leaves that to the other one, which puts away what it has for as long. */
+  private pet(m: Mob): boolean {
+    const g = this.game, p = g.player;
+    if (this.far || m.accepts(p.inv.held, p) !== 'pet') return false;
+    this.stroked = true;
+    if (this.petting && this.friend === m) { this.enough = this.petting + STROKE * 2; return true; }
+    this.friend = m; this.petting = 1; this.enough = STROKE * 2; this.left = !!p.inv.main;
+    if (!this.advised && m.belongs(p)) { this.advised = true; g.ui.say(this.touch ? 'Press the lower arrow and tap it to make it sit or follow' : 'Shift and a right click make it sit or follow'); }
+    return true;
+  }
+  /** Goes on with that while the button is down, and to the end of a stroke after that. */
+  private stroke() {
+    const g = this.game, p = g.player, m = this.friend!, b = m.body;
+    if (this.digHeld || this.digPressed || !g.mobs.list.includes(m) || m.accepts(null, p) !== 'pet' || Math.hypot(b.x - p.body.x, b.y - p.body.y, b.z - p.body.z) > 4.5 || (this.petting > this.enough && this.petting % STROKE === 1 && !this.useHeld)) { this.petting = 0; this.friend = null; return; }
+    if (this.petting % STROKE === TOUCH) g.offer(m, null);
+    this.petting++;
+  }
   /** Does something with the left hand, unless that is empty. */
   private aside<T>(act: () => T): T | null { const { inv } = this.game.player; return inv.off && inv.using(true, act); }
   /** Nobody strikes a wolf with a bone, a horse with an apple or a cat with a fish. Whichever button it was, they get it. Returns false when it is a blow after all. */
@@ -148,8 +176,9 @@ export class Use {
     this.inLeft = other;
     const idle = p.dead || g.travelling;
     this.cast.tick((key === 'rod' || other === 'rod') && !idle);
-    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.eating = this.drawing = this.guarding = 0; return; }
+    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.eating = this.drawing = this.guarding = this.petting = 0; return; }
     this.aim();
+    if (this.petting) this.stroke();
     if (this.tapped) this.tap();
     // left button
     if (this.digPressed) {
@@ -164,11 +193,12 @@ export class Use {
       if (this.eating) busy(() => this.chew());
       else if (this.guarding) this.guarding++;
       else if (this.drawing) { this.drawing++; if (this.drawing === 2) g.audio.play('draw', p.body.x, p.eyeY, p.body.z, 0.6); }
-      else if (this.usePressed || !this.again) this.interact(this.usePressed);
+      else if (this.usePressed || !(this.again || this.stroked)) { this.stroked = false; this.interact(this.usePressed); }
     } else {
       if (this.drawing) busy(() => this.loose());
       this.eating = this.drawing = this.guarding = 0;
       this.fed = null;
+      this.stroked = false;
     }
     this.digPressed = this.usePressed = false;
   }
@@ -180,7 +210,10 @@ export class Use {
     if (this.mob instanceof Ride) { const r = this.mob; if (g.hitch(r)) this.wave(); else if (!this.board(r, held) && !this.aside(() => g.hitch(r) || this.board(r, g.player.inv.off))) this.strike(r); }
     else if (this.mob) {
       const m = this.mob, armed = !!held && sturdy(item(held.key).tool);
-      if (m instanceof Mob && (g.hitch(m) || (!(armed && this.idle(m, held)) && g.offer(m, held)))) this.wave();
+      if (m !== this.friend) this.petting = 0;
+      if (m instanceof Mob && g.hitch(m)) this.wave();
+      else if (m instanceof Mob && this.pet(m)) { /* the hand is on its way */ }
+      else if (m instanceof Mob && !(armed && this.idle(m, held)) && g.offer(m, held)) this.wave();
       else if (this.aside(() => m instanceof Mob && (g.hitch(m) || (this.gift(m) !== null && g.offer(m, g.player.inv.off))))) this.wave(true);
       else if (!this.treat(m)) { if (this.far) this.wave(); else this.strike(m); }
     }
@@ -191,8 +224,8 @@ export class Use {
     }
     this.finger = null;
   }
-  /** Would it only let itself be ridden or told to sit? A finger with a weapon means something else. */
-  private idle(m: Mob, s: Stack | null) { const what = m.accepts(s, this.game.player); return what === 'mount' || what === 'sit'; }
+  /** Would it only let itself be ridden? A finger with a weapon means something else. */
+  private idle(m: Mob, s: Stack | null) { return m.accepts(s, this.game.player) === 'mount'; }
   wave(left = this.game.player.inv.lefty) { this.swing = this.swingPrev = 0.001; this.swingsLeft = left; }
 
   // ------------------------------------------------------------ fighting
@@ -277,12 +310,13 @@ export class Use {
   private interact(fresh: boolean): boolean {
     const { inv } = this.game.player, main = inv.main;
     this.again = 4;
-    this.left = false;
+    if (fresh && this.mob !== this.friend) this.petting = 0;
+    if (!this.petting) this.left = false;
     if (this.attempt(fresh)) return true;
     // whoever builds with the right hand does not want the left one to step in where a block does not fit
     if (this.eating || (this.hit && main && item(main.key).voxel !== undefined)) return false;
     const done = this.aside(() => this.attempt(fresh)) ?? false;
-    this.left = this.busy;
+    if (!this.petting) this.left = this.busy;
     return done;
   }
   /** What the hand at work does with what is in it. */
@@ -291,6 +325,7 @@ export class Use {
     if ((this.mob instanceof Ride || this.mob instanceof Mob) && fresh && g.hitch(this.mob)) { this.wave(); return true; }
     if (this.mob instanceof Ride && fresh && this.board(this.mob, held)) return true;
     if (this.mob instanceof Mob) {
+      if (fresh && !p.inv.lefty && this.pet(this.mob)) return true;
       const what = this.gift(this.mob), feeds = FEEDS.has(what) && (what !== 'feed' || fresh || this.fed === 'feed');
       if ((fresh || feeds) && g.offer(this.mob, held)) { if (feeds) { this.fed = what; this.again = 8; } this.wave(); return true; }
     }

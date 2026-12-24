@@ -19,6 +19,8 @@ export interface HandState {
   draw: number;
   /** Holds up a shield. */
   guard: boolean;
+  /** 0..1 on the way through one stroke along the back of a pet, -1 otherwise. */
+  pet: number;
   /** Out of the way, because the other hand draws a bow. */
   away: boolean;
   /** Turning speed of the view in radians per second. */
@@ -83,6 +85,7 @@ export class Hand {
   private eating = 0;
   private drawing = 0;
   private guarding = 0;
+  private petting = 0;
   /** The line of the rod is out; then it hangs from its tip, which is here in view space. */
   cast = false;
   readonly tip = new THREE.Vector3(0.3, 0.27, -1.25);
@@ -116,19 +119,22 @@ export class Hand {
     this.eating = damp(this.eating, h.eat >= 0 ? 1 : 0, 14, dt);
     this.drawing = damp(this.drawing, h.draw >= 0 ? 1 : 0, 14, dt);
     this.guarding = damp(this.guarding, h.guard ? 1 : 0, 16, dt);
-    if (side < 0 && !this.shown) return; // an empty left hand hangs down
+    this.petting = damp(this.petting, h.pet >= 0 && !this.shown ? 1 : 0, 11, dt);
+    if (side < 0 && !this.shown && this.petting < 0.01) return; // an empty left hand hangs down
+    // the palm runs from the brow over the neck to the back, comes off and goes round again
+    const P = this.petting, u = Math.max(0, h.pet), down = 0.68, on = u < down ? u / down : 1 - (u - down) / (1 - down), slide = on * on * (3 - 2 * on), off = u < down ? 0 : Math.sin((Math.PI * (u - down)) / (1 - down)), below = side < 0 ? (1 - P) * 0.6 : 0;
 
     const w = h.walked * 2.05 + (side < 0 ? Math.PI : 0), bob = h.pace, ease = 1 - (1 - this.up) ** 2, root = Math.sqrt(h.swing), sw = Math.sin(root * Math.PI), s2 = Math.sin(root * Math.PI * 2), s3 = Math.sin(h.swing * Math.PI);
     const wide = Math.min(1, aspect / 1.6), tool = !this.shown || itemModel(this.shown).pose === 'tool';
     // the whole arm turns around the elbow, below and right of the view
     pose(all,
-      (0.375 * wide + Math.sin(w) * 0.016 * bob + this.swayX * 0.045 - sw * (tool ? 0.17 : 0.10)) * (1 - this.eating * 0.62) - this.drawing * 0.20 - this.guarding * 0.25,
-      -0.262 - Math.abs(Math.cos(w)) * 0.017 * bob - (1 - ease) * 0.55 - this.swayY * 0.035 - this.bounce * 0.05 + s2 * 0.07 + this.eating * (0.06 + (h.eat > 0 ? Math.abs(Math.sin(h.eat * 26)) * 0.022 : 0)) + this.drawing * 0.16,
-      -0.74 - s3 * (tool ? 0.16 : 0.10) + this.eating * 0.12 + this.drawing * 0.10,
+      (0.375 * wide + Math.sin(w) * 0.016 * bob + this.swayX * 0.045 - sw * (tool ? 0.17 : 0.10)) * (1 - this.eating * 0.62) - this.drawing * 0.20 - this.guarding * 0.25 - P * (0.24 + slide * 0.05),
+      -0.262 - Math.abs(Math.cos(w)) * 0.017 * bob - (1 - ease) * 0.55 - this.swayY * 0.035 - this.bounce * 0.05 + s2 * 0.07 + this.eating * (0.06 + (h.eat > 0 ? Math.abs(Math.sin(h.eat * 26)) * 0.022 : 0)) + this.drawing * 0.16 - below + P * (0.13 + slide * 0.07 + off * 0.05),
+      -0.74 - s3 * (tool ? 0.16 : 0.10) + this.eating * 0.12 + this.drawing * 0.10 - P * (0.10 + slide * 0.20),
       -sw * (tool ? 0.62 : 0.35) - Math.sin(w * 2) * 0.012 * bob, this.swayX * 0.10 + sw * 0.18 + this.eating * 0.35, Math.sin(h.swing * h.swing * Math.PI) * 0.24 + this.swayX * 0.05);
 
     if (!this.shown) {
-      pose(t, 0.0, 0.0, 0, -0.98, 0.42, 0.42);
+      pose(t, 0.0, 0.0, 0, -0.98 - P * (0.42 + 0.14 * slide), 0.42 - P * 0.20, 0.42 - P * 0.30);
       arm.multiplyMatrices(all, t);
       this.limb(arm, h.light, boxes, fur, 0.98);
       return;

@@ -68,9 +68,9 @@ export interface MobSave {
   packs?: Slot[]; mail?: number;
 }
 /** What it lets somebody do. */
-export type Deed = 'shear' | 'feed' | 'heal' | 'tame' | 'soothe' | 'sit' | 'dye' | 'saddle' | 'strip' | 'mount' | 'give' | 'ask' | 'fill' | 'load' | 'open';
+export type Deed = 'shear' | 'feed' | 'heal' | 'tame' | 'soothe' | 'sit' | 'dye' | 'saddle' | 'strip' | 'mount' | 'give' | 'ask' | 'fill' | 'load' | 'open' | 'pet';
 /** What that takes: one of the held things, or a little of the tool. */
-export const costs = (d: Deed, key: string): 'one' | 'wear' | null => (d === 'sit' || d === 'mount' || d === 'ask' || d === 'fill' || d === 'open' ? null : d === 'shear' || (d === 'strip' && key) ? 'wear' : d === 'strip' ? null : 'one');
+export const costs = (d: Deed, key: string): 'one' | 'wear' | null => (d === 'sit' || d === 'mount' || d === 'ask' || d === 'fill' || d === 'open' || d === 'pet' ? null : d === 'shear' || (d === 'strip' && key) ? 'wear' : d === 'strip' ? null : 'one');
 
 /** Added to the colour of whoever sits in a bucket when it is not grown up. */
 export const YOUNG = 32;
@@ -81,6 +81,8 @@ export function filled(m: Mob, key: string): Stack | null {
 }
 
 const GROW_UP = 24000;
+/** Ticks for which a creature enjoys one stroke of a hand; the next one comes sooner than that. */
+const PETTED = 24;
 /** Those that are not alive do not grow up either. */
 export const AGELESS = 0xffff;
 /** What a blow does besides hurting: sets alight, and how much more it makes a creature leave behind. */
@@ -215,6 +217,11 @@ export class Mob {
   /** 0..1: how angry it looks, how much it sits; radians its nose points down on its way through air or water. On every screen for itself. */
   private ire = 0;
   private seated = 0;
+  /** Ticks for which it goes on enjoying a hand on its head, whose that is, and until when it has purred; 0..1: how much that shows, on every screen for itself. */
+  fondled = 0;
+  private friend: Person | null = null;
+  private hum = 0;
+  private bliss = 0;
   tilt = 0; tiltPrev = 0;
   /** Where a rope around its neck was drawn last. */
   readonly knot = new THREE.Vector3();
@@ -242,7 +249,7 @@ export class Mob {
   view(x: number, y: number, z: number) { return this.game.get(x, y, z); }
   /** Who it sounds like. Chicks peep in their own way instead of like small hens. */
   get tongue(): string { return this.kind === 'hen' ? (this.grow ? 'chick' : this.coat === COCK ? 'cock' : 'hen') : this.kind; }
-  say(what: 'idle' | 'alert' | 'hurt' | 'death' | 'howl' | 'bite') { const b = this.body; this.game.audio.voice(this.tongue, what, b.x, b.y + b.h, b.z, this.kind === 'hen' ? 1 : 1 / this.size); }
+  say(what: 'idle' | 'alert' | 'hurt' | 'death' | 'howl' | 'bite' | 'purr') { const b = this.body; this.game.audio.voice(this.tongue, what, b.x, b.y + b.h, b.z, this.kind === 'hen' ? 1 : 1 / this.size); }
   /** Health when nothing ails it. */
   get full() { const k = this.spec.sizes?.[this.coat]; return k !== undefined ? Math.max(1, Math.round(this.spec.hp * k * k)) : this.kind === 'wolf' && this.owner !== null ? 40 : this.spec.proud ? 15 + Math.round(this.kind === 'horse' || this.kind === 'mule' ? (this.gift[0] + this.gift[1]) / 34 : this.gift[1] / 17) : this.spec.hp; }
   /** Does it do what its rider wants? */
@@ -461,15 +468,31 @@ export class Mob {
     this.swell = Math.min(1, this.shaking / 8, (26 - this.shaking) / 5);
   }
   /** The head tilts, for a bone or out of curiosity, on every screen for itself. */
-  ask() { this.beg += ((this.begs ? 1 : 0) - this.beg) * 0.2; if (this.wit) { this.ire += ((this.mad ? 1 : 0) - this.ire) * 0.16; this.seated += ((this.sits || this.on ? 1 : 0) - this.seated) * 0.25; } }
+  ask() { this.beg += ((this.begs ? 1 : 0) - this.beg) * 0.2; this.bliss += ((this.fondled > 0 ? 1 : 0) - this.bliss) * 0.22; if (this.wit) { this.ire += ((this.mad ? 1 : 0) - this.ire) * 0.16; this.seated += ((this.sits || this.on ? 1 : 0) - this.seated) * 0.25; } }
 
   /** Goes wherever it wants to. */
   private roam() {
     const g = this.game, b = this.body;
     let speed = 0;
-    if (g.world.loaded(Math.floor(b.x), Math.floor(b.z))) speed = this.wit && !this.rider ? this.wit.live() : this.bears ? this.haul(this.bears) : this.spec.hostile ? this.hunt() : this.rider ? this.balk(this.rider) : this.live();
+    if (this.fondled && !this.gentle) this.fondled = 0;
+    if (g.world.loaded(Math.floor(b.x), Math.floor(b.z))) speed = this.fondled ? this.nestle() : this.wit && !this.rider ? this.wit.live() : this.bears ? this.haul(this.bears) : this.spec.hostile ? this.hunt() : this.rider ? this.balk(this.rider) : this.live();
     if (this.spec.equine && this.strike > 0) speed = 0; // on its hind legs it goes nowhere
     this.follow(speed);
+  }
+  /** Dogs and cats that have taken to people let everybody stroke them, unless they have something else on their mind. A strange cat does if somebody gets close enough. */
+  get gentle() { return (this.kind === 'wolf' ? this.owner !== null : this.kind === 'cat' || (this.kind === 'ocelot' && this.laden)) && !this.dead && !this.foe && !this.anger && !this.fear && !this.rider; }
+  /** What a hand means to it that holds nothing it wants: it is stroked, or told to sit or to follow by its human who crouches down. */
+  word(who: Person): Deed | null { return who.sneaking && this.belongs(who) ? 'sit' : this.gentle ? 'pet' : null; }
+  /** Comes up to the hand that strokes it and holds still. */
+  private nestle(): number {
+    const { friend: who, body: b } = this, d = who ? this.near(who.body) : 99;
+    this.fondled--;
+    if (!who || who.dead || d > 6) { this.fondled = 0; return 0; }
+    this.watch(who.body.x, who.eyeY, who.body.z);
+    if (d > 1.5 && !this.sits && Math.abs(who.body.y - b.y) < 1.2 && !this.game.tethers.of(this)) { if (!this.walking || (this.game.tick + this.id) % 10 === 0) this.go(who.body.x, who.body.y, who.body.z, 60); return this.spec.walk; }
+    this.halt();
+    if (!this.sits) this.face(who.body.x, who.body.z, 0.15);
+    return 0;
   }
   /** Goes after whoever its rider is after, whether it understands that or not. */
   private haul({ foe }: Mob): number {
@@ -577,7 +600,7 @@ export class Mob {
     // it sits down to wait for a word, unless there is somebody to be driven off first
     const threat = g.mobs.list.find((m) => m !== this && !m.dead && m.foe === who && m.anger > 0 && this.near(m.body) < 16);
     if (threat) { this.foe = threat; this.anger = 300; } else this.sits = true;
-    who.hear('The wolf is your ally now. With an empty hand you tell it to sit or to follow');
+    who.hear('The wolf is your ally now. Click on it to stroke it. Sneak, and a click tells it to sit or to follow');
   }
   /** Forgets whom it was after. */
   appease() { this.foe = null; this.anger = 0; this.prowling = false; this.halt(); }
@@ -864,11 +887,11 @@ export class Mob {
     if (this.kind === 'wolf') {
       if (this.owner === null) return key === 'bone' ? 'tame' : null;
       if (eats && (hurt || keen)) return hurt ? 'heal' : 'feed';
-      if (!this.belongs(who)) return null;
+      if (!this.belongs(who)) return this.word(who);
       if (key === 'wolf_coat' && !this.saddled && !this.grow) return 'saddle';
       if (key === 'plate' && this.saddled) return 'give';
       const t = tint(key);
-      return t >= 0 && t !== this.collar ? 'dye' : 'sit';
+      return t >= 0 && t !== this.collar ? 'dye' : this.word(who);
     }
     const { mount, proud } = this.spec;
     if (mount || proud) {
@@ -905,6 +928,13 @@ export class Mob {
       case 'soothe': eat(); trust(); return true;
       case 'heal': this.hp = Math.min(this.full, this.hp + (treat ? treat[0] : key.startsWith('roast_') ? 8 : 4)); eat(); if (treat && this.owner === null && !this.grow) trust(); else love(); return true;
       case 'sit': this.sits = !this.sits; this.foe = null; this.anger = 0; this.halt(); g.audio.voice(this.tongue, 'idle', b.x, b.y + b.h, b.z, 1.15 / this.size); return true;
+      case 'pet':
+        if (!this.fondled) this.halt(); // wherever it was going can wait
+        this.friend = who;
+        this.fondled = PETTED;
+        g.fx.fond(b.x, b.y + b.h, b.z);
+        if (g.tick >= this.hum) { this.hum = g.tick + (this.kind === 'wolf' ? 44 : 28); this.say('purr'); }
+        return true;
       case 'dye': this.collar = tint(key); g.audio.dig('cloth', b.x, b.y + b.h, b.z); return true;
       case 'fill': g.audio.play('scoop', b.x, b.y + b.h * 0.5, b.z, 0.6); if (key === 'water_bucket') { this.lost = true; g.fx.splash(b.x, b.y + b.h, b.z, 0.3); } return true;
       case 'give': if (key === 'plate') { if (this.mail >= MAIL) return false; this.mail = Math.min(MAIL, this.mail + MEND); g.audio.play('equip', b.x, b.y + b.h, b.z, 0.6); return true; } break;
@@ -1092,7 +1122,7 @@ export class Mob {
 
   motion(alpha: number, now: number): Motion {
     const mix = (a: number, c: number) => a + (c - a) * alpha, b = this.body;
-    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, mood: clamp(this.hp / this.full, 0, 1), fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
+    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.bliss > 0.55 || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
   }
   save(): MobSave {
     const b = this.body, tied = this.game.tethers.tied(this);

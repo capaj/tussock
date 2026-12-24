@@ -155,6 +155,7 @@ function wolf([R, T, W, D]: [V3, V3, V3, V3]): Body {
   b.put(jaw, 0, -0.012, 0.052, coat([0.040, 0.014, 0.080], 0.010, P0, W, { ...f, density: 340 })).put(jaw, 0, 0.004, 0.070, bare([0.024, 0.005, 0.070], [0.55, 0.14, 0.13], { rough: 0.25 }), undefined, 'tame');
   b.add(both((s) => ({ bone: head, at: [s * 0.030, -0.030, 0.300], skin: bare([0.008, 0.016, 0.008], [0.78, 0.74, 0.62], { rough: 0.25 }), tag: 'mad' })));
   b.add(both((s) => ({ bone: head, at: [s * 0.092, 0.080, 0.166], skin: eye(0.025) })));
+  b.add(both((s) => ({ bone: head, at: [s * 0.0925, 0.082, 0.1665], skin: bare([0.0160, 0.031, 0.0285], [T[0] * 0.62, T[1] * 0.60, T[2] * 0.58], { rough: 0.85, round: 0.012 }), tag: 'lid' }))).add(both((s) => ({ bone: head, at: [s * 0.0940, 0.070, 0.1690], tilt: [0.25, 0, 0], skin: bare([0.0165, 0.0042, 0.0265], BLACK, { rough: 0.6 }), tag: 'lid' })));
   b.add(both((s) => ({ bone: head, at: [s * 0.0935, 0.081, 0.178], skin: bare([0.016, 0.009, 0.010], [0.95, 0.34, 0.05], { glow: 3, rough: 0.2 }), tag: 'gleam' })));
   b.add(both((s) => ({ bone: head, at: [s * 0.078, 0.200, 0.030], tilt: [-0.12, s * -0.12, s * -0.12], skin: coat([0.038, 0.062, 0.017], 0.024, D, T, { ...f, density: 330, comb: [0, 0.5, 0] }) })));
   b.add(both((s) => ({ bone: head, at: [s * 0.078, 0.192, 0.047], tilt: [-0.12, s * -0.12, s * -0.12], skin: coat([0.022, 0.044, 0.006], 0.018, P0, W, { ...f, comb: [0, 0.5, 0.2] }) })));
@@ -171,9 +172,10 @@ function wolf([R, T, W, D]: [V3, V3, V3, V3]): Body {
   plate(body, 0, 0.004, 0.440, [0.105, 0.120, 0.018], 0.9, [-0.22, 0, 0]); plate(head, 0, 0.196, 0.050, [0.072, 0.014, 0.078], 1, [0.10, 0, 0]); plate(head, 0, 0.140, 0.186, [0.062, 0.040, 0.012], 0.8, [-0.5, 0, 0]);
   for (const s of [1, -1]) b.put(body, s * 0.128, -0.172, 0.140, tan([0.010, 0.158, 0.022], 0.6), [0, 0, s * -0.92], 'saddle').put(body, s * 0.264, 0.085, 0.140, forged([0.010, 0.018, 0.018], BRASS), undefined, 'saddle');
   return { ...b, knot: { bone: head, at: [0, 0.10, -0.06] }, pose: (m, set) => {
-    const sit = m.graze, up = 1 - sit, wet = m.swell, w = Math.sin(m.time * 42) * 0.30 * wet, wag = m.tame ? Math.sin(m.time * (7 + 7 * m.mood)) * (0.25 + 0.4 * m.mood) : Math.sin(m.time * 1.3 + m.seed * 8) * 0.12;
-    set(body, m.air * -0.05 - 0.66 * sit, 0, w, 0, Math.abs(Math.sin(m.stride * 5.2)) * 0.030 * m.gait * up + breath(m) - 0.155 * sit, -0.03 * sit);
-    set(head, m.headPitch + 0.60 * sit - (m.mad ? 0.05 : 0) - m.strike * 0.5, m.headYaw, m.beg * 0.42 - w * 0.6, 0, -0.05 * m.gait - (m.mad ? 0.05 : 0) + 0.02 * sit, m.strike * 0.10 - 0.02 * sit);
+    const sit = m.graze, up = 1 - sit, wet = m.swell, w = Math.sin(m.time * 42) * 0.30 * wet, joy = m.bliss ?? 0, beat = Math.sin(m.time * 17), rub = Math.sin(m.time * 4.2 + m.seed * 6), wag = (m.tame ? Math.sin(m.time * (7 + 7 * m.mood)) * (0.25 + 0.4 * m.mood) : Math.sin(m.time * 1.3 + m.seed * 8) * 0.12) * (1 - joy) + beat * 0.85 * joy;
+    // a hand on its head: it leans into that with closed eyes, and everything behind wags along
+    set(body, m.air * -0.05 - 0.66 * sit, beat * 0.055 * joy, w + rub * 0.035 * joy, 0, Math.abs(Math.sin(m.stride * 5.2)) * 0.030 * m.gait * up + breath(m) - 0.155 * sit, -0.03 * sit);
+    set(head, m.headPitch + 0.60 * sit - (m.mad ? 0.05 : 0) - m.strike * 0.5 - joy * (0.26 + 0.07 * Math.sin(m.time * 5.6)), m.headYaw * (1 - 0.4 * joy) + rub * 0.16 * joy, m.beg * 0.42 * (1 - joy) - w * 0.6 + rub * 0.24 * joy, 0, -0.05 * m.gait - (m.mad ? 0.05 : 0) + 0.02 * sit, m.strike * 0.10 - 0.02 * sit);
     set(jaw, 0.05 + (m.tame ? 0.16 + 0.05 * Math.sin(m.time * 9) : 0) * (0.35 + 0.65 * Math.min(1, m.gait + 0.4 * sit)) + (m.mad ? 0.16 : 0) + 0.7 * m.strike, 0, 0);
     if (sit <= 0.01) trot(m, legs[0]!, 5.2, 0.78, 0.42, set); else { for (const i of [0, 1]) set(legs[i]!, -0.10 * sit, 0, 0, 0, 0, -0.045 * sit); for (const i of [2, 3]) set(legs[i]!, -1.36 * sit, (i === 2 ? -0.22 : 0.22) * sit, 0, 0, -0.315 * sit, 0.02 * sit); }
     // a tame one carries its tail the higher the better it feels
@@ -274,8 +276,10 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
     if ((tag === 'saddle' && !m.saddled) || ((tag === 'tame' || tag === 'collar') && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut)) return;
     place(p, pool);
     let skin = p.skin;
-    if (tag === 'collar') skin = COLLARS[m.collar] ??= dyed(p.skin, dye(m.collar) ?? [0.6, 0.6, 0.6]);
-    if (tag === 'rug') { let of = RUGS.get(p); if (!of) RUGS.set(p, (of = [])); skin = of[m.dye] ??= woven(p.skin, dye(m.dye) ?? [0.6, 0.6, 0.6]); }
+    if (tag === 'collar' || tag === 'rug') { // each body has one of its own size
+      const hue = tag === 'rug' ? m.dye : m.collar; let of = DYED.get(p); if (!of) DYED.set(p, (of = []));
+      skin = of[hue] ??= (tag === 'rug' ? woven : dyed)(p.skin, dye(hue) ?? [0.6, 0.6, 0.6]);
+    }
     if (p.tag === 'coat' && (m.sheared || m.dye >= 0)) {
       const key = (m.sheared ? 100 : 0) + m.dye + 1, cache = (COATS[key] ??= {});
       skin = cache[i + p.bone * 64] ??= makeCoat(p.skin, m.sheared, m.dye >= 0 ? dye(m.dye) : null);
@@ -283,7 +287,7 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
     fur.add(local, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone]);
   });
 }
-const COLLARS: Skin[] = [], RUGS = new WeakMap<Piece, Skin[]>();
+const DYED = new WeakMap<Piece, Skin[]>();
 const woven = (s: Skin, c: [number, number, number]): Skin => { const { color } = tone('wool', c[0] * s.root[0], c[1] * s.root[1], c[2] * s.root[2]); return { ...s, root: color as V3, tip: color as V3 }; };
 const dyed = (s: Skin, c: [number, number, number]): Skin => { const { color } = tone('leather', c[0] * 0.9, c[1] * 0.9, c[2] * 0.9); return { ...s, root: color as V3, tip: color as V3 }; };
 const thing = new THREE.Matrix4(), shift = new THREE.Matrix4();

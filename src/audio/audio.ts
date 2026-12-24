@@ -137,7 +137,7 @@ export class Sound {
   voice(who: string, what: Mouth, x: number, y: number, z: number, pitch = 1) {
     if (!this.ready) return;
     const k = this.rng.int(0, 3);
-    this.emit(this.buffer(`${who}:${what}:${k}`, () => speak(who, what, new Rng(k * 919 + 3))), x, y, z, what === 'idle' ? 0.55 : 0.85, clamp(pitch, 0.6, 1.7) * this.vary(), this.effects, VAST[who]?.[what === 'howl' || what === 'alert' || what === 'death' ? 0 : 1] ?? (what === 'howl' ? 20 : what === 'alert' ? (who === 'cock' ? 18 : 7) : who === 'cock' || who === 'hen' || who === 'chick' ? 3 : 4));
+    this.emit(this.buffer(`${who}:${what}:${k}`, () => speak(who, what, new Rng(k * 919 + 3))), x, y, z, what === 'idle' || what === 'purr' ? 0.55 : 0.85, clamp(pitch, 0.6, 1.7) * this.vary(), this.effects, VAST[who]?.[what === 'howl' || what === 'alert' || what === 'death' ? 0 : 1] ?? (what === 'howl' ? 20 : what === 'alert' ? (who === 'cock' ? 18 : 7) : who === 'cock' || who === 'hen' || who === 'chick' ? 3 : 4));
   }
 
   // ------------------------------------------------------------ birds and insects

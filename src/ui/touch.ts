@@ -143,12 +143,12 @@ export class Pad {
     this.show();
   }
 
-  /** A finger that rests: feeds the creature below it, draws the bow, eats, or digs where it is. */
+  /** A finger that rests: feeds or strokes the creature below it, draws the bow, eats, or digs where it is. */
   private rest(f: Finger) {
     const { use: u, player: p } = this.game, { main: held, off } = p.inv;
     this.point(f);
     u.aim();
-    if (u.feeds) { f.holds = 'use'; u.useHeld = u.usePressed = true; return; }
+    if (u.feeds || u.tame) { f.holds = 'use'; u.useHeld = u.usePressed = true; return; }
     u.finger = null;
     if (held && (held.key === 'bow' || held.key === 'shield' || (off?.key === 'shield' && item(held.key).tool?.kind === 'blade') || (item(held.key).food && p.food < 20 && !p.creative))) { f.holds = 'use'; u.useHeld = u.usePressed = true; return; }
     f.holds = 'dig';

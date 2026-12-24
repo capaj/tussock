@@ -41,6 +41,8 @@ function cat(c: Tom, k = 1, wild = false): Body {
   F(head, 0, 0.001, 0.098, [0.033, 0.021, 0.018], 0.008, c.mask ? M0 : B0, c.mask ? M1 : B1, { density: 360, comb: [0, -0.2, 0] }); F(jaw, 0, -0.004, 0.026, [0.024, 0.009, 0.026], 0.006, B0, B1, { density: 360 });
   b.put(head, 0, 0.019 * k, 0.1165 * k, bare(S(0.0105, 0.007, 0.005), c.mask ? [0.10, 0.05, 0.045] : [0.62, 0.27, 0.25], { rough: 0.35 }));
   b.add(both((s) => ({ bone: head, at: S(s * 0.0365, 0.040, 0.0855), tilt: [0, s * 0.22, s * 0.14], skin: bare(S(0.0195, 0.0165, 0.008), c.eyes, { rough: 0.06, round: 0.0075 * k }) })));
+  // closed: a lid in the colour of its face, and the line where the two meet
+  b.add(both((s) => ({ bone: head, at: S(s * 0.0365, 0.040, 0.0900), tilt: [0, s * 0.22, s * 0.14], skin: bare(S(0.0208, 0.0178, 0.0085), half(c.mask ? M1 : c.tip, 0.8), { rough: 0.85, round: 0.0075 * k }), tag: 'lid' }))).add(both((s) => ({ bone: head, at: S(s * 0.0365, 0.0335, 0.0925), tilt: [0, s * 0.22, s * 0.20], skin: bare(S(0.0165, 0.0026, 0.0082), BLACK, { rough: 0.6 }), tag: 'lid' })));
   b.add(both((s) => ({ bone: head, at: S(s * 0.0365, 0.040, 0.0925), tilt: [0, s * 0.22, 0], skin: bare(S(0.0055, 0.0145, 0.0035), BLACK, { rough: 0.06 }) })));
   b.add(both((s) => ({ bone: head, at: S(s * 0.0365, 0.040, 0.0935), skin: bare(S(0.014, 0.012, 0.004), c.eyes, { glow: 1.6, rough: 0.2 }), tag: 'gleam' })));
   b.fine(() => { for (const s of [1, -1]) for (const r of [-0.16, 0.02, 0.20]) b.put(head, s * 0.066 * k, (0.003 - r * 0.02) * k, 0.104 * k, bare(S(0.040, 0.0009, 0.0009), [0.85, 0.83, 0.78], { rough: 0.5 }), [0, s * 0.35, s * r]); });
@@ -72,12 +74,14 @@ function cat(c: Tom, k = 1, wild = false): Body {
       set(legs[0]![1], 1.9 * lick * (0.92 + 0.08 * Math.sin(m.time * 11)), 0, 0);
       for (const i of [2, 3]) { set(legs[i]![0], -1.36 * sit, (i === 2 ? 0.20 : -0.20) * sit, 0, 0, -(0.122 + up) * k * sit, 0.012 * k * sit); set(legs[i]![1], 1.36 * sit, 0, 0); }
     }
-    set(neck, 0.10 * m.graze * on * 7 + 0.42 * T - 0.35 * m.ire * on + 0.25 * lick - 0.15 * run, m.headYaw * 0.35, 0, 0, -0.02 * k * m.ire * on);
-    set(head, m.headPitch + 0.60 * T + 0.30 * m.ire * on + 0.35 * m.graze * on + lick * (0.45 + 0.20 * Math.sin(m.time * 11)) + 0.10 * run - swing(m.strike) * 0.35, m.headYaw * 0.65, 0.22 * m.beg);
+    // under a hand it pushes its head up with closed eyes, now with this cheek and now with that one
+    const joy = m.bliss ?? 0, rub = Math.sin(m.time * 3.6 + m.seed * 6);
+    set(neck, -0.16 * joy + 0.10 * m.graze * on * 7 + 0.42 * T - 0.35 * m.ire * on + 0.25 * lick - 0.15 * run, m.headYaw * 0.35 + rub * 0.14 * joy, 0, 0, -0.02 * k * m.ire * on);
+    set(head, m.headPitch + 0.60 * T + 0.30 * m.ire * on + 0.35 * m.graze * on + lick * (0.45 + 0.20 * Math.sin(m.time * 11)) + 0.10 * run - swing(m.strike) * 0.35 - joy * (0.22 + 0.10 * Math.sin(m.time * 5.0)), m.headYaw * 0.65 * (1 - 0.5 * joy) + rub * 0.16 * joy, 0.22 * m.beg * (1 - joy) + rub * 0.34 * joy);
     set(jaw, 0.55 * swing(m.strike) + 0.12 * m.graze * (0.5 + 0.5 * Math.sin(m.time * 12)), 0, 0);
     ears.forEach((e, i) => set(e, -0.10 - 0.55 * m.ire * (m.mad ? 1 : 0.3) + twitch(m, i) * 0.4, (i ? 1 : -1) * 0.12, (i ? 1 : -1) * (0.10 + 0.55 * (m.mad ? m.ire : 0))));
     // a tame one greets with its tail straight up; a wild one lets it hang and swings the end of it
-    const idle = Math.sin(m.time * 1.5 + m.seed * 9), proud = (m.tame ? 1.18 : -0.55 + 0.35 * run) * on, whip = m.ire * Math.sin(m.time * 7) * 0.35;
+    const idle = Math.sin(m.time * 1.5 + m.seed * 9), proud = (m.tame ? 1.18 : -0.55 + 0.35 * run + 1.6 * joy) * on + 0.05 * Math.sin(m.time * 26) * joy * on, whip = m.ire * Math.sin(m.time * 7) * 0.35;
     set(tail[0]!, proud + T - 0.10 * sit, 1.15 * sit + (idle * 0.16 + whip * 0.5) * on, 0); set(tail[1]!, (m.tame ? 0.10 : 0.42) * on, 0.95 * sit + (idle * 0.22 + whip) * on, 0); set(tail[2]!, (m.tame ? -0.55 + 0.2 * idle : 0.35) * on, 0.90 * sit + idle * 0.25 + whip, 0.25 * idle * sit);
   } };
 }

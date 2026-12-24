@@ -49,10 +49,10 @@ const sent = <T>(put: (p: Pen, s: T) => void, get: (e: Eye) => T, s: T): T => { 
 const THINGS = [...ITEMS.keys()], part = () => (rng.chance(0.3) ? 0 : rng.chance(0.3) ? 1 : rng.next()), odd = () => rng.chance(0.25);
 const state = (kind: MobKey, coat: number, young: boolean, o: Partial<MobState> = {}): MobState => heard({
   id: 7, kind, x: 0.5, y: 11, z: 6.5, vy: 0, yaw: 0.4, headYaw: 0, headPitch: 0, stride: 0, gait: 0, graze: 0, strike: 0, swell: 0, grow: young ? 9000 : 0, dye: 255, seed: 0.3, gone: 0,
-  dead: false, hurt: false, sheared: false, keen: true, aloft: false, burning: false, saddled: false, sits: false, begs: false, mad: false, laden: false, packed: false, coat, collar: 1, rider: 0, owner: 0, life: 1, gift: [128, 128], aim: 0, held: null, ...o });
+  dead: false, hurt: false, sheared: false, keen: true, aloft: false, burning: false, saddled: false, sits: false, begs: false, mad: false, laden: false, packed: false, petted: false, coat, collar: 1, rider: 0, owner: 0, life: 1, gift: [128, 128], aim: 0, held: null, ...o });
 const anything = (kind: MobKey, coat: number, young: boolean): MobState => state(kind, coat, young, {
   x: 0.5 + rng.range(-0.3, 0.3), y: 11 + (odd() ? rng.range(0, 2) : 0), z: 6.5 + rng.range(-0.3, 0.3), vy: odd() ? rng.range(-1.5, 1) : 0, yaw: rng.range(-3.1, 3.1), headYaw: rng.range(-1.2, 1.2), headPitch: rng.range(-1.2, 1.2), stride: rng.range(0, 400), gait: part(), graze: part(), strike: part(), swell: part(),
-  dye: odd() ? rng.int(0, 15) : 255, seed: rng.next(), hurt: odd(), sheared: odd(), keen: odd(), aloft: odd(), burning: odd(), saddled: odd(), sits: odd(), begs: odd(), mad: odd(), laden: odd(), packed: odd(), collar: rng.int(0, 15), rider: odd() ? 1 : 0, owner: odd() ? 1 : odd() ? ABSENT : 0, aim: odd() ? 1 : 0, held: odd() ? rng.pick(THINGS) : null });
+  dye: odd() ? rng.int(0, 15) : 255, seed: rng.next(), hurt: odd(), sheared: odd(), keen: odd(), aloft: odd(), burning: odd(), saddled: odd(), sits: odd(), begs: odd(), mad: odd(), laden: odd(), packed: odd(), petted: odd(), collar: rng.int(0, 15), rider: odd() ? 1 : 0, owner: odd() ? 1 : odd() ? ABSENT : 0, aim: odd() ? 1 : 0, held: odd() ? rng.pick(THINGS) : null });
 
 /** Somebody's computer in a game of several, with nothing but one creature in its world. */
 function theirs() {
@@ -86,10 +86,10 @@ describe('every creature can be seen', () => {
 /** Somebody else in the same world. */
 const person = (o: Partial<PersonState> = {}): PersonState => sent(putPerson, getPerson, {
   id: 2, x: 0.5, y: 11, z: 4.5, vy: 0, yaw: 0.3, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false,
-  sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
+  sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
 const anybody = (o: Partial<PersonState>) => person({
   x: 0.5 + rng.range(-0.3, 0.3), vy: odd() ? rng.range(-1, 1) : 0, yaw: rng.range(-3.1, 3.1), pitch: rng.range(-1.5, 1.5), walked: rng.range(0, 900), pace: part(), eye: odd() ? 1.27 : 1.62, swing: part(), draw: odd() ? rng.next() : -1, eat: odd() ? rng.next() : -1, sneaking: odd(), flying: odd(), grounded: odd(), climbing: odd(), swimming: odd(),
-  dead: odd(), hurt: odd(), sprinting: odd(), burning: odd(), runed: odd(), runedLeft: odd(), swingsLeft: odd(), usesLeft: odd(), ...o });
+  dead: odd(), hurt: odd(), sprinting: odd(), burning: odd(), runed: odd(), runedLeft: odd(), swingsLeft: odd(), usesLeft: odd(), pets: odd(), ...o });
 /** Everybody but the player, on the screen of the player. */
 function others(herd: Mob[] = []) {
   const all = new Peers(), screen = new Screen(), { world } = new Play(10);
