@@ -107,6 +107,8 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .slot .n, .ware .n { position: absolute; right: .3em; bottom: .08em; font: 700 .92em/1.2 var(--sans); font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 0 2px 4px #000; }
 .slot .wear { position: absolute; left: 12%; right: 12%; bottom: 8%; height: .2em; border-radius: 1em; background: rgba(0, 0, 0, .7); overflow: hidden; }
 .slot .wear b { display: block; height: 100%; border-radius: 1em; }
+.slot .hues { position: absolute; left: .3em; top: .3em; display: flex; gap: .12em; }
+.slot .hues b { width: .5em; height: .5em; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .65), 0 0 .35em rgba(255, 246, 220, .5); }
 .hot .slot { transition: transform .12s, background .12s; }
 .hot .slot.on { transform: translateY(-.36em) scale(1.09); background: rgba(38, 42, 30, .74); box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .42), 0 .3em .8em rgba(0, 0, 0, .45); z-index: 1; }
 .hot .slot.on::after { content: ""; position: absolute; left: 28%; right: 28%; bottom: -.42em; height: .17em; border-radius: 1em; background: var(--copper); }

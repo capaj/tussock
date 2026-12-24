@@ -31,7 +31,7 @@ import { Fitting } from './fitting.ts';
 import type { Stack } from './inventory.ts';
 import { GLOW, ITEMS, hatches } from './items.ts';
 import { HIP, type Cell } from './furnish.ts';
-import { ease, fluidLevel, free, type Mover } from './physics.ts';
+import { LYING, ease, fluidLevel, free, type Mover } from './physics.ts';
 import { drawRopes } from './ropes.ts';
 import { runic } from './runes.ts';
 import { Player, noInput, type Input, type Mode, type PlayerSave } from './player.ts';
@@ -101,8 +101,9 @@ export class Game extends Stage {
   private readonly bodyLight: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
   /** The player seen through their own eyes (0), from behind (1) or from the front (2). */
   angle = 0;
-  /** How far the camera has drawn back. */
+  /** How far the camera has drawn back, and 0..1 how far it has risen above somebody on wings. */
   private back = 0;
+  private above = 0;
   /** Where the boat or cart pointed when the last picture was drawn. */
   private bearing: { of: Ride; yaw: number } | null = null;
   /** What is written on signs and lies over campfires. */
@@ -150,6 +151,8 @@ export class Game extends Stage {
     if (!link) world.onTorn = (x, y, z, side, v) => this.torn(x, y, z, side, v);
     world.onChunk = (c) => { this.mobs.arrive(c); if (!link) this.sim.arrive(c); };
     engine.view.onDrop = (c) => this.mobs.leave(c);
+    // fireworks are heard from far off, muffled and only after they have been seen
+    engine.fx.loud = (name, x, y, z, vol, rate, after) => { const c = engine.cam.pos, far = Math.hypot(x - c.x, y - c.y, z - c.z); audio.play(far > 16 ? `${name}Far` : name, x, y, z, vol, rate, after + (far > 10 ? far / 40 : 0)); };
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc, engine.fx, audio); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
@@ -210,6 +213,7 @@ export class Game extends Stage {
     p.yaw = t.yaw;
     p.pitch = 0;
     p.flying = t.flying && p.creative;
+    p.gliding = false;
     this.arriving = true;
     this.engine.post.cut();
   }
@@ -279,6 +283,7 @@ export class Game extends Stage {
     }
     const w0 = p.walked;
     p.tick(this.asleep || p.dead || this.trip ? noInput() : this.input);
+    this.input.leap = false;
     this.stats.walked += p.walked - w0;
     this.use.tick();
     if (!link) { this.mobs.tick(); this.things.tick(); this.sim.tick(); this.tethers.tick(); }
@@ -286,8 +291,12 @@ export class Game extends Stage {
     this.rides.tick();
     this.rides.hum((name, x, y, z, vol) => this.sound.play(name, x, y, z, vol));
     this.wetness();
-    for (const s of this.things.shots) if (s.fire && !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40) this.engine.fx.embers(s.x, s.y, s.z, 2);
+    for (const s of this.things.shots) if (s.fire && !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40) this.engine.fx.embers(s.x, s.y, s.z, 2); else if (s.kind === 'rocket') this.engine.fx.wake(s.x, s.y, s.z, s.vx, s.vy, s.vz);
+    if (p.gliding) for (const _ of p.boosts) this.pulled(p.body, p.yaw);
+    if (link) for (const q of link.peers.all.values()) if (q.now.boosting && q.at.away < 250) this.pulled(q.body, q.now.yaw);
   }
+  /** Sparks from the rocket in the hand of somebody on wings. */
+  private pulled(b: Mover, yaw: number) { const a = yaw - 1.4, vx = b.x - b.px, vy = b.y - b.py, vz = b.z - b.pz; this.engine.fx.wake(b.x - Math.sin(a) * 0.5, b.y + 0.25, b.z - Math.cos(a) * 0.5, vx, vy, vz); }
 
   private wetness() {
     const b = this.player.body, wet = b.wet > 0.3;
@@ -313,6 +322,7 @@ export class Game extends Stage {
     if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list, this.get, (c, t) => this.parlour.rocks(c, t)); peers.shine(now, eye, this.fx.brands); }
     this.blaze(now);
     this.parlour.shine(now, this.engine.cam.pos);
+    this.engine.fx.shine(this.engine.cam.pos);
     this.engine.sky.setTime(this.moment ?? this.day);
     this.engine.render(this.still && !this.camera ? 0 : dt, now);
   }
@@ -404,11 +414,12 @@ export class Game extends Stage {
     const s = this.use, wet = b.wet > 0.7 && !b.onGround && !p.flying, { model } = this;
     if (model) { model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
       x, y: chair ? chair.y - HIP + slip.y : y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye: chair ? 1.62 : eye,
-      swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
+      swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, gliding: p.gliding, boosting: p.boosts.length > 0, prone: !p.gliding && b.h === LYING, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
       swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : -1, pets: s.petting > 0,
     }, this.embodied);
     if (!model && this.outside) this.stepBack(dt, x, y + eye, z);
-    const kick = (p.sprinting ? 1.12 : 1) * (p.flying && p.sprinting ? 1.05 : p.flying ? 1.02 : 1) * (this.use.drawing ? 1 - 0.16 * this.use.pull : 1) * (p.headUnder ? 0.92 : 1);
+    // whoever flies fast sees a little more to the sides, which makes speed out of what passes by
+    const kick = (p.gliding ? 1 + 0.08 * smoothstep(0.6, 1.7, Math.hypot(b.vx, b.vy, b.vz)) : p.sprinting ? 1.12 : 1) * (p.flying && p.sprinting ? 1.05 : p.flying ? 1.02 : 1) * (this.use.drawing ? 1 - 0.16 * this.use.pull : 1) * (p.headUnder ? 0.92 : 1);
     this.kick = damp(this.kick, kick, 11, dt);
     cam.fov = 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * this.kick) * (180 / Math.PI);
     model?.shoot(cam, now, dt);
@@ -456,7 +467,7 @@ export class Game extends Stage {
       h.away = !busy && s.drawing > 0;
       h.turnX = (p.yaw - this.yawLast) / k;
       h.turnY = (p.pitch - this.pitchLast) / k;
-      h.lift = b.onGround || p.flying ? 0 : b.vy;
+      h.lift = b.onGround || p.flying || p.gliding ? 0 : b.vy;
     });
     this.yawLast = p.yaw;
     this.pitchLast = p.pitch;
@@ -489,10 +500,14 @@ export class Game extends Stage {
   /** Pulls the camera away from the head as far as the surroundings allow. */
   private stepBack(dt: number, x: number, y: number, z: number) {
     const p = this.player, cam = this.engine.cam, s = this.angle === 1 ? -1 : 1, [dx, dy, dz] = p.look();
+    // whoever lies in the air is seen from a little above, or there would be nothing of them but their soles
+    this.above = damp(this.above, p.gliding ? 1 : 0, 3, dt);
+    const up = this.above * 1.7, far = 4 + this.above * 0.8, ux = Math.sin(p.yaw) * Math.sin(p.pitch) * up, uy = Math.cos(p.pitch) * up, uz = Math.cos(p.yaw) * Math.sin(p.pitch) * up;
+    const at = (r: number): [number, number, number] => { const k = Math.min(1, r / 2.5); return [x + dx * s * r + ux * k, y + dy * s * r + uy * k, z + dz * s * r + uz * k]; };
     let reach = 0;
-    while (reach < 4 && free(this.get, x + dx * s * (reach + 0.1), y + dy * s * (reach + 0.1) - 0.15, z + dz * s * (reach + 0.1), 0.3, 0.3)) reach += 0.1;
+    while (reach < far) { const [X, Y, Z] = at(reach + 0.1); if (!free(this.get, X, Y - 0.15, Z, 0.3, 0.3)) break; reach += 0.1; }
     this.back = reach < this.back ? reach : damp(this.back, reach, 12, dt);
-    cam.pos.set(x + dx * s * this.back, y + dy * s * this.back, z + dz * s * this.back);
+    cam.pos.set(...at(this.back));
     cam.yaw = p.yaw + (s > 0 ? Math.PI : 0);
     cam.pitch = -p.pitch * s;
     cam.roll = 0;
@@ -691,6 +706,12 @@ export class Game extends Stage {
 
   override explode(x: number, y: number, z: number, power: number, cause: string) { super.explode(x, y, z, power, cause); this.shake(x, z); }
   override burst(...how: Parameters<Stage['burst']>) { super.burst(...how); this.shake(how[0], how[2]); }
+  /** Whom the stars of a rocket hurt that has pulled somebody along is for the server to say, and it shows them to everybody. */
+  override salute(...how: Parameters<Stage['salute']>) {
+    if (!this.link) { super.salute(...how); return; }
+    const [x, y, z, fire, v] = how;
+    this.link.send(['salute', [x, y, z], [...v], fire]);
+  }
   /** A blast makes the view tremble. */
   shake(x: number, z: number) { const b = this.player.body; this.quake = Math.max(this.quake, clamp(1.6 - Math.hypot(b.x - x, b.z - z) / 18, 0, 1.4)); }
 
@@ -702,6 +723,7 @@ export class Game extends Stage {
     if (!this.isNight) { this.ui.say('You will wake up here. Sleep comes after sunset'); return; }
     if (this.mobs.list.some((m) => (m.spec.hostile || m.prowls || (m.mad && m.foe === p)) && !m.dead && Math.hypot(m.body.x - x, m.body.z - z) < 8 && Math.abs(m.body.y - y) < 5)) { this.ui.say('Something is prowling too close to sleep'); return; }
     this.asleep = 1;
+    p.gliding = false;
     p.body.put(x + 0.5, y + 0.57, z + 0.5);
     p.yaw = Math.atan2(fx, fz);
   }

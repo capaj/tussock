@@ -136,7 +136,7 @@ function cartBoxes(load: 'crate' | 'kiln' | 'hopper' | 'keg' | null, lit: boolea
   ];
   for (const s of [1, -1]) for (const z of [-6, 6]) { const w = (a: number): ItemBox => box([s * 5.3 - 0.75, 0.2, z - 2.2], [s * 5.3 + 0.75, 4.6, z + 2.2], dark, [a, 0, 0]); out.push(w(0), w(0.785), box([s * 5.9 - 0.8, 1.5, z - 0.9], [s * 5.9 + 0.8, 3.3, z + 0.9], copper)); }
   for (const s of [1, -1]) for (const z of [-7.4, 0, 7.4]) out.push(box([s * 8 - 0.5, 5.6, z - 0.7], [s * 8 + 0.5, 12.4, z + 0.7], dark));
-  if (load) { const id = load === 'crate' ? B.CRATE : load === 'kiln' ? B.KILN : load === 'keg' ? B.BLAST_KEG : B.HOPPER, k = load === 'hopper' ? 0.8 : 0.78, y = load === 'hopper' ? 5.6 : 5.5; for (const b of voxelBoxes(B.voxel(id, load === 'kiln' && lit ? B.KILN_LIT_STATE : load === 'hopper' ? 3 : 0))) out.push({ ...b, from: [(b.from[0] - 8) * k, b.from[1] * k + y, (b.from[2] - 8) * k], to: [(b.to[0] - 8) * k, b.to[1] * k + y, (b.to[2] - 8) * k] }); }
+  if (load) { const id = load === 'crate' ? B.CRATE : load === 'kiln' ? B.KILN : load === 'keg' ? B.BLAST_KEG : B.HOPPER, k = load === 'hopper' ? 0.8 : 0.78, y = load === 'hopper' ? 5.6 : 5.5; out.push(...mini(voxelBoxes(B.voxel(id, load === 'kiln' && lit ? B.KILN_LIT_STATE : load === 'hopper' ? 3 : 0)), k, [-8 * k, y, -8 * k])); }
   return out;
 }
 export interface RideModel { body: ItemBox[]; oar?: ItemBox[] }
@@ -175,7 +175,7 @@ const brewBoxes = (b: Brew): ItemBox[] => {
 /** The same, small enough for a slot. */
 const packed = (kind: string): ItemBox[] => {
   const m = rideModel(kind, false), k = m.oar ? 0.5 : 0.68, y = m.oar ? 4.6 : 2.4;
-  return m.body.map((b) => ({ ...b, scale: (b.scale ?? 1) / k, from: [8 + b.from[0] * k, y + b.from[1] * k, 8 + b.from[2] * k], to: [8 + b.to[0] * k, y + b.to[1] * k, 8 + b.to[2] * k] }));
+  return mini(m.body, k, [8, y, 8]);
 };
 
 const special: Record<string, () => ItemBox[]> = {
@@ -208,7 +208,7 @@ const special: Record<string, () => ItemBox[]> = {
   hide: () => { const h = tone('leather', 0.36, 0.17, 0.07); return [box([4, 2, 7.2], [12, 14, 8.8], h), box([1.6, 9.6, 7.3], [4.6, 13.4, 8.7], h, [0, 0, 0.3]), box([11.4, 9.6, 7.3], [14.4, 13.4, 8.7], h, [0, 0, -0.3]), box([2.2, 2.4, 7.3], [4.8, 6, 8.7], h, [0, 0, -0.3]), box([11.2, 2.4, 7.3], [13.8, 6, 8.7], h, [0, 0, 0.3])]; },
   bone: () => [box([7, 3, 7], [9, 13, 9], cream), box([5.6, 12, 6.9], [8, 14.8, 9.1], cream), box([8, 12, 6.9], [10.4, 14.8, 9.1], cream), box([5.6, 1.2, 6.9], [8, 4, 9.1], cream), box([8, 1.2, 6.9], [10.4, 4, 9.1], cream)],
   bone_meal: () => [box([4, 3, 4], [12, 6, 12], cream), box([5.4, 5.8, 5.4], [10.8, 8.4, 10.8], cream), box([6.8, 8.2, 6.8], [9.4, 10, 9.4], cream)],
-  spore_dust: () => { const s = tone('sand', 0.52, 0.3, 0.1); return [box([4, 3, 4], [12, 5.4, 12], s), box([5.2, 5.2, 5.4], [10.6, 7.8, 10.8], s), box([7, 7.6, 6.6], [9.4, 9.6, 9.2], s)]; },
+  spore_dust: () => { const s = tone('sand', 0.17, 0.17, 0.18); return [box([4, 3, 4], [12, 5.4, 12], s), box([5.2, 5.2, 5.4], [10.6, 7.8, 10.8], s), box([7, 7.6, 6.6], [9.4, 9.6, 9.2], s)]; },
   wheat: () => { const s = tone('thatch', 0.72, 0.5, 0.16); return [...Array.from({ length: 7 }, (_, i) => { const a = (i - 3) * 0.13; return box([8 + (i - 3) * 0.95 - 0.35, 1, 7.4 + (i % 2) * 0.7], [8 + (i - 3) * 0.95 + 0.35, 11, 8.1 + (i % 2) * 0.7], s, [0, 0, -a]); }), ...Array.from({ length: 7 }, (_, i) => { const a = (i - 3) * 0.13; return box([8 + (i - 3) * 1.65 - 0.9, 10, 7.1 + (i % 2) * 0.7], [8 + (i - 3) * 1.65 + 0.9, 15, 8.7 + (i % 2) * 0.7], { ...s, scale: 3 }, [0, 0, -a]); }), box([4.8, 4.4, 6.8], [11.2, 5.8, 9.4], leather)]; },
   bowl: () => [box([4, 4, 4], [12, 5.4, 12], wood), box([2.8, 5, 2.8], [4.4, 9, 13.2], wood), box([11.6, 5, 2.8], [13.2, 9, 13.2], wood), box([4.4, 5, 2.8], [11.6, 9, 4.4], wood), box([4.4, 5, 11.6], [11.6, 9, 13.2], wood)],
   stew: () => [...special.bowl!(), box([4.4, 5.4, 4.4], [11.6, 8, 11.6], tone('clay', 0.34, 0.17, 0.06)), box([5.4, 7.8, 6], [7.6, 9, 8.2], tone('plaster', 0.6, 0.42, 0.24)), box([8.4, 7.8, 8], [10.4, 9, 10], tone('plaster', 0.6, 0.42, 0.24)), box([8.8, 7.8, 5.4], [10, 8.6, 6.6], leafy())],
@@ -310,6 +310,26 @@ const caught = (back: V3, belly: V3, fin: V3, wide = 1.3, stripe?: V3): ItemBox[
   ] as [V3, V3, Look][]).map(([a, c, look]) => box(a, c, look, [0, 0, 0]))];
 };
 Object.assign(special, {
+  // a pair of wings hung up by the shoulders: skin between long fingers, like the dragon's own
+  elytra: () => {
+    const skin = tone('leather', 0.40, 0.13, 0.21), deep = tone('leather', 0.29, 0.085, 0.15), rib = tone('slate', 0.075, 0.045, 0.08), claw = plain(0.62, 0.52, 0.42);
+    return [1, -1].flatMap((s) => {
+      const at = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Look, turn = 0) => box([8 + Math.min(s * x0, s * x1), y0, z0], [8 + Math.max(s * x0, s * x1), y1, z1], look, [0, 0, s * turn]);
+      return [
+        at(0.4, 3.6, 7.6, 2.8, 14, 8.1, skin, 0.02), at(2.4, 1.8, 7.7, 4.9, 13.8, 8.2, deep, 0.05), at(4.3, 2.8, 7.6, 7, 13, 8.1, skin, 0.09), at(6.2, 5.4, 7.7, 7.9, 12, 8.2, deep, 0.13),
+        at(0.2, 13.2, 7.2, 4.4, 14.8, 8.8, rib, 0.10), at(3.9, 12.6, 7.3, 7.6, 14, 8.7, rib, -0.30), at(2.2, 1, 7.4, 2.8, 13.8, 8.4, rib, 0.03), at(4.5, 0.4, 7.4, 5.1, 13.6, 8.4, rib, 0.07), at(7.1, 2.4, 7.4, 7.8, 12.8, 8.4, rib, 0.11), at(6.7, 13, 7.5, 7.7, 15.2, 8.5, claw, -0.35),
+      ];
+    });
+  },
+  // red paper with white bands around a charge, on a stick
+  rocket: () => {
+    const red = plain(0.60, 0.035, 0.022), white = plain(0.86, 0.83, 0.74), blue = plain(0.05, 0.09, 0.30), tube = (r: number, y0: number, y1: number, look: Look) => [0, 0.524, 1.047].map((a) => box([8 - r, y0, 8 - r], [8 + r, y1, 8 + r], look, [0, a, 0]));
+    return [
+      box([7.55, -3.4, 9.6], [8.45, 8.6, 10.5], wood), ...tube(1.85, 3.6, 11.2, red), ...tube(1.95, 4.6, 5.8, white), ...tube(1.95, 8.8, 10, white), box([6.6, 6.7, 9], [9.4, 7.5, 10.8], cream),
+      ...tube(2.1, 11, 11.7, blue), ...tube(1.6, 11.6, 12.8, blue), ...tube(1.05, 12.7, 13.9, blue), ...tube(0.5, 13.8, 15, white), box([7.75, 1.9, 7.75], [8.25, 3.9, 8.25], cream, [0.25, 0, 0.2]),
+    ];
+  },
+  star: () => { const c = tone('basalt', 0.17, 0.165, 0.18), s = { ...tone('thatch', 0.6, 0.46, 0.25), scale: 3 }; return [...ball(8, 7.4, 8, 4.4, 4.4, c), box([7.5, 2.7, 3.3], [8.5, 12.1, 12.7], s), box([3.3, 2.7, 7.5], [12.7, 12.1, 8.5], s), box([4.6, 2.8, 4.6], [11.4, 12, 11.4], c, [0, 0.4, 0]), box([7.6, 11.8, 7.6], [8.4, 14.8, 8.4], cream, [0.2, 0, -0.35])]; },
   rotten_meat: () => [...chop([0.4, 0.15, 0.08], [0.34, 0.3, 0.13], false), box([5.2, 8.6, 9.5], [7.2, 10.2, 10.1], plain(0.2, 0.26, 0.08)), box([8.6, 6.4, 9.5], [10.6, 7.6, 10.1], plain(0.2, 0.26, 0.08)), box([8.2, 9.4, 9.6], [9.4, 10.4, 10], dark), box([1.6, 4.2, 7.3], [4.4, 5.8, 8.7], cream, [0, 0, 0.6])],
   spider_eye: () => [...ball(8, 8, 8, 4.8, 4.8, glassy(0.42, 0.012, 0.02)), box([5.9, 6, 12.2], [10.1, 10.2, 13], glassy(0.7, 0.04, 0.02, { glow: 2 })), box([6.9, 6.6, 12.8], [9.1, 9.6, 13.3], dark), box([9.2, 9.2, 13], [10.2, 10.2, 13.5], plain(0.95, 0.9, 0.9)), ...[[3.4, 4.4, 0.5], [5.4, 2.4, 0.2], [2.4, 7, 0.9]].map(([x, y, a]) => box([x! - 0.5, y! - 2.6, 5], [x! + 0.5, y! + 1.4, 6], plain(0.3, 0.04, 0.05), [0, 0, a!]))],
   reef_fish: () => { const o = tone('clay', 0.88, 0.28, 0.03), w = tone('clay', 0.85, 0.83, 0.78), d = tone('clay', 0.05, 0.05, 0.07); return [box([3, 5, 6.8], [12, 10.8, 9.2], o), box([4, 4, 7], [10.6, 11.8, 9], o), box([1.6, 6, 7], [3.4, 9.6, 9], o), box([4.8, 3.9, 6.6], [6.2, 11.9, 9.4], w), box([8.6, 3.9, 6.6], [9.9, 11.9, 9.4], w), box([4.4, 4, 6.7], [4.8, 11.8, 9.3], d), box([9.9, 4, 6.7], [10.3, 11.8, 9.3], d), box([12, 6.4, 7.2], [13.4, 9.4, 8.8], w), box([13, 4.6, 7.5], [15.4, 11, 8.5], o), box([5.4, 11.6, 7.6], [10.4, 13.6, 8.4], o, [0, 0, -0.15]), box([6, 2.2, 7.6], [8.6, 4.2, 8.4], o, [0, 0, 0.3]), box([2.6, 7.9, 9], [3.8, 9.1, 9.5], dark)]; },
@@ -415,7 +435,7 @@ function build(key: string): ItemModel {
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
-  if (make) return { boxes: make(), pose: key === 'glass' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
+  if (make) return { boxes: make(), pose: key === 'glass' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
   if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool' }; }
   if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }

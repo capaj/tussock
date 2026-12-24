@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/math.ts';
 import type { Piece } from '../src/entity/body.ts';
-import { FLAP_L, FLAP_R, HEAD, LEG_L, LEG_R, SKIRT, TAIL, dressed } from '../src/entity/clothes.ts';
+import { CLOAK, FAN, FLAP_L, FLAP_R, HEAD, HIPS, LEG_L, LEG_R, RIBS, SKIRT, TAIL, TRAIN, WING, dressed } from '../src/entity/clothes.ts';
+import { Figure, type Stance } from '../src/entity/figure.ts';
 import { AVATARS, BEARDS, CHOICES, EXTRAS, FRAMES, HAIRS, HATS, WEARS, bit, pack, same, stranger, surprise, unpack, type Look } from '../src/entity/look.ts';
 import { Wanderer, still, type Act } from '../src/entity/wanderer.ts';
-import { ARMOR_KEYS, ITEMS } from '../src/game/items.ts';
+import { ARMOR_KEYS, ITEMS, WINGS } from '../src/game/items.ts';
 import { loadSettings, lookOf, wear } from '../src/game/settings.ts';
 import type { FurRenderer, PartLight, Skin } from '../src/render/fur.ts';
 import { Movers } from '../src/render/movers.ts';
@@ -158,5 +159,104 @@ describe('clothes', () => {
     expect(new Set(blinks)).toEqual(new Set([0, 2]));
     const share = blinks.filter(Boolean).length / blinks.length;
     expect(share).toBeGreaterThan(0.01); expect(share).toBeLessThan(0.12);
+  });
+});
+
+describe('wings on somebody', () => {
+  const WORN = [null, WINGS, null, null], soar = (o: Partial<Act> = {}): Partial<Act> => ({ tipped: 1, tip: Math.PI / 2, open: 1, flex: 0.12, speed: 1.2, headPitch: -0.9, ...o });
+  const wide = (b: THREE.Box3) => b.max.x - b.min.x, isWing = (p: Piece) => p.bone >= FAN;
+  /** Only what belongs to the wings. */
+  const wings = (d: ReturnType<typeof draw>) => { const box = new THREE.Box3(), v = new THREE.Vector3(); for (const { p, m, s } of d.parts) if (isWing(p)) for (let i = 0; i < 8; i++) box.expandByPoint(v.set(i & 1 ? s.half[0] : -s.half[0], i & 2 ? s.half[1] : -s.half[1], i & 4 ? s.half[2] : -s.half[2]).applyMatrix4(m)); return box; };
+  it('hang down the back on the ground, where they neither drag nor stick out far', () => {
+    for (const frame of [0, 1]) for (const act of [{}, { pace: 1, speed: 0.28, walked: 0.6 }, { pace: 1, speed: 0.28, walked: 1.8 }, { sneak: 1 }] as Partial<Act>[]) {
+      const b = wings(draw(like({ frame }), act, WORN)), what = `${FRAMES[frame]} ${JSON.stringify(act)}`;
+      expect(b.min.y, what).toBeGreaterThan(-0.02);
+      expect(b.max.y, what).toBeLessThan(1.6);
+      expect(wide(b), what).toBeLessThan(1.65);
+      expect((b.min.z + b.max.z) / 2, what).toBeLessThan(-0.15);
+    }
+  });
+  it('span more than two metres in the air, above somebody who lies on their belly', () => {
+    for (const frame of [0, 1]) {
+      const d = draw(like({ frame }), soar(), WORN), b = wings(d), at = (bone: number) => { const l = d.parts.filter((q) => q.p.bone === bone).map((q) => new THREE.Vector3().setFromMatrixPosition(q.m)); return l.reduce((a, c) => a.add(c), new THREE.Vector3()).divideScalar(l.length); };
+      expect(wide(b)).toBeGreaterThan(2);
+      expect(wide(b)).toBeLessThan(3);
+      expect(at(HEAD).z - at(LEG_L).z).toBeGreaterThan(0.9); // the head first
+      expect(Math.abs(at(HIPS).y - at(LEG_L).y)).toBeLessThan(0.25);
+      expect(b.max.y).toBeGreaterThan(at(HIPS).y);
+      expect(d.box.min.y).toBeGreaterThan(-0.2);
+    }
+    const flat = draw(base, soar(), WORN).parts, rolled = draw(base, soar({ bank: 0.8 }), WORN).parts, tip = (l: typeof flat, side: number) => new THREE.Vector3().setFromMatrixPosition(l.find((q) => q.p.bone === FAN + side * WING)!.m).y;
+    expect(Math.abs(tip(flat, 0) - tip(flat, 1))).toBeLessThan(0.05);
+    expect(Math.abs(tip(rolled, 0) - tip(rolled, 1))).toBeGreaterThan(0.3);
+  });
+  it('have skin from rib to rib, however far they are open', () => {
+    for (const open of [0, 0.25, 0.6, 1]) {
+      const { parts } = draw(base, soar({ open, tipped: open ? 1 : 0 }), WORN), v = new THREE.Vector3(), q = new THREE.Vector3();
+      let n = 0, far = 0;
+      for (const side of [0, 1]) for (let i = 0; i < RIBS - 1; i++) {
+        const of = (bone: number) => parts.find((k) => k.p.bone === FAN + side * WING + bone)!, web = of(i * 2 + 1), h = web.s.half, cut = web.s.cut![0]!;
+        expect(web.p.tag).toBe('web');
+        for (const rib of [of(i * 2), of(i * 2 + 2)]) { // the outer corner lies on the line of the rib
+          const back = rib.m.clone().invert(), off = Math.min(...[-1, 1].map((x) => { v.set(x * h[0] * (1 + cut), -h[1], 0).applyMatrix4(web.m); q.copy(v).applyMatrix4(back); return Math.hypot(q.x, q.z); }));
+          far = Math.max(far, off); n++;
+        }
+      }
+      expect(n).toBe(16);
+      expect(far, `open ${open}`).toBeLessThan(0.16);
+    }
+  });
+  it('leave no room for a coat, a cloak or a bedroll', () => {
+    const laden = like({ more: bit('Cloak') | bit('Bedroll') }), bones = (gear: (string | null)[]) => dressed(gear, laden).pieces.map((p) => p.bone);
+    expect(bones(BARE).some((b) => b === CLOAK || b === TRAIN)).toBe(true);
+    expect(bones(WORN).some((b) => b === CLOAK || b === TRAIN)).toBe(false);
+    expect([dressed(WORN, laden).winged, dressed(BARE, laden).winged, dressed([null, 'iron_coat', null, null], laden).winged]).toEqual([true, false, false]);
+    expect(bones(BARE).some((b) => b >= FAN)).toBe(false);
+  });
+  it('fit through a gap of one block together with whoever crawls', () => {
+    for (const walked of [0, 0.4, 0.8, 1.2]) for (const gear of [WORN, BARE]) {
+      const { box } = draw(base, { tipped: 1, tip: 1.52, crawl: 1, walked, pace: 0.4, speed: 0.05, headPitch: -1.05 }, gear);
+      expect(box.max.y, `${walked}`).toBeLessThan(1);
+      expect(box.min.y, `${walked}`).toBeGreaterThan(-0.12);
+    }
+  });
+  // ---------------------------------------------------------- while they move
+  const stance = (o: Partial<Stance> = {}): Stance => ({ x: 0, y: 0, z: 0, dx: 0, dz: 0, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swimming: false, sitting: false, flying: false, astride: false, row: 0, climbing: false, grounded: true, swing: 0, draw: -1, eat: -1, item: null, dead: false, fall: 0, ...o });
+  const act = (f: Figure) => (f as unknown as { act: Act }).act, go = (f: Figure, seconds: number, s: Partial<Stance>) => { let most = 0; for (let t = 0; t < seconds; t += 1 / 60) { f.update(1 / 60, t, stance(s)); most = Math.max(most, act(f).flex); } return most; };
+  const AIR = { gliding: true, grounded: false, eye: 0.4, dz: -1.4 } satisfies Partial<Stance>;
+  it('open with a beat, and close again on the ground', () => {
+    const f = new Figure();
+    go(f, 0.5, {});
+    expect([act(f).tipped, act(f).open]).toEqual([0, expect.closeTo(0, 5)]);
+    const beat = go(f, 0.5, AIR);
+    expect(beat).toBeGreaterThan(0.3);
+    go(f, 1.5, AIR);
+    expect([act(f).tipped > 0.99, act(f).open > 0.95, act(f).tip]).toEqual([true, true, Math.PI / 2]);
+    expect(act(f).flex).toBeLessThan(0.2);
+    go(f, 1.5, {});
+    expect([act(f).tipped, act(f).crawl, Math.abs(act(f).open) < 0.02]).toEqual([0, 0, true]);
+  });
+  it('fold up in a dive, roll into a turn, and never shake', () => {
+    const dive = new Figure(), turn = new Figure();
+    go(dive, 2, { ...AIR, dz: -0.3, vy: -2.4, pitch: -1.4 });
+    expect(act(dive).open).toBeLessThan(0.35);
+    expect(act(dive).tip).toBeCloseTo(Math.PI / 2 + 1.4, 5);
+    go(turn, 1, AIR);
+    expect(Math.abs(act(turn).bank)).toBeLessThan(0.01);
+    go(turn, 1, { ...AIR, dx: -0.7, dz: -1.2 }); // they still go a little to one side of where they look
+    const left = act(turn).bank;
+    go(turn, 1, { ...AIR, dx: 0.7, dz: -1.2 });
+    expect(Math.abs(left)).toBeGreaterThan(0.3);
+    expect(act(turn).bank).toBeCloseTo(-left, 1);
+    const slow = new Figure();
+    for (let i = 0; i < 40; i++) slow.update(0.25, i / 4, stance({ ...AIR, vy: Math.sin(i) })); // four pictures a second
+    for (const k of ['open', 'flex', 'bank', 'tipped'] as const) expect(Math.abs(act(slow)[k]), k).toBeLessThan(1.6);
+  });
+  it('are as wide open for a rocket, which is held out ahead', () => {
+    const f = new Figure();
+    go(f, 2, { ...AIR, boosting: true, item: 'rocket' });
+    expect(act(f).pulled).toBeGreaterThan(0.95);
+    const { hand, left } = f.wanderer;
+    expect(hand.z - left.z).toBeLessThan(-0.7); // they look towards -z
   });
 });

@@ -154,7 +154,7 @@ export class Hand {
       return;
     }
     if (this.shown === 'shield') { const d = this.guarding; pose(t, -0.05 - 0.02 * d, 0.05 - 0.07 * d, -0.06 + 0.02 * d, 0.05, 0.62 - 0.42 * d, 0.10 - 0.10 * d, 0.50); it.multiplyMatrices(all, t).multiply(HALF).multiply(M().makeTranslation(-0.5, -0.5, -0.5)); }
-    else if (m.pose === 'tool') { pose(t, 0.0, -0.005, -0.012, -0.36, 0.62, 0.16, 0.56); it.multiplyMatrices(all, t); if (side < 0) it.multiply(HALF); it.multiply(M().makeTranslation(-0.5, -0.115, -0.5)); } // flat things look like their own mirror image from behind
+    else if (m.pose === 'tool') { pose(t, 0.0, -0.005, -0.012, -0.36, 0.62, 0.16, this.shown === 'rocket' ? 0.37 : 0.56); it.multiplyMatrices(all, t); if (side < 0) it.multiply(HALF); it.multiply(M().makeTranslation(-0.5, -0.115, -0.5)); } // flat things look like their own mirror image from behind
     else if (m.pose === 'block') { pose(t, -0.012, 0.122 + this.raise, -0.03, 0.10 + this.raise * 3, 0.72, 0, 0.235); it.multiplyMatrices(all, t).multiply(M().makeTranslation(-0.5, -0.5, -0.5)); }
     else if (m.pose === 'lamp') { pose(t, -0.014, 0.112, -0.035, 0.06, 0.62, 0, 0.34); it.multiplyMatrices(all, t).multiply(M().makeTranslation(-0.5, -0.36, -0.5)); }
     else if (m.pose === 'plant') { pose(t, 0, 0, -0.01, -0.16, 0.5, 0.06, 0.40); it.multiplyMatrices(all, t).multiply(M().makeTranslation(-0.5, -0.12, -0.5)); }

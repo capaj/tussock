@@ -7,7 +7,7 @@ import type { Mob } from '../src/entity/mobs.ts';
 import { SPECIES } from '../src/entity/species.ts';
 import { Dragon, King } from '../src/entity/wits/giants.ts';
 import type { Limb } from '../src/entity/wit.ts';
-import { hangs, roasts } from '../src/game/items.ts';
+import { WINGS, hangs, roasts } from '../src/game/items.ts';
 import { pos } from '../src/game/places.ts';
 import * as B from '../src/world/blocks.ts';
 import { Biome, Terrain, type Column } from '../src/world/gen/terrain.ts';
@@ -270,12 +270,29 @@ describe('the dragon', () => {
     g.live(100, keep);
     expect([m.body.y > y + 2, dropped(g, 'dragon_heart'), m.motion(1, 0).fade! > 0.45]).toEqual([true, 0, true]);
     g.live(110, keep);
-    expect([g.mobs.list.includes(m), dropped(g, 'dragon_heart'), g.things.drops.length]).toEqual([false, 1, 1]);
-    const heart = g.things.drops[0]!.m;
-    expect(Math.hypot(heart.x - p.body.x, heart.z - p.body.z)).toBeLessThan(1);
+    expect([g.mobs.list.includes(m), dropped(g, 'dragon_heart'), dropped(g, WINGS), g.things.drops.length]).toEqual([false, 1, 1, 2]);
+    for (const d of g.things.drops) expect(Math.hypot(d.m.x - p.body.x, d.m.z - p.body.z), d.s.key).toBeLessThan(1);
     expect(g.things.orbs.reduce((n, o) => n + o.n, 0) + p.learnt).toBeGreaterThan(900);
     expect(p.told.at(-1)).toContain('heart');
     expect(touched).toEqual([]);
+  });
+  it('leaves wings to everybody who fought it, and to nobody else', () => {
+    const { g, p, m } = lair(50), [q, far, idle] = [at(g, 45, 1), at(g, 48, 2), at(g, 52, 3)], all = [p, q, far, idle];
+    ['Fern', 'Moss', 'Ash', 'Elm'].forEach((name, i) => { all[i]!.name = name; });
+    const keep = all.map(stay), strike = (who: Dummy, n: number) => { m.hurtTime = 0; m.hurt(n, who, null, 0); };
+    for (const who of [q, far, p]) strike(who, 8);
+    // one of them has fallen, and somebody new sits at the same table under the same name
+    g.people.splice(g.people.indexOf(far), 1);
+    const back = g.person(X + 600, 70, Z);
+    back.name = 'Ash';
+    m.hp = 1;
+    strike(p, 30);
+    g.live(210, () => { for (const [i, k] of keep.entries()) if (all[i] !== far) k(); });
+    expect([dropped(g, 'dragon_heart'), dropped(g, WINGS)]).toEqual([1, 3]);
+    const near = (who: Dummy) => g.things.drops.filter((d) => Math.hypot(d.m.x - who.body.x, d.m.z - who.body.z) < 1.2).map((d) => d.s.key).sort();
+    expect([near(p), near(q), near(idle)]).toEqual([['dragon_heart', WINGS, WINGS], [WINGS], []]); // the ones for whoever is too far away lie next to the heart
+    expect([p, q, back, idle].map((who) => who.told.filter((t) => t.includes('elytra')).length)).toEqual([1, 1, 1, 0]);
+    expect(q.told.at(-1)).not.toContain('heart');
   });
   it('is followed by another one, but not for a long while', () => {
     const { g, p, m } = lair(100);

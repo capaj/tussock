@@ -17,6 +17,8 @@ import { G } from './globals.ts';
 import { DEPTH } from './deferred.ts';
 import { MATERIALS } from '../data/materials.ts';
 import { itemModel, tone, type ItemBox } from './models.ts';
+import { Bursts } from './bursts.ts';
+import { unpacked } from '../game/fireworks.ts';
 
 /** Kinds of sprite known to the shader. */
 export const Sprite = { Puff: 0, Flame: 1, Ember: 2, Drop: 3, Petal: 4, Bubble: 5, Halo: 6, Firefly: 7, Mote: 8, Feather: 9, Pyre: 10 } as const;
@@ -115,8 +117,8 @@ function crumbs(v: number): ItemBox[][] {
   let c = chipCache.get(v);
   if (c) return c;
   const b = B.BLOCKS[v & 255]!, tint = B.cubeTint(v), tex = b.model ? b.model(v >> 8, () => 0).slice(0, 3).map((q) => (typeof q.tex === 'number' ? q.tex : q.tex[0]!)) : [b.tex[3]!, b.tex[0]!, b.id === B.TURF ? b.tex[3]! : b.tex[2]!];
-  const color = tint >= 10 ? ([0, 1, 2].map((i) => (B.DYES[tint - 10]![2 + i] as number) / 0.72) as [number, number, number]) : undefined;
-  c = tex.map((t) => [{ from: [-8, -8, -8], to: [8, 8, 8], tex: t, color, scale: 0.09 } satisfies ItemBox]);
+  const color = b.id === B.BLAST_KEG ? tone('plaster', 0.5, 0.04, 0.024).color : tint >= 10 ? ([0, 1, 2].map((i) => (B.DYES[tint - 10]![2 + i] as number) / 0.72) as [number, number, number]) : undefined;
+  c = tex.map((t, i) => [{ from: [-8, -8, -8], to: [8, 8, 8], tex: t, color: b.id === B.BLAST_KEG && i === 1 ? undefined : color, scale: 0.09 } satisfies ItemBox]);
   chipCache.set(v, c);
   return c;
 }
@@ -146,6 +148,9 @@ export class Effects implements Layer {
   private readonly get: Get;
   private readonly deferred: () => Deferred;
   private readonly rng = new Rng(99);
+  private readonly bursts = new Bursts();
+  /** Plays what fireworks sound like from where this screen looks on. */
+  loud: ((name: string, x: number, y: number, z: number, vol: number, rate: number, after: number) => void) | null = null;
   /** 0..1, scales how much is spawned. */
   amount = 1;
   /** World position of the camera, for ambient life. */
@@ -166,6 +171,7 @@ export class Effects implements Layer {
     this.geo.setDrawRange(0, 6);
     this.mat = shader('sprites', VS, FS, { uSceneDepth: u() }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     mesh(this.geo, this.mat, 3);
+    this.forward.add(this.bursts.mesh);
     const cube = new THREE.BufferGeometry();
     cube.setDrawRange(0, 36);
     this.crackMat = shader('cracks', CRACK_VS, CRACK_FS, { uSceneDepth: u(), uSceneNormal: u(), uAt: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector3(1, 1, 1) } }, { transparent: true, depthWrite: false, depthTest: false, side: THREE.BackSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
@@ -263,6 +269,24 @@ export class Effects implements Layer {
     for (let i = 0; i < 46; i++) { const a = r.range(0, 6.28), e = r.range(-0.4, 1.4), s = r.range(1.5, 6) * (power / 3), c = Math.cos(e), d = r.range(0.12, 0.5); this.bit(Sprite.Puff, x, y, z, { vx: Math.cos(a) * c * s, vy: Math.sin(e) * s + 0.6, vz: Math.sin(a) * c * s, drag: 0.05, size: r.range(0.35, 0.7), grow: 1.1, life: r.range(0.9, 2.6), a: 0.6, r: d * 1.15, g: d, b: d * 0.82 }); }
     this.embers(x, y, z, 40);
   }
+  /** A rocket goes off. `fire`: what is in it, see fireworks.ts. It came with so many blocks a tick. */
+  stars(x: number, y: number, z: number, fire: string, vx: number, vy: number, vz: number) {
+    const r = this.rng, rocket = unpacked(fire), many = rocket.stars;
+    if (!many.length) { for (let i = r.int(2, 4); i > 0; i--) this.bit(Sprite.Puff, x, y, z, { vx: r.range(-0.8, 0.8), vy: r.range(-0.2, 0.6), vz: r.range(-0.8, 0.8), drag: 0.2, size: 0.12, grow: 0.4, life: r.range(0.6, 1.2), a: 0.35, r: 0.75, g: 0.74, b: 0.72 }); return; }
+    this.bursts.go(rocket, x, y, z, [vx, vy, vz], this.amount);
+    for (let i = 0; i < 9 * this.amount; i++) { const d = r.range(0.4, 0.6); this.bit(Sprite.Puff, x, y, z, { vx: r.range(-3, 3), vy: r.range(-2.4, 3), vz: r.range(-3, 3), drag: 0.05, size: r.range(0.3, 0.6), grow: 1.5, life: r.range(1.6, 3.2), a: 0.08, r: d, g: d, b: d * 1.05 }); }
+    this.loud?.(many.length > 2 || many.some((s) => s.shape === 1) ? 'largeBurst' : 'starBurst', x, y, z, 1, r.range(0.95, 1.05), 0);
+    if (many.some((s) => s.twinkle)) this.loud?.('twinkle', x, y, z, 1, r.range(0.9, 1.05), (many.length * 2 + 14) / 20);
+  }
+  /** What a rocket leaves behind in one tick of its flight. */
+  wake(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+    const r = this.rng, some = (w: number) => (r.next() - r.next()) * w;
+    this.bursts.drop(x, y, z, [some(0.09), -vy * 0.5, some(0.09)]);
+    for (let i = 0; i < 2 * this.amount; i++) { const k = r.next(); this.bit(Sprite.Ember, x - vx * k, y - vy * k, z - vz * k, { vx: -vx * 5 + some(1.2), vy: -vy * 5 + some(1.2), vz: -vz * 5 + some(1.2), grav: 2.2, drag: 0.12, size: r.range(0.018, 0.04), life: r.range(0.25, 0.7), glow: 10, r: 1, g: 0.52, b: 0.16 }); }
+    if (r.chance(0.6 * this.amount)) this.bit(Sprite.Puff, x - vx * r.next(), y - vy * r.next(), z - vz * r.next(), { vx: some(0.4), vy: 0.12, vz: some(0.4), drag: 0.3, size: 0.09, grow: 0.42, life: r.range(1, 2), a: 0.22, r: 0.62, g: 0.61, b: 0.6 });
+  }
+  /** The light of fireworks on what is around them, after all other lights that move have been put up. */
+  shine(eye: { x: number; y: number; z: number }) { this.bursts.shine(eye); }
   /** A single petal or leaf lets go of its tree. */
   private shed(x: number, y: number, z: number, id: number) { const r = this.rng, c = id === B.BLOSSOM_LEAVES ? [0.9, 0.5, 0.6] : id === B.MAPLE_LEAVES ? [0.75, r.range(0.12, 0.4), 0.02] : [0.2, 0.26, 0.03]; this.bit(Sprite.Petal, x, y, z, { vx: r.range(-0.2, 0.2), vz: r.range(-0.2, 0.2), vy: -0.2, grav: 0.55, drag: 0.35, size: id === B.MAPLE_LEAVES ? r.range(0.05, 0.075) : r.range(0.028, 0.045), life: 11, r: c[0]!, g: c[1]!, b: c[2]!, collide: true }); }
 
@@ -288,6 +312,7 @@ export class Effects implements Layer {
     this.flames(f);
     this.step(f, dt);
     this.stepChips(dt);
+    this.bursts.update(f, Math.min(f.dt, 0.25), g.depthTexture, (x, y, z, size, hue, a) => this.halo(f, x, y, z, size, hue, a));
     this.traps = this.traps.filter((t) => (t.age += dt) < SUNK);
     const m = this.forward.children[0] as THREE.Mesh;
     m.visible = this.n > 0;
@@ -298,6 +323,7 @@ export class Effects implements Layer {
   /** In a mirror neither the outline nor the cracks of what somebody is at work on are seen. */
   glass(f: FrameInfo | null) {
     this.mat.uniforms.uSceneDepth!.value = this.deferred().gbuffer.depthTexture;
+    this.bursts.glass(this.deferred().gbuffer.depthTexture);
     this.crackMesh.visible = !f && (this.crackMat.uniforms.uAt!.value as THREE.Vector4).w > 0.01;
     this.lineMesh.visible = !f && !!this.target;
   }

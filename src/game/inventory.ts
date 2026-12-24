@@ -1,4 +1,4 @@
-import { ITEMS, item } from './items.ts';
+import { ITEMS, WINGS, item } from './items.ts';
 import { rune } from './runes.ts';
 import type { Harm } from './stage.ts';
 
@@ -50,6 +50,9 @@ export function sound(s: Slot): Slot {
   return now ? { key: now[0], n: Math.min(s.n * now[1], item(now[0]).stack) } : ITEMS.has(s.key) ? { ...s } : null;
 }
 export const clean = (slots: Slot[]): Slot[] => slots.map(sound);
+
+/** Wings carry until they have a single use left. They never fall apart. */
+export const carries = (s: Slot | undefined): boolean => s?.key === WINGS && (s.wear ?? 0) < item(WINGS).armor!.uses - 1;
 
 export const HOTBAR = 9, BAG = 36;
 const HOT_FIRST = [...Array(BAG).keys()];
@@ -118,17 +121,23 @@ export class Inventory {
     for (const s of this.armor) if (s?.lore) n += rune(s, 'ward') + (more ? 2 * rune(s, more) : 0) + (kind === 'fall' ? 3 * rune(s, 'feather') : 0);
     return 1 - Math.min(20, n) * 0.04;
   }
-  /** Armour suffers with its wearer. Returns names of pieces that fell apart. */
+  /** Armour suffers with its wearer, all but wings, which only wear out in the air. Returns names of pieces that fell apart. */
   hurtArmor(damage: number): string[] {
     const lost: string[] = [], k = Math.max(1, Math.floor(damage / 4));
     this.armor.forEach((s, i) => {
-      if (!s) return;
+      if (!s || s.key === WINGS) return;
       const tough = rune(s, 'last');
       if (tough && Math.random() > 0.6 + 0.4 / (tough + 1)) return;
       s.wear = (s.wear ?? 0) + k;
       if (s.wear >= item(s.key).armor!.uses) { lost.push(item(s.key).name); this.armor[i] = null; }
     });
     return lost;
+  }
+  /** A second in the air wears the wings down a little. Returns true once they no longer carry anybody. */
+  strain(): boolean {
+    const s = this.armor[1], tough = rune(s, 'last');
+    if (s && carries(s) && (!tough || Math.random() * (tough + 1) < 1)) s.wear = (s.wear ?? 0) + 1;
+    return !carries(s);
   }
   /** Everything carried, removed from the inventory. */
   spill(): Stack[] {

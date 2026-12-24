@@ -22,6 +22,8 @@ export interface Around {
   height: number;
   /** Speed in metres per second, for the rush of air. */
   speed: number;
+  /** 0..1 how loud the air rushes past open wings. */
+  glide: number;
 }
 
 const VARIANTS = 5;
@@ -96,7 +98,7 @@ export class Sound {
     return b;
   }
 
-  private emit(b: AudioBuffer, x: number, y: number, z: number, vol: number, rate: number, bus: GainNode, reach = 3) {
+  private emit(b: AudioBuffer, x: number, y: number, z: number, vol: number, rate: number, bus: GainNode, reach = 3, after = 0) {
     const c = this.ctx!, d = Math.hypot(x - this.at.x, y - this.at.y, z - this.at.z);
     if (vol <= 0.004 || d > 60 * Math.max(1, reach / 3) || this.playing > 40) return;
     const s = c.createBufferSource(), g = c.createGain(), p = c.createPanner();
@@ -111,20 +113,20 @@ export class Sound {
     s.connect(g).connect(p).connect(bus);
     this.playing++;
     s.onended = () => { this.playing--; p.disconnect(); };
-    s.start();
+    s.start(after > 0 ? c.currentTime + after : 0);
   }
   private get ready() { return this.ctx?.state === 'running'; }
   private vary() { return this.rng.range(0.92, 1.09); }
 
-  /** `rate` is how high it sounds; without it no two are quite alike. */
-  play(name: string, x: number, y: number, z: number, vol = 1, rate?: number) {
+  /** `rate` is how high it sounds; without it no two are quite alike. `after`: so many seconds from now. */
+  play(name: string, x: number, y: number, z: number, vol = 1, rate?: number, after = 0) {
     if (!this.ready) return;
     if (name.startsWith('piano_')) { const n = clamp(Number(name.slice(6)) || 60, 21, 108); this.emit(this.buffer(`piano:${n}`, () => pianoKey(n)), x, y, z, vol, 1, this.effects, 7); return; }
     if (name.startsWith('note_')) { const [, voice = '', n = ''] = name.split('_'); this.emit(this.buffer(name, () => note(voice, clamp(Number(n) || 0, 0, 24), new Rng(9))), x, y, z, vol, 1, this.effects, 7); return; }
     const make = SOUNDS[name];
     if (!make) { console.warn(`no sound called ${name}`); return; }
     const k = this.rng.int(0, VARIANTS - 1), loud = FAR[name] ?? 3;
-    this.emit(this.buffer(`${name}:${k}`, () => make(new Rng(k * 77 + 5))), x, y, z, vol, rate ?? this.vary(), this.effects, loud);
+    this.emit(this.buffer(`${name}:${k}`, () => make(new Rng(k * 77 + 5))), x, y, z, vol, rate ?? this.vary(), this.effects, loud, after);
   }
   /** Interface sounds sit in the middle of the head. */
   ui(name: string, vol = 0.6) { this.play(name, this.at.x, this.at.y, this.at.z, vol); }
@@ -250,6 +252,7 @@ export class Sound {
     add(loop(8, r, (a) => shape(filter(a, 'band', 4600, 0.45), (t) => 0.55 + 0.45 * Math.sin(t * 2.1) * Math.sin(t * 0.77 + 1)))); // leaves
     add(loop(7, r, (a) => shape(filter(filter(a, 'low', 1500, 0.6), 'high', 260, 0.6), (t) => 0.75 + 0.25 * Math.sin(t * 3.7) * Math.sin(t * 5.3)))); // water
     add(loop(9, r, (a) => filter(filter(a, 'low', 130, 1.2), 'low', 180, 0.7))); // the deep
+    add(loop(6, r, (a) => shape(filter(filter(a, 'band', 760, 0.5), 'high', 170, 0.6), (t) => 0.82 + 0.18 * Math.sin((t * Math.PI * 2) / 3) * Math.sin((t * Math.PI * 2) / 2 + 1)))); // the air past wings
   }
 
   update(dt: number, s: Around) {
@@ -262,12 +265,14 @@ export class Sound {
     this.quieten(c);
     if ((this.pause -= dt) <= 0 && this.todo.size) { this.pause = 0.12; const [name, make] = this.todo.entries().next().value!; this.todo.delete(name); this.buffer(name, make); }
     const t = performance.now() / 1000, k = (now: number, want: number) => damp(now, want, 1.6, dt), gust = 0.62 + 0.38 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2), high = smoothstep(20, 90, s.height), wood = [Biome.Broadleaf, Biome.Birchwood, Biome.Blossom, Biome.Maple, Biome.Taiga].includes(s.biome as 3) ? 1 : s.biome === Biome.Meadow || s.biome === Biome.Marsh ? 0.45 : 0.08;
-    const [wind, leaves, water, deep] = this.loops as [Loop, Loop, Loop, Loop];
-    wind.gain.gain.value = k(wind.gain.gain.value, s.open * (0.10 + 0.30 * high) * gust + Math.min(0.3, Math.max(0, s.speed - 7) * 0.03));
+    const [wind, leaves, water, deep, rush] = this.loops as [Loop, Loop, Loop, Loop, Loop];
+    wind.gain.gain.value = k(wind.gain.gain.value, s.open * (0.10 + 0.30 * high) * gust + (s.glide ? 0 : Math.min(0.3, Math.max(0, s.speed - 7) * 0.03)));
     wind.tone.frequency.value = 500 + 900 * gust * (0.5 + high);
     leaves.gain.gain.value = k(leaves.gain.gain.value, s.open * wood * 0.10 * gust);
     water.gain.gain.value = k(water.gain.gain.value, s.water * (s.submerged ? 0.1 : 0.22));
     deep.gain.gain.value = k(deep.gain.gain.value, (1 - s.open) * 0.55 + (s.submerged ? 0.5 : 0));
+    rush.gain.gain.value = damp(rush.gain.gain.value, s.glide * 1.15, 7, dt);
+    rush.tone.frequency.value = 700 + 5200 * s.glide;
     this.muffle.frequency.value = damp(this.muffle.frequency.value, s.submerged ? 520 : 20000, 9, dt);
     this.echo.gain.value = damp(this.echo.gain.value, (1 - s.open) * 0.45 + 0.02, 2, dt);
     // voices of the land

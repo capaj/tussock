@@ -5,7 +5,7 @@ import { Figure, type Stance } from '../entity/figure.ts';
 import { CLOTHS, stranger, type Look } from '../entity/look.ts';
 import { HIP, seatAt, type Cell } from '../game/furnish.ts';
 import { GLOW } from '../game/items.ts';
-import { Mover, type Get } from '../game/physics.ts';
+import { LYING, Mover, type Get } from '../game/physics.ts';
 import type { Person } from '../game/stage.ts';
 import type { Mob } from '../entity/mobs.ts';
 import { STEED, perchOf } from '../entity/rides.ts';
@@ -56,12 +56,12 @@ export class Peer implements Person {
   dose() {}
 
   follow(s: PersonState) {
-    const b = this.body, leap = Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > 6;
+    const b = this.body, leap = Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > (s.gliding ? 12 : 6); // whoever dives on wings covers four blocks in a tick, and now and then one tick is left out
     this.was = leap ? s : this.now;
     this.now = s;
     if (!leap && s.sits !== this.was.sits) { const { slip } = this; slip.x += b.x - s.x; slip.z += b.z - s.z; b.px = b.x = s.x; b.pz = b.z = s.z; }
     if (leap) b.put(s.x, s.y, s.z); else { b.px = b.x; b.py = b.y; b.pz = b.z; b.x = s.x; b.y = s.y; b.z = s.z; }
-    b.h = s.sneaking ? 1.5 : 1.8;
+    b.h = s.gliding || s.prone ? LYING : s.sneaking ? 1.5 : 1.8;
     b.vy = s.vy;
     b.onGround = s.grounded;
   }
@@ -83,7 +83,7 @@ export class Peer implements Person {
     const steed = s.ride >= STEED ? herd.find((m) => m.rider === this) : undefined;
     const st: Stance = {
       x: at.x, y: at.y, z: at.z, dx: b.x - b.px, dz: b.z - b.pz, vy: s.vy, yaw: a.yaw + angleDelta(a.yaw, s.yaw) * k, pitch: mix(a.pitch, s.pitch), walked: mix(a.walked, s.walked), pace: mix(a.pace, s.pace), eye: seat ? 1.62 : mix(a.eye, s.eye),
-      swimming: s.swimming, sitting: s.ride > 0 || !!seat, rests: seat?.turn, rocks: seat && rocks(seat.cell, now), astride: s.ride >= STEED, perch: steed ? perchOf(steed, k, now) : null, row: s.ride > 0 && s.ride < STEED && s.turn !== 0 ? Math.max(Math.abs(s.push), Math.abs(s.side)) : 0, flying: s.flying, climbing: s.climbing, grounded: s.grounded, swing: s.swing > 0 ? (a.swing <= s.swing ? mix(a.swing, s.swing) : s.swing * k) : 0, draw: s.draw < 0 ? -1 : mix(Math.max(0, a.draw), s.draw), eat: s.eat < 0 ? -1 : mix(Math.max(0, a.eat), s.eat), item: s.item, aside: s.aside, runed: s.runed, runedLeft: s.runedLeft, swingsLeft: s.swingsLeft, usesLeft: s.usesLeft, pets: s.pets, dead: s.dead, fall: this.lean,
+      swimming: s.swimming, sitting: s.ride > 0 || !!seat, rests: seat?.turn, rocks: seat && rocks(seat.cell, now), astride: s.ride >= STEED, perch: steed ? perchOf(steed, k, now) : null, row: s.ride > 0 && s.ride < STEED && s.turn !== 0 ? Math.max(Math.abs(s.push), Math.abs(s.side)) : 0, flying: s.flying, climbing: s.climbing, grounded: s.grounded, swing: s.swing > 0 ? (a.swing <= s.swing ? mix(a.swing, s.swing) : s.swing * k) : 0, draw: s.draw < 0 ? -1 : mix(Math.max(0, a.draw), s.draw), eat: s.eat < 0 ? -1 : mix(Math.max(0, a.eat), s.eat), item: s.item, aside: s.aside, runed: s.runed, runedLeft: s.runedLeft, swingsLeft: s.swingsLeft, usesLeft: s.usesLeft, pets: s.pets, gliding: s.gliding, boosting: s.boosting, prone: s.prone, dead: s.dead, fall: this.lean,
     };
     this.figure.update(dt, now, st);
   }

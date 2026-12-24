@@ -199,7 +199,7 @@ export class Rides {
       if (r.m.y < -20) r.harm = 1e3;
       if (r.fuse > 0) { if (r.fuse % 4 === 0) g.fx.smoke(r.m.x, r.m.y + 1.3, r.m.z, 1); if (--r.fuse === 0) { r.harm = 1e3; bang.push(r); } }
     }
-    if (bang.length) { this.list = this.list.filter((r) => !bang.includes(r)); for (const r of bang) g.explode(r.m.x, r.m.y + 0.6, r.m.z, 4, 'a blast keg'); }
+    if (bang.length) { this.list = this.list.filter((r) => !bang.includes(r)); for (const r of bang) g.explode(r.m.x, r.m.y + 0.06, r.m.z, 4, 'TNT'); }
     this.bump();
     for (const r of this.list) this.seat(r);
     this.hold();

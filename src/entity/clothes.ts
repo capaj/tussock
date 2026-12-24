@@ -1,4 +1,5 @@
 import { mat } from '../data/materials.ts';
+import { WINGS } from '../game/items.ts';
 import type { Skin } from '../render/fur.ts';
 import { tone } from '../render/models.ts';
 import { Builder, bare, both, coat, forged, type Bone, type Piece, type V3 } from './body.ts';
@@ -8,7 +9,12 @@ import { BEARDS, CLOTHS, EYES, HAIRS, HATS, SKINS, TINTS, TWEEDS, WEARS, has, ty
  * The bones of a person. The last ones only carry something on those who have long hair, a skirt or a cloak: a closed skirt hangs from one
  * bone, the tails of a coat from one for each leg.
  */
-export const ROOT = 0, HIPS = 1, HEAD = 2, ARM_R = 3, ARM_L = 4, LEG_R = 5, LEG_L = 6, HAND = 7, TAIL = 8, PLAIT_R = 9, PLAIT_L = 10, SKIRT = 11, FLAP_R = 12, FLAP_L = 13, CLOAK = 14, TRAIN = 15, HAND_L = 16;
+export const ROOT = 0, HIPS = 1, HEAD = 2, ARM_R = 3, ARM_L = 4, LEG_R = 5, LEG_L = 6, HAND = 7, TAIL = 8, PLAIT_R = 9, PLAIT_L = 10, SKIRT = 11, FLAP_R = 12, FLAP_L = 13, CLOAK = 14, TRAIN = 15, HAND_L = 16, FAN = 17;
+/**
+ * A wing is a fan of ribs that start at the shoulder: the first is the front edge of the open wing, and each of the others hangs from the one
+ * before. Between two of them is the bone of the skin that joins them. The right wing comes first, from FAN on, and then the left one.
+ */
+export const RIBS = 5, WING = RIBS * 2 - 1, BONES = FAN + WING * 2;
 /** Heights of the hips above the ground, and of the shoulders above the hips. */
 export const HIP = 0.78, SHOULDER = 0.56;
 
@@ -25,6 +31,7 @@ const frame = (f: Omit<Frame, 'bones'>): Frame => {
   b.bone(HIPS, 0, 0, 0); b.bone(HIPS, 0, 0, 0); b.bone(HIPS, 0, 0, 0);
   b.bone(HIPS, 0, 0.610, -0.150); b.bone(CLOAK, 0, -0.36, 0);
   b.bone(ARM_L, 0, -0.545, 0);
+  for (const s of [-1, 1]) { let rib = b.bone(HIPS, s * 0.125, 0.545, -f.tiers.at(-1)!.z[1] - 0.052); for (let i = 1; i < RIBS; i++) { b.bone(rib, 0, 0, 0); rib = b.bone(rib, 0, 0, 0); } }
   return { ...f, bones: b.bones };
 };
 const MAN = frame({ tiers: [{ y0: 0, y1: 0.64, x: [0.212, 0.226], z: [0.127, 0.132] }], waist: 0.085, arm: 0.306, sleeve: [0.079, 0.085], leg: 0.112, thigh: [0.104, 0.114], face: 0.190 });
@@ -65,7 +72,7 @@ const CREAM: V3 = [0.62, 0.57, 0.47];
 /** Skin in this light, `k` times as bright. */
 const flesh = ([r, g, b]: V3, k = 1): Make => (half, o) => bare(half, [r * 0.82 * k, g * 0.77 * k, b * 0.72 * k], { tip: [r * k, g * k, b * k], rough: 0.76, clump: 0.10, ...o });
 
-export interface Outfit { pieces: Piece[]; /** Pieces from here on are too small to be seen from afar. */ from: number; /** The bones that carry something. */ used: number[]; /** Wears a closed skirt, and takes shorter steps. */ skirted: boolean }
+export interface Outfit { pieces: Piece[]; /** Pieces from here on are too small to be seen from afar. */ from: number; /** The bones that carry something. */ used: number[]; /** Wears a closed skirt, and takes shorter steps. */ skirted: boolean; /** Wears wings. */ winged: boolean }
 
 const loose: Skin = { ...bare([0, 0, 0], FLAT), cut: [0, 0, 0] };
 /** Cloth around the legs gives way to them: it opens, the further down the more, by `along` to the front and the back and by `aside` to the sides. */
@@ -77,17 +84,29 @@ export function giveWay(p: Piece, along: number, aside: number): Skin {
   loose.half = half; loose.cut = cut;
   return loose;
 }
+const taut: Skin = { ...loose, half: [0, 0, 0] };
+/** The skin between two ribs of a wing that are `step` radians apart. */
+export function spanned(p: Piece, step: number): Skin {
+  const s = p.skin, { half } = taut;
+  Object.assign(taut, s);
+  half[0] = 0.002 - p.at[1] * Math.tan(step / 2); half[1] = s.half[1]; half[2] = s.half[2];
+  taut.half = half;
+  return taut;
+}
+
+/** How long the ribs of a wing are. */
+const SPAN: readonly number[] = [1.16, 1.24, 1.13, 0.96, 0.76];
 
 /** Everything on and of a person who wears this gear (helmet, chest, legs, boots) over their own clothes. */
 export function dressed(gear: readonly (string | null)[], look: Look): Outfit {
-  const b = new Builder(), tiny: Piece[] = [], [hood, chest, legs, boots] = gear, f = frameOf(look), woman = look.frame === 1, wear = WEARS[look.wear]!, W = f.waist, bust = f.tiers.at(-1)!, bx = bust.x[1], bz = bust.z[1], hx = f.tiers[0]!.x[0], hz = f.tiers[0]!.z[0], k = bx / 0.222;
+  const b = new Builder(), tiny: Piece[] = [], winged = gear[1] === WINGS, [hood, , legs, boots] = gear, chest = winged ? null : gear[1], f = frameOf(look), woman = look.frame === 1, wear = WEARS[look.wear]!, W = f.waist, bust = f.tiers.at(-1)!, bx = bust.x[1], bz = bust.z[1], hx = f.tiers[0]!.x[0], hz = f.tiers[0]!.z[0], k = bx / 0.222;
   const top = CLOTHS[look.top]!.rgb, low = TWEEDS[look.legs]!.rgb, trim = CLOTHS[look.trim]!.rgb, light = SKINS[look.skin]!, knit = yarn(top), rib = yarn(top, 0.76), weave = linen(top), tweed = linen(low), sash = linen(trim), sheet = linen(CREAM), skin = flesh(light);
   const detail = (bone: number, x: number, y: number, z: number, s: Skin, tilt?: V3) => { tiny.push({ bone, at: [x, y, z], tilt, skin: s }); };
   /** Cloth all around the trunk, `out` metres away from it. */
   const wrap = (make: Make, y0: number, y1: number, out = 0, o?: Partial<Skin>) => { for (const s of slices(f, y0, y1, out)) b.put(HIPS, 0, s.y, 0, make([s.x, s.h, s.z], { cut: s.cut, ...o })); };
   /** A flat piece on the front (1) or the back (-1) of the trunk. */
   const panel = (side: number, make: Make, x: number, wide: number, y0: number, y1: number, lift = 0.004, thick = 0.014) => { for (const s of slices(f, y0, y1)) b.put(HIPS, x, s.y, side * (s.z + lift), make([wide, s.h, thick]), [side * s.lean, 0, 0]); };
-  const deep = (y: number) => slices(f, y - 0.004, y + 0.004)[0]!.z, scarf = has(look, 'Scarf'), cloak = has(look, 'Cloak');
+  const deep = (y: number) => slices(f, y - 0.004, y + 0.004)[0]!.z, scarf = has(look, 'Scarf'), cloak = has(look, 'Cloak') && !winged; // wings leave no room for anything else on the back
   const belt = (make: Make, y: number, half: number, out: number) => { wrap(make, y - half, y + half, out); b.put(HIPS, 0, y, deep(y) + out + 0.003, metal([0.034, half + 0.004, 0.007], 'copper')); };
 
   // ---- trunk
@@ -223,7 +242,7 @@ export function dressed(gear: readonly (string | null)[], look: Look): Outfit {
     b.put(HIPS, beside + 0.046, 0.005, -0.015, tan([0.040, 0.105, 0.118], 0.75)).put(HIPS, beside + 0.054, 0.062, -0.015, tan([0.042, 0.054, 0.124], 0.95)); detail(HIPS, beside + 0.096, 0.012, -0.015, metal([0.005, 0.018, 0.016], 'copper'));
     for (const s of [1, -1]) if (s > 0 || !cloak) b.put(HIPS, 0.02 * k, 0.345, s * (chest ? 0.176 : bz + 0.022), tan([0.018, 0.355, 0.005], 0.45), [0, 0, woman ? 0.58 : 0.62]);
   }
-  if (has(look, 'Bedroll') && !cloak) {
+  if (has(look, 'Bedroll') && !cloak && !winged) {
     const y = long ? 0.40 : 0.545, z = -bz - 0.092;
     b.put(HIPS, 0, y, z, felted(trim)([0.205 * (k + 1) * 0.5, 0.076, 0.076], { round: 0.06 })).add(both((s) => ({ bone: HIPS, at: [s * 0.112, y, z], skin: tan([0.014, 0.082, 0.082], 0.4, { round: 0.06 }) })));
   }
@@ -235,6 +254,22 @@ export function dressed(gear: readonly (string | null)[], look: Look): Outfit {
     const x = bx + 0.034, falls = 11;
     b.put(CLOAK, 0, -0.175, -0.012, sash([x, 0.195, 0.014], { cut: [0.07, 0, falls] })).put(TRAIN, 0, -0.165, -0.012, sash([x + 0.032, 0.185, 0.013], { cut: [0.06, 0, falls] })).put(TRAIN, 0, -0.342, -0.012, linen(trim, 0.6)([x + 0.048, 0.012, 0.016]));
     b.put(HIPS, 0, 0.618, -0.020, sash([x - 0.010, 0.034, bz + 0.024], { round: 0.022 })); detail(HIPS, 0, 0.600, bz + 0.010, metal([0.020, 0.020, 0.007], 'copper'));
+  }
+  if (winged) { // what dragons leave behind: dark ribs with claws, and skin that lets the sun through, on straps over the shoulders
+    const back = -bz - 0.030, out = wear === 'Traveller' || wear === 'Long coat' ? 0.019 : 0.009, x = 0.122 * k;
+    const rib = (half: V3, c = 1, o?: Partial<Skin>): Skin => bare(half, [0.088 * c, 0.060 * c, 0.092 * c], { rough: 0.42, round: Math.min(...half) * 0.7, ...o }), claw = (half: V3): Skin => bare(half, [0.44, 0.34, 0.24], { rough: 0.35, round: Math.min(...half) * 0.6, cut: [-0.45, -0.45, 0] });
+    const web = (half: V3, c: number, cut: V3): Skin => bare(half, tone('leather', 0.25 * c, 0.105 * c, 0.170 * c).color as V3, { layer: mat('leather'), wool: 0.9, thin: true, rough: 0.5, round: 0.003, cut });
+    for (const [side, s] of [[0, -1], [1, 1]] as const) {
+      SPAN.forEach((long, i) => {
+        const bone = FAN + side * WING + i * 2, r = 0.0175 - i * 0.0016, next = SPAN[i + 1];
+        b.put(bone, 0, -long / 2, 0, rib([r, long / 2, r], 1, { cut: [-0.32, -0.32, 0] })).put(bone, 0, -long - 0.024, 0, claw([r * 0.66, 0.036, r * 0.66]));
+        if (next) { const from = 0.045, to = Math.min(long, next) * 0.955; b.put(bone + 1, 0, -(from + to) / 2, 0, web([0.1, (to - from) / 2, 0.0035], 1 - i * 0.05, [(to - from) / (to + from), 0, 0]), undefined, 'web'); }
+      });
+      b.put(HIPS, s * 0.125, 0.545, back - 0.020, rib([0.036, 0.046, 0.034], 1.2, { round: 0.024 })).put(HIPS, s * x, 0.640, -0.012, tan([0.021, 0.010, bz + 0.026], 0.5));
+      panel(1, hide(0.5), s * x, 0.020, W + 0.06, 0.645, out, 0.006); panel(-1, hide(0.5), s * x, 0.020, 0.40, 0.645, 0.006, 0.006);
+    }
+    b.put(HIPS, 0, 0.520, back, tan([0.112, 0.062, 0.016], 0.62, { round: 0.012 }));
+    panel(1, hide(0.5), 0, x, 0.400, 0.436, out + 0.003, 0.006); detail(HIPS, 0, 0.418, deep(0.418) + out + 0.011, metal([0.022, 0.026, 0.005], 'copper'));
   }
 
   // ---- head
@@ -253,7 +288,7 @@ export function dressed(gear: readonly (string | null)[], look: Look): Outfit {
   }
   const from = b.pieces.length;
   b.add(tiny);
-  return { pieces: b.pieces, from, used: [...new Set([HIPS, HEAD, ARM_R, ARM_L, LEG_R, LEG_L, ...b.pieces.map((p) => p.bone)])], skirted: covered && wear !== 'Long coat' };
+  return { pieces: b.pieces, from, used: [...new Set([HIPS, HEAD, ARM_R, ARM_L, LEG_R, LEG_L, ...b.pieces.map((p) => p.bone)])], skirted: covered && wear !== 'Long coat', winged };
 }
 
 // ------------------------------------------------------------------ the face
@@ -357,6 +392,7 @@ function crown(b: Builder, detail: Detail, look: Look, f: Frame, over: 'bare' | 
     for (const s of [1, -1]) { above(s * W * 0.5, 0.391, -0.012, [W * 0.5, 0.027, 0.184], 0.044, [s * 0.95, -0.55, 0]); above(s * W * 0.60, 0.374, 0.174, [W * 0.36, 0.022, 0.014], 0.036, [s * 1.1, -0.75, 0.15]); }
     if (style === 'Long') {
       sides(W + 0.012, 0.165, 0.020, [0.020, 0.215, 0.100], 0.034, (s) => [s * 0.04, -1.15, 0.05]); sides(W + 0.007, 0.175, -0.125, [0.020, 0.205, 0.075], 0.036, (s) => [s * 0.04, -1.1, 0]);
+      lock(0, 0.235, -0.180, [W - 0.004, 0.145, 0.016], 0.026, [0, -1.1, 0], { density: 200 }); // what shows of the head once the wind lifts the rest
       const y = over === 'hood' ? -0.36 : 0; // it comes out below the helmet
       if (y) b.put(TAIL, 0, -0.415, 0.004, hair([W, 0.130, 0.026], 0.034, [0, -1.2, 0])); else b.put(TAIL, 0, -0.225, 0.002, hair([W + 0.006, 0.255 - (free ? 0 : 0.03), 0.030], 0.050, [0, -1.2, 0]));
     } else {

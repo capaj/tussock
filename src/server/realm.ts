@@ -4,6 +4,7 @@ import { Ride, Rides, STEED, Steed, isRide, type RideSave } from '../entity/ride
 import { Post, SNAP, isPost, type End } from '../entity/tethers.ts';
 import { Things, lobbed, picked, reaches, thrown, within, type DropSave, type Shot } from '../entity/things.ts';
 import { bundle, portion, stow, type Slot } from '../game/inventory.ts';
+import { bang, decent as filled, unpacked } from '../game/fireworks.ts';
 import { ITEMS, hangs, hatches, item } from '../game/items.ts';
 import type { Mode, PlayerSave } from '../game/player.ts';
 import { EFFECT, type Brew } from '../game/potions.ts';
@@ -133,7 +134,7 @@ export class Realm extends Stage {
   }
   /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
   private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
-    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : typeof args[0] === 'string' && args[0].startsWith('horn') ? HEAR * 5 : HEAR;
+    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : name === 'stars' || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
     let text = '';
     for (const g of this.people) if (g !== but && Math.abs(g.body.x - x) < far && Math.abs(g.body.z - z) < far) g.line.send((text ||= JSON.stringify([what, name, ...args])));
   }
@@ -212,7 +213,7 @@ export class Realm extends Stage {
   private store(g: Guest) {
     const s = g.belongings, b = g.body;
     if (!s) return;
-    if (g.state && !g.dead && s.health > 0) { const r = this.rides.of(g), seat = g.state.sits ? seatAt(this.get, Math.floor(b.x), Math.floor(b.y + 0.01), Math.floor(b.z)) : null; [s.x, s.y, s.z] = seat ? upFrom(this.get, seat, g.state.yaw) : [b.x, r instanceof Ride ? r.m.y + 0.65 : r ? r.m.y + 0.05 : b.y, b.z]; s.yaw = g.state.yaw; s.pitch = g.state.pitch; s.flying = this.creative && g.state.flying; }
+    if (g.state && !g.dead && s.health > 0) { const r = this.rides.of(g), seat = g.state.sits ? seatAt(this.get, Math.floor(b.x), Math.floor(b.y + 0.01), Math.floor(b.z)) : null; [s.x, s.y, s.z] = seat ? upFrom(this.get, seat, g.state.yaw) : [b.x, r instanceof Ride ? r.m.y + 0.65 : r ? r.m.y + 0.05 : b.y, b.z]; s.yaw = g.state.yaw; s.pitch = g.state.pitch; s.flying = this.creative && g.state.flying; if (g.state.gliding) s.gliding = true; else delete s.gliding; }
     this.belongings.set(nameless(g.name), s);
   }
 
@@ -255,6 +256,9 @@ export class Realm extends Stage {
         return;
       }
       case 'lob': { const [, at, v, key, wear, lore] = m; if (triple(at) && triple(v, 4) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at)) this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }); return; }
+      case 'rocket': { const [, at, fire] = m; if (triple(at) && typeof fire === 'string' && !g.dead && g.near(...at) && this.things.shots.length < 800) this.things.loft(...at, filled(fire), g); return; }
+      // by now somebody on wings may be a good way ahead of what is known of them here
+      case 'salute': { const [, at, v, text] = m, fire = typeof text === 'string' ? filled(text) : ''; if (triple(at) && triple(v, 8) && bang(unpacked(fire)) && g.near(...at, 30)) this.salute(...at, fire, v, g, g); return; }
       case 'hatch': {
         const [, key, at, coat, young] = m, egg = typeof key === 'string' && key.startsWith('egg_');
         if (typeof key !== 'string' || !hatches(key) || !triple(at) || !whole(coat, 0, 64) || g.dead || !g.near(...at) || (egg && !this.creative) || this.mobs.list.length > 1200) return;
@@ -353,6 +357,8 @@ export class Realm extends Stage {
   }
   /** Wolves take sides when people fight. */
   feud(a: Guest, b: Guest) { this.mobs.rally(a, b); this.mobs.rally(b, a); }
+  /** Fireworks need the permission of the house as well. */
+  protected override allows(by: Person | null, who: Person) { if (!(by instanceof Guest) || by === who) return true; if (this.duel) this.feud(by, who as Guest); return this.duel; }
 
   /** Does something to a block for somebody. Returns false when that place is not loaded yet; `anyway` settles it regardless. */
   private act(g: Guest, m: FromClient, anyway: boolean): boolean {

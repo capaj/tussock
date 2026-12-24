@@ -4,6 +4,7 @@ import { Ride, Steed } from '../entity/rides.ts';
 import { Post, type Knot } from '../entity/tethers.ts';
 import type { Game } from '../game/game.ts';
 import { bundle, clean, same, type KilnState, type Slot } from '../game/inventory.ts';
+import { LYING } from '../game/physics.ts';
 import type { Player } from '../game/player.ts';
 import { runic } from '../game/runes.ts';
 import { BOXES, pos, type BoxKind } from '../game/sim.ts';
@@ -95,7 +96,7 @@ export class Link {
   /** How many are in the world. */
   get crowd() { return this.peers.names.size; }
 
-  send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
+  send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'rocket' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private drop(reason: string) { if (this.lost !== null) return; this.lost = reason; this.onLost(reason); }
   /** Says goodbye and hands over the belongings. */
   close() { this.keep(true); this.lost ??= ''; this.ws.close(1000); }
@@ -207,7 +208,7 @@ export class Link {
     return {
       id: this.id, x: b.x, y: b.y - (steed?.sag ?? 0), z: b.z, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked: p.walked % 65536, pace: p.pace, eye: p.eye,
       swing: u.swing, draw: u.guarding ? 1 : u.drawing ? Math.min(1, u.drawing / 20) : -1, eat: u.eating ? u.eating / 32 : -1, health: p.health, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, gear: p.inv.armor.map((s) => s?.key ?? null),
-      sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0,
+      sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0, gliding: p.gliding, boosting: p.gliding && p.boosts.length > 0, prone: !p.gliding && b.h === LYING,
       ride: p.ride?.id ?? 0, turn: p.ride?.yaw ?? 0, push: p.steer?.forward ?? 0, side: p.steer?.strafe ?? 0,
       raft: p.raft?.m.id ?? 0, rx: p.raft ? b.x - p.raft.x : 0, rz: p.raft ? b.z - p.raft.z : 0,
     };

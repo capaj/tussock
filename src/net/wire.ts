@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['17', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['18', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -45,6 +45,8 @@ export type FromClient =
   | ['drop', s: Item, at: Triple, push: Triple | null, wait: number]
   | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number]
   | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string]
+  | ['rocket', at: Triple, /** What is in it, see fireworks.ts. */ fire: string]
+  | ['salute', /** Where the rocket has burnt out that pulled them along, and how fast they were. */ at: Triple, v: Triple, fire: string]
   | ['hatch', /** An egg or a bucket. */ key: string, at: Triple, /** One more than the number of its colour, 0 = any. */ coat: number, young: boolean]
   | ['shed', at: Triple, n: number]
   | ['hit', who: 'mob' | 'person' | 'ride' | 'shot', id: number, amount: number, push: number, fire: number, spoils: number]
@@ -101,7 +103,7 @@ export type FromServer =
   | ['morning', days: number];
 
 /** Effects and sounds that travel, with the place of x among their arguments. */
-export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0 };
+export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0 };
 export const AUDIO: Record<string, number> = { play: 1, step: 1, hoof: 1, dig: 1, shatter: 1, place: 1, voice: 2 };
 
 // ------------------------------------------------------------------ numbers in bytes
@@ -159,17 +161,18 @@ export interface PersonState {
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
   sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are runes on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
   /** The left arm swings; the left hand eats, draws the bow or holds up the shield. */ swingsLeft: boolean; usesLeft: boolean; /** It strokes a dog or a cat. */ pets: boolean; /** On a chair, or whatever else is made for that. */ sits: boolean;
+  /** In the air on open wings, and pulled along by a rocket there. On their belly in a gap. */ gliding: boolean; boosting: boolean; prone: boolean;
   /** The boat or cart they sit in as far as their computer knows, 0 = none; where that points, and what they want from it. */
   ride: number; turn: number; push: number; side: number;
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits'] as const;
-export const PERSON = 56;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone'] as const;
+export const PERSON = 58;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);
   p.u8(s.id);
-  p.u16(FLAGS.reduce((n, k, i) => n | (s[k] ? 1 << i : 0), 0));
+  p.u32(FLAGS.reduce((n, k, i) => n | (s[k] ? 1 << i : 0), 0));
   p.place(s.x, s.y, s.z);
   p.i8(s.vy * 40);
   p.angle(s.yaw); p.angle(s.pitch);
@@ -182,7 +185,7 @@ export function putPerson(p: Pen, s: PersonState) {
   p.u32(s.raft); p.i8(s.rx * 40); p.i8(s.rz * 40);
 }
 export function getPerson(e: Eye): PersonState {
-  const id = e.u8(), f = e.u16(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), pitch = e.angle(), walked = e.f32(), pace = e.part(), eye = e.part() * 2, swing = e.part(), draw = e.maybe(), eat = e.maybe(), health = e.u8(), item = e.item(), aside = e.item(), gear = [e.item(), e.item(), e.item(), e.item()], ride = e.u32(), turn = e.angle(), push = e.i8() / 100, side = e.i8() / 100, raft = e.u32(), rx = e.i8() / 40, rz = e.i8() / 40;
+  const id = e.u8(), f = e.u32(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), pitch = e.angle(), walked = e.f32(), pace = e.part(), eye = e.part() * 2, swing = e.part(), draw = e.maybe(), eat = e.maybe(), health = e.u8(), item = e.item(), aside = e.item(), gear = [e.item(), e.item(), e.item(), e.item()], ride = e.u32(), turn = e.angle(), push = e.i8() / 100, side = e.i8() / 100, raft = e.u32(), rx = e.i8() / 40, rz = e.i8() / 40;
   const on = Object.fromEntries(FLAGS.map((k, i) => [k, (f & (1 << i)) !== 0])) as Record<(typeof FLAGS)[number], boolean>;
   return { id, x, y, z, vy, yaw, pitch, walked, pace, eye, swing, draw, eat, health, item, aside, gear, ride, turn, push, side, raft, rx, rz, ...on };
 }

@@ -88,9 +88,9 @@ export class Tags {
       if (!g) { this.all.set(p, (g = { el: h('div'), badge: '', clear: false, at: -1 })); this.el.append(g.el); }
       const badge = peers.badge(p.id);
       if (badge.join() !== g.badge) { g.badge = badge.join(); g.el.replaceChildren(dot(badge), p.name); }
-      const x = p.at.x - cam.pos.x, y = p.at.y + (p.sneaking ? 1.8 : 2.08) - cam.pos.y, z = p.at.z - cam.pos.z, away = Math.hypot(x, y, z), far = p.sneaking ? 8 : 64;
+      const x = p.at.x - cam.pos.x, y = p.at.y + (p.body.h < 1 ? 1.15 : p.sneaking ? 1.8 : 2.08) - cam.pos.y, z = p.at.z - cam.pos.z, away = Math.hypot(x, y, z), far = p.sneaking ? 8 : 64;
       const right = x * cy - z * sy, flat = -x * sy - z * cy, front = flat * cp + y * sp, up = y * cp - flat * sp;
-      if (now - g.at > 0.2) { g.at = now; g.clear = away < far && clear((a, b, c) => world.get(a, b, c), cam.pos.x, cam.pos.y, cam.pos.z, p.at.x, p.at.y + 1.7, p.at.z); }
+      if (now - g.at > 0.2) { g.at = now; g.clear = away < far && clear((a, b, c) => world.get(a, b, c), cam.pos.x, cam.pos.y, cam.pos.z, p.at.x, p.at.y + p.body.h - 0.1, p.at.z); }
       const on = g.clear && front > 0.3 && !p.dead && !p.now.asleep;
       g.el.hidden = !on;
       if (!on) continue;

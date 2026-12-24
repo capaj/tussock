@@ -1,7 +1,7 @@
-import { DYES, POLISHED, SILVER } from '../data/palette.ts';
+import { DYED, DYES, PAGE, POLISHED, SHELLAC, SILVER, WRAPPER } from '../data/palette.ts';
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
-import { aimBoxes, box, faces, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
+import { aimBoxes, box, faces, moved, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
 /**
  * A voxel is a 16 bit number: low byte = block id, high byte = block state
@@ -420,13 +420,30 @@ export const DAYLIGHT = def('daylight_plate', 'Daylight Plate', {
   kind: 'model', tex: 'oak_planks', hardness: 0.2, tool: 'axe', sound: 'wood', drops: [['daylight_plate', 1]],
   model: (s) => { const t = s & 16 ? 'thrum' : 'crystal'; return [box([0, 0, 0], [16, 5.4, 16], 'oak_planks'), ...[1, 6, 11].flatMap((x) => [1, 6, 11].map((z) => box([x, 5.4, z], [x + 4, 6, z + 4], t, s & 16 ? thrum(s & 15) : {})))]; },
 });
-/** Blast keg: bit 0 = about to go off. */
-export const BLAST_KEG = def('blast_keg', 'Blast Keg', {
-  kind: 'model', tex: 'pine_planks', hardness: 0, sound: 'wood', drops: [['blast_keg', 1]],
-  model: () => [
-    box([1, 0, 1], [15, 15, 15], 'pine_planks', { tint: RED }), box([0.4, 2, 0.4], [15.6, 14, 15.6], 'pine_planks', { tint: RED }), ...[2.4, 11.6].map((y) => box([0, y, 0], [16, y + 1.6, 16], 'metal', { tint: DARK })),
-    box([4, 6, -0.15], [12, 10, 16.15], 'plaster'), box([-0.15, 6, 4], [16.15, 10, 12], 'plaster'), box([3, 15, 3], [13, 15.5, 13], 'pine_planks'), box([7.4, 15.5, 7.4], [8.6, 18.4, 8.6], 'thatch'),
-  ],
+const SIX = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
+/** What is written on the band around it, for each of the four sides that have one: +x -x +z -z. */
+const TNT_NAME = (() => {
+  const top = 10.3, low = 5.8, ink = (x0: number, y0: number, x1: number, y1: number, o: Partial<ModelBox> = {}) => box([x0, y0, 15.9], [x1, y1, 16.2], 'plaster', { tint: SHELLAC, hide: 0b101111, ...o });
+  const tee = (x: number) => [ink(x, top - 1.05, x + 3.5, top), ink(x + 1.2, low, x + 2.3, top - 1.05)], a = 0.52, c = Math.cos(a), s = Math.sin(a), mid = (top + low) / 2;
+  const lean = moved(([x, y, z]) => [8 + (x - 8) * c - (y - mid) * s, mid + (x - 8) * s + (y - mid) * c, z]);
+  const front = [...tee(1.7), ink(6.2, low, 7.2, top), ink(8.8, low, 9.8, top), ink(7.58, mid - 2.35, 8.42, mid + 2.35, { frame: lean }), ...tee(10.8)];
+  return [1, 3, 0, 2].map((facing) => rotateBoxes(front, facing));
+})();
+/** TNT: sixteen sticks in red paper, held together by a band. Bit 0 = about to go off. People pile it up by the hundred, so there is nothing of it behind another block. */
+export const BLAST_KEG = def('blast_keg', 'TNT', {
+  kind: 'model', opaque: true, tex: 'plaster', hardness: 0, sound: 'grass', drops: [['blast_keg', 1]],
+  model: (_, link) => {
+    const open = SIX.map(([x, y, z]) => !BLOCKS[idOf(link(x, y, z))]!.opaque), out: ModelBox[] = [], [px, nx, up, down, pz, nz] = open as [boolean, boolean, boolean, boolean, boolean, boolean];
+    for (let i = 0; i < 16; i++) {
+      const a = i & 3, b = i >> 2, x = a * 4, z = b * 4, seen = [px && a === 3, nx && a === 0, up, down, pz && b === 3, nz && b === 0], hide = seen.reduce((h, on, d) => (on ? h : h | (1 << d)), 0);
+      if (hide !== 63) out.push(box([x || 0.01, 0, z || 0.01], [Math.min(x + 4, 15.99), 16, Math.min(z + 4, 15.99)], 'plaster', { tint: WRAPPER, cut: i * 5, grain: 1, soft: 12, hide })); // as good as the whole cell, but a stick ends where the block does
+      if (up) out.push(box([x + 1.05, 15.9, z + 1.05], [x + 2.95, 16.06, z + 2.95], 'plaster', { tint: PAGE, cut: i * 7, soft: 15, hide: 0b111011 }));
+    }
+    if (px || nx || pz || nz) out.push(box([nx ? -0.1 : 0, 4.7, nz ? -0.1 : 0], [px ? 16.1 : 16, 11.4, pz ? 16.1 : 16], 'plaster', { tint: PAGE, hide: 0b001100 | (px ? 0 : 1) | (nx ? 0 : 2) | (pz ? 0 : 16) | (nz ? 0 : 32) }));
+    [px, nx, pz, nz].forEach((on, i) => { if (on) out.push(...TNT_NAME[i]!); });
+    if (!link(0, 1, 0)) out.push(box([7.6, 15.9, 7.6], [8.4, 17.7, 8.4], 'wool', { tint: DYED }), box([7.65, 17.3, 7.65], [8.35, 19.4, 8.35], 'wool', { tint: DYED, frame: moved(([x, y, z]) => [x + (y - 17.3) * 0.55, y, z + (y - 17.3) * 0.3]) }));
+    return out;
+  },
 });
 
 // ------------------------------------------------------------------ doors, gates and hatches

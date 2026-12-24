@@ -11,7 +11,8 @@ import type { Game } from './game.ts';
 import type { Slot, Stack } from './inventory.ts';
 import { Circuits } from './circuits.ts';
 import { LOBS, lobbed, thrown } from '../entity/things.ts';
-import { SKULL, digRate, digging, hangs, hatches, item, rots, sturdy, type ItemDef } from './items.ts';
+import { packed, rocketOf } from './fireworks.ts';
+import { SKULL, WINGS, digRate, digging, hangs, hatches, item, rots, sturdy, type ItemDef } from './items.ts';
 import { FACES, free, pickBoxes, rayBox, raycast, solidBoxes, solids, type Box, type Hit } from './physics.ts';
 import { Cast } from './cast.ts';
 import { otherHalf } from './furnish.ts';
@@ -400,6 +401,7 @@ export class Use {
     if (!held || !def) return false;
     if (held.key === 'bucket' && this.scoop()) { this.wave(); return true; }
     if (held.key === 'vial' && this.dip()) { this.wave(); return true; }
+    if (held.key === 'rocket') { if (p.gliding ? fresh || !p.boosts.length : fresh && h) { this.light(held, h); this.wave(); return true; } return false; }
     if (lobbed(held.key)) { if (fresh) this.lob(held); return true; }
     if (hatches(held.key)) { if (fresh && this.release(held)) this.wave(); return true; }
     if (held.key === 'goat_horn') { if (fresh) this.toot(); return true; }
@@ -411,8 +413,14 @@ export class Use {
     if (def.food && this.fed) return false;
     if (def.food && (def.always || p.food < 20 || p.creative)) { this.eating = 1; return false; }
     if (held.key === 'bow') { if (p.creative || this.quiver()) this.drawing = 1; else if (fresh) g.ui.say('You need arrows'); return true; }
-    if (def.armor && fresh) { const at = def.armor.slot, worn = p.inv.armor[at] ?? null; p.inv.armor[at] = held; p.inv.held = worn; g.audio.play('equip', p.body.x, p.eyeY, p.body.z, 0.7); this.wave(); return true; }
+    if (def.armor && fresh) { const at = def.armor.slot, worn = p.inv.armor[at] ?? null; p.inv.armor[at] = held; p.inv.held = worn; g.audio.play('equip', p.body.x, p.eyeY, p.body.z, 0.7); this.wave(); if (held.key === WINGS) g.ui.say(`Jump, and press ${this.touch ? 'the upper arrow' : 'Space'} once more in the air to fly`); return true; }
     return false;
+  }
+  /** Lights a rocket: somebody on wings is pulled along by it, and on the ground it goes up from the block it stands on. */
+  private light(s: Stack, h: Hit | null) {
+    const g = this.game, p = g.player, fire = packed(rocketOf(s));
+    if (p.gliding) p.ignite(fire); else if (h) { const f = FACES[h.face]!; g.things.loft(h.x + h.fx + f[0] * 0.15, h.y + h.fy + f[1] * 0.15, h.z + h.fz + f[2] * 0.15, fire, p); }
+    if (!p.creative) p.inv.spend();
   }
 
   /** Blocks that do something when touched. */

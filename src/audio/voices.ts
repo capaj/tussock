@@ -200,6 +200,16 @@ export const TONGUES = Object.keys(VOICES);
 // ------------------------------------------------------------------ single events
 
 const horn = (f: number, r: Rng): Wave => { const s = 2.6, a = throat({ s, pitch: (t) => f * (1 - 0.22 * Math.exp(-t * 9)) * (1 + 0.004 * Math.sin(t * 32) * Math.min(1, t)), formants: [[f * 2, 1, 2.5], [f * 3.4, 0.8, 3], [f * 6, 0.35, 4]], breath: 0.08, env: [[0, 0], [0.09, 0.8], [0.9, 1], [1.7, 0.7], [s, 0]], edge: f * 2.4 }, r); return level(a, 0.75); };
+/** A star of a rocket goes off. Close by it cracks; from afar only the low part of it is left, and it rolls away. */
+function burst(r: Rng, big: number, far: boolean): Wave {
+  const s = (far ? 2.3 : 1.5) * Math.sqrt(big), a = silence(s + 0.4);
+  if (!far) { add(a, pluck(filter(noise(0.22, r), 'high', 800, 0.8), 0.0005, 0.026), 1.2); add(a, crackle(0.7, 24, r, 1500, 5400), 0.4, 0.06); }
+  add(a, pluck(filter(noise(s, r), 'low', (t) => (far ? 130 + 380 * Math.exp(-t * 3) : 150 + 2700 * Math.exp(-t * 9)), 0.8), far ? 0.018 : 0.002, 0.2 * big), 1.6);
+  add(a, thump((far ? 54 : 74) / big, 0.09 * big), 1.3);
+  for (const at of [0.19, 0.41]) add(a, pluck(filter(noise(0.6, r), 'low', far ? 260 : 700, 0.8), 0.02, 0.11), 0.3 * r.range(0.6, 1), at * r.range(0.9, 1.2)); // thrown back by hills and walls
+  for (let i = 0; i < a.length; i++) a[i] = Math.tanh(a[i]! * 1.7);
+  return level(a, Math.min(0.98, 0.7 * big));
+}
 const MORE: Record<string, (r: Rng) => Wave> = {
   drawn: (r) => { const a = silence(0.9); add(a, creak(r, 0.7, 210, 380), 0.6); add(a, scatter(0.7, 14, r, () => pluck(filter(noise(0.03, r), 'band', r.range(600, 1300), 4), 0.002, 0.006)), 0.8); return level(a, 0.3); },
   squelch: (r) => level(slap(r, 1), 0.5),
@@ -232,8 +242,13 @@ const MORE: Record<string, (r: Rng) => Wave> = {
   shot: (r) => { const a = silence(0.8); add(a, curve(tone(0.5, (t) => 520 + 480 * Math.sin(t * 30) * Math.exp(-t * 4), (p) => Math.sin(p) + 0.3 * Math.sin(2 * p)), swell(0.5, 0.02)), 0.6); add(a, CONTACT.stone(r, 0.8), 0.8); return level(a, 0.45); },
   buried: (r) => { const a = silence(0.9); for (let i = 0; i < 7; i++) add(a, CONTACT.gravel(r, 1), 0.8, i * 0.1 + r.next() * 0.04); add(a, thump(60, 0.08), 1); return level(a, 0.7); },
   hearts: (r) => { const a = silence(0.7); add(a, thump(46, 0.08), 1.2); add(a, thump(42, 0.07), 0.9, 0.24); add(a, filter(noise(0.01, r), 'low', 200), 0.01); return level(a, 0.7); },
+  unfold: (r) => { const a = silence(0.75); add(a, curve(filter(noise(0.5, r), 'low', (t) => 420 + 1700 * Math.sin(Math.min(1, t / 0.34) * Math.PI), 0.9), [[0, 0], [0.05, 1], [0.18, 0.45], [0.5, 0]]), 1); add(a, CONTACT.cloth(r, 1), 1, 0.015); add(a, CONTACT.cloth(r, 0.6), 0.6, 0.16); add(a, creak(r, 0.2, 260, 420), 0.2, 0.02); return level(a, 0.5); },
+  rocket: (r) => { const s = 1.7, a = silence(s + 0.1), up = r.range(0.9, 1.1); add(a, curve(filter(noise(s, r), 'band', (t) => up * (620 + 2700 * (1 - Math.exp(-t * 2.6))), 1.0), [[0, 0], [0.025, 1], [0.5, 0.62], [s, 0]]), 1); add(a, curve(tone(s, (t) => up * (380 + 1150 * (1 - Math.exp(-t * 2.1)) + 14 * Math.sin(t * 71)), (p) => Math.sin(p) + 0.35 * Math.sin(2 * p)), [[0, 0], [0.07, 0.6], [0.7, 0.3], [s, 0]]), 0.17); add(a, crackle(1.2, 46, r, 1700, 6400), 0.45); add(a, thump(90, 0.03), 0.7); return level(a, 0.62); },
+  starBurst: (r) => burst(r, 1, false), largeBurst: (r) => burst(r, 1.5, false), starBurstFar: (r) => burst(r, 1, true), largeBurstFar: (r) => burst(r, 1.5, true),
+  twinkle: (r) => level(scatter(1.5, 95, r, () => click(r, 1900, 7600, r.range(0.0012, 0.0045)), (u) => 1 - Math.sqrt(1 - u)), 0.6),
+  twinkleFar: (r) => level(filter(scatter(1.6, 80, r, () => click(r, 1100, 3400, r.range(0.002, 0.006)), (u) => 1 - Math.sqrt(1 - u)), 'low', 2300, 0.7), 0.5),
   rise: (r) => { const s = 3.4, a = silence(s); add(a, curve(tone(s, (t) => 38 + 16 * t, (p) => Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.25 * Math.sin(3 * p)), [[0, 0], [2.6, 1], [s, 0]]), 1); add(a, curve(filter(noise(s, r), 'low', (t) => 160 + 420 * t, 1), [[0, 0], [2.8, 1], [s, 0]]), 1.2); for (let i = 0; i < 16; i++) add(a, CONTACT.stone(r, 1), 0.35, r.next() * 2.8); return level(a, 0.85); },
 };
 export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE, ...HOUSEHOLD };
 /** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, flap: 9, clank: 5, spell: 6, gong: 7 };
+export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, clank: 5, spell: 6, gong: 7 };

@@ -104,6 +104,7 @@ export class EchoThings extends Things {
     const at: [number, number, number] = [s.x, s.y, s.z], v: [number, number, number] = [s.vx, s.vy, s.vz];
     if (s.kind !== 'arrow') this.link.send(['lob', at, v, s.item ?? s.kind, s.back?.wear ?? 0, s.back?.lore ?? '']); else this.link.send(['shoot', at, v, s.damage, s.keep, s.fire ?? 0, s.push ?? 0.4]);
   }
+  override loft(x: number, y: number, z: number, fire: string) { this.link.send(['rocket', [x, y, z], fire]); }
   override bat(a: Shot): boolean { if (a.kind !== 'fireball' && a.kind !== 'orb') return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0]); return true; }
   override fall() {}
   override prime() {}

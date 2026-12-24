@@ -1,7 +1,7 @@
 import { clamp } from '../core/math.ts';
 import { ITEMS, item } from '../game/items.ts';
 import { bundle, sound, type Slot } from '../game/inventory.ts';
-import { Mover } from '../game/physics.ts';
+import { LYING, Mover } from '../game/physics.ts';
 import type { PlayerSave } from '../game/player.ts';
 import { isEffect, type Dose, type EffectKey } from '../game/potions.ts';
 import { proper as decent } from '../game/runes.ts';
@@ -120,7 +120,7 @@ export class Guest implements Person {
     this.counted = true;
     if (this.goal && Math.hypot(s.x - this.goal.x, s.y - this.goal.y, s.z - this.goal.z) < 3) this.goal = null;
     if (!this.state || Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > 8) b.put(s.x, s.y, s.z); else { b.px = b.x; b.py = b.y; b.pz = b.z; b.x = s.x; b.y = s.y; b.z = s.z; b.vx = b.x - b.px; b.vz = b.z - b.pz; }
-    b.h = s.sneaking ? 1.5 : 1.8;
+    b.h = s.gliding || s.prone ? LYING : s.sneaking ? 1.5 : 1.8;
     b.vy = s.vy; b.onGround = s.grounded;
     this.state = s;
   }
@@ -163,7 +163,7 @@ export function tidy(v: unknown): PlayerSave | null {
     x: s.x, y: s.y, z: s.z, yaw: n(s.yaw, -1e6, 1e6, 0), pitch: n(s.pitch, -1.6, 1.6, 0), health: n(s.health, 0, 20, 20), food: n(s.food, 0, 20, 20), saturation: n(s.saturation, 0, 20, 5), air: n(s.air, -20, 300, 300),
     slots: Array.from({ length: 36 }, (_, i) => slotOf(slots[i])), armor: Array.from({ length: 4 }, (_, i) => { const a = slotOf(armor[i]); return a && item(a.key).armor?.slot === i ? a : null; }),
     off: slotOf(s.off),
-    selected: whole(s.selected, 0, 8) ? s.selected : 0, flying: s.flying === true, home: triple(s.home) ? s.home : null,
+    selected: whole(s.selected, 0, 8) ? s.selected : 0, flying: s.flying === true, ...(s.gliding === true && { gliding: true }), home: triple(s.home) ? s.home : null,
     level: whole(s.level, 0, 30000) ? s.level : 0, bar: n(s.bar, 0, 1, 0), ...(whole(s.seed, 1, 4294967295) ? { seed: s.seed } : {}), effects: brews, extra: n(s.extra, 0, 20, 0),
   };
 }

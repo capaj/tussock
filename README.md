@@ -22,6 +22,7 @@ Created in [T3 Code](https://t3.codes).
 | ![Friends around a campfire](docs/together.jpg) | ![In front of a mirror with a torch in the hand](docs/mirror.jpg) |
 | ![A dragon on its ledge in the High Fells](docs/dragon.jpg) | ![Settlers in front of their house](docs/settlers.jpg) |
 | ![A living room with a fire, bookcases and a cat on the sofa](docs/salon.jpg) | ![A cat and two dogs in the seats they like best](docs/lounge.jpg) |
+| ![Gliding over a lake behind a rocket](docs/gliding.jpg) | ![Fireworks over the same lake at night](docs/fireworks.jpg) |
 
 All pictures are taken in the game at the Ultra setting.
 
@@ -39,11 +40,11 @@ npm run dev      # http://localhost:5173
 | Key | |
 |---|---|
 | W A S D | walk |
-| Space | jump, swim up, climb; twice to fly in creative mode; on a horse: hold and let go to leap |
+| Space | jump, swim up, climb; with elytra on: again in the air to glide; twice to fly in creative mode; on a horse: hold and let go to leap |
 | Shift | sneak, never step off an edge; get up from a seat, out of a boat or cart, off an animal |
 | W twice, Ctrl or R | sprint |
 | Left mouse | dig, attack; on an animal of your own: tell it to stay, or to come along again |
-| Right mouse | place, use, eat, stroke a dog or a cat, sit down, get in or on, tie a rope, draw the bow, hold up the shield |
+| Right mouse | place, use, eat, stroke a dog or a cat, sit down, get in or on, tie a rope, draw the bow, hold up the shield, light a rocket |
 | Middle mouse | pick the block in view |
 | 1 to 9, wheel | choose what to hold |
 | F | swap your hands; in the satchel: put what is under the pointer into the left one |
@@ -55,9 +56,9 @@ npm run dev      # http://localhost:5173
 | Esc | pause |
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
-- **Things:** 229 blocks, 402 items (every kind of potion counted, furniture not), 230 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 229 blocks, 407 items (every kind of potion counted, furniture not), 235 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
-- **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or a blast keg.
+- **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height.
 - **Creatures:** ninety kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
 - **Animals:** can be fed, bred and led on ropes. Many can be won over, and many ridden, across the land, through the sea, over magma and through the air. Wild birds, bumblebees and butterflies come and go on their own.
@@ -209,7 +210,7 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Dragon | Circles over the highest summits of the High Fells and warns you once. Now and then it lands to rest, and there it can be reached. It leaves a heart and a lot of experience, and after 20 days another one moves in |
+| Dragon | Circles over the highest summits of the High Fells and warns you once. Now and then it lands to rest, and there it can be reached. It leaves a heart, a lot of experience, and elytra for everybody who fought it, and after 20 days another one moves in |
 | Barrow king | Hang three soot skulls over a campfire in the open. He spits skulls from three mouths. His crown makes whoever wears it swift, strong and fireproof |
 
 In peaceful worlds everything that hunts people stays away, and the dragons leave everybody alone. In creative mode there is an egg for every kind. Worlds that exist already get the newcomers where somebody comes by again, but no settlers in a house in which somebody has built or broken something.
@@ -240,6 +241,28 @@ In worlds that were explored before these animals existed, they move in when som
 
 Older worlds get hens and nests as well, in land that is visited again.
 
+### Wings, fireworks and TNT
+
+![Gliding over a lake behind a rocket](docs/gliding.jpg)
+
+Elytra carry you exactly the way they do in the game that made this genre famous: the same glide, the same speed in a dive, the same pull of a rocket. A test checks every step against its formulas.
+
+| | |
+|---|---|
+| Get elytra | Beat a dragon on the summits of the High Fells. Everybody who struck it gets a pair. In creative mode they are in the satchel |
+| Take off | Wear them instead of a coat. Jump, or step off somewhere high, and press jump again in the air |
+| Steer | You go where you look. Down gains speed, up turns it into height. Level flight carries you about ten blocks for each one you sink. The keys for walking do nothing |
+| Rockets | With one in either hand a right click pulls you along at 33 blocks a second, for one to two and a half seconds depending on the gunpowder in it. Hold the button and the next one is lit when the last has burnt out. Take rockets without a star: one with a star bursts right beside you |
+| Land | Pull up just before the ground. Flying into a wall hurts, and the faster you are, the more |
+| Mend | They last for seven minutes in the air and stop carrying before they fall apart. Kite membrane mends them on an anvil, and so does a second pair |
+
+| | |
+|---|---|
+| Gunpowder | Left behind by puffcaps, witches and dirges, and sold by pedlars |
+| Rocket | Paper and one to three gunpowder make three. The more gunpowder, the longer it flies. Up to seven stars go in as well. Set one off from the ground, out of a dispenser, or in your hand while you glide |
+| Star | Gunpowder and up to eight dyes: flowers, fern, glow ink, coal. An ember rod makes the ball large, a copper ingot turns it into a star, a soot skull into a skull and a feather into a fountain. A crystal shard makes it twinkle, a diamond gives it trails. Mixed with a dye once more, a star fades to that colour |
+| TNT | Five gunpowder and four sand. A firesteel, a signal, a burning arrow or another blast lights it, and after four seconds it goes off. Everything it breaks lies there to be picked up. Under water it breaks nothing. No creature ever sets it off |
+
 ### Runes and potions
 
 ![A rune table between bookshelves, an alembic and an anvil](docs/runes.jpg)
@@ -253,7 +276,7 @@ Digging ore, smelting, breeding, fishing and fighting give experience. It is spe
 | Whetstone | Joins two worn things for free, or grinds runes off and gives some of their experience back |
 | Alembic | Brews three vials at a time over coal. It names what each ingredient does |
 
-Potions heal, harm, speed up, slow down, let you see in the dark or breathe under water, and so on. A crystal shard makes them stronger, thrum dust makes them last longer, and spore dust turns them into flasks to throw. Milk ends every effect.
+Potions heal, harm, speed up, slow down, let you see in the dark or breathe under water, and so on. A crystal shard makes them stronger, thrum dust makes them last longer, and gunpowder turns them into flasks to throw. Milk ends every effect.
 
 ### Circuits
 
@@ -265,7 +288,7 @@ Potions heal, harm, speed up, slow down, let you see in the dark or breathe unde
 |---|---|
 | Give a signal | lever, buttons, plates and scales, thrum torch, thrum block, sensor rail, watcher (sees a block change), daylight plate |
 | Change it | torch (turns it around), repeater (refreshes, delays, holds), comparator (compares, subtracts, reads how full a crate is) |
-| Obey it | lamp, piston and sticky piston, doors, hatches and gates, dispenser, dropper, hopper, chime, blast keg, drive rail, trigger rail |
+| Obey it | lamp, piston and sticky piston, doors, hatches and gates, dispenser, dropper, hopper, chime, TNT, drive rail, trigger rail |
 
 Pistons move up to twelve blocks, resin blocks take their neighbours along. The recipe book in the workbench shows how everything is made and marks what the satchel has the materials for. Its search also understands the names these things have in other games.
 
@@ -277,10 +300,10 @@ Start the server (see below) and open the address it shows in the browser of the
 | --- | --- |
 | Stick on the left | Walk |
 | Drag anywhere | Look around |
-| Tap the world | Build, use, open, get in, strike what is under the finger |
+| Tap the world | Build, use, open, get in, strike what is under the finger. While you glide: light the rocket in your hand |
 | Tap your own dog, cat or parrot | A bubble over its head asks what it is to do: **Pet** and **Stay**, or **Pet** and **Follow** if it is staying already. The parrot only has the second one. A tap on a horse still gets you on; keep the finger on it for **Stay** and **Roam** |
 | Keep a finger on it | Dig. With a bow in hand: draw it. With a shield: hold it up. With food: eat, or feed the animal under the finger |
-| Upper arrow | Jump, swim up. Twice: fly (creative). On a horse: hold and let go to leap |
+| Upper arrow | Jump, swim up. With elytra on: again in the air to glide. Twice: fly (creative). On a horse: hold and let go to leap |
 | Lower arrow | Sneak until the next touch. In the air and in water: down. In a boat or cart, on an animal: get off |
 | Double arrow | Sprint |
 | Slots | Choose. Keep a finger on one to drop it |
@@ -350,6 +373,7 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Pictures** were photographed in the game and painted over by a program, from the broad brush to the fine one, down to the ridges that the bristles leave (`tools/painter.mjs`).
 - **Birds and insects** have wings drawn feather by feather, or with the markings of real butterflies. The server only announces what one is about to do, and every computer works out the same flight from that, so dozens of them cost next to no traffic.
 - **Horses** choose their gait by their speed. A hoof stays on the spot where it came down until it is lifted again, and shoulder, knee and fetlock bend as that requires. Its sound and the dust come at the moment it lands (`src/entity/gait.ts`).
+- **Wings and fireworks:** gliding follows the formulas of the original game, step by step (`src/game/physics.ts`). The way of a spark is settled as soon as it is lit, so the graphics card works out thousands of them by itself (`src/render/bursts.ts`).
 - **Sharp in motion:** every picture is refined with the ones before it. Each limb, tool and loose block has a number in a buffer of its own that tells where it was one picture ago, so moving legs and coats stay as clear as the land around them (`src/render/movers.ts`).
 - **Distance:** simplified terrain continues beyond the detailed chunks, up to 2.2 km on Ultra.
 - **Sound and music** are calculated when the game starts. There are no recordings.

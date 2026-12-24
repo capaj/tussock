@@ -38,7 +38,7 @@ const say = (r: Realm, s: Someone, m: FromClient) => r.hear(s.g, JSON.stringify(
 const stand = (r: Realm, s: Someone, x: number, y: number, z: number, more: Partial<PersonState> = {}) => {
   const p = new Pen();
   p.u8(STATE);
-  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
+  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
   r.hear(s.g, p.done());
 };
 /** Is it a look that exists? */
@@ -304,6 +304,63 @@ describe('the server world', () => {
     }
     // the first gap comes as a surprise; from then on there is something in reserve
     for (const who of [0, 1]) for (const [i, p] of at.entries()) if (i > 2) expect(p[who]! - at[i - 1]![who]!, `tick ${i}`).toBeCloseTo(0.3, 2);
+  });
+  /** Air above, so that nothing is in the way of what goes up. */
+  const open = (far = 3) => { flat(far); for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) for (let h = 3; h < 40; h++) r.world.set(x + i, y + h, z + j, 0); };
+  it('lets a rocket go up for everybody, and its stars be seen from far away', async () => {
+    open();
+    say(r, a, ['rocket', [x + 1.5, y + 0.15, z + 0.5], '1,1024']);
+    expect(r.things.shots).toMatchObject([{ kind: 'rocket', fill: '1,1024', by: a.g }]);
+    await steps(r, 1);
+    expect([a.last!.shots, b.last!.shots].map((l) => l.map((s) => s.kind))).toEqual([['rocket'], ['rocket']]);
+    for (const s of [a, b]) expect(s.got('audio').filter((m) => m[2] === 'rocket')).toHaveLength(1);
+    stand(r, b, x + 280.5, y, z + 0.5); // four times as far as anything else can be heard
+    await steps(r, 45);
+    expect(r.things.shots).toHaveLength(0);
+    for (const s of [a, b]) expect(s.got('fx').filter((m) => m[1] === 'stars').map((m) => [Math.abs((m[2] as unknown as number) - x - 1.5) < 4, m[5]])).toEqual([[true, '1,1024']]);
+  });
+  it('lets nobody launch a rocket out of reach or with nonsense in it', () => {
+    open();
+    say(r, a, ['rocket', [x + 40, y, z], '2']);
+    say(r, a, ['rocket', [x, null as unknown as number, z], '2']);
+    say(r, a, ['rocket', [x, y, z], 7 as unknown as string]);
+    expect(r.things.shots).toEqual([]);
+    say(r, a, ['rocket', [x + 0.5, y + 0.2, z + 0.5], '9,constructor']);
+    expect(r.things.shots.map((s) => s.fill)).toEqual(['']);
+    stand(r, b, x + 0.5, y, z + 0.5, { dead: true });
+    say(r, b, ['rocket', [x + 0.5, y + 0.2, z + 0.5], '2']);
+    expect(r.things.shots).toHaveLength(1);
+  });
+  it('lets the stars of a rocket that pulled somebody along hurt them, and others only where people may', () => {
+    open();
+    const e = new Someone(r, 'Ash'), all = [a, b, e], X = x + 0.5, H = y + 30, Z = z + 0.5;
+    for (const duel of [true, false]) {
+      (r as unknown as { duel: boolean }).duel = duel;
+      for (const [who, dx] of [[a, 0], [b, 2], [e, 30]] as const) { stand(r, who, X + dx, H, Z, { gliding: who === a }); say(r, who, ['here']); who.g.next(); who.heard.length = 0; }
+      say(r, a, ['salute', [X, H + 0.3, Z], [1.5, 0, 0], '']); // without a star nothing happens
+      say(r, a, ['salute', [X + 60, H + 0.3, Z], [1.5, 0, 0], '1,002']); // that is somewhere else
+      say(r, a, ['salute', [X, H + 0.3, Z], [99, 0, 0], '1,002']);
+      expect(all.flatMap((q) => q.heard)).toEqual([]);
+      say(r, a, ['salute', [X, H + 0.3, Z], [1.5, 0, 0], '1,002']);
+      expect(a.got('hurt').map((m) => m.slice(0, 3))).toEqual([['hurt', 7, 'a firework rocket']]);
+      expect(b.got('hurt').map((m) => m.slice(1, 3))).toEqual(duel ? [[expect.closeTo(7 * Math.sqrt(1 - Math.hypot(2, 0.3) / 5), 5), 'a firework rocket from Fern']] : []);
+      expect(e.got('hurt')).toEqual([]);
+      for (const q of all) expect(q.got('fx')).toEqual([['fx', 'stars', X, H + 0.3, Z, '1,002', 1.5, 0, 0]]);
+    }
+  });
+  it('shows somebody on wings, and remembers them if they go in the middle of a flight', async () => {
+    const slots: PlayerSave['slots'] = Array(36).fill(null), mine = (gliding?: unknown) => ({ x, y, z, yaw: 0, pitch: 0, health: 15, food: 20, saturation: 1, air: 300, slots, armor: [null, { key: 'elytra', n: 1, wear: 9 }, null, null], selected: 0, flying: false, home: null, ...(gliding !== undefined && { gliding }) }) as PlayerSave;
+    expect([tidy(mine(true))!.gliding, tidy(mine('yes'))!.gliding, tidy(mine())!.armor[1]]).toEqual([true, undefined, { key: 'elytra', n: 1, wear: 9 }]);
+    say(r, a, ['keep', mine()]);
+    for (let i = 1; i < 5; i++) { stand(r, a, x + 0.5 + i * 1.6, y + 30, z + 0.5, { gliding: true, boosting: i > 2, grounded: false, gear: [null, 'elytra', null, null] }); await steps(r, 1); }
+    await steps(r, 3);
+    expect(b.last!.people.find((q) => q.id === a.g.id)).toMatchObject({ gliding: true, boosting: true, prone: false, gear: [null, 'elytra', null, null] });
+    expect(a.g.body.h).toBe(0.6);
+    const kept = () => (JSON.parse(JSON.stringify(r.save())) as ReturnType<Realm['save']>).people.find(([n]) => n === 'fern')![1];
+    expect(kept()).toMatchObject({ gliding: true, x: expect.closeTo(x + 6.9, 1), y: y + 30 });
+    stand(r, a, x + 0.5, y, z + 0.5, { prone: true });
+    await steps(r, 1);
+    expect([a.g.body.h, 'gliding' in kept()]).toEqual([0.6, false]);
   });
   it('is not behind for longer than it has to be', async () => {
     const at = (d: number) => stand(r, a, x + 0.5 + d, y, z + 0.5), where = () => a.g.body.x - x - 0.5;

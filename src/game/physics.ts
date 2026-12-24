@@ -416,15 +416,43 @@ export interface Drive {
   stride?: number;
   /** Sinks through the air like a feather. */
   drift?: boolean;
+  /** Hangs in the air on open wings: where the head points, as a direction of length one. */
+  wings?: readonly [number, number, number] | null;
 }
 
-/** One tick of ordinary movement: walking, falling, swimming, climbing. */
-export function travel(get: Get, m: Mover, d: Drive) {
+/** How high somebody is who lies in the air on open wings, or on their belly in a gap, and how high their eyes are then. */
+export const LYING = 0.6, LOW_EYE = 0.4;
+
+/**
+ * Wings turn falling into speed ahead, and speed into height once the nose goes up. The numbers are those of the original, so everybody who
+ * can fly there can do it here: 1.5 m/s is the slowest way down, ten metres ahead for one down the farthest, and more than 30° up ends in a stall.
+ */
+export function lift(m: Mover, [lx, ly, lz]: readonly [number, number, number], drift = false) {
+  const flat = Math.hypot(lx, lz), hold = flat * flat, fast = Math.hypot(m.vx, m.vz);
+  m.vy += (drift && m.vy <= 0 ? 0.01 : 0.08) * (hold * 0.75 - 1);
+  if (flat > 0) {
+    const x = lx / flat, z = lz / flat;
+    if (m.vy < 0) { const k = m.vy * -0.1 * hold; m.vx += x * k; m.vy += k; m.vz += z * k; }
+    if (ly > 0) { const k = fast * ly * 0.04; m.vx -= x * k; m.vy += k * 3.2; m.vz -= z * k; }
+    m.vx += (x * fast - m.vx) * 0.1; m.vz += (z * fast - m.vz) * 0.1;
+  }
+  m.vx *= 0.99; m.vy *= 0.98; m.vz *= 0.99;
+}
+/** One tick of a rocket in the hand of somebody on open wings. Several of them pull all the harder until 33 m/s are reached. */
+export function thrust(m: Mover, [lx, ly, lz]: readonly [number, number, number]) {
+  m.vx += lx * 0.1 + (lx * 1.5 - m.vx) * 0.5;
+  m.vy += ly * 0.1 + (ly * 1.5 - m.vy) * 0.5;
+  m.vz += lz * 0.1 + (lz * 1.5 - m.vz) * 0.5;
+}
+
+/** One tick of ordinary movement: walking, falling, swimming, climbing, gliding. Returns how much speed a wall took away from somebody on wings. */
+export function travel(get: Get, m: Mover, d: Drive): number {
   m.px = m.x; m.py = m.y; m.pz = m.z;
   sense(get, m);
-  if (m.wet > 0.25 || m.hot > 0.25) {
+  const deep = d.wings ? 0.001 : 0.25; // a puddle keeps nobody from walking, but wings are of no use as soon as they touch water
+  if (m.wet > deep || m.hot > deep) {
     // boots with the right runes find a footing in water
-    const drag = m.wet > 0.25 ? 0.8 : 0.5, k = m.wet > 0.25 ? (Math.min(3, d.stride ?? 0) / 3) * (m.onGround ? 1 : 0.5) : 0, push = 0.02 * (d.speed / 0.1) * (1 - k) + d.speed * k, slow = drag - 0.254 * k;
+    const drag = m.wet > deep ? 0.8 : 0.5, k = m.wet > deep ? (Math.min(3, d.stride ?? 0) / 3) * (m.onGround ? 1 : 0.5) : 0, push = 0.02 * (d.speed / 0.1) * (1 - k) + d.speed * k, slow = drag - 0.254 * k;
     m.vx += d.wx * push; m.vz += d.wz * push;
     if (d.jump) m.vy += 0.04; else if (d.sneak) m.vy -= 0.04;
     const y0 = m.y;
@@ -433,7 +461,14 @@ export function travel(get: Get, m: Mover, d: Drive) {
     m.vy -= d.drift && m.vy <= 0 ? 0.004 : 0.02;
     m.fallen = 0;
     if (m.hitSide && free(get, m.x + m.vx, m.y - m.y + y0 + m.vy + 0.6, m.z + m.vz, m.w, m.h)) m.vy = 0.3; // climbs out over the bank
-    return;
+    return 0;
+  }
+  if (d.wings && !m.ladder) {
+    const fast = Math.hypot(m.vx, m.vz);
+    lift(m, d.wings, d.drift);
+    moveBy(get, m, m.vx, m.vy, m.vz, d.step);
+    if (d.drift) m.fallen = m.landed = 0;
+    return m.hitSide ? Math.max(0, fast - Math.hypot(m.vx, m.vz)) : 0;
   }
   const under = get(Math.floor(m.x), Math.floor(m.y - 0.2), Math.floor(m.z)) & 255, slip = m.onGround ? B.BLOCKS[under]!.slip || 0.6 : 1;
   const accel = m.onGround ? (d.speed * 0.21600002) / (slip * slip * slip) : d.air;
@@ -452,4 +487,5 @@ export function travel(get: Get, m: Mover, d: Drive) {
   m.vx *= f; m.vz *= f;
   if (Math.abs(m.vx) < 0.003) m.vx = 0;
   if (Math.abs(m.vz) < 0.003) m.vz = 0;
+  return 0;
 }

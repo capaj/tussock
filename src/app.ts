@@ -245,7 +245,7 @@ async function boot() {
 
   // ------------------------------------------------------------ facts and surroundings
 
-  const env = { x: 0, y: 0, z: 0, yaw: 0, biome: 2, open: 1, night: 0, water: 0, submerged: false, height: 0, speed: 0 };
+  const env = { x: 0, y: 0, z: 0, yaw: 0, biome: 2, open: 1, night: 0, water: 0, submerged: false, height: 0, speed: 0, glide: 0 };
   let scanned = 0, wet = 0, sky = 1;
   const listen = (dt: number, now: number) => {
     const c = engine.cam.pos, x = Math.floor(c.x), y = Math.floor(c.y), z = Math.floor(c.z);
@@ -263,6 +263,7 @@ async function boot() {
     env.submerged = G.uSubmerged.value > 0.5;
     env.height = c.y - 64;
     env.speed = Math.hypot(game.player.body.vx, game.player.body.vy, game.player.body.vz) * 20;
+    env.glide = game.player.rush;
     audio.update(dt, env);
   };
   ui.factsText = () => {

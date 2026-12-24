@@ -2,16 +2,23 @@ import * as B from '../world/blocks.ts';
 import { ID, PIECE, read } from '../world/furniture.ts';
 import { seatAt, upFrom, type Cell, type Seat } from './furnish.ts';
 import type { Game } from './game.ts';
-import { Inventory, clean, sound, stow, type Slot, type Stack } from './inventory.ts';
+import { bang, burns, unpacked } from './fireworks.ts';
+import { Inventory, carries, clean, sound, stow, type Slot, type Stack } from './inventory.ts';
 import { EFFECT, type Dose, type EffectKey } from './potions.ts';
 import { needed, rune } from './runes.ts';
-import { Mover, fluidLevel, free, moveBy, sense, travel } from './physics.ts';
+import { LOW_EYE, LYING, Mover, fluidLevel, free, moveBy, sense, thrust, travel } from './physics.ts';
 import type { Mob } from '../entity/mobs.ts';
 import { Steed, type Ride } from '../entity/rides.ts';
 import type { Blow, Person, Steer } from './stage.ts';
 
 export type Mode = 'survival' | 'creative';
-export interface Input { forward: number; strafe: number; jump: boolean; sneak: boolean; sprint: boolean; /** Jumps up single blocks by itself. */ hop?: boolean }
+export interface Input {
+  forward: number; strafe: number; jump: boolean; sneak: boolean; sprint: boolean;
+  /** Jumps up single blocks by itself. */
+  hop?: boolean;
+  /** The key for jumping has gone down since the last tick. That opens the wings, holding it does not. */
+  leap?: boolean;
+}
 export const noInput = (): Input => ({ forward: 0, strafe: 0, jump: false, sneak: false, sprint: false });
 
 export interface PlayerSave {
@@ -23,6 +30,8 @@ export interface PlayerSave {
   level?: number; bar?: number; seed?: number;
   /** What is in the blood: effect, level, ticks left. And what is left of the extra hearts. */
   effects?: [EffectKey, number, number][]; extra?: number;
+  /** In the air on open wings. */
+  gliding?: boolean;
 }
 
 export const FULL_AIR = 300;
@@ -47,6 +56,11 @@ export class Player implements Person {
   exhaustion = 0;
   air = FULL_AIR;
   flying = false;
+  /** In the air on open wings, and for how many ticks. */
+  gliding = false;
+  aloft = 0;
+  /** Rockets that pull somebody on wings along: ticks left, and what is written on them. */
+  readonly boosts: { left: number; fire: string }[] = [];
   sprinting = false;
   sneaking = false;
   dead = false;
@@ -107,7 +121,7 @@ export class Player implements Person {
   hear(text: string) { this.game.ui.say(text); }
   grab(s: Stack): number { const left = this.inv.add(s); if (left < s.n) this.game.picked(s.key, s.n - left); return left; }
   shove(vx: number, vy: number, vz: number) { const b = this.body; b.vx += vx; b.vy += vy; b.vz += vz; }
-  whisk(x: number, y: number, z: number) { if (this.dead) return; const g = this.game, b = this.body; if (this.ride) { g.rides.alight(this); this.ride = null; } b.put(x, y, z); b.vx = b.vy = b.vz = 0; b.fallen = 0; g.audio.play('blink', x, y + 1, z, 0.8); g.cut?.(); }
+  whisk(x: number, y: number, z: number) { if (this.dead) return; const g = this.game, b = this.body; this.gliding = false; if (this.ride) { g.rides.alight(this); this.ride = null; } b.put(x, y, z); b.vx = b.vy = b.vz = 0; b.fallen = 0; g.audio.play('blink', x, y + 1, z, 0.8); g.cut?.(); }
   /** Level of an effect, 0 = none. */
   has(e: EffectKey): number { return this.effects.get(e)?.level ?? 0; }
   look(): [number, number, number] { const c = Math.cos(this.pitch); return [-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c]; }
@@ -123,17 +137,18 @@ export class Player implements Person {
     this.pacePrev = this.pace;
     if (!g.world.loaded(Math.floor(b.x), Math.floor(b.z))) { b.px = b.x; b.py = b.y; b.pz = b.z; return; }
     this.brew();
-    if (this.aboard(input) || this.seated(input)) return;
-    const hungry = !this.creative && this.food <= 6, moving = input.forward > 0.3;
-    if (input.sprint && moving && !hungry && !input.sneak && !g.use.busy) this.sprinting = true;
-    if (!moving || hungry || input.sneak || (b.hitSide && !this.flying) || g.use.busy) this.sprinting = false;
-    this.sneaking = input.sneak && !this.flying;
-    // stand up only where there is room
-    const tall = this.sneaking || (b.h < 1.7 && !free(g.get, b.x, b.y, b.z, b.w, 1.8)) ? 1.5 : 1.8;
+    if (this.aboard(input) || this.seated(input)) { this.gliding = false; this.burn(); return; }
+    this.unfold(!!input.leap);
+    this.sneaking = input.sneak && !this.flying && !this.gliding;
+    // stand up only where there is room; whoever comes down in a low gap goes on on their belly
+    const fits = (h: number) => h <= b.h || free(g.get, b.x, b.y, b.z, b.w, h), tall = this.gliding ? LYING : !this.sneaking && fits(1.8) ? 1.8 : fits(1.5) ? 1.5 : LYING, low = tall === LYING;
     b.h = tall;
-    this.eye += ((tall < 1.7 ? 1.27 : 1.62) - this.eye) * 0.5;
+    this.eye += ((low ? LOW_EYE : tall < 1.7 ? 1.27 : 1.62) - this.eye) * 0.5;
+    const hungry = !this.creative && this.food <= 6, moving = input.forward > 0.3;
+    if (input.sprint && moving && !hungry && !input.sneak && !low && !g.use.busy) this.sprinting = true;
+    if (!moving || hungry || input.sneak || low || (b.hitSide && !this.flying) || g.use.busy) this.sprinting = false;
 
-    const l = Math.max(1, Math.hypot(input.forward, input.strafe)), slow = (this.sneaking ? 0.3 : 1) * (g.use.busy ? 0.35 : 1) * 0.98;
+    const l = Math.max(1, Math.hypot(input.forward, input.strafe)), slow = (this.sneaking || low ? 0.3 : 1) * (g.use.busy ? 0.35 : 1) * 0.98;
     const f = (input.forward / l) * slow, s = (input.strafe / l) * slow, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const wx = -sin * f + cos * s, wz = -cos * f - sin * s;
     const x0 = b.x, z0 = b.z;
@@ -158,7 +173,10 @@ export class Player implements Person {
       }
       if (!input.jump) this.jumpWait = 0;
       const haste = (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.7 : 1);
-      travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart' });
+      if (this.gliding && b.vy > -0.5) b.fallen = Math.min(1, b.fallen); // only a dive ends like a fall
+      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null });
+      this.crash(lost * 10 - 3);
+      if (b.onGround || b.ladder) this.gliding = false;
       const raft = g.mobs.list.find((m) => m.bearing(b));
       if (raft) { // goes along with it
         const o = raft.body;
@@ -170,6 +188,7 @@ export class Player implements Person {
       const up = this.has('lift');
       if (up) { b.vy += (0.045 * up - b.vy) * 0.2; b.fallen = 0; }
     }
+    this.burn();
     const moved = Math.hypot(b.x - x0 - drift[0], b.z - z0 - drift[1]);
     this.steps(moved);
     this.pace += ((b.onGround && !this.flying ? Math.min(1, moved * 4) : 0) - this.pace) * 0.4;
@@ -179,6 +198,50 @@ export class Player implements Person {
     if (b.y < -24) this.hurt(4, 'the void', { through: true, kind: 'bare' });
     this.elements();
     this.needs();
+  }
+
+  // ------------------------------------------------------------ wings
+
+  /** Wings open with another press of the key for jumping while in the air, whether the way is up or down, and close as soon as there is footing. */
+  private unfold(leap: boolean) {
+    const g = this.game, b = this.body, able = !b.onGround && !b.ladder && !this.flying && !this.dead && !this.has('lift') && carries(this.inv.armor[1]);
+    if (!able) { this.gliding = false; return; }
+    if (!this.gliding) {
+      if (!leap || b.wet || b.hot) return;
+      this.gliding = true;
+      this.aloft = 0;
+      g.audio.play('unfold', b.x, b.y + 1, b.z, 0.7);
+    }
+    if (++this.aloft % 20 || this.creative || !this.inv.strain()) return;
+    this.gliding = false;
+    g.audio.play('snap', b.x, b.y + 1, b.z);
+    g.ui.say('Your elytra are worn out. Mend them with a kite membrane on an anvil');
+  }
+  /** 0..1 how loud the air rushes past open wings: it takes a second to be heard, and one more to be all there. */
+  get rush(): number { const { vx, vy, vz } = this.body; return this.gliding ? Math.min(1, (vx * vx + vy * vy + vz * vz) / 4) * Math.min(1, Math.max(0, (this.aloft - 20) / 20)) : 0; }
+  /** Into a wall in full flight. Armour is of no help there. */
+  private crash(harm: number) {
+    const b = this.body;
+    if (harm <= 0) return;
+    this.game.audio.play('thud', b.x, b.y, b.z, Math.min(1, 0.5 + harm * 0.05));
+    this.hurt(harm, 'a wall in full flight', { through: true });
+  }
+  /** Rockets pull for as long as they burn, and those with a star go off in the end, wherever that is. */
+  private burn() {
+    const g = this.game, b = this.body, { boosts } = this;
+    for (let i = 0; i < boosts.length;) {
+      const r = boosts[i]!;
+      if (this.gliding) thrust(b, this.look());
+      if (--r.left > 0) { i++; continue; }
+      boosts.splice(i, 1);
+      if (bang(unpacked(r.fire))) g.salute(b.x, b.y + b.h / 2, b.z, r.fire, [b.vx, b.vy, b.vz], this, this);
+    }
+  }
+  /** Lights a rocket to be pulled along by it. */
+  ignite(fire: string) {
+    const g = this.game, b = this.body;
+    this.boosts.push({ left: burns(unpacked(fire).flight, g.rng) + 1, fire });
+    g.audio.play('rocket', b.x, b.y + 0.4, b.z, 1);
   }
 
   /** On board the vehicle does the moving. Returns false when the player is on foot. */
@@ -214,7 +277,7 @@ export class Player implements Person {
     if (g.taken(s.cell)) { g.ui.say('Somebody sits there already'); return; }
     if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('There is not enough room to sit there'); return; }
     if (!this.seat) g.ui.say(`${g.use.touch ? 'Press the lower arrow' : 'Shift'} to get up`);
-    this.flying = this.sprinting = this.sneaking = false;
+    this.flying = this.gliding = this.sprinting = this.sneaking = false;
     this.stands = 0;
     this.seat = s;
     this.eye = this.eyePrev = s.y + ABOVE - y;
@@ -283,6 +346,7 @@ export class Player implements Person {
   }
   private steps(moved: number) {
     const b = this.body, g = this.game;
+    if (this.gliding) return;
     this.walked += moved;
     if (this.flying || moved < 0.005) return;
     if (b.wet > 0.4) { if (this.walked * 0.5 > this.nextStep) { this.nextStep = this.walked * 0.5 + 1; g.audio.play('swim', b.x, b.y + 1, b.z, 0.5); } return; }
@@ -416,7 +480,7 @@ export class Player implements Person {
     this.hurtSide = g.rng.chance(0.5) ? 1 : -1;
     if (o.from) {
       const dx = b.x - o.from[0], dz = b.z - o.from[1], d = Math.hypot(dx, dz) || 1, k = o.push ?? 0.4;
-      b.vx = b.vx * 0.5 + (dx / d) * k; b.vz = b.vz * 0.5 + (dz / d) * k; b.vy = Math.min(0.4, b.vy * 0.5 + k);
+      if (k) { b.vx = b.vx * 0.5 + (dx / d) * k; b.vz = b.vz * 0.5 + (dz / d) * k; b.vy = Math.min(0.4, b.vy * 0.5 + k); }
       this.hurtSide = Math.sign(Math.cos(this.yaw) * dx - Math.sin(this.yaw) * dz) || 1;
     }
     g.audio.play('hurt', b.x, b.y + 1.5, b.z, 0.8);
@@ -449,7 +513,8 @@ export class Player implements Person {
     this.air = FULL_AIR;
     this.cure();
     this.safe = 60;
-    this.sprinting = this.flying = false;
+    this.sprinting = this.flying = this.gliding = false;
+    this.boosts.length = 0;
     this.ride = null;
   }
 
@@ -460,11 +525,11 @@ export class Player implements Person {
     if (more.length) { slots = clean(slots); for (const s of more) stow(slots, s); }
     // back next to what they sat in
     const [x, y, z] = this.seat ? upFrom(this.game.get, this.seat, this.yaw) : [b.x, this.ride ? this.ride.m.y + (this.ride instanceof Steed ? 0.05 : 0.65) : b.y, b.z];
-    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...this.effects].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
+    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, ...(this.gliding && { gliding: true }), home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...this.effects].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
   }
   restore(s: PlayerSave) {
     this.body.put(s.x, s.y, s.z);
-    this.yaw = s.yaw; this.pitch = s.pitch; this.health = s.health; this.food = s.food; this.saturation = s.saturation; this.air = s.air; this.flying = s.flying; this.home = s.home;
+    this.yaw = s.yaw; this.pitch = s.pitch; this.health = s.health; this.food = s.food; this.saturation = s.saturation; this.air = s.air; this.flying = s.flying; this.gliding = s.gliding === true; this.home = s.home;
     this.inv.slots = clean(s.slots); this.inv.armor = clean(s.armor); this.inv.off = sound(s.off ?? null); this.inv.selected = s.selected;
     this.level = s.level ?? 0; this.bar = s.bar ?? 0; this.seed = s.seed ?? newSeed(); this.extra = s.extra ?? 0;
     this.effects.clear();

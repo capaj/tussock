@@ -1,13 +1,15 @@
 import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
-import { HOTBAR, count, mark, portion, room, same, stow, take, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
-import { ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, mended, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
+import { SHOWN, hues, pyrotechnics, telling } from '../game/fireworks.ts';
+import { HOTBAR, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
+import { ITEMS, RECIPES, WINGS, bakeTime, bakes, craft, fits, item, leftover, mended, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
 import { newSeed } from '../game/player.ts';
 import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
 import { LIMIT, NAME, RUNE, RUNES, TOMES, engraved, grind, hammer, offers, open, read, runeName, runic, shelves, titled, type Offer, type Work } from '../game/runes.ts';
 import { BOXES, HEAT, STIR, type BoxKind } from '../game/sim.ts';
 import { SHELVES, WARES } from '../game/joiner.ts';
 import { RANKS, TITLE, barter, booked, lacking, priced } from '../game/trades.ts';
+import { DYES } from '../data/palette.ts';
 import * as B from '../world/blocks.ts';
 import { button, glyph, grow, h, icon, nameOf, setIcon, svg } from './dom.ts';
 import { chosen, dabs, seek } from './joinery.ts';
@@ -35,6 +37,10 @@ const oven = (k: Kind): boolean => k === 'kiln' || k === 'forge' || k === 'smoke
 const SHUTS: Partial<Record<Kind, string>> = { crate: 'crateShut', crate_cart: 'crateShut', crate_boat: 'crateShut', packs: 'crateShut', barrel: 'crateShut', stove: 'crateShut', desk: 'drawer', nightstand: 'drawer', drawers: 'drawer', cabinet: 'cupboardShut', wardrobe: 'cupboardShut', wall_cupboard: 'cupboardShut', counter: 'cupboardShut', icebox: 'cupboardShut' };
 const wears = (key: string) => { const d = item(key); return !!(d.tool ?? d.armor); };
 const levels = (n: number) => `${n} level${n === 1 ? '' : 's'}`;
+/** What a recipe makes. */
+const made = (r: Recipe): Stack => ({ key: r.out, n: r.count, ...(r.lore ? { lore: r.lore } : {}) });
+/** A dye as the page shows it. */
+const shade = (c: number) => { const [, , ...rgb] = DYES[c]!; return `rgb(${rgb.map((v) => Math.round(255 * Math.min(1, v * 1.25) ** (1 / 2.2))).join(' ')})`; };
 /** A faint picture of what belongs into an empty slot. */
 const ghost = (key: string) => h('span', 'glyph', icon(key));
 
@@ -48,7 +54,9 @@ export function paint(el: HTMLElement, s: Slot) {
   if (shines) ic.style.setProperty('--at', ic.style.backgroundPosition);
   el.querySelector(':scope > .n')?.remove();
   el.querySelector(':scope > .wear')?.remove();
+  el.querySelector(':scope > .hues')?.remove();
   if (!s) return;
+  if (s.key === 'rocket' || s.key === 'star') { const all = hues(s); if (all.length) el.append(h('div', 'hues', ...all.slice(0, 5).map((c) => { const b = h('b'); b.style.background = shade(c); return b; }))); }
   if (s.n > 1) el.append(h('span', 'n', String(s.n)));
   const d = item(s.key), uses = d.tool?.uses ?? d.armor?.uses;
   if (uses && s.wear) { const left = 1 - s.wear / uses, b = h('b'); b.style.width = `${left * 100}%`; b.style.background = `hsl(${left * 95} 60% 52%)`; el.append(h('div', 'wear', b)); }
@@ -381,6 +389,7 @@ export class Window implements Sheet {
       // of all that furnishes a house there is one of each, in the wood and the colour chosen above it
       const f = this.filter, home = f ? seek(f) : this.tab === 'home' ? WARES : [], all = [...ITEMS.values()].filter((d) => d.tab !== 'home').flatMap((d): Stack[] => {
         const here = f ? matches(d, f) : d.tab === this.tab;
+        if (d.key === 'star' || d.key === 'rocket') return here ? [...(d.key === 'rocket' ? [{ key: d.key, n: 1 }] : []), ...SHOWN().filter((s) => s.key === d.key)] : [];
         if (d.key !== 'rune_book') return here ? [{ key: d.key, n: 1 }] : [];
         return TOMES().filter((_, i) => { const r = RUNE[RUNES[i]!]; return here || (f && (r.name.toLowerCase().includes(f) || r.also.includes(f))); });
       });
@@ -409,7 +418,7 @@ export class Window implements Sheet {
     const stock = [...inv, ...this.grid], rows = RECIPES.filter((r) => !this.filter || matches(item(r.out), this.filter)).map((r) => ({ r, small: r.shapeless ? r.cells.length <= this.wide * this.wide : r.w <= this.wide && r.h <= this.wide, ok: plan(r, stock) !== null }));
     // what can be made now comes first
     rows.sort((a, b) => Number(b.ok && b.small) - Number(a.ok && a.small));
-    this.bookEl!.replaceChildren(...rows.map(({ r, small, ok }) => { const list = [{ key: r.out, n: r.count }], el = h('div', `slot ${ok && small ? 'yes' : 'no'}`), c: Cell = { el, list: () => list, i: 0, role: 'book', seen: '', recipe: r }; paint(el, list[0]!); this.wire(c); return el; }));
+    this.bookEl!.replaceChildren(...rows.map(({ r, small, ok }) => { const list = [made(r)], el = h('div', `slot ${ok && small ? 'yes' : 'no'}`), c: Cell = { el, list: () => list, i: 0, role: 'book', seen: '', recipe: r }; paint(el, list[0]!); this.wire(c); return el; }));
   }
 
   // ------------------------------------------------------------ rules
@@ -421,7 +430,7 @@ export class Window implements Sheet {
       case 'fuel': return !!item(s.key).fuel;
       case 'input': return this.smelts(s.key);
       case 'place':
-        if (this.kind === 'runes') return c.i ? s.key === 'crystal_shard' : s.key === 'book' || s.key === 'rune_book' || wears(s.key);
+        if (this.kind === 'runes') return c.i ? s.key === 'crystal_shard' : s.key === 'book' || s.key === 'rune_book' || (wears(s.key) && s.key !== WINGS);
         if (this.kind === 'whetstone') return s.key === 'rune_book' || wears(s.key);
         if (this.kind === 'still') return c.i === STIR ? STIRS.has(s.key) : c.i === HEAT ? s.key === 'coal' || s.key === 'charcoal' : VIALS(s.key);
         return true;
@@ -524,13 +533,13 @@ export class Window implements Sheet {
 
   private get crafts() { return this.kind === 'bag' || this.kind === 'bench'; }
   private result(): Recipe | null { return this.crafts ? craft(this.grid.map((s) => s?.key ?? null), this.wide) : null; }
-  /** What the grid makes: something from a recipe, or one good thing from two worn ones. */
+  /** What the grid makes: something from a recipe, a firework from whatever is in it, or one good thing from two worn ones. */
   private product(): Stack | null {
     if (this.kind === 'anvil') return this.work()?.out ?? null;
     if (this.kind === 'whetstone') return grind(this.grid[0] ?? null, this.grid[1] ?? null)?.out ?? null;
     if (!this.crafts) return null;
     const r = this.result();
-    return r ? { key: r.out, n: r.count } : mended(this.grid);
+    return pyrotechnics(this.grid) ?? (r ? (r.varies ? null : made(r)) : mended(this.grid));
   }
   private work(): Work | null { return hammer(this.grid[0] ?? null, this.grid[1] ?? null, this.naming!.value, this.game.player.creative); }
   /** Is the work beyond what the player can pay? */
@@ -583,12 +592,12 @@ export class Window implements Sheet {
     });
   }
   private takeMade(all: boolean) {
-    const g = this.game, r = this.result(), out = this.product();
+    const g = this.game, out = this.product(), again = () => { const s = this.crafts ? this.product() : null; return s?.n === out?.n && same(s, out); };
     if (!out) return;
     if (this.barred) { g.audio.ui('dry', 0.5); return; }
     let made = 0;
     if (all) {
-      for (let k = 0; k < (r ? 64 : 1) && this.result() === r; k++) {
+      for (let k = 0; k < 64 && (!k || again()); k++) {
         const trial = g.player.inv.slots.map((s) => (s ? { ...s } : null));
         if (stow(trial, out, this.bagFirst) > 0) break;
         stow(g.player.inv.slots, out, this.bagFirst);
@@ -614,7 +623,10 @@ export class Window implements Sheet {
       if (!p) { if (!k && !this.result()) g.ui.say('Something is missing'); break; }
       const spots = p.map((key, i) => ({ key, at: r.shapeless ? i : Math.floor(i / r.w) * this.wide + (i % r.w) })).filter((q): q is { key: string; at: number } => !!q.key);
       if (spots.some(({ key, at }) => { const s = this.grid[at]; return s && (s.key !== key || s.n >= item(key).stack); })) break;
-      for (const { key, at } of spots) { take(inv, (x) => x === key, 1); const s = this.grid[at]; if (s) s.n++; else this.grid[at] = { key, n: 1 }; }
+      // one stack is not like the next where something is written on them, or where they are worn
+      const left = inv.map((s) => s?.n ?? 0), from = spots.map(({ key, at }) => { const s = this.grid[at], i = inv.findIndex((q, j) => left[j]! > 0 && q!.key === key && (!s || same(q, s))); if (i >= 0) left[i]!--; return i; });
+      if (from.includes(-1)) break;
+      spots.forEach(({ at }, j) => { const q = inv[from[j]!]!, s = this.grid[at]; if (s) s.n++; else this.grid[at] = { ...q, n: 1 }; if (--q.n <= 0) inv[from[j]!] = null; });
     }
     g.audio.ui('click', 0.35);
   }
@@ -638,7 +650,8 @@ export class Window implements Sheet {
     const d = item(s.key), lines: string[] = [];
     if (d.tool && sturdy(d.tool)) lines.push(`Damage ${d.tool.damage}, ${d.tool.rate} blows a second${d.tool.kind === 'blade' || d.tool.kind === 'shears' ? '' : `, digging speed ${d.tool.speed}`}`);
     if (d.food?.hunger) lines.push(`Restores ${d.food.hunger / 2} food`);
-    if (d.armor) lines.push(`Protection ${d.armor.points}`);
+    lines.push(...telling(s));
+    if (d.armor?.points) lines.push(`Protection ${d.armor.points}`);
     const uses = d.tool?.uses ?? d.armor?.uses;
     if (uses && c.role !== 'book') lines.push(`${uses - (s.wear ?? 0)} of ${uses} uses left`);
     if (d.fuel && this.kiln) lines.push(`Burns for ${d.fuel} seconds${this.kind === 'kiln' ? '' : ' in a kiln, half as long here'}`);

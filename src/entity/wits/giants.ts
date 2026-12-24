@@ -1,4 +1,5 @@
 import { angleDelta, clamp, lerp } from '../../core/math.ts';
+import { WINGS } from '../../game/items.ts';
 import { clear, free, rayBox, raycast } from '../../game/physics.ts';
 import type { Harm, Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
@@ -180,6 +181,8 @@ export class Dragon extends Wit {
   /** Which part of it was hit a moment ago, -1 = the trunk. */
   private hit = -1;
   private victor: Person | null = null;
+  /** The names of all who have struck it, so that whoever has to come back from afar still counts. */
+  private readonly brave = new Set<string>();
 
   get asleep() { return this.mode === 'perch' && !this.m.foe && this.m.graze > 0.5; }
   get perched() { return this.mode === 'perch'; }
@@ -222,6 +225,7 @@ export class Dragon extends Wit {
   }
   override struck(by: Being): boolean {
     const { m } = this;
+    if (!isMob(by)) this.brave.add(by.name);
     if (this.asleep) { this.wake(); this.left = 12; }
     if (this.fair(by)) { m.foe = by; m.anger = 200; this.warned = 400; if (this.mode === 'round') this.left = Math.min(this.left, 30); }
     return true;
@@ -460,7 +464,7 @@ export class Dragon extends Wit {
     m.sits = false;
     if (this.eyrie) g.mobs.giants.fallen(this.eyrie);
   }
-  /** It rises once more, comes apart in light, and leaves what it lived by to whoever has beaten it. */
+  /** It rises once more, comes apart in light, and leaves what it lived by to whoever has beaten it, and wings to everybody who helped. */
   override passing(tick: number) {
     const { m, g } = this, b = m.body, r = g.rng, last = m.spec.dying!, at = (): Spot => this.place(r.range(-3.5, 3.5), r.range(0.8, 2.6), r.range(-3.5, 4.2));
     m.ask();
@@ -477,7 +481,12 @@ export class Dragon extends Wit {
     g.fx.blast(b.x, b.y + 1.5, b.z, 3);
     g.audio.play('blast', b.x, b.y, b.z, 1);
     g.things.drop(lx, ly + 2.6, lz, { key: 'dragon_heart', n: 1 }, [0, 0.05, 0]);
-    this.victor?.hear('The dragon is no more. Its heart falls down to you, and it still glows');
+    for (const p of g.people) {
+      if (p !== this.victor && !this.brave.has(p.name)) continue;
+      const [x, y, z] = !p.dead && m.near(p.body) < 120 ? [p.body.x, p.body.y, p.body.z] : [lx, ly, lz];
+      g.things.drop(x + 0.35, y + 2.6, z, { key: WINGS, n: 1 }, [0, 0.05, 0]);
+      p.hear(`The dragon is no more. ${p === this.victor ? 'Its heart falls down to you, still glowing, and with it' : 'Down to you fall'} elytra, wings of your own`);
+    }
   }
   override save(): Record<string, number> | null { const h = this.home; return h && !this.eyrie ? { x: h[0], y: h[1], z: h[2] } : null; }
   override resume(s: Record<string, number>) { if ([s.x, s.y, s.z].every(Number.isFinite)) this.home = [s.x!, s.y!, s.z!]; }

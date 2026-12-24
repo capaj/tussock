@@ -7,7 +7,7 @@ import { COVER, shrink } from '../render/hand.ts';
 import type { Perch } from './rides.ts';
 import { arrowBoxes, bowBoxes, itemModel, type ItemBox } from '../render/models.ts';
 import { place, poseBones, type Set } from './body.ts';
-import { ARM_L, ARM_R, CLOAK, FLAP_L, FLAP_R, HAND, HAND_L, HEAD, HIPS, LEG_L, LEG_R, PLAIT_L, PLAIT_R, SKIRT, TAIL, TRAIN, dressed, frameOf, giveWay, type Outfit } from './clothes.ts';
+import { ARM_L, ARM_R, BONES, CLOAK, FAN, FLAP_L, FLAP_R, HAND, HAND_L, HEAD, HIPS, LEG_L, LEG_R, PLAIT_L, PLAIT_R, RIBS, SKIRT, TAIL, TRAIN, WING, dressed, frameOf, giveWay, spanned, type Outfit } from './clothes.ts';
 import { AVATARS, same, type Look } from './look.ts';
 
 /** What the person playing is doing, as far as it shows from outside. */
@@ -59,12 +59,24 @@ export interface Act {
   greet: number;
   /** Eyes closed for good, or never. Otherwise they blink. */
   shut?: boolean;
+  /** 0..1 how far they have tipped over to lie in the air on open wings, or on their belly in a gap where they `crawl`, the radians that takes, and how far they roll over to their left. */
+  tipped: number;
+  tip: number;
+  bank: number;
+  crawl: number;
+  /** Wings: 0 folded .. 1 wide open, and radians by which they bend up under the weight they carry. */
+  open: number;
+  flex: number;
+  /** 0..1 a rocket pulls them along by one arm. */
+  pulled: number;
 }
 /** Somebody who just stands there. */
-export const still = (): Act => ({ walked: 0, pace: 0, time: 0, headYaw: 0, headPitch: 0, speed: 0, sneak: 0, swim: 0, fly: 0, climb: 0, sit: 0, astride: 0, post: 0, crouch: 0, row: 0, y: 0, air: 0, swing: 0, draw: -1, eat: -1, item: null, aside: null, sway: 0, greet: 0 });
+export const still = (): Act => ({ walked: 0, pace: 0, time: 0, headYaw: 0, headPitch: 0, speed: 0, sneak: 0, swim: 0, fly: 0, climb: 0, sit: 0, astride: 0, post: 0, crouch: 0, row: 0, y: 0, air: 0, swing: 0, draw: -1, eat: -1, item: null, aside: null, sway: 0, greet: 0, tipped: 0, tip: 0, bank: 0, crawl: 0, open: 0, flex: 0, pulled: 0 });
 
 /** Height of the back of an animal above the feet of whoever sits on it, were they to stand. */
 const SADDLE = 0.75;
+/** Height of the middle of the chest, around which somebody tips over, when they stand, when they lie in the air, and when they crawl. */
+const CHEST = 1.05, HOVERS = 0.32, CRAWLS = 0.16;
 
 // ------------------------------------------------------------------ movement
 
@@ -73,10 +85,10 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const lift = (key: string | null | undefined) => (key ? (key in GLOW ? -1.02 : -0.30) : 0);
 
 /** How far what hangs around the legs is open, as the tangent of an angle: a closed skirt, the right and the left tail of a coat, and all of them to the sides. */
-interface Ease { along: number[]; aside: number }
+interface Ease { along: number[]; aside: number; /** Radians between two ribs of a wing. */ web: number }
 
 function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
-  const pets = (a.pets ?? 0) * (1 - a.sit), p = a.walked * 2.66, run = Math.min(1, a.speed / 0.28), step = Math.sin(p) * (skirted ? 0.66 : 0.86) * a.pace, breath = Math.sin(a.time * 1.7) * 0.5 + 0.5, wave = Math.sin(a.time * 1.1);
+  const pets = (a.pets ?? 0) * (1 - a.sit), p = a.walked * 2.66, run = Math.min(1, a.speed / 0.28), step = Math.sin(p) * (skirted ? 0.66 : 0.86) * a.pace * (1 - a.tipped), breath = Math.sin(a.time * 1.7) * 0.5 + 0.5, wave = Math.sin(a.time * 1.1);
   // the trunk leans into whatever it does
   const rides = a.sit * a.astride, post = a.post * rides, stroke = Math.min(1, a.speed / 0.09), lean = a.crouch * rides + 0.52 * a.sneak + 0.40 * pets * (1 - a.sneak) + a.swim * (0.18 + 1.05 * stroke) + a.fly * 0.95 * Math.min(1, a.speed / 0.7) + 0.13 * run * a.pace * (1 - a.sneak);
   const root = Math.sqrt(a.swing), s1 = Math.sin(root * Math.PI), s2 = Math.sin(a.swing * Math.PI), blow = a.swingsLeft ? -1 : 1, twist = Math.sin(root * Math.PI * 2) * 0.24 * blow;
@@ -85,8 +97,12 @@ function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
   // legs: walking, crouched, swimming, climbing, in the air
   const flutter = Math.sin(a.time * 9) * 0.32 * a.swim, rung = Math.sin(a.y * 5.2) * 0.55 * a.climb, jump = a.air ? 0.42 : 0, trail = lean * (a.swim + a.fly) * 0.92, drop = -0.05 * a.sneak + Math.abs(Math.cos(p)) * 0.035 * a.pace;
   let legR = step * (1 - 0.55 * a.sneak) + 0.38 * a.sneak + trail + flutter - rung - 0.45 * a.climb - jump, legL = -step * (1 - 0.55 * a.sneak) - 0.50 * a.sneak + trail - flutter + rung - 0.45 * a.climb + jump;
-  set(LEG_R, legR, 0, -0.02, 0, drop, -0.06 * a.sneak);
-  set(LEG_L, legL, 0, 0.02, 0, drop, -0.06 * a.sneak);
+  // on wings the legs trail behind; on the belly everything moves along the ground, and one leg is drawn up while the arm across from it reaches ahead
+  const soar = a.tipped * (1 - a.crawl), creep = a.tipped * a.crawl, kick = Math.sin(a.time * 5.3), pull = Math.sin(p);
+  legR += soar * (0.11 + 0.045 * kick) + creep * 0.04; legL += soar * (0.11 - 0.045 * kick) + creep * 0.04;
+  const apart = 0.02 + 0.045 * soar + 0.20 * creep;
+  set(LEG_R, legR, 0, -apart + 0.15 * creep * pull, 0, drop, -0.06 * a.sneak);
+  set(LEG_L, legL, 0, apart + 0.15 * creep * pull, 0, drop, -0.06 * a.sneak);
   // arms swing against the legs, carry something, or work
   const spread = 0.055 + 0.03 * breath + 0.30 * a.fly + (a.air ? Math.min(0.9, Math.max(0, -a.air) * 1.3) : 0), stay = -lean * 0.75, upR = lift(a.item), upL = lift(a.aside);
   const R = [upR - step * (a.item ? 0.45 : 0.85) + 0.03 * wave + stay, 0, -spread], L = [upL + step * (a.aside ? 0.45 : 0.85) - 0.03 * wave + stay, 0, spread];
@@ -97,6 +113,11 @@ function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
     for (const [leg, s] of [[LEG_R, -1], [LEG_L, 1]] as const) set(leg, legR, mix(0, s * mix(0.16, 0.30, a.astride), a.sit), a.sit * a.astride * s * 0.52, 0, post);
     const t = a.time * 5.2, reins = rides * (0.9 * a.crouch - post * 1.5); // the hands stay above the neck, whatever the trunk does
     for (const [arm, up] of [[R, upR], [L, upL]] as const) arm[0] = mix(arm[0]!, (up && a.row < 0.1 ? up - 0.35 : -0.75 + Math.sin(t) * 0.42 * a.row) - reins, a.sit);
+  }
+  if (a.tipped > 0.01) {
+    for (const [arm, s] of [[R, -1], [L, 1]] as const) { const reach = -2.98 - 0.10 * Math.max(0, -s * Math.cos(p)) * a.pace; arm[0] = mix(arm[0]!, mix(0.16 + 0.03 * s * kick, reach, a.crawl), a.tipped); arm[2] = mix(arm[2]!, s * mix(0.46 + 0.02 * wave, 0.46 + 0.34 * s * pull, a.crawl), a.tipped); }
+    const [arm, s] = a.aside === 'rocket' && a.item !== 'rocket' ? [L, 1] : [R, -1], k = a.pulled * soar; // stretched out ahead
+    arm[0] = mix(arm[0]!, -Math.PI + 0.16, k); arm[2] = mix(arm[2]!, s * 0.10, k);
   }
   // one hand does something, perhaps with the help of the other
   const [busy, idle, k] = a.usesLeft ? [L, R, -1] : [R, L, 1], put = (arm: number[], x: number, y: number, z: number) => { arm[0] = x; arm[1] = y; arm[2] = z; };
@@ -110,13 +131,26 @@ function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
   set(ARM_R, R[0]!, R[1]!, R[2]!);
   set(ARM_L, L[0]!, L[1]!, L[2]!);
   hang(a, set, ease, lean, legR, legL, run, p);
+  unfold(a, set, ease, run, p);
+}
+
+/** Wings hang down the back like a cloak that is split in the middle. When they open, they become a fan, with its first rib out to the side and its last one along the leg. */
+function unfold(a: Act, set: Set, ease: Ease, run: number, p: number) {
+  const o = a.open, fall = Math.min(1, Math.max(0, -a.air) * 1.3), fast = Math.min(1, Math.max(0, a.speed - 0.7)), idle = Math.sin(a.time * 1.3 + 0.6), gust = Math.sin(a.time * 23) * 0.012 * (0.4 + fast) * o;
+  const first = mix(0.25 + 0.32 * a.sneak + 0.20 * fall + 0.03 * run, 1.76 - 0.30 * fast, o), last = mix(-0.16 + 0.10 * a.sneak + 0.10 * fall, 0.30, o), step = (first - last) / (RIBS - 1);
+  const back = mix(0.15 + 0.34 * run * a.pace + 0.22 * a.sneak + 0.40 * fall + 0.75 * a.sit + 0.015 * idle + 0.035 * Math.sin(p * 2) * a.pace, 0.30, Math.min(1, o * 1.4));
+  ease.web = step;
+  for (const [bone, s] of [[FAN, -1], [FAN + WING, 1]] as const) {
+    set(bone, back + 0.02 * s * Math.sin(p) * a.pace, s * (a.flex * o + gust), s * first + a.sway * 0.12 * (1 - o));
+    for (let i = 1; i < RIBS; i++) { const bend = s * (mix(-0.10, 0.075, o) + (i % 2 ? 1 : -1) * mix(0.26, 0.15, o) + gust * 1.6 * Math.sin(a.time * 9 - i)); set(bone + i * 2 - 1, 0, bend, (-s * step) / 2); set(bone + i * 2, 0, bend, -s * step); }
+  }
 }
 
 /** Long hair, skirts and cloaks: they hang down from whatever they are tied to, trail behind whoever runs, and fly up when somebody falls. */
 function hang(a: Act, set: Set, ease: Ease, lean: number, legR: number, legL: number, run: number, p: number) {
   const fall = Math.min(1, Math.max(0, -a.air) * 1.3), hop = Math.sin(p * 2) * a.pace, side = Math.sin(p) * a.pace, idle = Math.sin(a.time * 1.3 + 0.6), afloat = a.swim * Math.sin(a.time * 2.1) * 0.10;
-  // hair lies on the back when the head or the trunk is bent forward, and hangs free when the head is thrown back
-  const rest = Math.max(lean * 0.95, a.headPitch * 0.75, 0), blown = 0.50 * run + 1.15 * fall + 0.05 * idle + 0.13 * hop + 0.35 * Math.abs(a.sway) + afloat;
+  // hair lies on the back when the head or the trunk is bent forward, and hangs free when the head is thrown back. Whoever flies has the wind from ahead, which presses it down again
+  const soar = a.tipped * (1 - a.crawl), rest = Math.max(lean * 0.95, a.headPitch * 0.75, 0), blown = mix(0.50 * run + 1.15 * fall + 0.05 * idle + 0.13 * hop, -0.12 + 0.05 * Math.sin(a.time * 11) + 0.03 * Math.sin(a.time * 17.3), soar) + 0.35 * Math.abs(a.sway) + afloat;
   set(TAIL, rest - a.headPitch + blown, 0, a.sway * 1.1 + 0.10 * side + 0.03 * idle);
   for (const [bone, s] of [[PLAIT_R, -1], [PLAIT_L, 1]] as const) set(bone, -a.headPitch * 0.9 + 0.10 * run + 0.9 * fall - s * a.sway * 0.8 + 0.11 * Math.sin(p * 2 + s) * a.pace + 0.03 * idle, 0, s * (0.06 + 0.35 * fall + 0.10 * run) + 0.06 * side);
   // the front of a skirt goes along with the leg that pushes against it, and its back with the other one; on a horse it lies over the back of the animal
@@ -154,7 +188,7 @@ export class Wanderer {
   /** The top of the left shoulder, and where the body points: 0 = towards +z. */
   readonly shoulder = new THREE.Vector3();
   heading = 0;
-  private readonly bones = Array.from({ length: HAND_L + 1 }, () => new THREE.Matrix4());
+  private readonly bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
   private readonly wardrobe = new Map<string, Outfit>();
   private worn: Outfit;
   private act: Act | null = null;
@@ -163,7 +197,7 @@ export class Wanderer {
   private wears: Look;
   /** Sets the coats of different people apart, and makes them blink at different times. */
   private readonly seed = (0.31 + count++ * 0.38196601125) % 1;
-  private readonly ease: Ease = { along: [0, 0, 0], aside: 0 };
+  private readonly ease: Ease = { along: [0, 0, 0], aside: 0, web: 0 };
   constructor(look: Look = AVATARS[1]!.look) { this.wears = { ...look }; this.worn = this.dress(''); }
 
   get look(): Look { return this.wears; }
@@ -185,6 +219,7 @@ export class Wanderer {
     root.makeRotationY(yaw);
     if (on) root.premultiply(t.makeRotationFromEuler(e.set(on.tip * 0.5, on.heading, on.roll * 0.8, 'YXZ')).multiply(mtx.makeRotationY(-on.heading))).multiply(t.makeTranslation(0, -SADDLE, 0)); // the hips go along with it, the trunk makes up for half of its tilt
     root.setPosition(on ? v.set(x + on.x, y + on.y + SADDLE, z + on.z).add(s.setFromMatrixPosition(root)) : v.set(x, y, z));
+    if (act.tipped > 0.001) root.multiply(t.makeTranslation(0, mix(CHEST, mix(HOVERS, CRAWLS, act.crawl), act.tipped), 0)).multiply(t.makeRotationFromEuler(e.set(act.tip * act.tipped, -act.bank * act.tipped, 0, 'XYZ'))).multiply(t.makeTranslation(0, -CHEST, 0));
     if (fall) root.multiply(t.makeRotationZ(fall));
     if (rocks) root.premultiply(rocks);
     poseBones(frameOf(this.wears).bones, root, this.bones, (set) => stance(act, set, this.ease, this.worn.skirted));
@@ -201,7 +236,7 @@ export class Wanderer {
     const { pieces, from } = this.dress(gear.map((k) => k ?? '').join()), unseen = hidden && !fur.mirrored, far = unseen || this.hand.distanceToSquared(fur.eye) > FINE * FINE, no = unseen ? null : this.parts(fur.movers), shut = !!this.act && (this.act.shut ?? eyelids(this.act.time, this.seed));
     for (let i = 0; i < (far ? from : pieces.length); i++) {
       const p = pieces[i]!;
-      if (p.tag !== 'lid' || (shut && !far)) fur.add(place(p, this.bones), p.tag === 'hem' ? giveWay(p, this.ease.along[p.bone - SKIRT]!, this.ease.aside) : p.skin, light, (this.seed + i * 0.13715) % 1, hurt, 1, 1, hidden, i >= from, no?.[p.bone]);
+      if (p.tag !== 'lid' || (shut && !far)) fur.add(place(p, this.bones), p.tag === 'hem' ? giveWay(p, this.ease.along[p.bone - SKIRT]!, this.ease.aside) : p.tag === 'web' ? spanned(p, this.ease.web) : p.skin, light, (this.seed + i * 0.13715) % 1, hurt, 1, 1, hidden, i >= from, no?.[p.bone]);
     }
   }
 
@@ -226,7 +261,8 @@ export class Wanderer {
       return;
     }
     mtx.copy(hand);
-    if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // blades point forward in both
+    if (key === 'rocket') mtx.multiply(at(0, 0.005, 0.01, 1.22 + 1.75 * a.pulled * a.tipped, (-Math.PI / 2) * side, 0, 0.62)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // points to where it pulls
+    else if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // blades point forward in both
     else if (key === 'shield') mtx.multiply(uses && a.draw >= 0 ? at(0.02, -0.05, 0.10, Math.PI / 2, 0, 0, 0.72) : at(-0.07, 0.04, 0.02, 0.26, -Math.PI / 2, 0, 0.72)).multiply(t.makeTranslation(-0.5, -0.5, -0.35)); // held up in front, or hanging outside the arm
     else if (m.pose === 'block') mtx.multiply(at(0, -0.035, 0.175, 0.28, 0.6, 0, 0.27)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
     else if (m.pose === 'lamp') mtx.multiply(at(0, 0.02, 0.145, 1.0, 0.4, 0, 0.42)).multiply(t.makeTranslation(-0.5, -0.36, -0.5));

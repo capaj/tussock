@@ -75,6 +75,9 @@ onto(SHELLAC, 'plaster', 0.012, 0.012, 0.013, 1.22);
 /** Whitewash: plaster by itself is a warm grey, and white dye does not change that. */
 export const LIME = 54;
 onto(LIME, 'plaster', 0.80, 0.785, 0.75);
+/** Waxed red paper around a stick of what blows up. */
+export const WRAPPER = 55;
+onto(WRAPPER, 'plaster', 0.50, 0.040, 0.024, 0.52);
 /** Tanned and dyed leather, eight in a row like the cloth, but darker as hides are. */
 export const HIDE = 56;
 ([[0.56, 0.49, 0.38], [0.36, 0.165, 0.050], [0.175, 0.034, 0.022], [0.40, 0.15, 0.15], [0.048, 0.098, 0.034], [0.018, 0.092, 0.104], [0.024, 0.032, 0.110], [0.022, 0.020, 0.020]] as const).forEach((c, i) => onto(HIDE + i, 'leather', c[0], c[1], c[2], 0.46));

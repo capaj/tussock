@@ -1,4 +1,5 @@
 import * as B from '../world/blocks.ts';
+import { packed, rocketOf } from './fireworks.ts';
 import { stow, type Slot, type Stack } from './inventory.ts';
 import { bakes, item } from './items.ts';
 import { SIDES } from './places.ts';
@@ -148,6 +149,7 @@ export class Machines {
         g.audio.play('throw', fx + 0.5, fy + 0.5, fz + 0.5, 0.7);
         return;
       }
+      if (s.key === 'rocket') { spend(); g.things.loft(x + 0.5 + dx * 0.7, y + 0.5 + dy * 0.7, z + 0.5 + dz * 0.7, packed(rocketOf(one)), null, SIDES[d]!); return; }
       if ((s.key === 'shears' || s.key === 'vial') && B.HOMES.has(front & 255) && B.honeyIn(front) === B.BRIM) { // bees do not mind a machine
         g.sim.hives.gently = true;
         g.world.set(fx, fy, fz, B.withHoney(front, 0));

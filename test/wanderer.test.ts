@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { Wanderer, type Act } from '../src/entity/wanderer.ts';
+import { Wanderer, still as standing, type Act } from '../src/entity/wanderer.ts';
 import { ARMOR_KEYS, ITEMS } from '../src/game/items.ts';
 import type { BoxRenderer } from '../src/render/boxes.ts';
 import type { FurRenderer, PartLight, Skin } from '../src/render/fur.ts';
@@ -9,7 +9,7 @@ import { Movers } from '../src/render/movers.ts';
 import { SORTS } from './sorts.ts';
 
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
-const still: Act = { walked: 0, pace: 0, time: 0, headYaw: 0, headPitch: 0, speed: 0, sneak: 0, swim: 0, fly: 0, climb: 0, sit: 0, astride: 0, post: 0, crouch: 0, row: 0, y: 0, air: 0, swing: 0, draw: -1, eat: -1, item: null, sway: 0, greet: 0 };
+const still = standing();
 
 /** Collects what would be drawn: the extent of all parts and where they are. */
 function draw(act: Partial<Act>, gear: (string | null)[] = [null, null, null, null], yaw = 0) {

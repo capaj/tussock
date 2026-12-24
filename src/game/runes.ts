@@ -1,8 +1,9 @@
 import { Rng } from '../core/math.ts';
 import * as B from '../world/blocks.ts';
 import { ID, PIECE, read as looks } from '../world/furniture.ts';
+import { decent } from './fireworks.ts';
 import type { Slot, Stack } from './inventory.ts';
-import { GEAR, item, type ItemDef } from './items.ts';
+import { GEAR, WINGS, item, type ItemDef } from './items.ts';
 
 // ------------------------------------------------------------------ the runes
 
@@ -24,7 +25,7 @@ export interface RuneDef {
   /** Never offered by a rune table. */
   found?: boolean;
 }
-const uses = (d: ItemDef) => !!(d.tool ?? d.armor), kind = (...k: string[]) => (d: ItemDef) => !!d.tool && k.includes(d.tool.kind), digs = kind('pick', 'axe', 'shovel', 'hoe'), worn = (...at: number[]) => (d: ItemDef) => !!d.armor && (!at.length || at.includes(d.armor.slot));
+const uses = (d: ItemDef) => !!(d.tool ?? d.armor), arms = (d: ItemDef) => uses(d) && d.key !== WINGS, kind = (...k: string[]) => (d: ItemDef) => !!d.tool && k.includes(d.tool.kind), digs = kind('pick', 'axe', 'shovel', 'hoe'), worn = (...at: number[]) => (d: ItemDef) => !!d.armor && d.key !== WINGS && (!at.length || at.includes(d.armor.slot));
 const WARDS = ['ward', 'fireward', 'blastward', 'arrowward'] as const;
 export const RUNE: Record<RuneKey, RuneDef> = {
   deft: { name: 'Deftness', most: 5, weight: 10, need: [1, 10, 50], on: (d) => digs(d) || kind('shears')(d), what: 'Digs faster', also: 'efficiency' },
@@ -57,9 +58,9 @@ export const runeName = (k: RuneKey, level: number) => RUNE[k].name + (RUNE[k].m
 
 // ------------------------------------------------------------------ what is written on a thing
 
-/** Runes, how often it lay on an anvil, and a name of its own. A stack carries all that as one short text: runes|times|name. */
-export interface Lore { runes: ReadonlyMap<RuneKey, number>; worked: number; name: string }
-const PLAIN: Lore = { runes: new Map(), worked: 0, name: '' }, known = new Map<string, Lore>();
+/** Runes, how often it lay on an anvil, a name of its own, and what a firework goes off with. A stack carries all that as one short text: runes|times|name|fire. */
+export interface Lore { runes: ReadonlyMap<RuneKey, number>; worked: number; name: string; /** See fireworks.ts. */ fire: string }
+const PLAIN: Lore = { runes: new Map(), worked: 0, name: '', fire: '' }, known = new Map<string, Lore>();
 export const NAME = 28;
 /** Runes that are known to be there, but not which. */
 export const UNREAD = '?';
@@ -69,16 +70,16 @@ export function read(s: Slot | { lore?: string }): Lore {
   if (!text || text === UNREAD) return PLAIN;
   let l = known.get(text);
   if (!l) {
-    const [marks = '', worked = '', name = ''] = text.split('|');
-    l = { runes: new Map(marks.split('.').flatMap((m) => { const q = /^([a-z]+)(\d)$/.exec(m); return q && isRune(q[1]!) ? [[q[1] as RuneKey, Number(q[2])] as const] : []; })), worked: Number(worked) || 0, name };
+    const [marks = '', worked = '', name = '', fire] = text.split('|');
+    l = { runes: new Map(marks.split('.').flatMap((m) => { const q = /^([a-z]+)(\d)$/.exec(m); return q && isRune(q[1]!) ? [[q[1] as RuneKey, Number(q[2])] as const] : []; })), worked: Number(worked) || 0, name, fire: decent(fire) };
     if (known.size > 3000) known.clear();
     known.set(text, l);
   }
   return l;
 }
-export function write(l: { runes?: ReadonlyMap<RuneKey, number>; worked?: number; name?: string }): string | undefined {
+export function write(l: { runes?: ReadonlyMap<RuneKey, number>; worked?: number; name?: string; fire?: string }): string | undefined {
   const marks = RUNES.filter((k) => l.runes?.get(k)).map((k) => `${k}${l.runes!.get(k)}`).join('.');
-  return `${marks}|${l.worked || ''}|${l.name ?? ''}`.replace(/\|+$/, '') || undefined;
+  return `${marks}|${l.worked || ''}|${l.name ?? ''}|${l.fire ?? ''}`.replace(/\|+$/, '') || undefined;
 }
 /** The same stack with something else written on it. */
 export function inscribed(s: Stack, l: Parameters<typeof write>[0]): Stack { const { lore: _, ...bare } = s, lore = write(l); return lore ? { ...bare, lore } : bare; }
@@ -86,8 +87,8 @@ export const wordy = (name: string) => name.replace(/[\p{C}|]/gu, '').replace(/\
 /** Text from outside is only taken as it would have been written here. */
 export function proper(text: unknown): string | undefined {
   if (typeof text !== 'string' || !text || text.length > 260) return undefined;
-  const { runes, worked, name } = read({ lore: text });
-  return write({ runes: new Map([...runes].map(([k, l]) => [k, Math.min(Math.max(1, l), RUNE[k].most)])), worked: Math.min(worked, 40), name: wordy(name) });
+  const { runes, worked, name, fire } = read({ lore: text });
+  return write({ runes: new Map([...runes].map(([k, l]) => [k, Math.min(Math.max(1, l), RUNE[k].most)])), worked: Math.min(worked, 40), name: wordy(name), fire });
 }
 /** Level of a rune on a thing, 0 = none. A book only carries them. */
 export const rune = (s: Slot | undefined, k: RuneKey): number => (s?.lore && s.key !== 'rune_book' ? read(s).runes.get(k) ?? 0 : 0);
@@ -109,8 +110,8 @@ export const needed = (level: number) => (level < 16 ? 2 * level + 7 : level < 3
 /** How willingly a material takes on runes. */
 const WILLING: Record<string, number> = { wood: 15, stone: 5, copper: 16, iron: 11, aurorite: 10, hide: 15 };
 const willing = (key: string) => WILLING[key.split('_')[0]!] ?? 1;
-/** Can a rune table do anything with it? */
-export const open = (s: Slot): boolean => !!s && !read(s).runes.size && (s.key === 'book' || uses(item(s.key)));
+/** Can a rune table do anything with it? Wings take runes only from a book. */
+export const open = (s: Slot): boolean => !!s && !read(s).runes.size && (s.key === 'book' || arms(item(s.key)));
 
 export interface Offer { /** Level the player needs. */ level: number; runes: Map<RuneKey, number>; }
 
@@ -164,7 +165,7 @@ export function shelves(get: (x: number, y: number, z: number) => number, x: num
 // ------------------------------------------------------------------ anvil and whetstone
 
 const span = (key: string) => { const d = item(key); return d.tool?.uses ?? d.armor?.uses ?? 0; };
-const ODD: Record<string, (k: string) => boolean> = { shield: (k) => k.endsWith('_planks'), shears: (k) => k === 'iron_ingot', firesteel: (k) => k === 'iron_ingot', bow: (k) => k === 'twine', rod: (k) => k === 'twine' };
+const ODD: Record<string, (k: string) => boolean> = { [WINGS]: (k) => k === 'kite_membrane', shield: (k) => k.endsWith('_planks'), shears: (k) => k === 'iron_ingot', firesteel: (k) => k === 'iron_ingot', bow: (k) => k === 'twine', rod: (k) => k === 'twine' };
 /** Does this material mend that thing? */
 export function mends(key: string, by: string): boolean {
   if (ODD[key]) return ODD[key](by);
@@ -202,7 +203,7 @@ export function hammer(a: Slot, b: Slot, name: string | null, free = false): Wor
   }
   if (named !== was.name) { cost += 1; if (!b) cost = Math.min(LIMIT - 1, cost + (2 ** was.worked - 1)); } else if (!b) return null;
   const { wear: _, ...bare } = a;
-  return { out: inscribed({ ...bare, ...(wear ? { wear } : {}) }, { runes, worked, name: named }), cost, eats };
+  return { out: inscribed({ ...bare, ...(wear ? { wear } : {}) }, { runes, worked, name: named, fire: was.fire }), cost, eats };
 }
 
 /** A whetstone takes runes off and joins two worn things into one. Returns what comes out and the experience set free. */

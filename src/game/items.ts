@@ -3,6 +3,7 @@ import type { ToolKind } from '../world/blocks.ts';
 import { COVERINGS, COVERS } from '../world/covers.ts';
 import * as F from '../world/furniture.ts';
 import { SPECIES, type MobKey } from '../entity/species.ts';
+import { SPARK, isDye, rocket, starred } from './fireworks.ts';
 import { BREWS, EFFECT, brewName, type Dose } from './potions.ts';
 
 export type Tab = 'build' | 'home' | 'nature' | 'works' | 'gear' | 'food' | 'brews' | 'goods' | 'beasts';
@@ -55,16 +56,16 @@ const HINTS: Record<string, string> = {
   thrum_dust: 'Lay it out to carry signals, up to 15 blocks far. Use a lone heap to make it point nowhere', thrum_block: 'Always hums. A signal on every side', thrum_torch: 'Sends a signal. Goes out while the block it hangs on gets one', lever: 'Switches a signal on and off', stone_button: 'A signal for one second', wood_button: 'A signal for a second and a half',
   stone_plate: 'A signal while somebody stands on it', wood_plate: 'A signal while anything lies on it', copper_plate: 'Counts what lies on it, up to 15', iron_plate: 'Counts what lies on it in tens', repeater: 'Freshens up a signal and passes it on later. Use it to set the delay', comparator: 'Compares signals and tells how full a crate behind it is. Use it to subtract',
   thrum_lamp: 'Lights up on a signal', piston: 'Pushes up to 12 blocks when it gets a signal', sticky_piston: 'Pushes, and pulls the block back again', watcher: 'Gives a short signal when the block before its eye changes', dispenser: 'Shoots, pours, lights or throws what is in it', dropper: 'Hands out one thing at a time, also into crates',
-  hopper: 'Takes things in from above and passes them on. A signal stops it', chime_block: 'Use it to tune it. The block below decides how it sounds', daylight_plate: 'A signal as strong as the daylight. Use it to count the darkness', blast_keg: 'Light it with a signal or a firesteel, then run', iron_door: 'Opens only on a signal', iron_trapdoor: 'Opens only on a signal',
+  hopper: 'Takes things in from above and passes them on. A signal stops it', chime_block: 'Use it to tune it. The block below decides how it sounds', daylight_plate: 'A signal as strong as the daylight. Use it to count the darkness', blast_keg: 'Light it with a firesteel, a signal or a burning arrow, then run. It goes off after four seconds', iron_door: 'Opens only on a signal', iron_trapdoor: 'Opens only on a signal',
   rail: 'Bends around corners and climbs by itself. A signal throws the switch where three meet', drive_rail: 'Speeds carts up on a signal and stops them without', sensor_rail: 'Gives a signal while a cart is on it', campfire: 'Use raw food on it to roast up to four pieces', resin_block: 'Sticks to what is next to it when a piston moves it', sign: 'Write something on it',
   barrel: 'Holds 27 stacks and opens even with something on top', forge: 'Smelts ore twice as fast as a kiln', smoker: 'Roasts food twice as fast as a kiln', composter: 'Turns plants and seeds into bone meal', pot: 'Use a flower or a sapling on it', cake: 'Put it down and eat it slice by slice. Seven in all',
-  trigger_rail: 'On a signal it throws out riders, lights kegs and holds hoppers shut', rune_table: 'Puts runes on tools, weapons and armour for experience. Bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one and grinds runes off', still: 'Brews potions from vials of water',
+  trigger_rail: 'On a signal it throws out riders, lights TNT and holds hoppers shut', rune_table: 'Puts runes on tools, weapons and armour for experience. Bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one and grinds runes off', still: 'Brews potions from vials of water',
   aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
 };
 const ALSO: Record<string, string> = {
-  thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'tnt explosive bomb', drive_rail: 'powered golden booster', sensor_rail: 'detector',
+  thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'blast keg explosive bomb dynamite', drive_rail: 'powered golden booster', sensor_rail: 'detector',
   barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'enchanting enchantment table magic', anvil: 'repair rename smith', whetstone: 'grindstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
   mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
@@ -110,7 +111,7 @@ add('book', 'Book', 'goods');
 add('hide', 'Hide', 'goods');
 add('bone', 'Bone', 'goods', { hint: 'Grind it to meal, brew might from it, or feed a wolf until it is your ally' });
 add('bone_meal', 'Bone Meal', 'goods', { hint: 'Makes plants grow at once' });
-add('spore_dust', 'Spore Dust', 'goods', { hint: 'Volatile. Mix it with sand, or stir it into a potion to make it burst', also: 'gunpowder' });
+add('spore_dust', 'Gunpowder', 'goods', { hint: 'Puffcaps leave it behind. Makes TNT with sand and rockets with paper, and a potion burst when it is stirred in', also: 'spore dust' });
 add('wheat', 'Wheat', 'goods', { hint: 'Drumlins and shagbrows love it, and it makes horses trust you' });
 add('saddle', 'Saddle', 'goods', { stack: 1, hint: 'Put it on a pig, or on a horse that knows you, and ride. Shears take it off again', also: 'horse pig ride mount' });
 add('rope', 'Rope', 'goods', { hint: 'Leads an animal or tows a boat. Tie it to a fence, or tie two fences together', also: 'lead leash lasso string' });
@@ -120,7 +121,7 @@ add('honeycomb', 'Honeycomb', 'goods', { hint: 'Cut from a full nest with shears
 add('snowball', 'Snowball', 'goods', { stack: 16, hint: 'Throw it. A lilt likes to eat them' });
 add('flicker_pearl', 'Flicker Pearl', 'goods', { stack: 16, hint: 'Throw it, and you are where it lands', also: 'ender pearl teleport' });
 add('gust', 'Bottled Gust', 'goods', { hint: 'Throw it. It knocks everybody back, and carries you up when it bursts at your feet', also: 'wind charge' });
-add('kite_membrane', 'Kite Membrane', 'goods', { hint: 'Stir it into a brew for drifting', also: 'phantom' });
+add('kite_membrane', 'Kite Membrane', 'goods', { hint: 'Stir it into a brew for drifting, or mend an elytra with it on an anvil', also: 'phantom' });
 add('ember_rod', 'Ember Rod', 'goods', { fuel: 120, hint: 'Burns for a long time, and brews might', also: 'blaze' });
 add('magma_cream', 'Magma Cream', 'goods', { hint: 'Stir it into a brew for fireproofing' });
 add('tear', "Dirge's Tear", 'goods', { hint: 'Brews renewal. Four of them around some moss make a dry lilt', also: 'ghast' });
@@ -135,6 +136,7 @@ add('penny', 'Silver Penny', 'goods', { hint: 'Settlers and pedlars trade for it
 add('goat_horn', 'Goat Horn', 'goods', { stack: 1, hint: 'Blow it, and everybody hears it far away. Look up for a higher note' });
 add('dry_lilt', 'Dry Lilt', 'goods', { stack: 1, hint: 'Put it into water', also: 'dried ghast' });
 add('dragon_heart', "Dragon's Heart", 'goods', { stack: 1, hint: 'Lights the way in the left hand, and whoever carries it there falls softly', also: 'egg' });
+add('star', 'Firework Star', 'goods', { hint: 'Put up to seven of them into a rocket. Mix one with a dye, and that is the colour it turns to', also: 'fireworks' });
 add('bowl', 'Wooden Bowl', 'goods', { fuel: 5 });
 add('chipped_anvil', 'Chipped Anvil', 'build', { voxel: B.voxel(B.ANVIL, 4), hint: 'It has seen better days' });
 add('worn_anvil', 'Battered Anvil', 'build', { voxel: B.voxel(B.ANVIL, 8), hint: 'It will not last much longer' });
@@ -204,7 +206,8 @@ add('shears', 'Shears', 'gear', { tool: { kind: 'shears', tier: 1, speed: 5, dam
 add('bow', 'Yew Bow', 'gear', { tool: { kind: 'bow', tier: 0, speed: 1, damage: 1, rate: 4, uses: 384 }, hint: 'Hold to draw, release to loose an arrow' });
 add('arrow', 'Arrow', 'gear');
 add('shield', 'Shield', 'gear', { tool: { kind: 'shield', tier: 0, speed: 1, damage: 1, rate: 4, uses: 336 }, hint: 'Hold it up against blows and arrows from the front' });
-add('firesteel', 'Firesteel', 'gear', { tool: { kind: 'steel', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Lights kegs and campfires', also: 'flint and steel lighter' });
+add('firesteel', 'Firesteel', 'gear', { tool: { kind: 'steel', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Lights TNT and campfires', also: 'flint and steel lighter' });
+add('rocket', 'Firework Rocket', 'gear', { hint: 'Use it while you glide and it pulls you along. From the ground it climbs and bursts. More gunpowder makes it fly longer', also: 'fireworks' });
 add('rod', 'Fishing Rod', 'gear', { fuel: 15, tool: { kind: 'rod', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Cast it into water and pull when the float goes under' });
 add('rune_book', 'Book of Runes', 'gear', { stack: 1, hint: 'On an anvil its runes go over to something that can bear them', also: 'enchanted book enchantment' });
 add('clock', 'Clock', 'gear', { hint: 'Tells the time, also underground' });
@@ -215,7 +218,7 @@ add('cart', 'Mine Cart', 'works', { stack: 1, hint: 'Put it on rails and get in.
 add('crate_cart', 'Cart with Crate', 'works', { stack: 1, hint: 'Carries 27 stacks', also: 'minecart chest' });
 add('kiln_cart', 'Cart with Kiln', 'works', { stack: 1, hint: 'Use coal on it and it drives by itself', also: 'minecart furnace' });
 add('hopper_cart', 'Cart with Hopper', 'works', { stack: 1, hint: 'Picks up what lies on its way', also: 'minecart' });
-add('keg_cart', 'Cart with Blast Keg', 'works', { stack: 1, hint: 'Goes off on a trigger rail with a signal', also: 'minecart tnt' });
+add('keg_cart', 'Cart with TNT', 'works', { stack: 1, hint: 'Goes off on a trigger rail with a signal', also: 'minecart blast keg' });
 add('bucket', 'Bucket', 'gear', { stack: 16, hint: 'Scoops up still water or magma' });
 add('water_bucket', 'Bucket of Water', 'gear', { stack: 1 });
 add('magma_bucket', 'Bucket of Magma', 'gear', { stack: 1, fuel: 1000 });
@@ -236,6 +239,9 @@ const armor = (key: string, name: string, points: readonly number[], uses: numbe
 armor('hide', 'Hide', [1, 3, 2, 1], 5);
 for (const g of GEAR) if (g.armor) armor(g.key, g.name, g.armor.points, g.armor.uses);
 add('turtle_hood', 'Turtle Hood', 'gear', { armor: { slot: 0, points: 2, uses: 275 }, hint: 'Ten more seconds of air under water' });
+/** Worn instead of a coat. They keep off nothing, but they carry. */
+export const WINGS = 'elytra';
+add(WINGS, 'Elytra', 'gear', { armor: { slot: 1, points: 0, uses: 432 }, hint: 'Wear it instead of a coat. Jump, and press jump again in the air to glide. Look down to gain speed and up to climb, and a rocket pulls you along', also: 'wings glider fly flying' });
 add('crown', 'Barrow Crown', 'gear', { armor: { slot: 0, points: 3, uses: 600 }, hint: 'Swift, strong and safe from fire for as long as you wear it', also: 'nether star beacon' });
 
 // ------------------------------------------------------------------ creatures
@@ -259,6 +265,8 @@ export const TAGS: Record<string, (key: string) => boolean> = {
   '#wool': (k) => k.startsWith('wool_'),
   '#stone': (k) => k === 'rubble' || k === 'mossy_rubble' || k === 'slate' || k === 'basalt',
   '#coal': (k) => k === 'coal' || k === 'charcoal',
+  '#sand': (k) => k === 'sand' || k === 'redsand',
+  '#dye': isDye,
   '#flower': (k) => k.startsWith('flower_'),
   '#woodslab': (k) => k === 'oak_slab' || k === 'pine_slab' || k === 'birch_slab' || k === 'blossom_slab',
 };
@@ -266,7 +274,7 @@ export const fits = (need: string, key: string) => (need[0] === '#' ? TAGS[need]
 /** An item to show for a need, for recipe pictures. */
 export const sample = (need: string) => (need[0] === '#' ? [...ITEMS.keys()].find(TAGS[need]!)! : need);
 
-export interface Recipe { out: string; count: number; w: number; h: number; cells: (string | null)[]; shapeless: boolean }
+export interface Recipe { out: string; count: number; /** Written on what comes out, see runes.ts. */ lore?: string; /** Only an example: what comes out has something of what went in. */ varies?: boolean; w: number; h: number; cells: (string | null)[]; shapeless: boolean }
 export const RECIPES: Recipe[] = [];
 
 /** Rows of single letters, with the letters explained afterwards. */
@@ -274,9 +282,9 @@ function shaped(out: string, count: number, rows: string[], legend: Record<strin
   item(out);
   RECIPES.push({ out, count, w: rows[0]!.length, h: rows.length, cells: rows.flatMap((r) => [...r].map((c) => (c === ' ' ? null : legend[c]!))), shapeless: false });
 }
-function mix(out: string, count: number, needs: string[]) {
+function mix(out: string, count: number, needs: string[], { lore }: { lore?: string } = {}, varies = false) {
   item(out);
-  RECIPES.push({ out, count, w: needs.length > 4 ? 3 : Math.min(2, needs.length), h: 1, cells: needs, shapeless: true });
+  RECIPES.push({ out, count, ...(lore ? { lore } : {}), ...(varies ? { varies } : {}), w: needs.length > 4 ? 3 : Math.min(2, needs.length), h: 1, cells: needs, shapeless: true });
 }
 
 for (const k of ['oak', 'birch', 'pine', 'blossom']) mix(`${k}_planks`, 4, [`${k}_log`]);
@@ -356,7 +364,11 @@ shaped('dropper', 1, ['RRR', 'R R', 'RDR'], { R: '#stone', D: 'thrum_dust' });
 shaped('hopper', 1, ['I I', 'ICI', ' I '], { I: 'iron_ingot', C: 'crate' });
 shaped('chime_block', 1, ['PPP', 'PDP', 'PPP'], { P: '#planks', D: 'thrum_dust' });
 shaped('daylight_plate', 1, ['GGG', 'CCC', 'SSS'], { G: 'glass', C: 'crystal_shard', S: '#woodslab' });
-shaped('blast_keg', 1, ['DSD', 'SDS', 'DSD'], { D: 'spore_dust', S: 'sand' });
+shaped('blast_keg', 1, ['DSD', 'SDS', 'DSD'], { D: 'spore_dust', S: '#sand' });
+// the shortest ways to a rocket; what else goes into one, and what comes out then, is up to pyrotechnics()
+for (const flight of [1, 2, 3]) mix('rocket', 3, ['paper', ...Array<string>(flight).fill('spore_dust')], rocket({ flight, stars: [] }));
+mix('star', 1, ['spore_dust', '#dye'], starred(SPARK), true);
+mix('rocket', 3, ['paper', 'spore_dust', 'star'], rocket({ flight: 1, stars: [SPARK] }), true);
 shaped('iron_door', 3, ['II', 'II', 'II'], { I: 'iron_ingot' });
 shaped('iron_trapdoor', 1, ['II', 'II'], { I: 'iron_ingot' });
 shaped('trapdoor', 2, ['PPP', 'PPP'], { P: '#planks' });
