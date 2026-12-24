@@ -321,7 +321,7 @@ Coats are drawn as shells plus single guard hairs. The movement of long fur is s
 
 Ropes and the fishing line are solved the same way, by a second set of weights for the same network. A rope is a chain of 24 links with weight, drag, stiffness and friction. It sways in the wind, lies down on blocks and water, and swings along when an animal pulls. Twelve rounds of the network bring it to within a quarter of a millimetre of the exact answer in the middle case and 5 mm in 95 of 100. Should its answer ever not be an improvement, a classic solver takes over for that step. Three ropes cost 0.15 ms per frame.
 
-The collar of a dog or a cat is three such ropes around its neck, dyed and tied together with knots: two at the sides, and one across the throat that carries the tag. Each node has a plane in front of the neck, so the ropes swing when their wearer runs, stops or shakes itself, but never sink in (`src/entity/collar.ts`).
+The collar of a dog or a cat is three such ropes around its neck, dyed and tied together with knots: two at the sides, and one across the throat that carries the tag. The way they take is measured on the wearer's own body: over its fur, pressed down as by a rope that is pulled tight. When their wearer runs, stops or shakes itself they slide a little on that, but neither sink in nor lift off (`src/entity/collar.ts`).
 
 The weights were trained from scratch on simulated fur and ropes, because the authors of NeDO release their own for non-commercial research only. To train again (about 12 minutes on a desktop processor for the fur) and rebuild:
 

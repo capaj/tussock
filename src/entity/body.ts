@@ -15,7 +15,7 @@ import { BANDIT_BODIES, BANDIT_LOOKS } from './bodies/bandits.ts';
 import { FOLK_BODIES, FOLK_LOOKS } from './bodies/folk.ts';
 import { GIANT_BODIES } from './bodies/giants.ts';
 import { GOLEM_BODIES, GOLEM_LOOKS } from './bodies/golems.ts';
-import { nape, wear, type Worn } from './collar.ts';
+import { wear, type Worn } from './collar.ts';
 import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, trot, type Band, type Body, type Bone, type Motion, type Piece, type Set, type V3 } from './flesh.ts';
 
 export * from './flesh.ts';
@@ -170,9 +170,9 @@ function wolf([R, T, W, D]: [V3, V3, V3, V3]): Body {
   }
   plate(body, 0, 0.004, 0.440, [0.105, 0.120, 0.018], 0.9, [-0.22, 0, 0]); plate(head, 0, 0.196, 0.050, [0.072, 0.014, 0.078], 1, [0.10, 0, 0]); plate(head, 0, 0.140, 0.186, [0.062, 0.040, 0.012], 0.8, [-0.5, 0, 0]);
   for (const s of [1, -1]) b.put(body, s * 0.128, -0.172, 0.140, tan([0.010, 0.158, 0.022], 0.6), [0, 0, s * -0.92], 'saddle').put(body, s * 0.264, 0.085, 0.140, forged([0.010, 0.018, 0.018], BRASS), undefined, 'saddle');
-  // the collar sits where the neck is thinnest
-  const band: Band = { bone: head, at: [0, -0.045, 0.004], tilt: [-0.50, 0, 0], half: [0.176, 0.187], round: 0.110, flare: 0.25, lag: [0.5, 0.92], radius: 0.0175, tag: [0.026, 0.032, 0.006] };
-  return { ...b, band, knot: nape(band), pose: (m, set) => {
+  // the collar lies around the ruff, from behind the ears to the chest
+  const band: Band = { bone: body, at: [0, 0.055, 0.290], tilt: [-0.52, 0, 0], flare: 0.2, radius: 0.0175, tag: [0.026, 0.032, 0.006] };
+  return { ...b, band, knot: { bone: head, at: [0, 0.10, -0.06] }, pose: (m, set) => {
     const sit = m.graze, up = 1 - sit, wet = m.swell, w = Math.sin(m.time * 42) * 0.30 * wet, joy = m.bliss ?? 0, beat = Math.sin(m.time * 17), rub = Math.sin(m.time * 4.2 + m.seed * 6), wag = (m.tame ? Math.sin(m.time * (7 + 7 * m.mood)) * (0.25 + 0.4 * m.mood) : Math.sin(m.time * 1.3 + m.seed * 8) * 0.12) * (1 - joy) + beat * 0.85 * joy;
     // a hand on its head: it leans into that with closed eyes, and everything behind wags along
     set(body, m.air * -0.05 - 0.66 * sit, beat * 0.055 * joy, w + rub * 0.035 * joy, 0, Math.abs(Math.sin(m.stride * 5.2)) * 0.030 * m.gait * up + breath(m) - 0.155 * sit, -0.03 * sit);
@@ -290,7 +290,7 @@ const woven = (s: Skin, c: [number, number, number]): Skin => { const { color } 
 /** Puts a tame creature's collar on. After `drawBody`, whose bones it hangs on. */
 export function collar(fur: FurRenderer, body: Body, m: Motion, worn: Worn, light: PartLight, scale: number, dye: (i: number) => [number, number, number] | null, who: object, tall: number, now: number) {
   const { band } = body;
-  if (band && m.tame) wear(worn, band, pool, body.bones[band.bone]!.parent, fur, light, scale, dye(m.collar) ?? [0.6, 0.6, 0.6], fur.movers.of(who, pool, body.used!, tall)[band.bone]!, m.seed, now);
+  if (band && m.tame) wear(worn, body, band, pool, fur, light, scale, dye(m.collar) ?? [0.6, 0.6, 0.6], fur.movers.of(who, pool, body.used!, tall)[band.bone]!, m.seed, now);
 }
 const thing = new THREE.Matrix4(), shift = new THREE.Matrix4();
 /** Draws what a creature holds. `who` lets the picture stay sharp while it moves. */

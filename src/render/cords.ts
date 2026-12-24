@@ -28,6 +28,8 @@ const BANDS = 15, LARGER = 3, SPARE = 24;
 const MANY = 9;
 /** Seconds after which a band that was tight before swings freely. */
 const EASE = 0.5;
+/** How far a band slides at most, as a share of its length, and how far it gets off what it lies around, as a share of its radius. */
+const SLIDES = 0.045, LIFTS = 0.25;
 /** Pieces between two nodes. */
 const SMOOTH = [3, 2, 1];
 
@@ -53,8 +55,8 @@ interface Band {
   /** Where it would be if it was tight, both ends included, and which way is out of what it lies around. */
   path: Float64Array; out: Float32Array;
   radius: number; hue: Hue; part: number; light: PartLight; dist: number;
-  /** How far its middle hung away from there in the last picture. */
-  swing: THREE.Vector3;
+  /** How far its middle was from there in the last picture, and how far it would have been if nothing held it. */
+  swing: THREE.Vector3; pull: THREE.Vector3;
   /** Its length, its place in the solver or -1, and the seconds it has had that. */
   length: number; slot: number; age: number; seen: boolean;
   /** How far the free nodes were from their places on the path at the last step and at the one before, and where the middle of the path was. */
@@ -232,22 +234,22 @@ export class Cords implements Layer {
   }
   /**
    * Announces a dyed rope that lies around something that moves, like a neck. `path` says for every node where it is in
-   * the world while the rope is tight, and `out` which way is out there: it swings around that as far as its length
-   * lets it, which is `loose` times that of the path, but never gets inside. Returns how far its middle hung away from
-   * the path in the last picture.
+   * the world while the rope is tight, and `out` which way is out there. It is `loose` times as long as the path, and
+   * the more that lets it swing, the more it slides on what it lies around, but it neither gets into that nor off it.
+   * Returns how far its middle was from the path in the last picture, and how far it would have been.
    */
-  band(id: number, path: Float64Array, out: Float32Array, loose: number, radius: number, hue: Hue, part: number, light: PartLight): THREE.Vector3 {
+  band(id: number, path: Float64Array, out: Float32Array, loose: number, radius: number, hue: Hue, part: number, light: PartLight): { swing: THREE.Vector3; pull: THREE.Vector3 } {
     const { eye } = this.frame, dist = Math.hypot(path[MID]! - eye.x, path[MID + 1]! - eye.y, path[MID + 2]! - eye.z);
     let b = this.bands.get(id);
-    if (!b) this.bands.set(id, (b = { path, out, radius, hue, part, light, dist, swing: new THREE.Vector3(), length: 0, slot: -1, age: 0, seen: true, off: new Float32Array(FREE * 3), was: new Float32Array(FREE * 3), mid: new THREE.Vector3(), due: 0, step: 1 }));
+    if (!b) this.bands.set(id, (b = { path, out, radius, hue, part, light, dist, swing: new THREE.Vector3(), pull: new THREE.Vector3(), length: 0, slot: -1, age: 0, seen: true, off: new Float32Array(FREE * 3), was: new Float32Array(FREE * 3), mid: new THREE.Vector3(), due: 0, step: 1 }));
     b.path = path; b.out = out; b.radius = radius; b.hue = hue; b.part = part; b.light = light; b.dist = dist; b.seen = true; b.length = 0;
     for (let i = 3; i <= LINKS * 3; i += 3) b.length += Math.hypot(path[i]! - path[i - 3]!, path[i + 1]! - path[i - 2]!, path[i + 2]! - path[i - 1]!) * loose;
     if (dist > BANDS) this.loosen(b);
     else if (b.slot < 0 && this.solver && this.free.length > SPARE) { b.slot = this.free.pop()!; b.age = b.due = 0; b.step = 1; b.off.fill(0); b.was.fill(0); }
-    return b.swing;
+    return b;
   }
   /** Lets go of its place in the solver. */
-  private loosen(b: Band) { if (b.slot >= 0) this.free.push(b.slot); b.slot = -1; b.swing.set(0, 0, 0); }
+  private loosen(b: Band) { if (b.slot >= 0) this.free.push(b.slot); b.slot = -1; b.swing.set(0, 0, 0); b.pull.set(0, 0, 0); }
   /** Draws a rope along these points, which does not move by itself: knots and coils. */
   coil(points: readonly P3[], radius: number, light: PartLight, seed = 0, hue?: Hue, part = 0) {
     const f = this.frame, m = points[0]!;
@@ -378,7 +380,7 @@ export class Cords implements Layer {
     const f = this.frame, o = f.origin, p = this.curve, { path, out, off, was } = b, every = b.dist < 9 ? 1 : b.dist < 24 ? 2 : 4;
     if (!this.sees(b)) return;
     // it settles before it may be seen to swing, and swings less the further away it is
-    const w = b.slot < 0 ? 0 : smoothstep(EASE * 0.4, EASE, b.age) * (1 - smoothstep(BANDS * 0.75, BANDS, b.dist)), ahead = Math.min(1, b.due / b.step) * 0.9, most = b.length * 0.16;
+    const w = b.slot < 0 ? 0 : smoothstep(EASE * 0.4, EASE, b.age) * (1 - smoothstep(BANDS * 0.75, BANDS, b.dist)), ahead = Math.min(1, b.due / b.step) * 0.9, most = b.length * SLIDES;
     let n = 0;
     for (let k = 0; k <= LINKS; k += every) {
       const i = k * 3, j = i - 3, free = w > 0 && k > 0 && k < LINKS;
@@ -386,8 +388,12 @@ export class Cords implements Layer {
       if (free) {
         const go = (a: number) => (off[j + a]! + (off[j + a]! - was[j + a]!) * ahead) * w;
         x = go(0); y = go(1); z = go(2);
-        const inside = Math.min(0, x * out[i]! + y * out[i + 1]! + z * out[i + 2]!), far = Math.hypot(x, y, z) / most, k2 = far > 1e-3 ? Math.tanh(far) / far : 1;
-        x = (x - out[i]! * inside) * k2; y = (y - out[i + 1]! * inside) * k2; z = (z - out[i + 2]! * inside) * k2;
+        if (i === MID) b.pull.set(x, y, z);
+        // it stays on the surface: a part of its thickness is all it ever gets off it
+        const away = x * out[i]! + y * out[i + 1]! + z * out[i + 2]!, up = Math.max(0, Math.tanh(away / most)) * b.radius * LIFTS;
+        x -= out[i]! * away; y -= out[i + 1]! * away; z -= out[i + 2]! * away;
+        const far = Math.hypot(x, y, z) / most, k2 = far > 1e-3 ? Math.tanh(far) / far : 1;
+        x = x * k2 + out[i]! * up; y = y * k2 + out[i + 1]! * up; z = z * k2 + out[i + 2]! * up;
       }
       if (i === MID) b.swing.set(x, y, z);
       p[n++] = path[i]! - o.x + x; p[n++] = path[i + 1]! + y; p[n++] = path[i + 2]! - o.z + z;

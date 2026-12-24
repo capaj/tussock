@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BODIES, LOOKS, collar, drawBody, type BodyKey } from '../src/entity/body.ts';
 import { PLACES, Worn, hitch, tie } from '../src/entity/collar.ts';
-import { STILL, type Motion } from '../src/entity/flesh.ts';
+import { STILL, type Body, type Motion } from '../src/entity/flesh.ts';
 import type { FrameInfo } from '../src/render/engine.ts';
 import { Cords, HEMP } from '../src/render/cords.ts';
 import type { FurRenderer, Skin } from '../src/render/fur.ts';
@@ -21,9 +21,10 @@ class Wearer {
   readonly at = new THREE.Vector3(100.5, 60, 200.5);
   stride = 0;
   readonly kind: Pet;
-  constructor(kind: Pet = 'wolf') { this.kind = kind; }
+  body: Body;
+  constructor(kind: Pet = 'wolf') { this.kind = kind; this.body = BODIES[kind]; }
   dress(movers: Movers, eye: THREE.Vector3, now: number, m: Partial<Motion> = {}, hue = RED) {
-    const fur = { movers, eye, add: () => {} } as unknown as FurRenderer, body = BODIES[this.kind], mo: Motion = { ...STILL, tame: true, time: 5, stride: this.stride, ...m }, root = new THREE.Matrix4().setPosition(this.at);
+    const fur = { movers, eye, add: () => {} } as unknown as FurRenderer, { body } = this, mo: Motion = { ...STILL, tame: true, time: 5, stride: this.stride, ...m }, root = new THREE.Matrix4().setPosition(this.at);
     this.tags.length = 0;
     drawBody(fur, body, mo, root, L, 1, 0, 1, () => null, this.who, 1);
     collar({ ...fur, add: (_m: unknown, s: Skin) => this.tags.push(s) } as unknown as FurRenderer, body, mo, this.worn, L, 1, () => hue, this.who, 1, now);
@@ -70,16 +71,32 @@ describe('the collar', () => {
     for (const kind of Object.keys(BODIES) as BodyKey[]) for (const body of LOOKS[kind] ?? [BODIES[kind]]) expect([kind, !!body.band]).toEqual([kind, kind === 'wolf' || kind === 'cat']);
   });
   it('is three ropes that go once around the neck, each tied on where the next one begins', () => {
+    const size = { wolf: 0, cat: 0 };
     for (const kind of ['wolf', 'cat'] as const) {
       const w = new Wearer(kind), node = (i: number) => new THREE.Vector3().fromArray(w.worn.at, i * 3);
       show([w]);
       for (let i = 0; i < 3; i++) expect(node(i * PLACES + PLACES - 1).distanceTo(node(((i + 1) % 3) * PLACES))).toBeLessThan(1e-6);
-      const all = Array.from({ length: 3 * PLACES }, (_, i) => node(i)), { half: [a, b] } = BODIES[kind].band!, mid = all.reduce((m, p) => m.addScaledVector(p, 1 / all.length), new THREE.Vector3());
-      for (const [i, p] of all.entries()) { expect(p.distanceTo(mid)).toBeGreaterThan(Math.min(a, b) * 0.8); expect(p.distanceTo(mid)).toBeLessThan(Math.max(a, b) * 1.25); expect(p.clone().sub(mid).dot(new THREE.Vector3().fromArray(w.worn.out, i * 3))).toBeGreaterThan(0); }
+      const all = Array.from({ length: 3 * PLACES }, (_, i) => node(i)), mid = all.reduce((m, p) => m.addScaledVector(p, 1 / all.length), new THREE.Vector3());
+      for (const [i, p] of all.entries()) expect(p.clone().sub(mid).dot(new THREE.Vector3().fromArray(w.worn.out, i * 3))).toBeGreaterThan(0);
       expect(w.tags.length).toBe(2);
+      size[kind] = all.reduce((sum, p, i) => sum + p.distanceTo(all[Math.max(0, i - 1)]!), 0);
     }
-    const [dog, cat] = [BODIES.wolf.band!, BODIES.cat!.band!];
-    expect(cat.half[0]).toBeLessThan(dog.half[0] / 2); // each has one of its own size
+    expect(size.cat).toBeLessThan(size.wolf / 2); // each has one of its own size
+  });
+  it('lies on the fur all the way around, neither in the flesh nor in the air', () => {
+    for (const kind of ['wolf', 'cat'] as const) for (const body of LOOKS[kind] ?? [BODIES[kind]]) {
+      const w = new Wearer(kind); w.body = body; show([w]);
+      const band = body.band!, back = w.worn.bone.clone().invert(), q = new THREE.Vector3(), fur = body.pieces.filter((p) => p.bone === band.bone && !p.tag && p.skin.fur > 0);
+      let loose = -Infinity;
+      for (let i = 0; i < 3 * PLACES; i++) {
+        const at = new THREE.Vector3().fromArray(w.worn.at, i * 3).applyMatrix4(back);
+        // how far it is from the skin, and how far from the ends of the hair, wherever that is closest
+        const all = fur.map((p) => { q.set(at.x - p.at[0], at.y - p.at[1], at.z - p.at[2]).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.tilt ?? [0, 0, 0]))).invert()); const [a, b, c] = p.skin.half; return { skin: Math.hypot(Math.max(0, Math.abs(q.x) - a), Math.max(0, Math.abs(q.y) - b), Math.max(0, Math.abs(q.z) - c)), fur: p.skin.fur }; });
+        expect(Math.min(...all.map((d) => d.skin)), `${kind} ${i}`).toBeGreaterThan(0);
+        loose = Math.max(loose, Math.min(...all.map((d) => d.skin - d.fur)));
+      }
+      expect(loose, kind).toBeLessThan(-band.radius); // the hair reaches past all of the rope
+    }
   });
   it('is worn by those that are tame, in the colour they were given', () => {
     const w = new Wearer(), hues = () => new Set(Array.from({ length: inside.geo.instanceCount }, (_, i) => inside.data[i * 32 + 19]));
@@ -90,11 +107,11 @@ describe('the collar', () => {
     expect([red.length, blue.length, red[0] === blue[0]]).toEqual([1, 1, false]);
     expect(red[0]).toBeGreaterThanOrEqual(2);
   });
-  it('swings a little when they run, stop, look around and shake, but never into the neck', () => {
+  it('slides a little when they run, stop, look around and shake, but gets neither into the neck nor off it', () => {
     for (const kind of ['wolf', 'cat'] as const) {
       const w = new Wearer(kind), most = [0, 0, 0], swing = new THREE.Vector3();
       let v = 0, moved = 0;
-      const watch = () => drawn(w).forEach((rope, i) => rope.forEach((n) => { expect(n.out).toBeGreaterThan(-1e-4); most[i] = Math.max(most[i]!, n.far); }));
+      const watch = () => drawn(w).forEach((rope, i) => rope.forEach((n) => { expect(n.out).toBeGreaterThan(-1e-4); expect(n.out).toBeLessThan(BODIES[kind].band!.radius * 0.26); most[i] = Math.max(most[i]!, n.far); }));
       for (let i = 0; i < 90; i++) show([w]);
       const calm = w.worn.swing.clone();
       for (let i = 0; i < 160; i++) {
@@ -103,8 +120,8 @@ describe('the collar', () => {
       }
       for (let i = 0; i < 60; i++) { show([w], { headYaw: Math.sin(i / 8) * 0.7, headPitch: Math.cos(i / 11) * 0.5 }); watch(); }
       for (let i = 0; i < 60; i++) { show([w], { swell: 1 }); watch(); }
-      expect(moved, kind).toBeGreaterThan(kind === 'wolf' ? 0.02 : 0.006);
-      [...inside.bands.values()].forEach((b, i) => expect(most[i], kind).toBeLessThan(b.length * 0.161));
+      expect(moved, kind).toBeGreaterThan(kind === 'wolf' ? 0.006 : 0.002);
+      [...inside.bands.values()].forEach((b, i) => expect(most[i], kind).toBeLessThan(b.length * 0.055));
       // and then it hangs still
       for (let i = 0; i < 150; i++) show([w]);
       const before = drawn(w); show([w]);
@@ -118,7 +135,7 @@ describe('the collar', () => {
     for (let i = 0; i < 400; i++) {
       w.at.x += r() < 0.03 ? 8 * (r() - 0.5) : 0.1 * (r() - 0.5);
       show([w], { headYaw: 2 * (r() - 0.5), headPitch: r() - 0.5, graze: r() < 0.1 ? 1 : 0 }, undefined, RED, r() < 0.05 ? 0.4 : 0.002 + r() * 0.03);
-      for (const rope of drawn(w)) for (const n of rope) { expect(n.out).toBeGreaterThan(-1e-4); expect(n.far).toBeLessThan(0.1); }
+      for (const rope of drawn(w)) for (const n of rope) { expect(n.out).toBeGreaterThan(-1e-4); expect(n.far).toBeLessThan(0.03); }
     }
   });
   it('holds a lead on the side it goes to, and not through the neck', () => {

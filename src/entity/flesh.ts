@@ -72,13 +72,9 @@ export interface Motion {
 /** Stands there and does nothing. */
 export const STILL: Motion = { stride: 0, gait: 0, veer: 0, side: 0, aloft: 0, rise: 0, tilt: 0, time: 0, headYaw: 0, headPitch: 0, graze: 0, strike: 0, air: 0, swell: 0, sheared: false, dye: -1, seed: 0, saddled: false, tame: false, collar: 0, mad: false, ire: 0, sit: 0, held: false, gleam: false, beg: 0, mood: 1 };
 
-/** A collar of rope: a ring in the plane across the neck, in which y points to the nape and z to the head. */
+/** A collar of rope: a ring in the plane across the neck, in which y points to the nape and z to the head. How wide it is depends on the fur of this bone that it goes around, see collar.ts. */
 export interface Band {
   bone: number; at: V3; tilt?: V3;
-  /** Half the width and the height of the neck with its fur pressed down, and the radius of its edges. */
-  half: readonly [number, number]; round: number;
-  /** 0..1 how much of a turn of the head it leaves to the head, for it sits halfway down the neck: at most times, and with the head down, when the chest pushes it to the front. */
-  lag?: readonly [number, number];
   /** Radians by which the neck gets wider towards the trunk. */
   flare: number;
   radius: number;

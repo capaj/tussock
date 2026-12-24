@@ -1,5 +1,4 @@
 import type { Skin } from '../../render/fur.ts';
-import { nape } from '../collar.ts';
 import { BLACK, bare, both, coat, type Band, type Body, type V3 } from '../flesh.ts';
 import { quad, stalk, swing, tipped, twitch } from './kin.ts';
 
@@ -64,8 +63,8 @@ function cat(c: Tom, k = 1, wild = false): Body {
     F(t, 0, 0, -0.066, [0.0185 - i * 0.001, 0.0185 - i * 0.001, 0.074], c.long ? 0.034 : 0.013, c.mask ? M0 : c.root, c.mask ? M1 : c.tip, { comb: [0, -0.05, -0.8], density: c.long ? 220 : 300 });
     if (c.rings) for (const z of i === 2 ? [-0.035, -0.090, -0.125] : [-0.035, -0.095]) F(t, 0, 0, z, [0.0195, 0.0195, i === 2 && z < -0.1 ? 0.018 : 0.011], 0.013, T0, T1, { comb: [0, 0, -0.8] });
   });
-  const band: Band | undefined = wild ? undefined : { bone: neck, at: S(0, 0.046, 0.027), tilt: [-1.366, 0, 0], half: [0.066 * k, 0.076 * k], round: 0.050 * k, flare: 0.3, radius: 0.0090 * k, tag: S(0.012, 0.014, 0.0035) };
-  return { ...b, ...(band && { band }), knot: band ? nape(band) : { bone: neck, at: S(0, 0.03, 0.01) }, pose: (m, set) => {
+  const band: Band | undefined = wild ? undefined : { bone: neck, at: S(0, 0.045, 0.016), tilt: [-1.40, 0, 0], flare: 0.2, radius: 0.0090 * k, tag: S(0.012, 0.014, 0.0035) };
+  return { ...b, ...(band && { band }), knot: { bone: neck, at: S(0, 0.03, 0.01) }, pose: (m, set) => {
     // it sits on its haunches with its tail around its feet, creeps up on its prey with bent knees, and then leaps
     const sit = m.sit * (1 - Math.min(1, m.gait * 3)), on = 1 - sit, low = (wild ? 0.085 : 0.07) * k * m.ire * on * (m.aloft > 0.5 ? 0 : 1), [s, , busy] = stalk(m, q, set, { rate: 7.4 / k / (1 + up * 2), reach: 1.05, bend: 1.15, bob: 0.022 * k, rest: sit, low }), T = 0.66 * sit, run = m.gait, lick = m.graze * sit;
     set(body, -T + 0.05 * Math.sin(m.stride * 14.8 / k) * run * busy + m.air * -0.045, 0, 0, 0, -low - 0.128 * k * sit + Math.abs(s) * 0.018 * k * busy + 0.0035 * k * Math.sin(m.time * 2.1 + m.seed * 6), -0.012 * k * sit);
