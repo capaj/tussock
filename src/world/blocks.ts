@@ -200,13 +200,14 @@ export const WOOL = def('wool', 'Wool', { tex: 'wool', hardness: 0.8, tool: 'she
 
 // ores and minerals
 const ORE = { hardness: 3, tool: 'pick' } as const;
-export const COAL_ORE = def('coal_ore', 'Coal Seam', { ...ORE, tex: 'coal_ore', tier: 1, drops: [['coal', 1], ['coal', 1, 0.35]] });
-export const COPPER_ORE = def('copper_ore', 'Copper Vein', { ...ORE, tex: 'copper_ore', tier: 1, drops: [['raw_copper', 2]] });
-export const IRON_ORE = def('iron_ore', 'Iron Vein', { ...ORE, tex: 'iron_ore', tier: 2, drops: [['raw_iron', 1]] });
-export const AURORITE_ORE = def('aurorite_ore', 'Aurorite Vein', { ...ORE, hardness: 4, tex: 'aurorite_ore', tier: 3, light: [0, 6], drops: [['aurorite', 1]] });
+export const COAL_ORE = def('coal_ore', 'Coal Ore', { ...ORE, tex: 'coal_ore', tier: 1, drops: [['coal', 1], ['coal', 1, 0.35]] });
+export const COPPER_ORE = def('copper_ore', 'Copper Ore', { ...ORE, tex: 'copper_ore', tier: 1, drops: [['raw_copper', 2]] });
+export const IRON_ORE = def('iron_ore', 'Iron Ore', { ...ORE, tex: 'iron_ore', tier: 2, drops: [['raw_iron', 1]] });
+/** Diamonds. They were called aurorite once, and still are in saved worlds. */
+export const AURORITE_ORE = def('aurorite_ore', 'Diamond Ore', { ...ORE, hardness: 4, tex: 'aurorite_ore', tier: 3, light: [0, 6], drops: [['aurorite', 1]] });
 export const COPPER_BLOCK = def('copper_block', 'Copper Block', { tex: 'metal', hardness: 3, tool: 'pick', tier: 1, sound: 'metal' });
 export const IRON_BLOCK = def('iron_block', 'Iron Block', { tex: 'metal', hardness: 4, tool: 'pick', tier: 2, sound: 'metal' });
-export const AURORITE_BLOCK = def('aurorite_block', 'Aurorite Block', { tex: 'crystal', hardness: 5, tool: 'pick', tier: 3, sound: 'glass', light: [0, 11] });
+export const AURORITE_BLOCK = def('aurorite_block', 'Diamond Block', { tex: 'crystal', hardness: 5, tool: 'pick', tier: 3, sound: 'glass', light: [0, 11] });
 
 // furniture
 export const WORKBENCH = def('workbench', 'Workbench', {
@@ -360,7 +361,7 @@ const DARK = 6, HONEY = 7, RESIN = 8, RED = 9;
 const PART = { kind: 'model', solid: false, opaque: false, hardness: 0 } as const;
 const GADGET = { hardness: 2.5, tool: 'pick', tier: 1, sound: 'stone', kind: 'model' } as const;
 
-export const THRUM_ORE = def('thrum_ore', 'Thrum Vein', { ...ORE, tex: 'thrum_ore', tier: 3, drops: [['thrum_dust', 4], ['thrum_dust', 1, 0.5]] });
+export const THRUM_ORE = def('thrum_ore', 'Thrum Ore', { ...ORE, tex: 'thrum_ore', tier: 3, drops: [['thrum_dust', 4], ['thrum_dust', 1, 0.5]] });
 /** Dust state: bits 0-3 signal, bit 4 = a lone heap that points nowhere. */
 export const DUST = def('thrum_dust', 'Thrum Dust', {
   ...PART, tex: 'thrum', sound: 'sand',

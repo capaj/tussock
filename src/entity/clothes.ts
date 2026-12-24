@@ -422,7 +422,7 @@ function hat(b: Builder, detail: Detail, look: Look, sash: Make, trim: V3) {
 
 /** One plate of the material the piece of gear is made of. */
 function plate(half: V3, key: string, k = 1, cut?: V3): Skin {
-  const kind = key.slice(0, key.indexOf('_')), s = kind === 'hide' ? cloth(half, 'leather', 0.42 * k, 0.235 * k, 0.110 * k, 2.4) : kind === 'aurorite' ? bare(half, [0.42 * k, 1.3 * k, 1.0 * k], { layer: mat('crystal'), wool: 1.2, round: Math.min(...half) * 0.35 }) : metal(half, kind, k);
+  const kind = key.slice(0, key.indexOf('_')), s = kind === 'hide' ? cloth(half, 'leather', 0.42 * k, 0.235 * k, 0.110 * k, 2.4) : kind === 'aurorite' ? bare(half, [0.42 * k, 1.0 * k, 1.08 * k], { layer: mat('ice'), wool: 1.2, round: Math.min(...half) * 0.35 }) : metal(half, kind, k);
   return cut ? { ...s, cut } : s;
 }
 function wearHood(b: Builder, key: string) {

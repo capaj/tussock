@@ -22,13 +22,20 @@ interface Mark { el: HTMLElement; badge: string; at: string; cls: string; size: 
 /** Where on the glass something stands that is so many degrees to the right. What lies further round stays at the edge. */
 const along = (off: number) => `translateX(${(clamp(off / (2 * HALF) + 0.5, 0.012, 0.988) * 100).toFixed(2)}%)`;
 
-/** The compass above the slots: which way the player looks, a house where they wake up, and a dot for everybody else. */
+/** From here down somebody on foot is below ground, and from there on where most of the diamonds are. */
+const BELOW = 56, RICH = 20;
+/** What stands beside the compass at that height, or nothing in the open. */
+export const depth = (y: number): { text: string; rich: boolean } | null => { const at = Math.floor(y + 0.01); return at < BELOW ? { text: `Height ${at}`, rich: at <= RICH } : null; };
+
+/** The compass above the slots: which way the player looks, a house where they wake up, and a dot for everybody else. Below ground it also tells how high they are. */
 export class Heading {
   readonly el: HTMLElement;
   private readonly scale: HTMLElement;
   private readonly house = h('div', 'home', svg('0 0 16 16', HOUSE));
   /** How far a horse has gathered itself for a leap. */
   private readonly leap = h('em');
+  private readonly level = h('span', 'depth');
+  private shown = '';
   private readonly marks = new Map<number, Mark>();
   private turned = '';
   private homeAt = '';
@@ -43,14 +50,16 @@ export class Heading {
       all.push(e);
     }
     this.scale = h('div', 'scale', ...all);
-    this.el = h('div', 'heading', h('div', 'glass', this.leap, this.scale), this.house, h('u'));
+    this.el = h('div', 'heading', h('div', 'glass', this.leap, this.scale), this.house, h('u'), this.level);
   }
 
-  /** `leap` runs from 0 to 1. */
-  update(peers: Peers | null, from: Spot, yaw: number, home: Spot, leap = 0) {
+  /** `leap` runs from 0 to 1, and `feet` is how high they stand. */
+  update(peers: Peers | null, from: Spot, yaw: number, home: Spot, leap = 0, feet = from.y) {
     const turned = `translateX(${((-northOf(yaw) / LONG) * 100).toFixed(3)}%)`, here = new Set<number>();
     if (turned !== this.turned) this.scale.style.transform = this.turned = turned;
     if (leap !== this.drawn) { this.drawn = leap; this.leap.style.width = `${(leap * 100).toFixed(1)}%`; }
+    const deep = depth(feet), shown = deep ? `${deep.text}${deep.rich ? '!' : ''}` : '';
+    if (shown !== this.shown) { this.shown = shown; this.level.textContent = deep?.text ?? ''; this.level.classList.toggle('rich', !!deep?.rich); }
     const way = wayTo(from, yaw, home), homeAt = along(way.off), homeCls = `home${way.away < THERE ? ' here' : Math.abs(way.off) > HALF ? ' aside' : ''}`;
     if (homeAt !== this.homeAt) this.house.style.transform = this.homeAt = homeAt;
     if (homeCls !== this.homeCls) this.house.className = this.homeCls = homeCls;

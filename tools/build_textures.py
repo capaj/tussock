@@ -253,7 +253,7 @@ def ore(kind, seed):
         fac = np.where(on > k, idd, fac); gx = np.where(on > k, vx, gx); gy = np.where(on > k, vy, gy); k = np.maximum(k, on)
     facet = np.stack([np.cos(fac * 40) * 0.5, np.sin(fac * 40) * 0.5, np.ones_like(fac)], -1); facet /= np.linalg.norm(facet, axis=-1, keepdims=True)
     P = dict(coal=((0.055, 0.055, 0.07), (0.15, 0.15, 0.17), 0.26), copper=((0.78, 0.40, 0.20), (0.22, 0.52, 0.43), 0.34),
-             iron=((0.70, 0.52, 0.42), (0.42, 0.22, 0.14), 0.40), aurorite=((0.14, 0.80, 0.78), (0.40, 0.36, 0.92), 0.10),
+             iron=((0.70, 0.52, 0.42), (0.42, 0.22, 0.14), 0.40), aurorite=((0.66, 0.95, 0.98), (0.30, 0.76, 0.94), 0.10),
              thrum=((0.74, 0.22, 0.86), (0.42, 0.12, 0.70), 0.20))[kind]
     t = noise(S, 9, seed + 31, 4); fine = noise(S, 70, seed + 40, 3)
     if kind == 'aurorite':  # clear grains: colour drifts along the vein, light gathers on one side of each

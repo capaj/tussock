@@ -35,7 +35,7 @@ TINT[B.POLISHED] = [0.82, 0.4, 0.21];
 B.DYES.forEach((d, i) => { TINT[10 + i] = [d[2] / 0.72, d[3] / 0.72, d[4] / 0.72]; });
 
 const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {
-  wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, aurorite: { tex: mat('crystal'), color: [0.42, 1.3, 1.0], scale: 1.2 },
+  wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, aurorite: { tex: mat('ice'), color: [0.42, 1.0, 1.08], scale: 1.2 },
 };
 
 function toolBoxes(kind: string, head: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] {
@@ -172,7 +172,7 @@ const special: Record<string, () => ItemBox[]> = {
   raw_iron: () => nugget({ ...tone('stone', 0.5, 0.33, 0.24), scale: 3 }),
   copper_ingot: () => ingot(copper),
   iron_ingot: () => ingot(iron),
-  aurorite: () => { const c = { tex: mat('crystal'), color: [1, 1.2, 1.2] as V3, glow: 4 }; return [box([5.4, 3, 5.4], [10.6, 11, 10.6], c, [0, 0.78, 0]), box([6.6, 10.6, 6.6], [9.4, 14.4, 9.4], c, [0, 0.78, 0]), box([6.9, 1, 6.9], [9.1, 3.4, 9.1], c, [0, 0.78, 0])]; },
+  aurorite: () => { const c = { tex: mat('ice'), color: [0.42, 1.0, 1.08] as V3 }; return [box([5.4, 3, 5.4], [10.6, 11, 10.6], c, [0, 0.78, 0]), box([6.6, 10.6, 6.6], [9.4, 14.4, 9.4], c, [0, 0.78, 0]), box([6.9, 1, 6.9], [9.1, 3.4, 9.1], c, [0, 0.78, 0])]; },
   crystal_shard: () => { const c = { tex: mat('crystal'), glow: 4 }; return [box([6.4, 2, 6.8], [9.4, 13, 9.2], c, [0, 0.3, -0.4]), box([9, 2, 7], [11, 8, 9], c, [0, 0.2, 0.5])]; },
   flint: () => [box([5, 3, 7], [10.6, 10.4, 9], { tex: mat('slate'), color: [0.8, 0.8, 0.85], scale: 3 }, [0, 0, 0.35]), box([6.6, 8.8, 7.2], [9.8, 13, 8.8], { tex: mat('slate'), color: [0.8, 0.8, 0.85], scale: 3 }, [0, 0, 0.2])],
   clay_lump: () => [box([4, 4, 4.6], [12, 9.6, 11.4], { tex: mat('clay'), scale: 1 }), box([5.4, 9, 5.8], [10.8, 11.8, 10.4], { tex: mat('clay'), scale: 1 })],

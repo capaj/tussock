@@ -26,6 +26,18 @@ describe('recipes', () => {
   it('work anywhere on the bench', () => {
     for (const r of RECIPES) if (!r.shapeless && r.w < 3 && r.h < 3) expect(craft(layout(r, 1, 1), 3)?.out, r.out).toBe(r.out);
   });
+  it('make a full set of armour from 24 ingots or diamonds', () => {
+    for (const [key, of, name] of [['iron', 'iron_ingot', 'Iron'], ['aurorite', 'aurorite', 'Diamond']] as const) {
+      const all = ['hood', 'coat', 'leggings', 'boots'].map((k) => RECIPES.find((r) => r.out === `${key}_${k}`)!), used = all.flatMap((r) => r.cells.filter((c) => c));
+      expect([used.length, new Set(used)]).toEqual([24, new Set([of])]);
+      for (const r of all) expect([craft(layout(r), 3)?.out, item(r.out).name.startsWith(name), item(r.out).armor!.points > 0]).toEqual([r.out, true, true]);
+    }
+  });
+  it('call diamonds diamonds, and find them under their old name as well', () => {
+    expect(item(B.BLOCKS[B.AURORITE_ORE]!.drops(0)[0]![0]).name).toBe('Diamond');
+    for (const [key, d] of ITEMS) { expect(d.name).not.toMatch(/aurorite/i); if (/^aurorite(_ore|_block)?$/.test(key)) expect(d.also).toContain('aurorite'); }
+    for (const [what, key] of [['helmet', 'iron_hood'], ['chestplate', 'aurorite_coat'], ['pickaxe', 'iron_pick'], ['sword', 'aurorite_blade']] as const) expect(item(key).also).toContain(what);
+  });
   it('make nothing from an empty or senseless grid', () => {
     expect(craft(Array(9).fill(null), 3)).toBeNull();
     expect(craft(['bread', 'torch', 'bone', null], 2)).toBeNull();

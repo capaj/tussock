@@ -3,6 +3,7 @@ import { CLOTHS, COLOURS, stranger } from '../src/entity/look.ts';
 import { Peers } from '../src/net/peers.ts';
 import { beside, type Host } from '../src/game/landing.ts';
 import { Mover, free, sense } from '../src/game/physics.ts';
+import { depth } from '../src/ui/heading.ts';
 import { lineOf, metres, northOf, sizeAt, wayTo } from '../src/ui/way.ts';
 import * as B from '../src/world/blocks.ts';
 import { Sandbox } from './sandbox.ts';
@@ -20,6 +21,10 @@ describe('the compass', () => {
       expect(wayTo(here, yaw, ahead).off).toBeCloseTo(0);
       expect(wayTo(here, yaw + 0.5, ahead).off).toBeCloseTo(28.65, 1);
     }
+  });
+  it('tells how high somebody is who is below ground, and where most of the diamonds are', () => {
+    expect([200, 64, 56].map(depth)).toEqual([null, null, null]);
+    expect([55.9, 43, 21, 20.5, 11, 0].map((y) => depth(y))).toEqual([['Height 55', false], ['Height 43', false], ['Height 21', false], ['Height 20', true], ['Height 11', true], ['Height 0', true]].map(([text, rich]) => ({ text, rich })));
   });
   it('turns like a compass: north, east, south, west to the right', () => {
     expect([0, -Math.PI / 2, -Math.PI, -Math.PI * 1.5, -Math.PI * 4].map((yaw) => Math.round(northOf(yaw)) % 360)).toEqual([0, 90, 180, 270, 0]);

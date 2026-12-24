@@ -136,7 +136,9 @@ export function generateChunk(t: Terrain, cx: number, cz: number): GenResult {
     }
   }
 
-  placeOres(blocks, new Rng(hash3(cx, 11, cz, t.seed)));
+  const dice = new Rng(hash3(cx, 11, cz, t.seed)), more: [at: number, ore: number][] = [];
+  veins(dice, VEINS, (at, ore) => { if (rocky(blocks[at]!)) blocks[at] = ore; });
+  veins(dice, MORE, (at, ore) => { if (rocky(blocks[at]!)) more.push([at, ore]); });
   placeHomestead(t, cx, cz, blocks);
 
   // trees may lean in from neighbouring chunks, so look past the border
@@ -165,6 +167,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number): GenResult {
   }
 
   decorate(t, X0, Z0, blocks, biomes, temp);
+  for (const [at, ore] of more) if (rocky(blocks[at]!)) blocks[at] = ore;
   for (const q of nests) {
     const free = (x: number, z: number) => { if (x < 0 || z < 0 || x >= CS || z >= CS || q.y >= WORLD_H - 1) return -1; const at = cidx(x, q.y, z), id = B.idOf(blocks[at]!); return id === B.AIR || B.IS_LEAF[id] ? at : -1; };
     const at = free(q.x - X0, q.z - Z0), front = free(q.x - X0 + [0, 1, 0, -1][q.f]!, q.z - Z0 + [1, 0, -1, 0][q.f]!);
@@ -180,13 +183,15 @@ const VEINS: [block: number, tries: number, size: number, lo: number, hi: number
   [B.GRAVEL, 7, 26, 8, 90], [B.DIRT, 7, 26, 20, 100], [B.BASALT, 7, 30, 4, 40], [B.CLAY, 3, 20, 30, 62],
   [B.THRUM_ORE, 16, 8, 4, 30], // last, so that worlds already begun keep every vein they had
 ];
+/** What was added later, and is put in when everything else stands, so that worlds already begun lose nothing and only have more of it. */
+const MORE: typeof VEINS = [[B.IRON_ORE, 34, 9, 5, 64], [B.AURORITE_ORE, 16, 6, 4, 18], [B.AURORITE_ORE, 8, 5, 14, 36]];
+const rocky = (id: number) => id === B.STONE || id === B.SLATE || id === B.REDROCK;
 
-function placeOres(blocks: Uint16Array, r: Rng) {
-  for (const [ore, tries, size, y0, y1] of VEINS) for (let i = 0; i < tries; i++) {
+function veins(r: Rng, list: typeof VEINS, put: (at: number, ore: number) => void) {
+  for (const [ore, tries, size, y0, y1] of list) for (let i = 0; i < tries; i++) {
     let x = r.int(0, 31), z = r.int(0, 31), y = r.int(y0, y1);
     for (let k = 0; k < size; k++) {
-      const at = cidx(x, y, z), id = blocks[at]!;
-      if (id === B.STONE || id === B.SLATE || id === B.REDROCK) blocks[at] = ore;
+      put(cidx(x, y, z), ore);
       const d = r.int(0, 5);
       if (d === 0 && x < 31) x++; else if (d === 1 && x > 0) x--; else if (d === 2 && z < 31) z++;
       else if (d === 3 && z > 0) z--; else if (d === 4 && y < y1) y++; else if (y > 2) y--;

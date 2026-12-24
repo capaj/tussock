@@ -55,13 +55,14 @@ const HINTS: Record<string, string> = {
   rail: 'Bends around corners and climbs by itself. A signal throws the switch where three meet', drive_rail: 'Speeds carts up on a signal and stops them without', sensor_rail: 'Gives a signal while a cart is on it', campfire: 'Use raw food on it to roast up to four pieces', resin_block: 'Sticks to what is next to it when a piston moves it', sign: 'Write something on it',
   barrel: 'Holds 27 stacks and opens even with something on top', forge: 'Smelts ore twice as fast as a kiln', smoker: 'Roasts food twice as fast as a kiln', composter: 'Turns plants and seeds into bone meal', pot: 'Use a flower or a sapling on it', cake: 'Put it down and eat it slice by slice. Seven in all',
   trigger_rail: 'On a signal it throws out riders, lights kegs and holds hoppers shut', rune_table: 'Puts runes on tools, weapons and armour for experience. Bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one and grinds runes off', still: 'Brews potions from vials of water',
+  aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
 };
 const ALSO: Record<string, string> = {
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'tnt explosive bomb', drive_rail: 'powered golden booster', sensor_rail: 'detector',
   barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'enchanting enchantment table magic', anvil: 'repair rename smith', whetstone: 'grindstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
-  mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'diamond', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
+  mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
 for (const b of B.BLOCKS) {
   if (HIDDEN.has(b.id)) continue;
@@ -83,7 +84,7 @@ add('raw_copper', 'Raw Copper', 'goods', { hint: 'Smelt it in a kiln' });
 add('raw_iron', 'Raw Iron', 'goods', { hint: 'Smelt it in a kiln' });
 add('copper_ingot', 'Copper Ingot', 'goods');
 add('iron_ingot', 'Iron Ingot', 'goods');
-add('aurorite', 'Aurorite', 'goods', { hint: 'The hardest thing under the fells' });
+add('aurorite', 'Diamond', 'goods', { hint: 'The hardest thing there is. Makes the best tools and armour', also: 'aurorite' });
 add('crystal_shard', 'Crystal Shard', 'goods');
 add('flint', 'Flint', 'goods');
 add('clay_lump', 'Lump of Clay', 'goods', { hint: 'Bake it in a kiln' });
@@ -174,16 +175,16 @@ export const GEAR = [
   { key: 'stone', name: 'Stone', from: '#stone', tier: 2, speed: 4, uses: 131, hit: 1, armor: null },
   { key: 'copper', name: 'Copper', from: 'copper_ingot', tier: 2, speed: 5, uses: 190, hit: 1, armor: { points: [2, 4, 3, 1], uses: 11 } },
   { key: 'iron', name: 'Iron', from: 'iron_ingot', tier: 3, speed: 6, uses: 250, hit: 2, armor: { points: [2, 6, 5, 2], uses: 15 } },
-  { key: 'aurorite', name: 'Aurorite', from: 'aurorite', tier: 4, speed: 8, uses: 1561, hit: 3, armor: { points: [3, 8, 6, 3], uses: 33 } },
+  { key: 'aurorite', name: 'Diamond', from: 'aurorite', tier: 4, speed: 8, uses: 1561, hit: 3, armor: { points: [3, 8, 6, 3], uses: 33 } },
 ] as const;
 for (const g of GEAR) {
   const fuel = g.tier === 1 ? 10 : undefined;
-  const t = (kind: ToolKind, name: string, damage: number, rate: number) => add(`${g.key}_${kind}`, `${g.name} ${name}`, 'gear', { fuel, tool: { kind, tier: g.tier, speed: g.speed, damage, rate, uses: g.uses } });
-  t('pick', 'Pick', 2 + g.hit, 1.2);
+  const t = (kind: ToolKind, name: string, damage: number, rate: number, also?: string) => add(`${g.key}_${kind}`, `${g.name} ${name}`, 'gear', { fuel, also, tool: { kind, tier: g.tier, speed: g.speed, damage, rate, uses: g.uses } });
+  t('pick', 'Pick', 2 + g.hit, 1.2, 'pickaxe');
   t('axe', 'Axe', g.tier === 1 ? 7 : 9, g.tier < 3 ? 0.8 : 1);
-  t('shovel', 'Spade', 2.5 + g.hit, 1);
+  t('shovel', 'Spade', 2.5 + g.hit, 1, 'shovel');
   t('hoe', 'Hoe', 1, 1 + g.hit);
-  t('blade', 'Blade', 4 + g.hit, 1.6);
+  t('blade', 'Blade', 4 + g.hit, 1.6, 'sword');
 }
 add('shears', 'Shears', 'gear', { tool: { kind: 'shears', tier: 1, speed: 5, damage: 1, rate: 2, uses: 238 }, hint: 'Use on a drumlin for wool, or on a nest that drips with honey for its comb' });
 add('bow', 'Yew Bow', 'gear', { tool: { kind: 'bow', tier: 0, speed: 1, damage: 1, rate: 4, uses: 384 }, hint: 'Hold to draw, release to loose an arrow' });
@@ -214,8 +215,10 @@ add('charm', 'Charm of Second Breath', 'gear', { stack: 1, hint: 'Hold it in eit
 
 export const ARMOR_NAMES = ['Hood', 'Coat', 'Leggings', 'Boots'] as const;
 export const ARMOR_KEYS = ['hood', 'coat', 'leggings', 'boots'] as const;
+/** What else people look for. */
+const ARMOR_ALSO = ['helmet cap armour armor', 'chestplate tunic armour armor', 'trousers armour armor', 'shoes armour armor'] as const;
 const DURABLE = [11, 16, 15, 13];
-const armor = (key: string, name: string, points: readonly number[], uses: number) => ARMOR_KEYS.forEach((k, i) => add(`${key}_${k}`, `${name} ${ARMOR_NAMES[i]}`, 'gear', { armor: { slot: i as 0, points: points[i]!, uses: uses * DURABLE[i]! } }));
+const armor = (key: string, name: string, points: readonly number[], uses: number) => ARMOR_KEYS.forEach((k, i) => add(`${key}_${k}`, `${name} ${ARMOR_NAMES[i]}`, 'gear', { also: ARMOR_ALSO[i], armor: { slot: i as 0, points: points[i]!, uses: uses * DURABLE[i]! } }));
 armor('hide', 'Hide', [1, 3, 2, 1], 5);
 for (const g of GEAR) if (g.armor) armor(g.key, g.name, g.armor.points, g.armor.uses);
 add('turtle_hood', 'Turtle Hood', 'gear', { armor: { slot: 0, points: 2, uses: 275 }, hint: 'Ten more seconds of air under water' });

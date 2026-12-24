@@ -65,6 +65,9 @@ html.playing, html.playing * { cursor: none !important; }
 .scale i { position: absolute; top: 35%; bottom: 35%; width: .1em; margin-left: -.05em; background: rgba(236, 229, 211, .58); }
 .scale i.long { top: 23%; bottom: 23%; background: rgba(236, 229, 211, .82); }
 .scale b { position: absolute; top: 0; transform: translateX(-50%); font: 700 .8em/1.32 var(--sans); color: var(--bone); text-shadow: 0 0 .2em rgba(12, 14, 10, .9); }
+/* how high somebody is who is below ground */
+.heading .depth { position: absolute; left: calc(100% + .7em); top: 0; white-space: nowrap; font: 700 .8em/1.32 var(--sans); font-variant-numeric: tabular-nums; color: var(--bone); text-shadow: 0 1px 2px #000, 0 0 .4em rgba(12, 14, 10, .9); }
+.heading .depth.rich { color: #8fe9f2; }
 /* how far a horse has gathered itself */
 .glass em { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: linear-gradient(#d99556, #a8642f); }
 .heading > u { position: absolute; left: 50%; top: -.1em; margin-left: -.26em; border: .26em solid transparent; border-bottom: 0; border-top-color: var(--copper); }
