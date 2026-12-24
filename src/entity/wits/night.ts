@@ -206,7 +206,7 @@ class Spider extends Hunter {
   override struck(by: Being) { this.sore = 400; return super.struck(by); }
   override live(): number {
     const { m, g } = this, b = m.body;
-    if (this.sore) this.sore--;
+    if (this.sore) this.sore--; else if (m.foe && bright(g, b) >= 12 && g.rng.chance(0.01)) m.appease(); // whoever it was after since the night is safe a few seconds later
     if (this.beat) { const q = g.mobs.list.find((o) => o.kind === ('armadillo' as MobKey) && !o.dead && m.near(o.body) < 6); if (q) m.scare(q.body.x, q.body.z, 40); }
     const v = super.live();
     if (b.hitSide && v > 0 && (m.foe ? m.foe.body.y > b.y - 0.5 : g.rng.chance(0.9))) b.vy = 0.19; // up the wall
@@ -258,6 +258,7 @@ const STONY = new Set<number>([B.STONE, B.SLATE, B.RUBBLE, B.BASALT, B.GRAVEL]);
 
 /** Circles high above somebody and comes down on them again and again. */
 class Kite extends Flyer {
+  protected override readonly nightly = true;
   protected override agile = 0.085;
   protected override turns = 0.11;
   private wait = 80;
@@ -267,6 +268,7 @@ class Kite extends Flyer {
   private high = this.g.rng.range(13, 21);
   protected rove() {
     const { m, g } = this, b = m.body, r = g.rng;
+    if (this.leaves()) { this.dives = false; return; }
     let foe = m.foe;
     if (foe && (!this.fair(foe) || !m.anger)) { m.appease(); foe = null; }
     if (!foe && this.beat) { let best = 64; for (const p of g.people) { const d = this.dist(p); if (this.fair(p) && d < best) { best = d; foe = m.foe = p; } } }

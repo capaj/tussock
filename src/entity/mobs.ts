@@ -589,9 +589,9 @@ export class Mob {
     if (b.hot > 0.05 && g.tick % 10 === 0 && !s.fireproof) this.hurt(4, null, null, 0, { kind: 'fire' });
     if (b.hot > 0.05) this.ignite(160);
     if (b.wet > 0.2) this.fire = 0;
-    if (s.hostile && (g.tick + this.id) % 10 === 0 && this.owner === null && !this.wit?.shaded && this.sunlit) this.scorch();
+    if (s.burns && (g.tick + this.id) % 10 === 0 && !this.wit?.shaded && this.sunlit) this.scorch();
     this.burning = this.fire > 0;
-    if (this.fire > 0 && --this.fire % 20 === 0 && !s.boss) this.ail(1); // a king only stops healing
+    if (this.fire > 0 && --this.fire % 20 === 0) this.ail(1);
     this.brew();
     if (s.swims || s.sinks) return;
     const f = Math.floor(b.y + b.h - 0.1);
@@ -600,11 +600,11 @@ export class Mob {
 
   /** The sun shines on it: above it there is nothing but air and glass, and there is no water around it. */
   get sunlit(): boolean { const g = this.game, b = this.body; return g.sunny && b.wet < 0.2 && g.world.lightAt(Math.floor(b.x), Math.floor(b.y + b.h), Math.floor(b.z)).sky >= 15; }
-  /** The sun sets fire to every enemy, whatever other flames do to it, and feeds that fire for as long as it stands there. */
+  /** The sun sets fire to it, and feeds that fire for as long as it stands there. */
   private scorch() {
     const g = this.game, b = this.body;
     if (this.fire) { if (this.fire <= 100) this.fire += 60; return; }
-    if (g.rng.chance(0.5)) return; // not all of them in the same moment
+    if (this.has('fireproof') || g.rng.chance(0.5)) return; // not all of them in the same moment
     this.fire = 160;
     g.audio.play('ember', b.x, b.y + b.h * 0.6, b.z, 0.35);
     g.fx.smoke(b.x, b.y + b.h, b.z, 3);
@@ -938,11 +938,13 @@ export class Mob {
   private hunt(): number {
     const g = this.game, r = g.rng, b = this.body, s = this.spec, p = this.quarry(), pb = p.body, d = this.near(pb), beat = (g.tick + ((this.seed * 20) | 0)) % 10 === 0;
     const sees = beat && !p.dead && !p.creative && d < (p.sneaking ? 9 : this.foe ? 32 : 18) && (d < 3 || clear(g.get, b.x, b.y + b.h * 0.85, b.z, pb.x, p.eyeY, pb.z));
-    if (sees && (g.dim > 3 || this.anger || b.y < 58)) {
+    const dusky = g.dim > 3 || b.y < 58;
+    if (sees && (dusky || this.anger)) {
       if (!this.foe) this.say('alert');
       this.foe = p;
-      this.anger = 200;
+      this.anger = Math.max(this.anger, 200);
     }
+    if (this.foe && !dusky && this.anger <= 200 && r.chance(0.01)) this.appease(); // by day it lets go of them a few seconds later, unless it has just been struck
     if (this.foe && !(this.foe instanceof Mob) && (this.foe.dead || this.foe.creative)) { this.foe = null; this.anger = 0; }
     if (!this.foe || this.foe instanceof Mob) {
       if (this.walking) return s.walk;
@@ -1023,7 +1025,7 @@ export class Mob {
     const g = this.game, b = this.body;
     if (this.wit) { const left = this.wit.ward(amount, by, kind); if (left <= 0 && amount > 0) return false; amount = left; }
     if (by && !(by instanceof Mob)) this.blame = { by, until: g.tick + 100 + fire, spoils };
-    if (fire && (this.spec.hostile || !(by instanceof Mob))) this.ignite(fire); // many enemies are on fire in the morning, and no wolf or settler is to burn because of that
+    if (fire && (this.spec.burns || !(by instanceof Mob))) this.ignite(fire); // many zombies and skeletons are on fire in the morning, and nobody else is to burn because of that
     if (this.kind === 'wolf' && this.saddled && (by || kind === 'arrow' || kind === 'blast')) amount = this.mailed(amount);
     this.hp -= amount;
     this.hurtTime = 10;
@@ -1154,9 +1156,9 @@ export class Mobs {
 
   tick() {
     const g = this.game, people = g.people, afoot = people.filter((p) => !p.flying && !g.rides.of(p));
-    // far away the world stands still, except for enemies in the sun: people see further than that, and those have to burn
+    // far away the world stands still, except for whoever burns or has to in the sun, and whoever is on its way out of here: people see further than that
     const near = (m: Mob, far: number) => people.some((p) => Math.abs(m.body.x - p.body.x) < far && Math.abs(m.body.z - p.body.z) < far);
-    const awake = this.list.filter((m) => near(m, m.spec.boss ? 300 : 96) || (m.spec.hostile && (m.burning || m.sunlit) && near(m, 128)));
+    const awake = this.list.filter((m) => near(m, m.spec.boss ? 300 : 96) || ((m.burning || (m.spec.burns && m.sunlit) || m.wit?.afield) && near(m, 128)));
     for (const m of awake) m.tick();
     // keep bodies from standing inside each other
     for (let i = 0; i < awake.length; i++) {
@@ -1175,7 +1177,7 @@ export class Mobs {
       const d = g.distance(m.body.x, m.body.z);
       if (m.kind === 'wolf' && !g.isNight) return d < 48 || !g.rng.chance(1 / 100); // trots off with the first light, and vanishes only far away
       if (m.burning) return d < 128; // comes to its end where everybody can see it
-      return !(d > 128 || (d > 40 && g.rng.chance(1 / 500)) || (d > 24 && g.dim < 2 && g.rng.chance(1 / 200) && m.body.y > 60 && !m.spec.swims));
+      return !(d > 128 || (d > 40 && g.rng.chance(1 / 500)));
     });
     this.doors.tick();
     this.raids.tick();

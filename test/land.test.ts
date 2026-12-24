@@ -614,7 +614,6 @@ describe('meadow and marsh', () => {
   it('and catches small slimes with its tongue', () => {
     for (const [kind, leaves] of [['slime', 'resin'], ['magma_slime', 'glowcrystal']] as const) {
       const { g, p, m } = scene('frog', 4), prey = g.mobs.add(kind, 9.5, Y, 0.5, false, 0);
-      g.clock = 18000; // the sun would be faster
       p.creative = true; prey.wit!.stays = true;
       for (let i = 0; i < 1200 && !prey.dead; i++) { if (prey.near(m.body) > 9) prey.body.put(m.body.x + 5, Y, m.body.z); g.live(1); }
       expect([kind, prey.dead]).toEqual([kind, true]);

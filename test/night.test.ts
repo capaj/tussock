@@ -185,16 +185,43 @@ describe('the dead', () => {
 });
 
 describe('spiders', () => {
-  it('mind nobody where it is bright, unless they are struck', () => {
-    for (const kind of ['spider', 'cave_spider'] as const) {
+  it('mind nobody where it is bright, in the sun or among lamps, unless they are struck', () => {
+    for (const kind of ['spider', 'cave_spider'] as const) for (const sun of [true, false]) {
       const { g, p, m } = scene(kind, 3);
-      g.world.lightAt = () => ({ sky: 0, block: 14 }) as never; // a hall full of lamps
+      if (sun) day(g); else g.world.lightAt = () => ({ sky: 0, block: 14 }) as never; // a hall full of lamps
       g.live(400, stay(p));
       expect([kind, p.hurts.length, m.foe]).toEqual([kind, 0, null]);
       m.body.put(2.5, Y, 0.5);
       m.hurt(1, p, null, 0);
       g.live(100, stay(p));
       expect([kind, causes(p)]).toEqual([kind, [called(kind)]]);
+    }
+  });
+  it('stay angry for a while with whoever strikes them in broad daylight', () => {
+    for (let k = 0; k < 6; k++) {
+      const { g, p, m } = scene('spider', 6);
+      day(g);
+      g.live(200, stay(p));
+      expect([m.foe, p.hurts.length]).toEqual([null, 0]);
+      m.hurt(1, p, null, 0);
+      g.live(350, stay(p));
+      expect(m.foe).toBe(p);
+      g.live(1200, stay(p));
+      expect(m.foe).toBe(null);
+    }
+  });
+  it('give up in the morning whom they were after all night', () => {
+    for (const kind of ['spider', 'cave_spider'] as const) {
+      const { g, p, m } = scene(kind, 6);
+      g.live(300, stay(p));
+      expect([kind, m.foe === p, p.hurts.length > 2]).toEqual([kind, true, true]);
+      day(g);
+      let n = 0;
+      while (m.foe && n < 1200) { stay(p)(); g.live(1); n++; }
+      expect([kind, n < 1200]).toEqual([kind, true]);
+      const was = p.hurts.length;
+      g.live(600, stay(p));
+      expect([kind, p.hurts.length - was, m.foe, m.hp, g.mobs.list.includes(m)]).toEqual([kind, 0, null, m.full, true]);
     }
   });
   it('go for people in the dark, and leap at them', () => {

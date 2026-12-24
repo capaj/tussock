@@ -404,14 +404,8 @@ describe('the barrow king', () => {
   it('mends by himself, and no brew but the right ones does anything to him', () => {
     const { g, p, m } = court(60);
     m.hp = 200;
-    g.clock = 18000;
-    g.live(200, stay(p));
-    expect([m.hp, m.burning]).toEqual([210, false]);
-    g.clock = 6000; // the sun sets fire to him like to all the others. That costs him nothing, but as long as it lasts nothing heals
-    g.live(100, stay(p));
+    for (const [clock, hp] of [[18000, 210], [6000, 220]] as const) { g.clock = clock; g.live(200, stay(p)); expect([clock, m.hp, m.burning]).toEqual([clock, hp, false]); }
     m.hp = 210;
-    g.live(200, stay(p));
-    expect([m.hp, m.burning]).toEqual([210, true]);
     m.dose({ effect: 'blight', level: 2, ticks: 400 }, 1, p);
     m.dose({ effect: 'slow', level: 2, ticks: 400 }, 1, p);
     expect([m.has('blight'), m.has('slow')]).toEqual([0, 0]);

@@ -28,7 +28,7 @@ export class Wit {
   at = 0.4;
   /** Is not forgotten when nobody is near, although its kind usually is. */
   stays = false;
-  /** Keeps still of its own accord at the moment; and does not mind the sun, which sets fire to all other enemies. */
+  /** Keeps still of its own accord at the moment; and does not mind the sun, although its kind does. */
   get hushed(): boolean { return false; }
   get shaded(): boolean { return false; }
   /** What it holds belongs to its work, and nobody finds it when it dies. */
@@ -100,7 +100,7 @@ export class Wit {
   /** Nothing solid between its eyes and somebody. */
   sees(q: Being): boolean { const b = this.m.body, f = q.body; return this.dist(q) < 2 || clear(this.g.get, b.x, b.y + b.h * 0.85, b.z, f.x, isMob(q) ? f.y + f.h * 0.8 : q.eyeY, f.z); }
   /** Somebody it may go for at all. */
-  protected fair(q: Being): boolean { return !q.dead && q !== this.m && (isMob(q) ? !q.lost && !(q.sits && MEEK.has(q.kind)) : !q.creative && !this.g.peaceful); }
+  protected fair(q: Being): boolean { return !q.dead && q !== this.m && (isMob(q) ? !q.lost && !q.frozen && !(q.sits && MEEK.has(q.kind)) : !q.creative && !this.g.peaceful); }
   /**
    * Whom it goes for. Twice a second it looks for the closest it can see, people as well as those `prey` picks; somebody much closer draws
    * it away from whom it was after. It keeps after somebody for ten seconds after it saw them last.
@@ -386,6 +386,29 @@ export abstract class Flyer extends Rover {
   protected override keep() {
     const b = this.m.body, ahead = this.g.get(Math.floor(b.x + b.vx * 6), Math.floor(b.y - 0.4), Math.floor(b.z + b.vz * 6)) & 255;
     if (B.KIND[ahead] === 4 && b.vy < 0.03) b.vy += 0.03; // never low over water
+  }
+  /** Only comes for the night. */
+  protected readonly nightly: boolean = false;
+  override get afield() { return this.nightly && this.g.sunny && !this.stays; }
+  /** Where it makes for once it has set off. */
+  private exit: Spot | null = null;
+  /** When the sun is up, those that only come for the night mind nobody any more and fly off: away from whoever is nearest then, and straight on from there. */
+  protected leaves(): boolean {
+    const { m, g } = this, b = m.body;
+    if (!this.afield) { this.exit = null; return false; }
+    m.appease();
+    if (!this.exit) {
+      const p = g.nearest(b).body, a = Math.hypot(b.x - p.x, b.z - p.z) > 1 ? Math.atan2(b.z - p.z, b.x - p.x) : m.seed * 6.28;
+      this.exit = [b.x + Math.cos(a) * 400, Math.min(b.y + 150, 230), b.z + Math.sin(a) * 400];
+    }
+    if (this.steer(...this.exit, m.spec.run) < 9) this.exit = null;
+    return true;
+  }
+  override move(): boolean {
+    const { m, g } = this, b = m.body;
+    // gone once nobody sees it any more, or where the world ends
+    if (this.afield && (g.distance(b.x, b.z) > 112 || !g.world.loaded(Math.floor(b.x + b.vx * 12), Math.floor(b.z + b.vz * 12)))) m.lost = true;
+    return super.move();
   }
   /** How far it is down to the ground or the water, at most `most`. */
   protected height(most = 40): number { const b = this.m.body, x = Math.floor(b.x), z = Math.floor(b.z), y = Math.floor(b.y); for (let k = 1; k < most; k++) { const id = this.g.get(x, y - k, z) & 255; if (B.SOLID[id] || B.KIND[id] === 4) return b.y - (y - k + 1); } return most; }

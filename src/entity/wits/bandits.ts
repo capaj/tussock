@@ -47,11 +47,7 @@ export abstract class Raider extends Hunter {
   }
   /** They never harm each other. */
   override ward(harm: number, by: Being | null, _kind?: Harm): number { return by && isMob(by) && gang(by) ? 0 : harm; }
-  override fell(by: Being | null) {
-    const { m, g } = this;
-    if (!by || (isMob(by) && by.owner === null)) return;
-    if (this.raids) g.mobs.raids.felled(); else if (m.kind === 'bandit' && m.coat === CAPTAIN && !isMob(by)) g.mobs.raids.mark(by);
-  }
+  override fell(by: Being | null) { const { m, g } = this; if (m.kind === 'bandit' && m.coat === CAPTAIN && by && !isMob(by) && !this.raids) g.mobs.raids.mark(by); }
 }
 
 /** Winds up a crossbow, looks along it and lets go. */

@@ -16,23 +16,19 @@ const NEAR = 40, YARD = 44;
 const WAVES: readonly (readonly MobKey[])[] = [['bandit', 'bandit', 'bandit', 'bandit'], ['bandit', 'bandit', 'bandit', 'marauder', 'marauder'], ['bandit', 'bandit', 'marauder', 'marauder', 'warlock']];
 /** From this day on the last wave brings a beast. */
 const OXEN = 12;
-/** They only come while there is enough left of the night: the sun would set fire to them, as it does to every enemy. */
-const LATE = 20000;
 const LAIR = new Set<number>([B.TURF, B.DIRT, B.LITTER, B.MOSS, B.SNOWTURF, B.SAND, B.REDSAND, B.GRAVEL, B.PATH, B.SNOW, B.STONE]);
 /** What the settlers give away when they are happy, in the order of their trades. */
 const GIFTS: readonly (readonly [string, number])[] = [['bread', 4], ['roast_trout', 4], ['iron_ingot', 3], ['book', 2], ['wool_russet', 4], ['fired_brick', 8], ['potion_mend', 1], ['arrow', 12]];
 
-interface Raid { home: Spot; wave: number; /** Somebody has got the better of one of them. */ fought: boolean; /** Ticks until the next wave comes, and until they give up. */ pause: number; left: number; band: Mob[]; /** Ticks for which nobody of the homestead was on their feet, and for which there was no person around. */ beaten: number; alone: number }
+interface Raid { home: Spot; wave: number; /** Ticks until the next wave comes, and until they give up. */ pause: number; left: number; band: Mob[]; /** Ticks for which nobody of the homestead was on their feet, and for which there was no person around. */ beaten: number; alone: number }
 
-/** Bands of robbers: they wander about at night, remember who has beaten their captain, and follow them to the next homestead. */
+/** Bands of robbers: they wander about, remember who has beaten their captain, and follow them to the next homestead. */
 export class Raids {
   private readonly g: Stage;
   private readonly m: Mobs;
   /** By lower-case name: for how many more ticks a band is after them. */
   readonly grudges = new Map<string, number>();
   raid: Raid | null = null;
-  /** On which day somebody last noticed that they are being watched. */
-  private readonly spied = new Map<string, number>();
   constructor(g: Stage, m: Mobs) { this.g = g; this.m = m; }
 
   tick() {
@@ -41,23 +37,13 @@ export class Raids {
     for (const [k, n] of grudges) if (n > 20) grudges.set(k, n - 20); else grudges.delete(k);
     if (this.raid) { if (g.peaceful) this.over(this.raid); else this.run(this.raid); return; }
     if (g.peaceful || !grudges.size) return;
-    for (const p of g.people) {
-      const key = p.name.toLowerCase(), home = !p.dead && !p.creative && grudges.has(key) ? this.homeOf(p) : null;
-      if (!home) continue;
-      if (this.dares) { this.start(home); return; }
-      if (g.isNight || this.spied.get(key) === g.days) continue;
-      this.spied.set(key, g.days);
-      p.hear('Somebody watches the homestead from the shade. The band has followed you, and waits until it is dark');
-    }
+    for (const p of g.people) { const home = !p.dead && !p.creative && grudges.has(p.name.toLowerCase()) ? this.homeOf(p) : null; if (home) { this.start(home); return; } }
   }
-  private get dares() { const { g } = this; return g.isNight && g.clock < LATE; }
-  /** Somebody has got the better of one of those who came for a homestead. */
-  felled() { if (this.raid) this.raid.fought = true; }
   /** Somebody has beaten a captain. */
   mark(p: Person) {
     if (p.creative || this.g.peaceful) return;
     this.grudges.set(p.name.toLowerCase(), GRUDGE);
-    p.hear('You have beaten the captain of a band. The others will follow you to the next homestead you come to, and attack it at night. They do not forget for a long time');
+    p.hear('You have beaten the captain of a band. The others will follow you to the next homestead you come to, for a long time');
   }
   private near(p: { x: number; z: number }, [x, , z]: Spot, reach: number) { return Math.hypot(p.x - x, p.z - z) < reach; }
   private people(home: Spot, reach = 110) { return this.g.people.filter((p) => this.near(p.body, home, reach)); }
@@ -73,12 +59,11 @@ export class Raids {
 
   start(home: Spot) {
     const { g } = this;
-    this.raid = { home, wave: 0, fought: false, pause: 200, left: 14400, band: [], beaten: 0, alone: 0 };
+    this.raid = { home, wave: 0, pause: 200, left: 14400, band: [], beaten: 0, alone: 0 };
     g.audio.play('hornLow', home[0], home[1] + 8, home[2], 1);
     this.tell(home, 'A horn! The band has followed you, and it is after the people who live here. Drive it off');
   }
   private run(a: Raid) {
-    const { g } = this;
     a.band = a.band.filter((q) => !q.dead && !q.lost && this.m.list.includes(q));
     // nothing happens while nobody is there to see it
     if (!this.people(a.home).length) { if ((a.alone += 20) > 2400) this.over(a); return; }
@@ -86,10 +71,6 @@ export class Raids {
     const up = this.folk(a.home).length;
     if ((a.beaten = up ? 0 : a.beaten + 20) > 100) { this.tell(a.home, 'The band has what it came for, and moves on. The people here will be on their feet again before long'); this.over(a, true); return; }
     if ((a.left -= 20) <= 0) { this.tell(a.home, 'The band has had enough and moves on'); this.over(a, true); return; }
-    if (g.sunny && !a.band.length) { // the sun has seen to those who were left, and no others will come out
-      if (a.fought) this.win(a); else { this.tell(a.home, 'The sun is up, and there is nothing left of the band'); this.over(a); }
-      return;
-    }
     if (a.pause > 0) { if ((a.pause -= 20) <= 0 && !this.wave(a)) a.pause = 40; return; }
     if (a.band.length) { if (a.left % 400 === 0) for (const q of a.band) if (q.wit instanceof Raider && !q.foe) q.wit.goal = a.home; return; }
     if (++a.wave < WAVES.length) { a.pause = 300; this.tell(a.home, a.wave === WAVES.length - 1 ? 'They fall back, but the worst of them are still to come' : 'They fall back. More of them are on their way'); return; }
@@ -144,10 +125,10 @@ export class Raids {
 
   // ------------------------------------------------------------ on the road
 
-  /** Now and then a band comes past at night, from the sixth day on. */
+  /** Now and then a band comes past, from the sixth day on, by day and by night. */
   patrol(p: Person) {
     const { g, m } = this, r = g.rng, b = p.body;
-    if (g.days < 5 || !this.dares || b.y < 56 || !r.chance(1 / 5000) || m.list.some((q) => gang(q) && !q.dead && q.near(b) < 128)) return;
+    if (g.days < 5 || b.y < 56 || !r.chance(1 / 15000) || m.list.some((q) => gang(q) && !q.dead && q.near(b) < 128)) return;
     if (m.list.some((q) => q.kind === 'settler' && !q.dead && q.near(b) < 80)) return;
     this.band(b.x, b.y, b.z);
   }

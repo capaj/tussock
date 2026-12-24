@@ -73,7 +73,7 @@ export class King extends Flyer {
     const foe = this.seek(40, (q) => GUARDS.has(q.kind)), { clad } = this;
     m.swell += ((clad ? 1 : 0) - m.swell) * 0.1;
     if (clad && m.swell < 0.12) { g.audio.play('anvil', b.x, b.y + 2, b.z, 0.8); m.say('howl'); }
-    if (g.tick % 20 === 0 && m.hp < m.full && !m.burning) m.hp = Math.min(m.full, m.hp + 1); // in the sun he is on fire like all the others, and nothing heals
+    if (g.tick % 20 === 0 && m.hp < m.full) m.hp = Math.min(m.full, m.hp + 1);
     if (!foe) {
       this.toGround();
       if (++this.alone > PATIENCE || g.peaceful) { this.down = 1; m.say('idle'); }
@@ -181,8 +181,6 @@ export class Dragon extends Wit {
   private hit = -1;
   private victor: Person | null = null;
 
-  /** The one enemy that lives in the sun. */
-  override get shaded() { return true; }
   get asleep() { return this.mode === 'perch' && !this.m.foe && this.m.graze > 0.5; }
   get perched() { return this.mode === 'perch'; }
   override get hushed() { return this.mode === 'perch' && this.m.graze > 0.2; }

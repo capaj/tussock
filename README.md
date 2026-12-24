@@ -59,7 +59,7 @@ npm run dev      # http://localhost:5173
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up.
 - **Creatures:** ninety kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
 - **Animals:** can be fed, bred and led on ropes. Many can be won over, and many ridden, across the land, through the sea, over magma and through the air. Wild birds, bumblebees and butterflies come and go on their own.
-- **After dark:** skeletons, zombies, spiders and others come out where neither the sky nor a lamp gives light, in caves at any time. Wolves hunt in packs, and craglings throw stones. When the sun rises, every enemy under the open sky catches fire. Wolves do not burn, they just leave people alone by day, and at night a bone in the hand holds them off. Puffcaps, the red mushrooms on four feet, mean no harm: one that notices you follows you around for about ten seconds out of curiosity, then it goes somewhere else.
+- **After dark:** skeletons, zombies, spiders and others come out where neither the sky nor a lamp gives light, in caves at any time. Wolves hunt in packs, and craglings throw stones. When the sun rises, zombies and skeletons under the open sky catch fire. Everybody else lives on by day. Wolves just leave people alone then, and at night a bone in the hand holds them off. Puffcaps, the red mushrooms on four feet, mean no harm: one that notices you follows you around for about ten seconds out of curiosity, then it goes somewhere else.
 - **Modes:** survival, creative, and a peaceful option. A day lasts 20 minutes. Worlds are saved in the browser.
 
 Not included: other dimensions (their creatures live in fitting places here), weather, maps, banners, crossbows for players, horse armour, and on purpose anything alive that blows holes into what you have built.
@@ -124,20 +124,22 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 
 **At night and in caves**
 
-![Early in the morning a bandit, a zombie, a skeleton, a spider and a witch are on fire. The cragling stands in the shade of a tree](docs/sunrise.jpg)
+![Early in the morning two zombies and a skeleton are on fire. The bandit, the spider, the witch and the cragling do not mind the sun](docs/sunrise.jpg)
 
-**The sun sets fire to every enemy under the open sky**, from the moment it rises until it sets, and they burn until nothing is left of them. That goes for all of them, whether they come from a cave, out of the sea or from the magma, and for bandits too. A roof, the leaves of a tree and water protect them. The fire never spreads to blocks, animals or settlers, but keep your distance while they burn: a blow from such a zombie or an arrow from such a skeleton can set you on fire. Dragons are at home in the sun and do not mind it. The barrow king burns as well, but that only keeps him from healing. Wolves, puffcaps and all those who only defend themselves never burn.
+**The sun sets fire to zombies and skeletons under the open sky**, from the moment it rises until it sets, and they burn until nothing is left of them. A roof, the leaves of a tree and water protect them. Mummies, the sand-coloured skeletons from the dunes and the black ones from the magma are used to worse and do not burn. The fire never spreads to blocks or to anybody else, but keep your distance while they burn: a blow from such a zombie or an arrow from such a skeleton can set you on fire.
+
+**All the others stay alive in the sun**, so look around before you leave the house in the morning. Spiders and craglings start no fight in daylight and soon let go of whoever they were after, a gnarl stands still until it is dark again, and nightkites and dirges fly off when the sun comes up.
 
 | | |
 |---|---|
 | Skeletons | Shoot from a distance and run from wolves, which cannot leave a bone alone. In the snow their arrows slow you down, in the marsh they poison. By the magma there are tall black ones with blades, and now and then one leaves its skull behind |
 | Zombies | The drowned come out of the water, those from the snow throw ice, and mummies wait in the dunes and make you hungry. Settlers whom they bite are moonstruck, until a flask of weakness and an aurora apple or the light of the sun gives them their own mind back |
-| Spiders | Leap at you and climb walls. Where it is bright they leave you alone. Small venomous ones live in the caves, and fit through a hole of one block |
+| Spiders | Leap at you and climb walls. In bright daylight they leave you alone. Small venomous ones live in the caves, and fit through a hole of one block |
 | Slimes | Fall apart into smaller ones. The brimstone jelly is harmless: give it a block and knock it about like a ball |
 | Witch | Throws flasks, and drinks one herself when she needs it |
 | Nightkites | Come for those who have not slept for three nights |
 | Lankin | Tall, thin and peaceful, as long as you do not look it in the face |
-| Gnarl | Birch woods. Moves only while nobody is looking, and nothing but the sun hurts it. Fell the tree it belongs to |
+| Gnarl | Birch woods. Moves only at night and while nobody is looking, and nothing hurts it. Fell the tree it belongs to |
 | Dust devil | Dunes and canyons. Leaps about in long arcs, throws gusts of wind and sends arrows back |
 | Delver | Sleeps under some places far below. It is blind, hears every step and is stronger than you. You get three warnings. Once it has been quiet for a minute, it leaves |
 
@@ -162,7 +164,7 @@ Ninety kinds live here, with a counterpart to every creature of the game that ma
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |
-| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land at night. If you beat their captain, the others follow you to the next homestead and attack it after dark in three waves, with a warlock and later on a war ox. The sunrise puts an end to them. Help the settlers, and they ask for less for a day and give you presents |
+| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in three waves, with a warlock and later on a war ox. Help the settlers, and they ask for less for a day and give you presents |
 
 **Two giants**
 

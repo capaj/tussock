@@ -67,8 +67,10 @@ abstract class Balloon extends Flyer {
 }
 /** Drifts over dry lands at night, wails, and sends balls of fire that can be struck back. */
 class Dirge extends Balloon {
+  protected override readonly nightly = true;
   private load = 0;
   protected rove() {
+    if (this.leaves()) { this.load = 0; this.m.swell *= 0.85; return; }
     const { m, g } = this, b = m.body, r = g.rng, foe = this.seek(64), c = foe?.body ?? b;
     if (!this.toGoal(foe ? m.spec.run : m.spec.walk)) { this.hover(); this.goal = foe ? this.dream(c.x, c.y + 13, c.z, 24, 7) : this.above(b.x, b.y, b.z, 24, 8, 18); this.bored = r.int(120, 260); }
     if (!foe || !this.clearly) { this.load = Math.max(0, this.load - 1); m.swell *= 0.85; return; }
@@ -327,17 +329,17 @@ class Limpet extends Wit {
 
 // ------------------------------------------------------------------ old wood that walks when nobody looks
 
-/** Belongs to a tree. Nothing but the sun hurts it, and it moves only while nobody has an eye on it. Fell the tree, and it falls apart. */
+/** Belongs to a tree. Nothing hurts it, and it moves only at night and while nobody has an eye on it. Fell the tree, and it falls apart. */
 class Gnarl extends Wit {
   private heart: Spot | null = null;
   private sought = false;
   private drips = 0;
   override live(): number {
-    const { m, g } = this, b = m.body, r = g.rng;
+    const { m, g } = this, b = m.body;
     if (this.drips) this.drips--;
     if (!this.sought) { this.sought = true; this.heart = this.trunk(14); if (!this.heart && !this.stays) { m.lost = true; return 0; } }
     if (this.heart && g.tick % 5 === 0 && g.world.loaded(Math.floor(this.heart[0]), Math.floor(this.heart[2])) && !B.TREE_TRUNKS.has(g.get(...this.heart) & 255)) { this.crumble(); return 0; }
-    if (g.sunny && !this.stays && !m.sunlit && r.chance(0.01)) { g.fx.dust(b.x, b.y + 1, b.z, B.BIRCH_LOG, 14); m.lost = true; return 0; } // in the shade it falls apart in the morning, in the sun it burns
+    if (g.sunny && !this.stays) { m.appease(); m.laden = true; m.strike = m.strikePrev = 0; return 0; } // by day it is a dead tree like any other
     const foe = this.seek(24), seen = this.watched();
     if (seen && !m.laden) g.audio.play('knock', b.x, b.y + 1.5, b.z, 0.35);
     m.laden = seen;

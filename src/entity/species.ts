@@ -14,7 +14,7 @@ export interface Species {
   /** Metres per second when strolling and when in a hurry. */
   walk: number;
   run: number;
-  /** Is out to harm people. The sun sets fire to all of these. */
+  /** Is out to harm people. */
   hostile: boolean;
   /** What lures it and makes it breed. */
   likes: string[];
@@ -27,7 +27,9 @@ export interface Species {
   sinks?: boolean;
   /** Not alive: what heals others harms it, and the other way round. */
   undead?: boolean;
-  /** Neither fire nor magma harms it. The sun is another matter. */
+  /** Catches fire in the sun: zombies and skeletons do, apart from those that live where it always shines or where it never does. Nobody else. */
+  burns?: boolean;
+  /** Neither fire nor magma harms it. */
   fireproof?: boolean;
   /** Comes and goes with the people around, and is not missed. */
   passing?: boolean;
@@ -108,16 +110,16 @@ const WEB = (_m: Mob, r: Rng): [string, number][] => [['twine', n(r, 0, 2)], rar
 const thirds = (r: Rng) => { const k = r.next(); return k < 0.3 ? 0 : k < 0.7 ? 1 : 2; };
 /** Those that come at night, and those that live where it always is. */
 const NIGHT = {
-  skeleton: { name: 'Skeleton', also: 'archer', egg: [0xd9d3c0, 0x5a5548], w: 0.6, h: 1.95, hp: 20, walk: 1.3, run: 2.7, hostile: true, likes: NONE, undead: true, sinks: true, drops: BONES },
-  rimebones: { name: 'Rimebones', also: 'stray skeleton', egg: [0xa9c4cc, 0x4c6b7a], w: 0.6, h: 1.95, hp: 20, walk: 1.3, run: 2.7, hostile: true, likes: NONE, undead: true, sinks: true, drops: BONES },
-  mirebones: { name: 'Mirebones', also: 'bogged skeleton', egg: [0x7d8b56, 0x3a4a24], w: 0.6, h: 1.95, hp: 16, walk: 1.2, run: 2.5, hostile: true, likes: NONE, undead: true, sinks: true, drops: BONES },
+  skeleton: { name: 'Skeleton', also: 'archer', egg: [0xd9d3c0, 0x5a5548], w: 0.6, h: 1.95, hp: 20, walk: 1.3, run: 2.7, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, drops: BONES },
+  rimebones: { name: 'Rimebones', also: 'stray skeleton', egg: [0xa9c4cc, 0x4c6b7a], w: 0.6, h: 1.95, hp: 20, walk: 1.3, run: 2.7, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, drops: BONES },
+  mirebones: { name: 'Mirebones', also: 'bogged skeleton', egg: [0x7d8b56, 0x3a4a24], w: 0.6, h: 1.95, hp: 16, walk: 1.2, run: 2.5, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, drops: BONES },
   dustbones: { name: 'Dustbones', also: 'parched skeleton', egg: [0xc79f62, 0x7a4d23], w: 0.6, h: 1.95, hp: 16, walk: 1.3, run: 2.7, hostile: true, likes: NONE, undead: true, sinks: true, drops: BONES },
   sootbones: { name: 'Sootbones', also: 'wither skeleton', egg: [0x2b2a2c, 0xe2581a], w: 0.7, h: 2.35, hp: 20, walk: 1.4, run: 3.2, hostile: true, likes: NONE, undead: true, sinks: true, fireproof: true, drops: (_m, r) => [['bone', n(r, 0, 2)], ['coal', n(r, 0, 1)], rare(r, 'soot_skull', 0.08)] },
-  zombie: { name: 'Zombie', egg: [0x5f8a4e, 0x2f4f7a], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, coats: (r) => r.int(0, 2), drops: ROT },
+  zombie: { name: 'Zombie', egg: [0x5f8a4e, 0x2f4f7a], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => r.int(0, 2), drops: ROT },
   mummy: { name: 'Mummy', also: 'husk zombie', egg: [0xcdb98a, 0x6e5a35], w: 0.62, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, drops: (_m, r) => [['rotten_meat', n(r, 0, 2)], ['twine', n(r, 0, 1)]] },
-  tidewalker: { name: 'Tidewalker', also: 'drowned zombie', egg: [0x4f8f88, 0x24504e], w: 0.6, h: 1.95, hp: 20, walk: 1.0, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, coats: (r) => (r.chance(0.12) ? 1 : 0), drops: (m, r) => [['rotten_meat', n(r, 0, 2)], rare(r, 'copper_ingot', 0.11), rare(r, 'nautilus_shell', 0.03), rare(r, 'harpoon', m.coat ? 0.3 : 0)] },
-  draugr: { name: 'Draugr', also: 'frostbite zombie', egg: [0x9cc3d6, 0x40565f], w: 0.65, h: 2.0, hp: 24, walk: 1.0, run: 2.0, hostile: true, likes: NONE, undead: true, sinks: true, coats: (r) => (r.chance(0.25) ? 1 : 0), drops: (_m, r) => [['rotten_meat', n(r, 0, 2)], ['ice', n(r, 0, 1)]] },
-  moonstruck: { name: 'Moonstruck Settler', also: 'zombie villager', egg: [0x6d8f63, 0x6a4a2c], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, coats: (r) => r.int(0, 15), drops: ROT },
+  tidewalker: { name: 'Tidewalker', also: 'drowned zombie', egg: [0x4f8f88, 0x24504e], w: 0.6, h: 1.95, hp: 20, walk: 1.0, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => (r.chance(0.12) ? 1 : 0), drops: (m, r) => [['rotten_meat', n(r, 0, 2)], rare(r, 'copper_ingot', 0.11), rare(r, 'nautilus_shell', 0.03), rare(r, 'harpoon', m.coat ? 0.3 : 0)] },
+  draugr: { name: 'Draugr', also: 'frostbite zombie', egg: [0x9cc3d6, 0x40565f], w: 0.65, h: 2.0, hp: 24, walk: 1.0, run: 2.0, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => (r.chance(0.25) ? 1 : 0), drops: (_m, r) => [['rotten_meat', n(r, 0, 2)], ['ice', n(r, 0, 1)]] },
+  moonstruck: { name: 'Moonstruck Settler', also: 'zombie villager', egg: [0x6d8f63, 0x6a4a2c], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => r.int(0, 15), drops: ROT },
   spider: { name: 'Spider', egg: [0x2c2320, 0xb3171b], w: 1.3, h: 0.85, hp: 16, walk: 1.6, run: 3.9, hostile: true, likes: NONE, drops: WEB },
   cave_spider: { name: 'Cave Spider', egg: [0x16383d, 0x9a1c3a], w: 0.7, h: 0.5, hp: 12, walk: 1.6, run: 3.9, hostile: true, likes: NONE, drops: WEB },
   silverfish: { name: 'Silverfish', egg: [0x9aa0a4, 0x4c5156], w: 0.4, h: 0.3, hp: 8, walk: 1.4, run: 2.8, hostile: true, likes: NONE, drops: () => [] },

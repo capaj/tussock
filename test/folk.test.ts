@@ -634,20 +634,31 @@ describe('bands', () => {
     calm.g.live(200, stay(calm.p));
     expect(calm.p.hurts).toEqual([]);
   });
-  it('wander about at night from the sixth day on, a captain and those who follow', () => {
+  it('wander about from the sixth day on, by day and by night, a captain and those who follow', () => {
     const g = still(new Workshop(63, B.TURF)), p = g.person(0.5, 64, 0.5), tries = () => { for (let i = 0; i < 400000 && !g.mobs.list.length; i++) g.mobs.raids.patrol(p); };
-    g.clock = 18000; g.days = 4; tries();
+    g.days = 4; tries();
     expect(g.mobs.list).toEqual([]);
     g.days = 6;
-    for (g.clock of [3000, 12000, 21000]) tries(); // the sun would set fire to them, or will do so before long
-    expect(g.mobs.list).toEqual([]);
-    g.clock = 18000; tries();
+    for (g.clock of [18000, 3000]) { g.mobs.list = []; tries(); expect([g.clock, g.mobs.list.length > 1]).toEqual([g.clock, true]); }
     const [first, ...rest] = g.mobs.list;
     expect([first!.kind, first!.coat, rest.length > 0 && rest.length < 4, rest.every((q) => gang(q) && q.coat !== CAPTAIN)]).toEqual(['bandit', CAPTAIN, true, true]);
     expect(apart(p, first!)).toBeGreaterThan(19);
     const { x, z } = first!.body, n = g.mobs.list.length;
     for (let i = 0; i < 90000; i++) g.mobs.raids.patrol(p);
     expect(g.mobs.list.length).toBe(n); // one band at a time
+    let bands = 0;
+    g.mobs.list = [];
+    for (let i = 0; i < 600000; i++) { g.mobs.raids.patrol(p); if (g.mobs.list.length) { bands++; g.mobs.list = []; } }
+    expect([bands > 18, bands < 66]).toEqual([true, true]); // once in a dozen minutes, about
+    g.mobs.list = [first!, ...rest];
+    // and it goes on until nobody sees it any more, so that there is room for the next one
+    for (g.clock of [18000, 6000]) {
+      const w = still(new Workshop(63, B.TURF)), q = w.person(0.5, 64, 0.5), lead = w.mobs.add('bandit', 80.5, 64, 0.5, false, CAPTAIN);
+      q.creative = true; w.clock = g.clock;
+      (lead.wit as Raider).goal = [480, 64, 0];
+      for (let i = 0; i < 40 && w.mobs.list.length; i++) w.live(100);
+      expect([g.clock, w.mobs.list.length]).toEqual([g.clock, 0]);
+    }
     p.creative = true;
     g.live(400);
     expect(Math.hypot(first!.body.x - x, first!.body.z - z)).toBeGreaterThan(12);
@@ -656,7 +667,7 @@ describe('bands', () => {
 
   const village = (days = 6) => {
     const g = still(new Workshop(63, B.TURF)), p = g.person(4.5, 64, 6.5), folk = [0, 1, 2].map((c) => g.mobs.add('settler', c * 2 + 0.5, 64, 0.5, false, c));
-    p.name = 'Fern'; g.clock = 13000; g.days = days;
+    p.name = 'Fern'; g.clock = 3000; g.days = days;
     const strike = (i: number, reach = 48) => { if (i % 10) return; const q = g.mobs.list.filter((m) => gang(m) && !m.dead && m.near(p.body) < reach).sort((a, b) => a.near(p.body) - b.near(p.body))[0]; if (q) { q.hurtTime = 0; q.hurt(9, p, [p.body.x, p.body.z], 0.2); } };
     return { g, p, folk, strike };
   };
@@ -692,37 +703,20 @@ describe('bands', () => {
     g.live(200);
     expect(g.mobs.raids.raid).toBe(null); // and that is that
   });
-  it('wait until it is dark, and those whom they follow know that', () => {
-    const { g, p } = village();
-    g.clock = 3000;
-    g.mobs.raids.mark(p);
-    g.live(400);
-    expect([g.mobs.raids.raid, p.told.filter((t) => /waits until it is dark/.test(t)).length]).toEqual([null, 1]);
-    g.days++;
-    g.live(400);
-    expect([g.mobs.raids.raid, p.told.filter((t) => /waits until it is dark/.test(t)).length]).toEqual([null, 2]);
-    g.clock = 21000; // too late for tonight
-    g.live(400);
-    expect([g.mobs.raids.raid, p.told.length]).toEqual([null, 3]);
-    g.clock = 12600;
-    g.live(21);
-    expect(g.mobs.raids.raid).not.toBe(null);
-  });
-  it('end with the night: the sun sets fire to them, and whoever has fought is thanked for it', () => {
-    for (const fought of [true, false]) {
+  it('come at any time of the day, and neither the sunrise nor the sun is the end of them', () => {
+    for (const from of [22000, 3000]) {
       const { g, p, folk } = village();
       p.creative = false; p.hurt = () => false;
+      g.clock = from;
       g.mobs.raids.mark(p);
       p.body.put(24.5, 64, 24.5);
       for (let i = 0; i < 900 && !g.mobs.raids.raid?.band.length; i++) g.live(1);
-      const band = [...g.mobs.raids.raid!.band];
-      expect(band.length).toBeGreaterThan(2);
-      if (fought) band[0]!.hurt(99, p, [0, 0], 0);
-      g.clock = 60;
-      g.live(900, () => { for (const m of folk) m.hp = m.full; });
-      expect([fought, g.mobs.list.filter((m) => gang(m)).length, g.mobs.raids.raid, g.mobs.raids.grudges.size]).toEqual([fought, 0, null, 0]);
-      expect(p.told.at(-1)).toMatch(fought ? /The homestead is safe/ : /nothing left of the band/);
-      expect(folk.map((m) => m.collar > 0)).toEqual(folk.map(() => fought));
+      const { raid } = g.mobs.raids, band = [...raid!.band];
+      expect([from, band.length]).toEqual([from, 4]);
+      if (from > 12000) g.clock = 60;
+      let fire = false;
+      g.live(900, () => { for (const m of folk) m.hp = m.full; for (const q of band) fire ||= q.burning; });
+      expect([from, fire, band.map((q) => [q.hp, g.mobs.list.includes(q)]), g.mobs.raids.raid === raid]).toEqual([from, false, band.map((q) => [q.full, true]), true]);
     }
   });
   it('move on when everybody lies on the ground', () => {
