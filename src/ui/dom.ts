@@ -66,7 +66,7 @@ export function grow(veil: HTMLElement, panel: HTMLElement) {
   style.fontSize = '';
   if (!document.documentElement.classList.contains('touch')) return;
   style.fontSize = '10px';
-  const c = getComputedStyle(veil), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), k = Math.min((w - 12) / panel.offsetWidth, (innerHeight - 10) / panel.offsetHeight);
+  const c = getComputedStyle(veil), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), k = Math.min((w - 12) / panel.offsetWidth, (innerHeight - parseFloat(c.paddingBottom) - 10) / panel.offsetHeight);
   style.fontSize = `${Math.min(24, 10 * k).toFixed(2)}px`;
 }
 export const icon = (key: string): HTMLElement => { const e = h('i', 'icon'); setIcon(e, key); return e; };

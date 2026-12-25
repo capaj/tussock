@@ -12,6 +12,8 @@ export interface Settings {
   auto: Tier | null;
   fov: number;
   sensitivity: number;
+  /** How fast the right stick of a controller turns the view. */
+  stick: number;
   invert: boolean;
   bobbing: boolean;
   /** On a touch screen: climbs single blocks without a jump. */
@@ -23,7 +25,7 @@ export interface Settings {
   ambient: number;
   music: number;
 }
-export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, invert: false, bobbing: true, hop: true, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5 };
+export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5 };
 const KEY = 'tussock.settings';
 
 export function loadSettings(): Settings {

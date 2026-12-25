@@ -68,6 +68,8 @@ export class Use {
   usePressed = false;
   /** On a touch screen nothing is under a crosshair but only under a finger: its place, both -1..1, while it means something. */
   touch = false;
+  /** In the hands of the player is a controller. */
+  gamepad = false;
   finger: [number, number] | null = null;
   tapped = false;
   /** Somebody tapped a block that only digging would change. */
@@ -119,6 +121,9 @@ export class Use {
   private readonly game: Game;
 
   constructor(game: Game) { this.game = game; this.cast = new Cast(game); this.house = new Housework(game, this); }
+
+  /** What to press for a jump, and what to sneak and get off, in the words of whatever the player holds. */
+  get names(): { jump: string; sneak: string } { return this.gamepad ? { jump: 'the A button', sneak: 'the B button' } : this.touch ? { jump: 'the upper arrow', sneak: 'the lower arrow' } : { jump: 'Space', sneak: 'Shift' }; }
 
   get busy() { return this.eating > 0 || this.drawing > 0 || this.guarding > 0; }
   /** 0..1 readiness of the held weapon. */
@@ -174,7 +179,7 @@ export class Use {
     if (this.far || m.accepts(p.inv.held, p) !== 'pet') return false;
     this.stroked = true;
     this.fondle(m, 2);
-    if (!this.advised && m.heeds(p)) { this.advised = true; g.ui.say(this.touch ? 'Tap it to make it stay or come along' : 'A left click makes it stay or come along'); }
+    if (!this.advised && m.heeds(p)) { this.advised = true; g.ui.say(this.touch ? 'Tap it to make it stay or come along' : `${this.gamepad ? 'The right trigger' : 'A left click'} makes it stay or come along`); }
     return true;
   }
   /** Strokes a dog or a cat, that many times at least. */
@@ -451,7 +456,7 @@ export class Use {
     if (def.food && this.fed) return false;
     if (def.food && (def.always || p.food < 20 || p.creative)) { this.eating = 1; return false; }
     if (held.key === 'bow') { if (p.creative || this.quiver()) this.drawing = 1; else if (fresh) g.ui.say('You need arrows'); return true; }
-    if (def.armor && fresh) { const at = def.armor.slot, worn = p.inv.armor[at] ?? null; p.inv.armor[at] = held; p.inv.held = worn; g.audio.play('equip', p.body.x, p.eyeY, p.body.z, 0.7); this.wave(); if (held.key === WINGS) g.ui.say(`Jump, and press ${this.touch ? 'the upper arrow' : 'Space'} once more in the air to fly`); return true; }
+    if (def.armor && fresh) { const at = def.armor.slot, worn = p.inv.armor[at] ?? null; p.inv.armor[at] = held; p.inv.held = worn; g.audio.play('equip', p.body.x, p.eyeY, p.body.z, 0.7); this.wave(); if (held.key === WINGS) g.ui.say(`Jump, and press ${this.names.jump} once more in the air to fly`); return true; }
     return false;
   }
   /** Lights a rocket: somebody on wings is pulled along by it, and on the ground it goes up from the block it stands on. */

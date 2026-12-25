@@ -483,4 +483,23 @@ html.touch :is(.sheet, .book, .shelf, .wares, .nearby, .column, .rows, .choices,
 .upright { position: absolute; inset: 0; z-index: 40; flex-direction: column; align-items: center; justify-content: center; gap: 1.4em; pointer-events: auto; background: radial-gradient(120% 90% at 50% 20%, #26301f, #0d110b 70%); }
 .upright svg { width: 7em; fill: none; stroke: var(--copper); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .upright b { font: 500 1.4em var(--serif); }
+/* with a controller: nobody needs a pointer or buttons for fingers, but has to see what they are at */
+html.gamepad, html.gamepad * { cursor: none !important; }
+.gamepad .found { outline: .17em solid #fff1cf; outline-offset: .14em; }
+.gamepad :is(.slot, .chip, .one, .offer, .tabs button, .pick button).found { outline-offset: -.1em; }
+.gamepad .slot.found { background: rgba(236, 229, 211, .2); }
+.gamepad .book .slot.no.found { opacity: .8; }
+.gamepad .carry { margin: -2.5em 0 0 -.7em; }
+.gamepad .lefthand kbd { font-size: 0; } .gamepad .lefthand kbd::after { content: "X"; font-size: calc(11px * var(--u, 1)); }
+.legend { display: none; position: absolute; right: 1.4em; bottom: 1.1em; z-index: 12; gap: 1.1em; padding: .42em .95em; border-radius: 2em; background: rgba(14, 17, 12, .8); font-size: .92em; white-space: nowrap; }
+.gamepad .legend:not(:empty) { display: flex; }
+.legend kbd { display: inline-block; min-width: 1.5em; box-sizing: border-box; margin-right: .4em; padding: 0 .4em; border-radius: 1em; background: rgba(236, 229, 211, .2); font: 700 .84em/1.5 var(--sans); text-align: center; }
+.legend .keyA { background: #86b85c; color: #10160a; } .legend .keyB { background: #d4604f; color: #1d0a07; } .legend .keyX { background: #5e9bd6; color: #08121c; } .legend .keyY { background: #dcb545; color: #1a1405; }
+.touch.gamepad :is(.pad, .hot .more, .foot) { display: none; }
+.touch.gamepad .cross { display: block; } .touch.gamepad .front .cross { display: none; }
+.touch.gamepad .low { width: 31.4em; } .touch.gamepad .low .hot { grid-template-columns: repeat(9, 1fr); }
+.touch.gamepad .low .lefthand:not(.full) { opacity: 0; } .touch.gamepad .low .lefthand.wants { opacity: .72; }
+.touch.gamepad .legend { right: max(.6em, var(--sr)); bottom: max(.3em, var(--sb)); }
+/* room for that line below a window that fills the picture */
+.touch.gamepad .veil { padding-bottom: calc(max(.3em, var(--sb)) + 28px * var(--u, 1)); }
 @media (orientation: portrait) and (max-width: 640px) { html.touch .upright { display: flex; } }

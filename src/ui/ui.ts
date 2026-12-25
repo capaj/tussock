@@ -14,6 +14,7 @@ import { button, glyph, h, icon, nameOf, svg } from './dom.ts';
 import { deathMenu, lostMenu, pauseMenu, titleMenu, type Gone, type Host } from './menus.ts';
 import { touchIcon, upright } from './touch.ts';
 import { Dial } from './dial.ts';
+import { Finder } from './finder.ts';
 import { Heading } from './heading.ts';
 import { Looks } from './looks.ts';
 import { Roll } from './roll.ts';
@@ -39,6 +40,8 @@ export class Ui {
   private started = false;
   private window: Sheet | null = null;
   private readonly dial = new Dial();
+  /** The way through all of this with a controller. */
+  readonly finder = new Finder();
   private menu: HTMLElement | null = null;
   private veil: HTMLElement | null = null;
   private readonly hud = h('div', 'hud');
@@ -94,7 +97,7 @@ export class Ui {
     this.arc = cross.querySelector('.arc')!;
     this.hud.append(h('div', 'cross', cross), this.feed, this.says, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.brews);
     this.hud.hidden = true;
-    root.append(this.tags.el, this.hud, this.talk.el, this.facts, this.rate, upright());
+    root.append(this.tags.el, this.hud, this.talk.el, this.facts, this.rate, this.finder.legend, upright());
     this.facts.hidden = true;
     this.rate.hidden = true;
     this.resize();
@@ -147,7 +150,7 @@ export class Ui {
     this.veil = v;
     this.root.append(v);
   }
-  private goOn() { this.unveil(); this.game.paused = false; this.controls.capture(); }
+  goOn() { if (!this.veil) return; this.unveil(); this.game.paused = false; this.controls.capture(); }
   /** The server is gone, perhaps before there was anything on screen. */
   lost(o: Gone) {
     if (this.controls) { this.talk.cancel(); this.closeWindow(false); this.list(false, false); this.controls.letGo(); this.game.paused = true; }
@@ -210,6 +213,13 @@ export class Ui {
     if (this.talk.open) this.talk.cancel(); else if (this.window) this.closeWindow(); else if (this.roll) this.list(false); else return false;
     return true;
   }
+
+  /** What is open, for whoever has to find their way through it without a pointer. The list of people sees to that itself. */
+  get surface(): HTMLElement | null { return this.root.querySelector('.load:not(.out)') ? null : this.talk.open ? this.talk.el : this.window?.el ?? this.menu; }
+  /** One step back: out of a window, or to the page of a menu that was there before. */
+  back() { if (!this.away()) this.menu?.dispatchEvent(new Event('back')); }
+  /** The same keys as on a keyboard, for the list of people. */
+  pick(code: 'ArrowUp' | 'ArrowDown' | 'Enter') { this.roll?.key(code); }
 
   /** Keys while something is open. Returns true when the game should not see them. */
   key(e: KeyboardEvent): boolean {

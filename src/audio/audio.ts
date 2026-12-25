@@ -56,6 +56,8 @@ export class Sound {
     if (this.broken) return;
     try { this.build(new AudioContext({ latencyHint: 'interactive', sampleRate: RATE })); } catch (e) { this.broken = true; this.ctx = null; console.warn('Playing without sound:', e); }
   }
+  /** The browser waits for a finger, a mouse or a key before it lets anything be heard. */
+  get waits() { return this.ctx?.state === 'suspended'; }
   private broken = false;
   private build(c: AudioContext) {
     this.master = c.createGain();

@@ -55,6 +55,8 @@ npm run dev      # http://localhost:5173
 | Tab | see who is here, with distance and ping, and go to somebody (when playing together) |
 | Esc | pause |
 
+Phones, tablets and Xbox controllers work as well, each with a section of its own below.
+
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
 - **Things:** 230 blocks, 410 items (every kind of potion counted, furniture not), 237 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
@@ -309,7 +311,7 @@ Pistons move up to twelve blocks, resin blocks take their neighbours along. The 
 
 ## On a phone or tablet
 
-Open [a public server](https://tussock.capaj.workers.dev) in the browser of the phone, or start your own (see below) and open the address it shows. The game notices fingers by itself; a mouse or a finger can take over at any time.
+Open [a public server](https://tussock.capaj.workers.dev) in the browser of the phone, or start your own (see below) and open the address it shows. The game notices fingers by itself; a mouse or a finger can take over at any time. With an Xbox controller connected its buttons leave the screen, see [With a controller](#with-a-controller).
 
 | Touch | Does |
 | --- | --- |
@@ -329,6 +331,31 @@ Open [a public server](https://tussock.capaj.workers.dev) in the browser of the 
 In the satchel a tap takes and puts, dragging moves, tapping twice sends across, and a resting finger takes half or puts one by one. Single blocks are climbed without a jump; the settings can turn that off.
 
 Android goes full screen with the first touch. iPhones only allow that from the home screen: Share, then "Add to Home Screen".
+
+## With a controller
+
+Connect an Xbox controller to the computer, the phone or the tablet, by Bluetooth or cable, and press a button on it: browsers tell nobody about it before that. From then on the buttons for fingers are gone from the screen, and in menus and windows the bottom right corner says what A, B, X and Y do.
+
+| Controller | Does |
+| --- | --- |
+| Left stick | Walk. Pressed: sprint |
+| Right stick | Look around. Pressed: pick the block in view |
+| RT | Dig, attack |
+| LT | Place, use, eat, get in or on, draw the bow, hold up the shield |
+| A | Jump, swim up; with elytra on: again in the air to glide. Twice: fly (creative). On a horse: hold and let go to leap |
+| B | Sneak until the next press. In the air and in water: down. In a boat, a cart, a saddle or a seat: get out |
+| X | Swap your hands |
+| Y | Satchel and crafting |
+| LB, RB | Choose what to hold |
+| Cross | Down: drop one, held: more. Up: see yourself. Right: talk (with others) |
+| View | See who is here and go there (with others) |
+| Menu | Pause |
+
+In windows the cross or the left stick goes from slot to slot, LT and RT to the next group of them, LB and RB turn the pages and the right stick scrolls. A takes and puts, X does so with half or with one, Y sends across, B closes. *Stick speed* in the settings changes how fast the view turns.
+
+A mouse, a key or a finger can take over at any time, and the controller takes over again when it is used. Unplugged, or with an empty battery, it pauses the game. Other controllers work too if the browser knows how their buttons are arranged.
+
+What browsers do not allow a controller is to turn on sound and full screen: one tap, click or key does that. Firefox only hands controllers to pages that came over https or from the same computer, so with it they work on the public servers but not on one in the local network.
 
 ## Playing together
 
@@ -410,7 +437,7 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Distance:** simplified terrain continues beyond the detailed chunks, up to 2.2 km on Ultra.
 - **Sound and music** are calculated when the game starts. There are no recordings.
 
-The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`). Where the server's reports arrive evenly they are used as they come, elsewhere the page keeps some in reserve, as few as will do (`src/net/reserve.ts`).
+The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Keys, fingers and controllers all end up in the same few commands (`src/game/controls.ts`), and in windows a controller moves a frame that clicks like a mouse (`src/ui/finder.ts`), so nothing there needs a second version. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`). Where the server's reports arrive evenly they are used as they come, elsewhere the page keeps some in reserve, as few as will do (`src/net/reserve.ts`).
 
 ### The public servers
 

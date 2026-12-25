@@ -272,7 +272,7 @@ export class Player implements Person {
       this.steer = null;
       this.stands = this.charge = this.gather = 0;
       if (was) { b.put(...g.rides.beside(was, b.w, 1.8)); b.h = 1.8; this.safe = Math.max(this.safe, 4); }
-      if (on) { this.flying = this.sprinting = this.sneaking = false; g.ui.say(on instanceof Steed && this.soars(on) ? `${g.use.touch ? 'The upper arrow' : 'Space'} takes you into the air. It flies where you look, and ${g.use.touch ? 'the lower arrow' : 'Shift'} brings it down again` : `${g.use.touch ? 'Press the lower arrow' : 'Shift'} to get ${on instanceof Steed ? 'off' : 'out'}`); }
+      if (on) { this.flying = this.sprinting = this.sneaking = false; g.ui.say(on instanceof Steed && this.soars(on) ? `Press ${g.use.names.jump} to take off. It flies where you look, and ${g.use.names.sneak} brings it down again` : `Press ${g.use.names.sneak} to get ${on instanceof Steed ? 'off' : 'out'}`); }
     }
     if (!on) return false;
     // whoever still sneaks from before does not fall straight out again, and nobody gets off in mid-air: there it means down
@@ -299,7 +299,7 @@ export class Player implements Person {
     if (this.ride) { g.ui.say('Get down first'); return; }
     if (g.taken(s.cell)) { g.ui.say('Somebody sits there already'); return; }
     if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('There is not enough room to sit there'); return; }
-    if (!this.seat) g.ui.say(`${g.use.touch ? 'Press the lower arrow' : 'Shift'} to get up`);
+    if (!this.seat) g.ui.say(`Press ${g.use.names.sneak} to get up`);
     this.flying = this.gliding = this.sprinting = this.sneaking = false;
     this.stands = 0;
     this.seat = s;

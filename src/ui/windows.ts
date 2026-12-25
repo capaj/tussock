@@ -356,6 +356,7 @@ export class Window implements Sheet {
   }
   private wire(c: Cell) {
     this.wired.set(c.el, c);
+    c.el.dataset.role = c.role;
     c.el.addEventListener('mousedown', (e) => { e.preventDefault(); this.press(c, e); });
     c.el.addEventListener('mouseenter', (e) => { this.hovered = c; this.x = e.clientX; this.y = e.clientY; this.describe(c); this.follow(); this.over(c); });
     c.el.addEventListener('mouseleave', () => { if (this.hovered === c) this.hovered = null; this.tip.hidden = true; });
@@ -747,7 +748,7 @@ export class Window implements Sheet {
     }
     if (now < this.moan[1]) this.tell(this.moan[0], 'bad');
     else if (m.collar && !p.creative) this.tell('Grateful to you, and asks for less than usual', 'ok');
-    else this.tell(document.documentElement.classList.contains('touch') ? 'Tap an offer to take it, hold it for as many as you can' : 'Click an offer to take it, with Shift as often as you can');
+    else this.tell(g.use.gamepad ? 'A takes an offer, Y takes it as often as you can' : document.documentElement.classList.contains('touch') ? 'Tap an offer to take it, hold it for as many as you can' : 'Click an offer to take it, with Shift as often as you can');
     return true;
   }
   /** The field for the name follows what lies on the anvil. */

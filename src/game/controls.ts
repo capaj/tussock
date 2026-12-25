@@ -1,6 +1,7 @@
 import { clamp } from '../core/math.ts';
 import { Pad, fillSoon } from '../ui/touch.ts';
 import type { Ui } from '../ui/ui.ts';
+import { Controller, plugged } from './controller.ts';
 import type { Game } from './game.ts';
 import { HOTBAR } from './inventory.ts';
 import type { Settings } from './settings.ts';
@@ -20,14 +21,28 @@ export const TOUCHES: [string, string][] = [
   ['In the satchel', 'Tap to take and put. Drag to move. Twice to send across. Keep a finger down for half, or to put one by one'],
 ];
 
+export const PRESSES: [string, string][] = [
+  ['Left stick', 'Walk. Press it to sprint'], ['Right stick', 'Look around. Press it to pick the block in view'], ['RT', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'], ['LT', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'],
+  ['A', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['A twice', 'Fly (creative)'], ['B', 'Sneak until you press it again. In the air and in water: down. In a boat, a cart, a saddle or a seat: get out'], ['X', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards'], ['Y', 'Satchel and crafting'],
+  ['LB and RB', 'Choose what to hold'], ['Cross down', 'Drop one, hold it for more'], ['Cross up', 'See yourself from behind, from the front'], ['Cross right', 'Talk (with others)'], ['View', 'Who is here. Go there with A (with others)'], ['Menu', 'Pause'],
+  ['Elytra', 'Wear them, jump, and press A once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and LT pull you along'],
+  ['In the satchel', 'Go from slot to slot with the cross or the left stick, and on to the next group with LT and RT. A takes and puts, X does so with half or with one, Y sends across, LB and RB turn the pages, the right stick scrolls, B closes'],
+];
+
 /** Browsers refuse the pointer for a good second after Esc (BAN), and some count: Brave 159 allows ten requests in two seconds. All in ms. */
 const BAN = 1300, SPAN = 2200, MOST = 8;
 /** How long the game tries before the player has to click. */
 const PATIENCE = 4000;
+/** Radians a second the view turns with the right stick pushed all the way, how much faster it gets when that lasts, and after how many seconds. */
+const TURN = 2.7, HURRY = 0.6, LONG = 0.35;
+/** So much finer it is near the middle. */
+const FINE = 1.9;
+/** How long a controller has to lie still before a finger or a hand on the mouse takes over, in ms. Phones are held by the edges of their screens. */
+const LAID = 400;
 /** What still walks while the list of people is open. */
 const FEET = /^(Key[WASDR]|Space|Shift(Left|Right)|ControlLeft)$/;
 
-/** Mouse and keyboard. The pointer is captured while playing and free while a window is open. */
+/** Mouse and keyboard, fingers, and a controller. The pointer is captured while playing and free while a window is open. */
 export class Controls {
   private readonly down = new Set<string>();
   private readonly canvas: HTMLCanvasElement;
@@ -67,6 +82,24 @@ export class Controls {
   /** Fingers instead of a mouse. Whatever was used last decides, so a tablet with a mouse can do both. */
   touch = false;
   readonly pad: Pad;
+  /** A controller has the say. The buttons for fingers are gone for as long, and nobody needs the pointer. */
+  gamepad = false;
+  readonly controller = new Controller();
+  /** When it was last in use, and for how long the view has been turning at full speed. */
+  private stirred = -1e9;
+  /** The browser has shown it to the page, so it is no news any more. */
+  private known = false;
+  private whirl = 0;
+  private sneaks = false;
+  /** Sneaking lasts for as long as the key is held, as it does on a keyboard. */
+  private leads = false;
+  private sprints = false;
+  private ran = false;
+  private dropping = 0;
+  /** This click only took over. */
+  private took = false;
+  /** What the keys last meant something for: the world, the list of people, or something that is open. */
+  private scene: unknown = null;
 
   constructor(canvas: HTMLCanvasElement, game: Game, ui: Ui, settings: Settings, free: boolean) {
     this.canvas = canvas; this.game = game; this.ui = ui; this.settings = settings; this.free = free;
@@ -78,8 +111,12 @@ export class Controls {
     ui.mount(this.pad.el, () => game.satchel());
     this.pad.bar(ui.bar, ui.aside);
     this.setTouch(matchMedia('(pointer: coarse)').matches);
-    window.addEventListener('pointerdown', (e) => this.setTouch(e.pointerType !== 'mouse'), true);
-    window.addEventListener('pointermove', (e) => { if (this.touch && e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.setTouch(false); }, true);
+    window.addEventListener('pointerdown', (e) => {
+      const mouse = e.pointerType === 'mouse';
+      if (this.gamepad && (mouse || (this.ui.playing && performance.now() - this.stirred > LAID))) { this.took = mouse && this.ui.playing; this.setGamepad(false); }
+      this.setTouch(!mouse);
+    }, true);
+    window.addEventListener('pointermove', (e) => { if (this.gamepad && e.pointerType === 'mouse' && Math.hypot(e.movementX, e.movementY) > 2 && (this.holds || !this.ui.playing) && performance.now() - this.stirred > LAID) this.setGamepad(false); if (this.touch && e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.setTouch(false); }, true);
     window.addEventListener('keydown', (e) => this.press(e));
     window.addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Escape') { this.escapeAt = 0; this.ask(); } if (e.code === 'Tab') this.ui.tab(false); if (e.code === 'KeyW') this.dash = false; });
     window.addEventListener('blur', () => { this.release(); this.escapeAt = 0; if (!this.free && !this.touch && (this.ui.playing || this.ui.strolling)) this.ui.pause(); });
@@ -102,12 +139,24 @@ export class Controls {
 
   private setTouch(on: boolean) {
     const u = this.game.use;
-    if (on === this.touch && u.touch === on) return;
-    this.touch = u.touch = on;
+    if (on === this.touch && u.touch === (on && !this.gamepad)) return;
+    this.touch = on;
+    u.touch = on && !this.gamepad;
     document.documentElement.classList.toggle('touch', on);
     this.pad.reset();
     this.ui.resize();
     if (on) { if (this.holds) this.letGo(); if (this.ui.playing) this.wanted = true; } else if (this.ui.playing) this.capture();
+  }
+  /** A controller takes over, or somebody else does. */
+  private setGamepad(on: boolean) {
+    const u = this.game.use;
+    if (on === this.gamepad) return;
+    this.gamepad = u.gamepad = on;
+    u.touch = this.touch && !on;
+    document.documentElement.classList.toggle('gamepad', on);
+    this.drop();
+    this.ui.resize();
+    if (on) { if (!this.ui.playing) this.controller.spend(); this.ui.goOn(); } else { this.ui.finder.leave(); if (this.ui.playing && !this.touch) this.capture(); }
   }
   private get holds() { return document.pointerLockElement === this.canvas; }
   private get leaving() { return this.leftAt > 0 && performance.now() - this.leftAt < 1000; }
@@ -120,7 +169,7 @@ export class Controls {
     this.wanted = true;
     this.refused = 0;
     this.until = performance.now() + PATIENCE;
-    if (this.touch) fillSoon(); else this.ask();
+    if (this.touch) fillSoon(); else if (!this.gamepad) this.ask();
   }
   /** Gives the pointer back, because something opens. If the player may walk on meanwhile, the keys that are down stay down. */
   letGo(walking = false) {
@@ -132,7 +181,7 @@ export class Controls {
   }
   private ask() {
     const now = performance.now();
-    if (this.touch) return;
+    if (this.touch || this.gamepad) return;
     if (!this.canvas.requestPointerLock) { this.loose = true; return; }
     if (!this.wanted || this.asking || this.holds || this.leaving || this.escaping(now)) return;
     // only when it can work: every vain request counts against the game
@@ -160,7 +209,7 @@ export class Controls {
     if (!this.ui.playing) { if (this.holds) this.letGo(this.ui.strolling); return; } // a window needs the pointer
     if (this.holds) return;
     if (!this.wanted) this.capture();
-    if (this.touch) return;
+    if (this.touch || this.gamepad) return;
     if (this.loose) return;
     if (this.escaping(now)) { this.until = now + PATIENCE; return; }
     if (this.refused >= 4) { this.loose = true; this.ui.say('The pointer stays free here. Rest it at the edge to keep turning'); }
@@ -181,7 +230,8 @@ export class Controls {
     this.release();
     if (this.ui.playing) this.ui.pause();
   }
-  private release() { this.down.clear(); this.pad.reset(); this.dash = false; this.rest(); }
+  private release() { this.drop(); this.controller.spend(); }
+  private drop() { this.down.clear(); this.pad.reset(); this.dash = this.sneaks = this.sprints = this.ran = false; this.rest(); }
   /** The hands stop whatever they do. */
   private rest() { const u = this.game.use; u.digHeld = u.useHeld = u.digPressed = u.usePressed = false; }
 
@@ -197,6 +247,7 @@ export class Controls {
     if (!this.ui.playing || !this.captured) return;
     if (c.startsWith('Alt') || c === 'Space' || c === 'Tab' || e.ctrlKey || c.startsWith('Arrow') || c === 'Slash' || c === 'Quote') e.preventDefault();
     if (e.repeat) return;
+    if (this.gamepad && !this.touch) this.setGamepad(false); // and with a key the browser hands over the pointer as well
     this.down.add(c);
     const g = this.game, p = g.player, now = performance.now();
     if (c === 'KeyW') { if (now - this.forwardAt < 260) this.dash = true; this.forwardAt = now; }
@@ -215,23 +266,25 @@ export class Controls {
     if (p.creative && now - this.jumpAt < 280) { p.flying = !p.flying; if (p.flying) p.body.vy = 0; this.jumpAt = 0; } else { this.jumpAt = now; this.game.input.leap = true; }
   }
   private move(e: MouseEvent) {
-    if (this.touch || !this.ui.playing || !this.captured || Math.abs(e.movementX) > 700 || Math.abs(e.movementY) > 700) return; // some browsers report wild jumps
+    if (this.touch || this.gamepad || !this.ui.playing || !this.captured || Math.abs(e.movementX) > 700 || Math.abs(e.movementY) > 700) return; // some browsers report wild jumps
     if (this.loose) { const edge = (at: number, size: number) => { const k = (at / size) * 2 - 1; return Math.sign(k) * Math.max(0, (Math.abs(k) - 0.8) * 5); }; this.edgeX = edge(e.clientX, innerWidth); this.edgeY = edge(e.clientY, innerHeight); }
     const k = 0.0022 * (this.game.use.drawing ? 0.6 : 1);
     this.look(e.movementX * k, e.movementY * k);
   }
-  private look(dx: number, dy: number) {
-    const p = this.game.player, k = this.settings.sensitivity;
+  private look(dx: number, dy: number, k = this.settings.sensitivity) {
+    const p = this.game.player;
     if (p.dead || this.game.asleep) return;
     p.yaw -= dx * k;
     p.pitch = clamp(p.pitch - dy * k * (this.settings.invert ? -1 : 1), -1.5607, 1.5607);
   }
   private button(e: MouseEvent, on: boolean) {
     if (this.touch) return; // the pad has dealt with it
-    const u = this.game.use;
+    const u = this.game.use, took = on && this.took;
+    if (on) this.took = false;
     if (!on) { if (e.button === 0) u.digHeld = false; if (e.button === 2) u.useHeld = false; return; }
     if (!this.ui.playing || !this.captured) return;
     if (e.target instanceof Element && e.target !== this.canvas) return; // it closed a window and does not dig as well
+    if (took) return;
     if (this.loose) this.ask();
     if (e.button === 0) { u.digHeld = true; u.digPressed = true; } else if (e.button === 2) { u.useHeld = true; u.usePressed = true; } else if (e.button === 1) { e.preventDefault(); u.pick(); }
   }
@@ -241,6 +294,105 @@ export class Controls {
     this.wheel += e.deltaMode ? e.deltaY * 40 : e.deltaY;
     const inv = this.game.player.inv;
     while (Math.abs(this.wheel) >= 50) { const s = Math.sign(this.wheel); inv.selected = (inv.selected + s + HOTBAR) % HOTBAR; this.wheel -= s * 100; if (Math.sign(this.wheel) !== s) this.wheel = 0; }
+  }
+
+  // ------------------------------------------------------------ the controller
+
+  /** What it is up to. Called for every picture, even while the game rests and is drawn less often: a short press must not get lost. */
+  sense(now: number) {
+    const c = this.controller, was = c.there, { ui } = this, here = this.touch ? !document.hidden : document.hasFocus();
+    c.read(here ? plugged() : [], now); // it may be meant for another window
+    if (!c.there) {
+      if (here) this.known = false;
+      if (!this.gamepad || !here) return;
+      if (was) { if (ui.playing) { ui.pause(); ui.say('The controller is gone'); } this.setGamepad(false); }
+      else if (now - this.stirred > 2000) this.setGamepad(false); // it went while nobody was looking
+      return;
+    }
+    this.turnPage();
+    if (c.busy) this.stirred = now;
+    // browsers show it once a key was pressed on it, by which time a short press is over already
+    if (c.woken || !this.known) { this.known = true; window.dispatchEvent(new Event('controller')); if (!this.gamepad) this.setGamepad(true); }
+    if (!this.gamepad) return;
+    if (ui.playing) { ui.finder.look(null); this.play(now); } else {
+      this.sneaks = this.leads = this.sprints = false;
+      if (ui.strolling) this.choose(now); else this.browse(now);
+    }
+    this.turnPage();
+  }
+  /** Something opens or closes: whatever is still down was meant for what was there before. */
+  private turnPage() {
+    const { ui } = this, scene = ui.playing || (ui.strolling ? 'people' : ui.surface);
+    if (scene !== this.scene) { this.scene = scene; this.controller.spend(); }
+  }
+  /** Out in the world. */
+  private play(now: number) {
+    const c = this.controller, g = this.game, u = g.use, p = g.player, { inv } = p;
+    if (c.hit('Menu')) { this.ui.pause(); return; }
+    if (c.hit('Y')) { g.satchel(); return; }
+    if (c.hit('View')) { this.ui.list(true); return; }
+    if (c.hit('Right')) { this.ui.speak(); return; }
+    if (c.hit('Up')) g.turnView();
+    if (c.hit('X')) g.swapHands();
+    if (c.hit('RS')) u.pick();
+    if (c.hit('A')) this.leap(now);
+    if (c.again('LB', now)) inv.selected = (inv.selected + HOTBAR - 1) % HOTBAR;
+    if (c.again('RB', now)) inv.selected = (inv.selected + 1) % HOTBAR;
+    if (c.hit('Down')) { g.letGo(false); this.dropping = now + 550; } else if (c.held('Down') && now > this.dropping) { g.letGo(false); this.dropping = now + 260; }
+    if (c.hit('RT')) u.digPressed = true;
+    if (c.hit('LT')) u.usePressed = true;
+    u.digHeld = c.held('RT');
+    u.useHeld = c.held('LT');
+    if (c.hit('LS')) { this.sprints = !this.sprints; this.ran = false; }
+    if (c.left.y > 0.3) this.ran ||= this.sprints; else if (this.ran) this.sprints = this.ran = false;
+    // on foot it stays down until the next press; everywhere else it leads down, or out, for as long as it is held
+    // (and still until it is let go, once that has brought them to their feet)
+    if (this.leads || p.flying || p.ride || p.seat || (p.body.wet > 0.4 && !p.body.onGround)) this.sneaks = this.leads = c.held('B'); else if (c.hit('B')) this.sneaks = !this.sneaks;
+  }
+  /** With the list of people open. The left stick goes on walking. */
+  private choose(now: number) {
+    const c = this.controller, { ui } = this;
+    if (c.hit('B') || c.hit('View') || c.hit('Menu')) ui.back();
+    else if (c.hit('A')) ui.pick('Enter');
+    else if (c.again('Up', now)) ui.pick('ArrowUp');
+    else if (c.again('Down', now)) ui.pick('ArrowDown');
+  }
+  /** Through windows and menus. */
+  private browse(now: number) {
+    const c = this.controller, { finder, surface } = this.ui;
+    finder.look(surface);
+    if (!surface) return;
+    if (c.again('Up', now) || c.again('north', now)) finder.step(0, -1);
+    else if (c.again('Down', now) || c.again('south', now)) finder.step(0, 1);
+    else if (c.again('Left', now) || c.again('west', now)) finder.step(-1, 0);
+    else if (c.again('Right', now) || c.again('east', now)) finder.step(1, 0);
+    else if (c.hit('A')) finder.act('all');
+    else if (c.hit('X')) finder.act('half');
+    else if (c.hit('Y')) finder.act('send');
+    else if (c.hit('LB')) finder.tab(-1);
+    else if (c.hit('RB')) finder.tab(1);
+    else if (c.again('LT', now, 220)) finder.leap(-1);
+    else if (c.again('RT', now, 220)) finder.leap(1);
+    else if (c.hit('B') || c.hit('Menu')) { if (!finder.rest()) this.ui.back(); }
+  }
+  /** What the sticks do for as long as they are pushed. */
+  private lean(dt: number) {
+    const { left, right } = this.controller, i = this.game.input, { ui } = this, far = Math.hypot(right.x, right.y);
+    if (ui.playing || ui.strolling) {
+      i.forward = clamp(i.forward + left.y, -1, 1);
+      i.strafe = clamp(i.strafe + left.x, -1, 1);
+    }
+    if (ui.playing) {
+      i.jump ||= this.controller.held('A');
+      i.sneak ||= this.sneaks;
+      i.sprint ||= this.sprints;
+      this.whirl = far > 0.95 ? this.whirl + dt : 0;
+      const k = far ** (FINE - 1) * TURN * dt * (this.game.use.drawing ? 0.6 : 1), fast = 1 + HURRY * clamp((this.whirl - LONG) / 0.4, 0, 1);
+      if (far) this.look(right.x * k * fast, -right.y * k * 0.7, this.settings.stick);
+    } else if (ui.surface) {
+      if (right.y) ui.finder.scroll(-right.y * innerHeight * 1.6 * dt);
+      ui.finder.turn(right.x, dt);
+    }
   }
 
   /** Reads the keys into the player's intentions; called every frame. */
@@ -255,6 +407,7 @@ export class Controls {
     i.sneak = k('ShiftLeft', 'ShiftRight');
     i.sprint = this.dash || k('ControlLeft', 'KeyR');
     i.hop = this.touch && this.settings.hop;
+    if (this.gamepad) { this.lean(dt); return; }
     if (!this.touch || !playing) return;
     const t = this.pad;
     t.update(now);

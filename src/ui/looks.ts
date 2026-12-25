@@ -29,6 +29,8 @@ type Tab = (typeof TABS)[number][0];
 const TOPS = ['Jumper', 'Jumper', 'Shirt', 'Jumper', 'Tunic', 'Dress', 'Coat'];
 /** Radians somebody turns while they are drawn across the height of the screen. */
 const TURN = 5;
+/** The same with a stick, in a second. */
+const WHIRL = 3;
 /** Pictures larger than this gain nothing. */
 const MOST = 280;
 
@@ -116,6 +118,13 @@ export class Looks implements Sheet {
       if (way < 6) return;
       if (near) { stage.hold(true); el.classList.add('held'); this.hint.classList.add('out'); }
       stage.turn((dx / innerHeight) * TURN, dt);
+    });
+    // a stick does it as well
+    let leans = false;
+    el.addEventListener('turn', (e) => {
+      const [by, dt] = (e as CustomEvent<[number, number]>).detail;
+      if (leans !== (by !== 0)) { leans = !leans; stage.hold(leans); this.hint.classList.add('out'); }
+      if (by) stage.turn(by * dt * WHIRL, dt);
     });
     el.addEventListener('pointerup', off);
     el.addEventListener('pointercancel', off);

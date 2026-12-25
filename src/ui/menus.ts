@@ -1,5 +1,6 @@
 import { seedFromText } from '../core/math.ts';
-import { KEYS, TOUCHES } from '../game/controls.ts';
+import { plugged } from '../game/controller.ts';
+import { KEYS, PRESSES, TOUCHES } from '../game/controls.ts';
 import type { Fitting } from '../game/fitting.ts';
 import type { Mode } from '../game/player.ts';
 import type { WorldInfo } from '../game/save.ts';
@@ -39,7 +40,7 @@ const describe = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.pea
 /** Any text works as a seed; plain numbers are taken literally. */
 const seedOf = (text: string) => (text.trim() ? seedFromText(text) : (Math.random() * 4294967296) >>> 0);
 
-const fingers = () => document.documentElement.classList.contains('touch');
+const fingers = () => document.documentElement.classList.contains('touch'), sticks = () => document.documentElement.classList.contains('gamepad');
 const row = (label: string, ...kids: Node[]) => h('label', 'row', h('span', '', label), ...kids);
 function slider(label: string, min: number, max: number, step: number, value: number, show: (v: number) => string, act: (v: number) => void): HTMLElement {
   const i = h('input'), o = h('output', '', show(value));
@@ -56,6 +57,7 @@ export function settingsSheet(host: Host, back: () => void): HTMLElement {
     h('div', 'row', h('span', '', 'Picture'), choice([['auto', 'Auto'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], s.quality, (v) => { set('quality', v); setTimeout(tell, 60); })), note,
     slider('Field of view', 55, 105, 1, s.fov, (v) => `${v}°`, (v) => set('fov', v)),
     slider(fingers() ? 'Turning speed' : 'Mouse speed', 0.2, 3, 0.05, s.sensitivity, pct, (v) => set('sensitivity', v)),
+    (sticks() || plugged().some(Boolean)) && slider('Stick speed', 0.2, 3, 0.05, s.stick, pct, (v) => set('stick', v)),
     slider('Interface size', 0.7, 1.5, 0.05, s.scale, pct, (v) => set('scale', v)),
     slider('Volume', 0, 1, 0.02, s.master, pct, (v) => set('master', v)),
     slider('Effects', 0, 1, 0.02, s.effects, pct, (v) => set('effects', v)),
@@ -70,7 +72,7 @@ export function settingsSheet(host: Host, back: () => void): HTMLElement {
 }
 export function helpSheet(back: () => void): HTMLElement {
   const k = h('div', 'keys');
-  for (const [a, b] of fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
+  for (const [a, b] of sticks() ? PRESSES : fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
   return h('div', 'panel sheet', h('h2', '', 'Controls'), k, h('p', 'note', 'Punch a tree for logs, turn them into planks, build a workbench. Stone needs a pick. Be under a roof with a light before it gets dark.'), h('div', 'acts', button('Done', 'btn main', back)));
 }
 export function newWorldSheet(host: Host, back: () => void): HTMLElement {
@@ -149,10 +151,19 @@ export function titleMenu(host: Host, news = ''): HTMLElement {
   return root;
 }
 export function pauseMenu(host: Host): HTMLElement {
+  /** One page back. */
+  let back: () => void;
   const root = h('div', 'menu dark'), full = () => (document.fullscreenElement ? 'Leave full screen' : 'Full screen');
+  const show = (sheet: HTMLElement) => { back = home; root.replaceChildren(sheet); };
+  root.addEventListener('back', () => back());
   const home = () => {
-    const screen = button(full(), 'btn', () => { void toggleFull().then(() => { screen.textContent = full(); }); });
-    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', button('Back to the world', 'btn main', () => host.resume()), button('Settings', 'btn', () => root.replaceChildren(settingsSheet(host, home))), button('Controls', 'btn', () => root.replaceChildren(helpSheet(home))), canFill() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())), host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.')));
+    back = () => host.resume();
+    const screen = button(full(), 'btn', () => {
+      const turn = () => void toggleFull().then(() => { screen.textContent = full(); });
+      // browsers do not take the word of a controller for it
+      if (!sticks() || document.fullscreenElement || navigator.userActivation?.isActive) turn(); else { screen.textContent = fingers() ? 'Now tap the screen' : 'Now click with the mouse'; addEventListener('pointerup', turn, { once: true }); }
+    });
+    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', button('Back to the world', 'btn main', () => host.resume()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(home))), canFill() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())), host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.')));
   };
   home();
   return root;
@@ -185,7 +196,7 @@ export interface Gone {
 export function lostMenu({ why, where, shown, again, title }: Gone): HTMLElement {
   let gone = false, away = false, page = true, alone = 0, busy = false, timer = 0, knocks = 0;
   const go = () => { if (!gone) { gone = true; again(away, page); } }, back = button('Go back in', 'btn main', go), home = button('To the title', 'btn', title), state = h('p', 'note', 'Waiting for an answer');
-  const root = h('div', 'menu dark', h('div', 'panel sheet', h('h2', '', 'You are on your own'), h('p', '', why), state, h('div', 'acts', home, back)));
+  const root = h('div', 'menu dark lost', h('div', 'panel sheet', h('h2', '', 'You are on your own'), h('p', '', why), state, h('div', 'acts', home, back)));
   back.disabled = home.disabled = true;
   const answers = (url: string, o: RequestInit) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(3000), ...o }).then((r) => r.ok || r.type === 'opaque', () => false);
   const knock = async () => {

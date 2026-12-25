@@ -192,7 +192,7 @@ async function boot() {
     void back();
   });
   useSettings();
-  for (const e of ['pointerdown', 'pointerup', 'click', 'keydown'] as const) addEventListener(e, () => audio.resume());
+  for (const e of ['pointerdown', 'pointerup', 'click', 'keydown', 'controller']) addEventListener(e, () => audio.resume());
 
   // ------------------------------------------------------------ coming and going
 
@@ -204,6 +204,8 @@ async function boot() {
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { all++; if (engine.view.tileAt(cx + i, cz + j)) ok++; else if (world.loaded((cx + i) * 32, (cz + j) * 32)) ok += 0.4; }
     return ok / all;
   };
+  /** Somebody who came in with a controller would never know why it is so quiet. */
+  const listenUp = () => setTimeout(() => { if (controls.gamepad && audio.waits) ui.say(controls.touch ? 'Tap the screen once to hear something' : 'Click or press a key once to hear something'); }, 1500);
   let waiting: { loading: Loading; from: number; done: () => void; text?: string } | null = null;
   const enter = () => {
     game.camera = null;
@@ -211,7 +213,7 @@ async function boot() {
     game.moment = null;
     game.view(0, performance.now() / 1000);
     engine.post.cut();
-    const go = () => { game.paused = false; ui.start(); };
+    const go = () => { game.paused = false; ui.start(); listenUp(); };
     if (around() < 1) { const l = new Loading(); l.set(0, 'Walking back'); ui.root.append(l.el); waiting = { loading: l, from: 0, done: go }; } else go();
   };
   const title = () => {
@@ -234,7 +236,7 @@ async function boot() {
     if (returning) {
       if (t.built && built() && t.built !== built()) ui.say('The game has been updated');
       // the page went in by itself, and nobody may be looking yet: nothing hurts before the first sign of life
-      const p = game.player, signs = ['pointerdown', 'keydown'] as const, awake = () => { for (const s of signs) removeEventListener(s, awake, true); p.safe = 60; };
+      const p = game.player, signs = ['pointerdown', 'keydown', 'controller'], awake = () => { for (const s of signs) removeEventListener(s, awake, true); p.safe = 60; };
       p.safe = Infinity;
       for (const s of signs) addEventListener(s, awake, true);
     }
@@ -243,7 +245,7 @@ async function boot() {
     // whatever makes a page fall over does so in the first moments
     setTimeout(() => { if (!over) { t.tries = 0; book(t); } }, 20000);
   };
-  waiting = { loading, from: 0.55, done: () => { if (over) return; if (!auto && !wanted && !link) { stage?.greet(); return; } game.paused = false; link?.arrive(); ui.start(); if (link) arrived(pass!); } };
+  waiting = { loading, from: 0.55, done: () => { if (over) return; if (!auto && !wanted && !link) { stage?.greet(); return; } game.paused = false; link?.arrive(); ui.start(); listenUp(); if (link) arrived(pass!); } };
 
   // ------------------------------------------------------------ facts and surroundings
 
@@ -287,6 +289,7 @@ async function boot() {
   let before = performance.now(), frames = 0;
   const loop = (at: number) => {
     requestAnimationFrame(loop);
+    controls.sense(performance.now());
     const ms = at - before;
     // a paused picture barely changes; leave the machine some rest
     if (game.still && !game.camera && !waiting && ms < 60) return;

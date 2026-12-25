@@ -168,7 +168,7 @@ export class Link {
       case 'note': g.ui.say(m[1]); break;
       case 'whisk': if (m[6]) g.whisk([m[1], m[2], m[3]], m[4], m[5], m[6]); else p.whisk(m[1], m[2], m[3]); break;
       case 'pings': this.pings.clear(); for (let i = 0; i + 1 < m[1].length; i += 2) this.pings.set(m[1][i]!, m[1][i + 1]!); break;
-      case 'sleep': this.sleepers = [m[1], m[2]]; if (g.asleep) g.ui.say(`${m[1]} of ${m[2]} asleep. Space to get up`); break;
+      case 'sleep': this.sleepers = [m[1], m[2]]; if (g.asleep) g.ui.say(`${m[1]} of ${m[2]} asleep. Press ${g.use.names.jump} to get up`); break;
       case 'morning': g.follow(60, m[1]); g.wake(); break;
     }
   }
