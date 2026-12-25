@@ -9,7 +9,7 @@ import type { Socket, Storage, Value } from '../src/cloud/platform.ts';
 import { Register } from '../src/cloud/register.ts';
 import { start } from '../src/cloud/hills.ts';
 import { HIGH, Thing, WIDE, read, written } from '../src/cloud/view.ts';
-import { sleepers, thin } from '../src/cloud/thin.ts';
+import { sleepers, thin, without } from '../src/cloud/thin.ts';
 import { DIALECT, EDITS, Eye, Pen, SNAPSHOT, STATE, getEdits, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import type { RealmSave } from '../src/server/realm.ts';
 import { FAR, KNOCK, LAST, TALK } from '../src/voicechat/packet.ts';
@@ -390,6 +390,12 @@ describe('what a public server keeps', () => {
     expect(s.mobs.asleep.map(([k]) => k)).toEqual([free(1), house, free(2), free(4)]);
     expect(s.mobs.chunks).toEqual([free(1), house, free(2), free(4)]);
     expect(sleepers(s)).toBe(8);
+  });
+  it('forgets what people had with them, how they looked, and what the waystones know about them', () => {
+    const save = { clock: 5, people: [['fern', 1], ['ash', 2]], numbers: [['fern', 1], ['ash', 2]], looks: [['ash', [], 1]], slept: [['fern', 3]], sim: { signs: [[1, 'Hello']], stones: [[7, 'Fern Hill', 'fern', ['fern', 'ash']], [8, 'Ash End', 'ash', ['ash']], [9, 'Moss Mere', null, []]] } } as unknown as RealmSave;
+    expect(without(save, new Set(['fern']))).toEqual({ clock: 5, people: [['ash', 2]], numbers: [['ash', 2]], looks: [['ash', [], 1]], slept: [], sim: { signs: [[1, 'Hello']], stones: [[7, 'Fern Hill', null, ['ash']], [8, 'Ash End', 'ash', ['ash']], [9, 'Moss Mere', null, []]] } });
+    const { stones: _, ...sim } = save.sim; // from before there were any
+    expect(without({ ...save, sim }, new Set(['ash'])).sim.stones).toEqual([]);
   });
 });
 

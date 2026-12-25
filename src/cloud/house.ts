@@ -8,7 +8,7 @@ import { start } from './hills.ts';
 import { Keep, type Plan } from './keep.ts';
 import type { Socket, Storage } from './platform.ts';
 import { alike, digest, locked, random } from './secrets.ts';
-import { sleepers, thin } from './thin.ts';
+import { sleepers, thin, without } from './thin.ts';
 import { Wire, tube } from './wire.ts';
 
 /** Where all houses are known, see register.ts. */
@@ -225,8 +225,7 @@ export class House implements Works {
     const old = new Set(this.keep.known().slice(NAMES));
     if (!old.size) return s;
     this.keep.forget([...old]);
-    const left = <T extends [string, ...unknown[]]>(l: T[] = []) => l.filter(([n]) => !old.has(n));
-    return { ...s, people: left(s.people), numbers: left(s.numbers), looks: left(s.looks), slept: left(s.slept) };
+    return without(s, old);
   }
   /** How many pieces of land it may keep awake. */
   room(n: number) { if (this.realm) this.realm.land = n; }

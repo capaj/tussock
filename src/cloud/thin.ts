@@ -1,5 +1,6 @@
 import type { MobSave } from '../entity/mobs.ts';
 import { SPECIES } from '../entity/species.ts';
+import type { StoneSave } from '../game/waystones.ts';
 import type { RealmSave } from '../server/realm.ts';
 import { homesteadAt } from '../world/gen/structures.ts';
 import type { Terrain } from '../world/gen/terrain.ts';
@@ -27,4 +28,11 @@ export function thin(s: RealmSave, terrain: Terrain, built: (chunk: number) => b
     return false;
   });
   return { ...s, mobs: { ...s.mobs, chunks: s.mobs.chunks.filter((k) => !gone.has(k)), asleep: asleep as RealmSave['mobs']['asleep'] } };
+}
+
+/** Without what those people had with them, how they looked and what waystones know about them, by lower-case names. A waystone of theirs belongs to the next one who touches it. Their animals stay as they are. */
+export function without(s: RealmSave, gone: ReadonlySet<string>): RealmSave {
+  const left = <T extends [string, ...unknown[]]>(l: T[] = []) => l.filter(([n]) => !gone.has(n));
+  const stones = (s.sim.stones ?? []).map(([at, name, owner, known]): StoneSave[number] => [at, name, owner !== null && gone.has(owner) ? null : owner, known.filter((n) => !gone.has(n))]);
+  return { ...s, people: left(s.people), numbers: left(s.numbers), looks: left(s.looks), slept: left(s.slept), sim: { ...s.sim, stones } };
 }
