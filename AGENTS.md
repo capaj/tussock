@@ -15,7 +15,7 @@ As soon as the work on a user's request is complete, commit it and push it, befo
 
 After the commit and the push, and before you end your turn, put the public site online with `npm run deploy`. Always do this without asking: it is the user's standing instruction as well. A push alone does not put anything online.
 
-- Deploy what has been pushed and nothing else: from a clean clone of `main` outside this folder, with a `node_modules` and a `.cache` of its own. That way no unfinished work of other agents goes online, and a server that runs from this folder is not disturbed.
+- Deploy what has been pushed and nothing else: from a clean clone of `main` outside this folder, after `npm ci` in there. Do not copy or link `node_modules` from here: `wrangler` is not in it. That way no unfinished work of other agents goes online, and a server that runs from this folder is not disturbed.
 - Fetch `origin/main` right before you deploy, so that you never put an older state over a newer one.
 - Deploy only when the type check and the tests pass.
 - Afterwards, check that https://tussock.capaj.workers.dev answers and hands out the new version, and say in your reply that it is online.
