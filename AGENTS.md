@@ -10,3 +10,14 @@ As soon as the work on a user's request is complete, commit it and push it, befo
 - If the push is rejected because the remote has moved on, bring in its commits with `git pull --rebase` and push again. Never force a push.
 - If you cannot push (no remote, no access), commit all the same and say in your reply that nothing was pushed, and why.
 - A request that changed no files needs no commit.
+
+## Deploy at the end of every turn
+
+After the commit and the push, and before you end your turn, put the public site online with `npm run deploy`. Always do this without asking: it is the user's standing instruction as well. A push alone does not put anything online.
+
+- Deploy what has been pushed and nothing else: from a clean clone of `main` outside this folder, with a `node_modules` and a `.cache` of its own. That way no unfinished work of other agents goes online, and a server that runs from this folder is not disturbed.
+- Fetch `origin/main` right before you deploy, so that you never put an older state over a newer one.
+- Deploy only when the type check and the tests pass.
+- Afterwards, check that https://tussock.capaj.workers.dev answers and hands out the new version, and say in your reply that it is online.
+- If you cannot deploy, or it fails, say so in your reply, and why.
+- A turn that changed no files has nothing to deploy.
