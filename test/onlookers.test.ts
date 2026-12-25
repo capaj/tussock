@@ -6,6 +6,7 @@ import type { Mover } from '../src/game/physics.ts';
 import { noInput, type Input } from '../src/game/player.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../src/net/echo.ts';
 import { Link } from '../src/net/link.ts';
+import type { Reserve } from '../src/net/reserve.ts';
 import type { MobState, PersonState, Snapshot } from '../src/net/wire.ts';
 import * as B from '../src/world/blocks.ts';
 import { Play, Workshop } from './workshop.ts';
@@ -15,11 +16,11 @@ const Y = 11, FERN = 2;
 /** Somebody looks on while Fern rides. Whatever the server says is put straight into the ears of their computer. */
 function onlooker() {
   const g = Object.assign(new Play(10, B.TURF), { follow() {}, settled: false });
-  const link = new (Link as unknown as new (...a: unknown[]) => Link)({ readyState: 3 }, { id: 1, people: [[1, 'Moss', pack(stranger(0))], [FERN, 'Fern', pack(stranger(1))]] }, new Map()), inside = link as unknown as { game: unknown; queue: Snapshot[] };
+  const link = new (Link as unknown as new (...a: unknown[]) => Link)({ readyState: 3 }, { id: 1, people: [[1, 'Moss', pack(stranger(0))], [FERN, 'Fern', pack(stranger(1))]] }, new Map()), inside = link as unknown as { game: unknown; reserve: Reserve<Snapshot> };
   g.mobs = new EchoMobs(g, link); g.things = new EchoThings(g, link); g.rides = new EchoRides(g, link); g.tethers = new EchoTethers(g); g.flock = new EchoFlock(g);
   g.player.body.put(0.5, Y, 20.5);
   inside.game = g;
-  return { g, link, hear: (s: Partial<Snapshot>) => { inside.queue.push({ tick: g.tick, clock: 0, days: 0, people: [], mobs: [], drops: [], falling: [], shots: [], rides: [], orbs: [], tethers: [], ...s }); }, tick: () => { g.tick++; link.step(); g.rides.tick(); } };
+  return { g, link, hear: (s: Partial<Snapshot>) => { inside.reserve.put({ tick: g.tick, clock: 0, days: 0, people: [], mobs: [], drops: [], falling: [], shots: [], rides: [], orbs: [], tethers: [], ...s }); }, tick: () => { g.tick++; link.step(); g.rides.tick(); } };
 }
 /** What the server says about a creature. */
 const told = (m: Mob, o: Partial<MobState> = {}): MobState => {
@@ -46,7 +47,6 @@ describe('whoever looks on', () => {
       if (i === 110) m.rider = null;
       if (Math.abs(m.body.y - m.body.py) > 0.2) steps++;
       hear({ mobs: [told(m, { rider: m.rider ? FERN : 0 })], people: [person(p.body.x, p.body.y - m.sag, p.body.z, m.rider ? { ride: STEED + m.id } : {})] });
-      if (!i) return; // the first two are kept in reserve
       tick();
       const seen = g.mobs.list[0]!;
       for (const k of MOMENTS) shown.push(height(seen, k));
@@ -62,12 +62,12 @@ describe('whoever looks on', () => {
     rough(w); rough(g);
     m.owner = 'fern'; m.saddled = true; m.gift = [255, 128];
     m.offer(null, p);
-    let own: number[] = [], most = 0, steps = 0;
+    let most = 0, steps = 0;
     w.live(90, (i) => {
       p.steer = { forward: 1, strafe: 0, yaw: -Math.PI / 2 };
       hear({ mobs: [told(m, { rider: FERN })], people: [person(p.body.x, p.body.y - m.sag, p.body.z, { ride: STEED + m.id })] });
-      if (i) { tick(); if (i > 3) MOMENTS.forEach((k, j) => { most = Math.max(most, Math.abs(height(g.mobs.list[0]!, k) - own[j]!)); }); }
-      own = MOMENTS.map((k) => height(m, k)); // the onlooker is one report behind
+      tick();
+      if (i > 3) for (const k of MOMENTS) most = Math.max(most, Math.abs(height(g.mobs.list[0]!, k) - height(m, k)));
       if (Math.abs(m.body.y - m.body.py) > 0.2) steps++;
     });
     expect(steps).toBeGreaterThan(10);
@@ -77,14 +77,16 @@ describe('whoever looks on', () => {
     const w = new Workshop(10, B.TURF), p = w.person(0.5, Y, 0.5), m = w.mobs.add('pegasus', 0.5, Y, 0.5), { g, hear, tick } = onlooker(), wide: number[] = [], tilt: number[] = [];
     m.owner = 'fern'; m.saddled = true;
     expect(m.offer(null, p)).toBe(true);
-    let own = [0, 0], off = 0;
+    let off = 0;
     w.live(330, (i) => {
       const up = i < 20 ? 0 : i < 110 ? 0.6 : -0.5;
       p.steer = { forward: 1, strafe: 0, yaw: -Math.PI / 2, ...(i > 20 && i < 30 ? { leap: 1 } : {}) };
       p.gaze = [Math.cos(up), Math.sin(up), 0];
       hear({ mobs: [told(m, { rider: FERN })], people: [person(p.body.x, p.body.y, p.body.z, { ride: STEED + m.id, grounded: m.body.onGround })] });
-      if (i) { tick(); const { wings, tilt: t } = g.mobs.list[0]!; wide.push(wings!.open); tilt.push(t); if (i > 3) off = Math.max(off, Math.abs(wings!.open - own[0]!), Math.abs(t - own[1]!)); }
-      own = [m.wings!.open, m.tilt]; // the onlooker is one report behind
+      tick();
+      const { wings, tilt: t } = g.mobs.list[0]!;
+      wide.push(wings!.open); tilt.push(t);
+      if (i > 3) off = Math.max(off, Math.abs(wings!.open - m.wings!.open), Math.abs(t - m.tilt));
     });
     expect(off).toBeLessThan(1e-3);
     expect([wide[15]! < 0.02, wide[90]! > 0.95, wide.at(-1)! < 0.05]).toEqual([true, true, true]);

@@ -372,6 +372,8 @@ The server prints its addresses. The others open one of them, such as `http://19
 
 With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions.
 
+What others do shows about a tenth of a second later in the local network. Over the internet, the time the line takes comes on top. On a poor line everything runs a little further behind instead of stopping all the time; the page works out by itself how much that takes.
+
 ## Speed
 
 Measured with `tools/bench.mjs` in fourteen demanding places (meadow, forest, lake at dusk, a herd close up, settlers at home, the creatures of the night, a shoal of fish, the dragon, fast flight and so on):
@@ -408,7 +410,7 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Distance:** simplified terrain continues beyond the detailed chunks, up to 2.2 km on Ultra.
 - **Sound and music** are calculated when the game starts. There are no recordings.
 
-The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`).
+The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`). Where the server's reports arrive evenly they are used as they come, elsewhere the page keeps some in reserve, as few as will do (`src/net/reserve.ts`).
 
 ### The public servers
 

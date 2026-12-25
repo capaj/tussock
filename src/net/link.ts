@@ -13,6 +13,7 @@ import * as B from '../world/blocks.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from './echo.ts';
 import { built, lineTo, me } from './join.ts';
 import { Peers, type Peer } from './peers.ts';
+import { Reserve } from './reserve.ts';
 import { AUDIO, DIALECT, EDITS, Eye, FLOCK, FX, Pen, SNAPSHOT, STATE, getEdits, getFlock, getSnapshot, howOf, putPerson, type FromClient, type FromServer, type PersonState, type Shift, type Snapshot, type Welcome } from './wire.ts';
 
 /** Why somebody did not get in: nobody answered, the page is not the right version, or the server would not have them. */
@@ -36,8 +37,7 @@ export class Link {
   private game: Game | null = null;
   /** Messages that came in while the world was still being set up. */
   private early: FromServer[] = [];
-  private readonly queue: Snapshot[] = [];
-  private flowing = false;
+  private readonly reserve = new Reserve<Snapshot>();
   private seq = 0;
   /** Own changes the server has not answered yet: place -> number of the change. */
   private readonly mine = new Map<number, number>();
@@ -126,8 +126,7 @@ export class Link {
     const e = new Eye(data), what = e.u8();
     if (what === FLOCK && this.game) { (this.game.flock as EchoFlock).hear(getFlock(e)); return; }
     if (what !== SNAPSHOT) return;
-    this.queue.push(getSnapshot(e));
-    if (this.queue.length > 6) this.queue.splice(0, this.queue.length - 2);
+    this.reserve.put(getSnapshot(e));
   }
 
   private handle(m: FromServer) {
@@ -176,12 +175,9 @@ export class Link {
 
   // ------------------------------------------------------------ twenty times a second
 
-  step() {
-    const g = this.game!;
-    // a report or two in reserve hide the unevenness of a network
-    if (!this.flowing && this.queue.length >= 2) this.flowing = true;
-    if (this.queue.length > 3) this.queue.shift();
-    const s = this.flowing ? this.queue.shift() : undefined;
+  /** Before anything happens in a tick. `held`: the last picture took so long that more may have come than this page has heard. */
+  step(held = false) {
+    const g = this.game!, s = this.reserve.take(held);
     if (s) {
       g.follow(s.clock, s.days);
       this.peers.follow(s.people, this.id);
@@ -191,12 +187,15 @@ export class Link {
       (g.rides as EchoRides).hear(s.rides, who);
       (g.tethers as EchoTethers).follow(s.tethers, who);
       (g.flock as EchoFlock).follow(s.tick);
-    } else { // too late: waits until there is something in reserve again
-      this.flowing = false;
+    } else { // too late
       this.peers.rest(); (g.mobs as EchoMobs).rest(); (g.things as EchoThings).rest();
     }
     g.mobs.tick();
     g.things.tick();
+  }
+  /** Reports what the player has done in this tick, as soon as it is over: each moment that waits here makes them later on everybody else's screen. */
+  tell() {
+    const g = this.game!;
     this.sync();
     if (this.ws.readyState === WebSocket.OPEN) { this.pen.at = 0; this.pen.u8(STATE); putPerson(this.pen, this.state()); this.ws.send(this.pen.done()); }
     if (this.owing || g.tick % 5 === 0) this.keep();

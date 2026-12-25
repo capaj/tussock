@@ -272,11 +272,12 @@ export class Game extends Stage {
 
   // ------------------------------------------------------------ time
 
-  private advance() {
+  /** `held`: the last picture took longer than two ticks. */
+  private advance(held: boolean) {
     this.tick++;
     const p = this.player, { link } = this;
     this.darken();
-    link?.step();
+    link?.step(held);
     if (this.unsettled) return;
     if (this.trip) this.travel(this.trip);
     if (this.arriving && this.world.loaded(Math.floor(p.body.x), Math.floor(p.body.z))) this.arrive();
@@ -316,7 +317,7 @@ export class Game extends Stage {
   frame(dt: number, now: number) {
     if (!this.still) {
       this.acc += Math.min(dt, 0.25) * 20;
-      for (let n = 0; this.acc >= 1 && n < 5; n++) { this.acc -= 1; this.advance(); }
+      for (let n = 0; this.acc >= 1 && n < 5; n++) { this.acc -= 1; this.advance(dt > 0.11); this.link?.tell(); }
       if (this.acc >= 1) this.acc = 0;
     } else if (this.camera && !this.link) { // behind the title nothing happens, but birds sing in the morning
       const { clock } = this;

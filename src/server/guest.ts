@@ -16,7 +16,7 @@ export interface Line { send(data: string | Uint8Array): void; close(reason: str
   /** How many ms the way there and back takes, -1 = not known yet. */ readonly ping: number;
   /** Does somebody still answer at the other end? */ probe(): Promise<boolean>; /** Which browser it is. */ readonly me: string }
 
-/** How many reports of somebody may wait for their turn, and for how many ticks one of them has to be left over all the time until it is dropped. */
+/** How many reports of somebody may wait for their turn, and for how many ticks one of them has to be left over all the time until it is dropped. With two or three of them that goes faster. */
 const WAITING = 3, SPARE = 100;
 
 /** Somebody who joined. Their own computer moves the body and keeps the belongings; this is what the world sees of them. */
@@ -54,7 +54,7 @@ export class Guest implements Person {
   private readonly ahead: PersonState[] = [];
   /** Has one counted since the last tick? */
   private counted = false;
-  /** For how many ticks there has always been one left over. */
+  /** How much was left over in all the ticks since there was nothing. */
   private spare = 0;
   /** When they last went to see somebody, and where that takes them, until their computer reports them there. */
   went = -1e9;
@@ -110,7 +110,7 @@ export class Guest implements Person {
     while (ahead.length > 2 && at && at.x === ahead[0]!.x && at.y === ahead[0]!.y && at.z === ahead[0]!.z) ahead.shift(); // nobody sees somebody catch up who stands still
     if (!this.counted && ahead.length) this.count(ahead.shift()!);
     this.counted = false;
-    this.spare = ahead.length ? this.spare + 1 : 0;
+    this.spare = ahead.length ? this.spare + ahead.length ** 2 : 0;
     if (this.spare > SPARE) { ahead.shift(); this.spare = 0; } // the network is better than it was: no need to be behind any longer
   }
   /** Something depends on where they are by now, so nothing waits any longer. */
