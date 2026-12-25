@@ -108,7 +108,7 @@ export class EchoThings extends Things {
     if (s.kind !== 'arrow') this.link.send(['lob', at, v, s.item ?? s.kind, s.back?.wear ?? 0, s.back?.lore ?? '']); else this.link.send(['shoot', at, v, s.damage, s.keep, s.fire ?? 0, s.push ?? 0.4]);
   }
   override loft(x: number, y: number, z: number, fire: string) { this.link.send(['rocket', [x, y, z], fire]); }
-  override bat(a: Shot): boolean { if (a.kind !== 'fireball' && a.kind !== 'orb') return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0]); return true; }
+  override bat(a: Shot): boolean { if (a.kind !== 'fireball' && a.kind !== 'orb') return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0, 0]); return true; }
   override fall() {}
   override prime() {}
   /** Only the player's own body is pushed here; everything else is reported. */
@@ -142,7 +142,7 @@ export class EchoThings extends Things {
       const n = d.s.n - me.inv.wouldLeave(d.s);
       if (n > 0 && again(d.id)) this.link.send(['take', d.id, n]);
     }
-    for (const a of this.shots) if (a.stuck && a.keep && within(a, me) && !me.inv.wouldLeave(picked(a)) && again(a.id)) this.link.send(['pluck', a.id]);
+    for (const a of this.shots) if ((a.stuck || a.home) && a.keep && within(a, me) && !me.inv.wouldLeave(picked(a)) && again(a.id)) this.link.send(['pluck', a.id]);
     if (g.tick % 200 === 0) for (const [id, at] of this.asked) if (at < g.tick - 100) this.asked.delete(id);
   }
 }
@@ -176,7 +176,7 @@ export class EchoRides extends Rides {
     if (r && who === this.link.player) { if (r instanceof Steed) this.herd.dismount(r.mob); else this.left = { id: r.id, until: this.game.tick + 30 }; this.link.send(['alight']); }
     super.alight(who);
   }
-  override strike(r: Ride, amount: number) { r.shake = 1; this.link.send(['hit', 'ride', r.id, clamp(amount, 0, 59), 0, 0, 0]); }
+  override strike(r: Ride, amount: number) { r.shake = 1; this.link.send(['hit', 'ride', r.id, clamp(amount, 0, 59), 0, 0, 0, 0]); }
   override stoke(r: Ride) { this.link.send(['stoke', r.id]); }
 
   private get herd() { return this.game.mobs as EchoMobs; }

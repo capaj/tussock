@@ -254,11 +254,14 @@ def ore(kind, seed):
     facet = np.stack([np.cos(fac * 40) * 0.5, np.sin(fac * 40) * 0.5, np.ones_like(fac)], -1); facet /= np.linalg.norm(facet, axis=-1, keepdims=True)
     P = dict(coal=((0.055, 0.055, 0.07), (0.15, 0.15, 0.17), 0.26), copper=((0.78, 0.40, 0.20), (0.22, 0.52, 0.43), 0.34),
              iron=((0.70, 0.52, 0.42), (0.42, 0.22, 0.14), 0.40), aurorite=((0.66, 0.95, 0.98), (0.30, 0.76, 0.94), 0.10),
-             thrum=((0.74, 0.22, 0.86), (0.42, 0.12, 0.70), 0.20))[kind]
+             thrum=((0.74, 0.22, 0.86), (0.42, 0.12, 0.70), 0.20), lapis=((0.07, 0.15, 0.62), (0.13, 0.28, 0.82), 0.34))[kind]
     t = noise(S, 9, seed + 31, 4); fine = noise(S, 70, seed + 40, 3)
     if kind == 'aurorite':  # clear grains: colour drifts along the vein, light gathers on one side of each
         side = np.clip(0.5 + 1.1 * (gx * np.cos(fac * 40) + gy * np.sin(fac * 40)), 0, 1); cc = mix(solid(P[0]), solid(P[1]), smooth(0.34, 0.66, t * 0.9 + fac * 0.10)[..., None]) * (0.10 + 0.95 * side ** 1.6 + 0.35 * (fine - 0.5))[..., None]
     else: cc = mix(solid(P[0]), solid(P[1]), smooth(0.44, 0.60, t * 0.8 + fac * 0.22)[..., None]) * (0.5 + 0.75 * fac + 0.5 * (fine - 0.5))[..., None]
+    if kind == 'lapis':  # specks of fool's gold and veins of white, as in the real stone
+        gold = smooth(0.70, 0.76, noise(S, 46, seed + 50, 2)) * smooth(0.45, 0.6, noise(S, 7, seed + 51, 3)); white = smooth(0.020, 0.004, np.abs(noise(S, 6, seed + 52, 4) - 0.5)) * 0.45
+        cc = mix(mix(cc, solid((0.62, 0.70, 0.86)), white[..., None]), solid((0.86, 0.66, 0.26)), gold[..., None])
     halo = np.clip(blur(k, 12) * 1.6, 0, 1); stain = mix(np.ones(3), srgb2lin(col(*P[1])) / max(srgb2lin(col(*P[1])).max(), 1e-3), 0.35)
     m['c'] = m['c'] * mix(np.ones(3), stain, halo[..., None]) * (1 - 0.35 * halo[..., None]); m['c'] = mix(m['c'], np.clip(cc, 0, 1), k[..., None])
     m['h'] = np.clip(mix(m['h'] * 0.65, 0.70 + 0.30 * fac, k), 0, 1); m['r'] = mix(m['r'], np.full((S, S), P[2]), k)
@@ -582,6 +585,7 @@ MATERIALS = [
     ('aurorite_ore', lambda: ore('aurorite', 404), 1, dict(p=0.03)),
     ('thrum_ore', lambda: ore('thrum', 505), 1, dict(p=0.04)),
     ('thrum', thrum, 1, dict(p=0.03)),
+    ('lapis_ore', lambda: ore('lapis', 606), 1, dict(p=0.04)),
     ('leaves_oak', lambda: leaf_pile(1, 5200, 62, 0.52, OAK), 1, dict(p=0.10)),
     ('leaves_birch', lambda: leaf_pile(2, 6200, 48, 0.66, BIRCH), 1, dict(p=0.10)),
     ('leaves_pine', lambda: leaf_pile(3, 15000, 66, 0.055, PINE, 'needle', clusters=460, rough=0.55), 1, dict(p=0.10)),

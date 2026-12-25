@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['18', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['19', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -49,7 +49,7 @@ export type FromClient =
   | ['salute', /** Where the rocket has burnt out that pulled them along, and how fast they were. */ at: Triple, v: Triple, fire: string]
   | ['hatch', /** An egg or a bucket. */ key: string, at: Triple, /** One more than the number of its colour, 0 = any. */ coat: number, young: boolean]
   | ['shed', at: Triple, n: number]
-  | ['hit', who: 'mob' | 'person' | 'ride' | 'shot', id: number, amount: number, push: number, fire: number, spoils: number]
+  | ['hit', who: 'mob' | 'person' | 'ride' | 'shot', id: number, amount: number, push: number, fire: number, spoils: number, /** Ticks for which it can hardly move. */ slow: number]
   | ['offer', id: number, /** '' for an empty hand. */ key: string, /** What they mean to do with it. */ what: Deed]
   | ['trade', /** With whom. */ id: number, /** Which of their offers, and how many times. */ i: number, n: number]
   | ['hitch', to: 'mob' | 'ride' | 'post', /** Number of the animal or boat, or where the post stands. */ x: number, y: number, z: number, key: string, /** A rope of theirs went into it. */ paid: boolean]
@@ -103,7 +103,7 @@ export type FromServer =
   | ['morning', days: number];
 
 /** Effects and sounds that travel, with the place of x among their arguments. */
-export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0 };
+export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0, sweep: 0 };
 export const AUDIO: Record<string, number> = { play: 1, step: 1, hoof: 1, dig: 1, shatter: 1, place: 1, voice: 2 };
 
 // ------------------------------------------------------------------ numbers in bytes
@@ -159,15 +159,15 @@ export class Eye {
 export interface PersonState {
   id: number; x: number; y: number; z: number; vy: number; yaw: number; pitch: number; walked: number; pace: number; eye: number;
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
-  sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are runes on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
+  sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are enchantments on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
   /** The left arm swings; the left hand eats, draws the bow or holds up the shield. */ swingsLeft: boolean; usesLeft: boolean; /** It strokes a dog or a cat. */ pets: boolean; /** On a chair, or whatever else is made for that. */ sits: boolean;
-  /** In the air on open wings, and pulled along by a rocket there. On their belly in a gap. */ gliding: boolean; boosting: boolean; prone: boolean;
+  /** In the air on open wings, and pulled along by a rocket there. On their belly in a gap. */ gliding: boolean; boosting: boolean; prone: boolean; /** A harpoon with Riptide drags them along. */ surging: boolean;
   /** The boat or cart they sit in as far as their computer knows, 0 = none; where that points, and what they want from it. */
   ride: number; turn: number; push: number; side: number;
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone'] as const;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging'] as const;
 export const PERSON = 58;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);
@@ -228,7 +228,7 @@ export function getMob(e: Eye): MobState {
   return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye, seed, gone, coat: hue & 15, collar: hue >> 4, rider, owner, life, gift, aim, held, ...on };
 }
 
-export interface DropState { id: number; x: number; y: number; z: number; key: string; n: number; wear: number; age: number; seed: number; ready: boolean; /** 1 when there are runes on it, 2 when it only has a name of its own. */ lore: number; /** Who is pocketing it, 0 = nobody. */ by: number }
+export interface DropState { id: number; x: number; y: number; z: number; key: string; n: number; wear: number; age: number; seed: number; ready: boolean; /** 1 when there are enchantments on it, 2 when it only has a name of its own. */ lore: number; /** Who is pocketing it, 0 = nobody. */ by: number }
 export const DROP = 26;
 export function putDrop(p: Pen, s: DropState) { p.need(DROP); p.u32(s.id); p.place(s.x, s.y, s.z); p.item(s.key); p.u8(s.n); p.u16(s.wear); p.u16(s.age); p.u8(Math.floor(s.seed * 255)); p.u8((s.ready ? 1 : 0) | (s.lore << 1)); p.u8(s.by); }
 export function getDrop(e: Eye): DropState { const id = e.u32(), [x, y, z] = e.place(), key = e.item() ?? 'dirt', n = e.u8(), wear = e.u16(), age = e.u16(), seed = e.u8() / 255, f = e.u8(); return { id, x, y, z, key, n, wear, age, seed, ready: (f & 1) !== 0, lore: f >> 1, by: e.u8() }; }
@@ -243,10 +243,10 @@ export const FALL = 18;
 export function putFall(p: Pen, s: FallState) { p.need(FALL); p.u32(s.id); p.place(s.x, s.y, s.z); p.u16(s.v); }
 export function getFall(e: Eye): FallState { const id = e.u32(), [x, y, z] = e.place(); return { id, x, y, z, v: e.u16() }; }
 
-export interface ShotState { id: number; kind: Missile; item?: string; fire?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; seed: number; stuck: boolean; keep: boolean }
+export interface ShotState { id: number; kind: Missile; item?: string; fire?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; seed: number; stuck: boolean; keep: boolean; /** On its way back to whoever threw it, and it has enchantments on it. */ home?: boolean; gleam?: boolean }
 export const SHOT = 29;
-export function putShot(p: Pen, s: ShotState) { p.need(SHOT); p.u32(s.id); p.u8(MISSILES.indexOf(s.kind)); p.u8((s.stuck ? 2 : 0) | (s.keep ? 4 : 0) | (s.fire ? 8 : 0)); p.place(s.x, s.y, s.z); p.i16(s.vx * 4096); p.i16(s.vy * 4096); p.i16(s.vz * 4096); p.u16(Math.min(65535, s.age)); p.u8(Math.floor(s.seed * 255)); p.item(s.item ?? null); }
-export function getShot(e: Eye): ShotState { const id = e.u32(), kind = MISSILES[e.u8()] ?? 'stone', f = e.u8(), [x, y, z] = e.place(); const s: ShotState = { id, kind, stuck: (f & 2) !== 0, keep: (f & 4) !== 0, x, y, z, vx: e.i16() / 4096, vy: e.i16() / 4096, vz: e.i16() / 4096, age: e.u16(), seed: e.u8() / 255 }, item = e.item(); if (item) s.item = item; if (f & 8) s.fire = 1; return s; }
+export function putShot(p: Pen, s: ShotState) { p.need(SHOT); p.u32(s.id); p.u8(MISSILES.indexOf(s.kind)); p.u8((s.stuck ? 2 : 0) | (s.keep ? 4 : 0) | (s.fire ? 8 : 0) | (s.home ? 16 : 0) | (s.gleam ? 32 : 0)); p.place(s.x, s.y, s.z); p.i16(s.vx * 4096); p.i16(s.vy * 4096); p.i16(s.vz * 4096); p.u16(Math.min(65535, s.age)); p.u8(Math.floor(s.seed * 255)); p.item(s.item ?? null); }
+export function getShot(e: Eye): ShotState { const id = e.u32(), kind = MISSILES[e.u8()] ?? 'stone', f = e.u8(), [x, y, z] = e.place(); const s: ShotState = { id, kind, stuck: (f & 2) !== 0, keep: (f & 4) !== 0, x, y, z, vx: e.i16() / 4096, vy: e.i16() / 4096, vz: e.i16() / 4096, age: e.u16(), seed: e.u8() / 255 }, item = e.item(); if (item) s.item = item; if (f & 8) s.fire = 1; if (f & 16) s.home = true; if (f & 32) s.gleam = true; return s; }
 
 export interface RideState { id: number; kind: RideKind; x: number; y: number; z: number; yaw: number; pitch: number; shake: number; lit: boolean; /** Who sits where, 0 = nobody. */ riders: [number, number]; row: [number, number] }
 export const RIDE = 27;

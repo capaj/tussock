@@ -184,7 +184,7 @@ const VEINS: [block: number, tries: number, size: number, lo: number, hi: number
   [B.THRUM_ORE, 16, 8, 4, 30], // last, so that worlds already begun keep every vein they had
 ];
 /** What was added later, and is put in when everything else stands, so that worlds already begun lose nothing and only have more of it. */
-const MORE: typeof VEINS = [[B.IRON_ORE, 34, 9, 5, 64], [B.AURORITE_ORE, 16, 6, 4, 18], [B.AURORITE_ORE, 8, 5, 14, 36], [B.IRON_ORE, 68, 9, 5, 72]];
+const MORE: typeof VEINS = [[B.IRON_ORE, 34, 9, 5, 64], [B.AURORITE_ORE, 16, 6, 4, 18], [B.AURORITE_ORE, 8, 5, 14, 36], [B.IRON_ORE, 68, 9, 5, 72], [B.LAPIS_ORE, 6, 8, 16, 44], [B.LAPIS_ORE, 12, 7, 4, 64]];
 const rocky = (id: number) => id === B.STONE || id === B.SLATE || id === B.REDROCK;
 
 function veins(r: Rng, list: typeof VEINS, put: (at: number, ore: number) => void) {

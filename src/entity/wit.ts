@@ -298,7 +298,7 @@ export abstract class Rover extends Wit {
 
   /** One tick on the way to a place at so many metres a second, around whatever stands there. Returns how far it is. */
   protected steer(x: number, y: number, z: number, speed: number, face = true): number {
-    const { m, g } = this, b = m.body, r = g.rng, half = b.h / 2, mid = b.y + half, far = Math.hypot(x - b.x, y - mid, z - b.z), fast = (speed / 20) * (1 + 0.2 * m.has('swift')) * (m.has('slow') ? 0.6 : 1);
+    const { m, g } = this, b = m.body, r = g.rng, half = b.h / 2, mid = b.y + half, far = Math.hypot(x - b.x, y - mid, z - b.z), fast = (speed / 20) * m.haste;
     // no closer than a second ago? Then around it
     if (far < this.best - 0.25 || far > this.best + 6) { this.best = far; this.stuck = 0; this.left = 0; }
     else if (++this.left > 24) {

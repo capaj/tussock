@@ -86,7 +86,7 @@ void main() {
   if (vGlow == 9) ao *= tufted(l * 4.0 + half2 * 4.0, nt);
   vec3 n = normalize(vN * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + vT * nt.x + vB * nt.y);
   alb = mix(alb, vec3(1.0), max(vMisc.x, 0.0)); vec3 glow = vec3(0.0);
-  if (vMisc.x < 0.0) { // runes: a slow violet light wanders over it
+  if (vMisc.x < 0.0) { // enchanted: a slow violet light wanders over it
     float t = uTime * 0.55, s = dot(c, vec3(2.1, 1.7, -1.4)) + vnoise(c.xy * 5.0 + c.z * 3.0 + t * 0.4) * 1.1, w = pow(0.5 + 0.5 * sin(s * 3.2 - t * 3.0), 6.0) + 0.55 * pow(0.5 + 0.5 * sin(s * 2.1 + t * 2.1 + 1.7), 9.0);
     glow = mix(vec3(0.20, 0.07, 0.95), vec3(0.62, 0.20, 1.10), 0.5 + 0.5 * sin(s * 2.0 + t)) * (0.05 + w * 0.42) * -vMisc.x;
   }

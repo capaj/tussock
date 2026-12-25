@@ -208,7 +208,7 @@ export class Link {
     return {
       id: this.id, x: b.x, y: b.y - (steed?.sag ?? 0), z: b.z, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked: p.walked % 65536, pace: p.pace, eye: p.eye,
       swing: u.swing, draw: u.guarding ? 1 : u.drawing ? Math.min(1, u.drawing / 20) : -1, eat: u.eating ? u.eating / 32 : -1, health: p.health, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, gear: p.inv.armor.map((s) => s?.key ?? null),
-      sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0, gliding: p.gliding, boosting: p.gliding && p.boosts.length > 0, prone: !p.gliding && b.h === LYING,
+      sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0, gliding: p.gliding, boosting: p.gliding && p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0,
       ride: p.ride?.id ?? 0, turn: p.ride?.yaw ?? 0, push: p.steer?.forward ?? 0, side: p.steer?.strafe ?? 0,
       raft: p.raft?.m.id ?? 0, rx: p.raft ? b.x - p.raft.x : 0, rz: p.raft ? b.z - p.raft.z : 0,
     };
@@ -229,9 +229,9 @@ export class Link {
   /** A block was changed here; the server has to follow. */
   changed(x: number, y: number, z: number, v: number, before: number) { this.mine.set(pos(x, y, z), ++this.seq); this.send(['set', this.seq, x, y, z, v, before]); }
   broke(x: number, y: number, z: number, id: number, o: Breaking) { this.mine.set(pos(x, y, z), ++this.seq); this.send(['break', this.seq, x, y, z, id, howOf(o)]); }
-  hit(who: Mob | Peer, amount: number, push: number, { fire = 0, spoils = 0 }: Extra) {
+  hit(who: Mob | Peer, amount: number, push: number, { fire = 0, spoils = 0, slow = 0 }: Extra) {
     const mob = 'kind' in who;
-    this.send(['hit', mob ? 'mob' : 'person', who.id, amount, push, fire, spoils]);
+    this.send(['hit', mob ? 'mob' : 'person', who.id, amount, push, fire, spoils, slow]);
   }
   offer(m: Mob, key: string, what: Deed) { this.send(['offer', m.id, key, what]); }
   /** Has paid for one of their offers and taken what it brings. Whatever they do not agree to comes back. */

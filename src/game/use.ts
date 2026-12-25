@@ -1,5 +1,5 @@
-import { clamp } from '../core/math.ts';
-import { Mob, type Deed } from '../entity/mobs.ts';
+import { TAU, clamp } from '../core/math.ts';
+import { Mob, type Deed, type MobKey } from '../entity/mobs.ts';
 import { Ride, Steed, isRide } from '../entity/rides.ts';
 import { Post } from '../entity/tethers.ts';
 import type { Limb } from '../entity/wit.ts';
@@ -18,7 +18,7 @@ import { Cast } from './cast.ts';
 import { otherHalf } from './furnish.ts';
 import { Housework } from './housework.ts';
 import { FACING, SIDE_OF, heading } from './places.ts';
-import { rune } from './runes.ts';
+import { crippled, edge, rune, sweeps, swept } from './runes.ts';
 import { isRail, layRail } from './rails.ts';
 import { hold } from './sim.ts';
 
@@ -44,6 +44,13 @@ const CALL = 6, HAND = 3.6, COME = 100;
 const THROWS: Record<string, readonly [speed: number, wait: number]> = { flicker_pearl: [1.5, 20], gust: [1.5, 10], snowball: [1.5, 4], harpoon: [2.5, 12] };
 /** Ticks until somebody has the breath to blow a horn again. */
 const BREATH = 140;
+/** A wide blow, and a harpoon that drags somebody along, spare whoever belongs to somebody or carries them, and those that are on everybody's side. */
+const FRIENDS = new Set<MobKey>(['settler', 'pedlar', 'iron_golem', 'snowman', 'porter', 'pixie']);
+const spared = (q: Mob | Peer) => q instanceof Mob && (q.owner !== null || !!q.rider || FRIENDS.has(q.kind));
+/** How far a wide blow reaches from whoever strikes it, how far it goes to the sides of the one it is meant for, and above and below them. */
+const SWEEP = 3, ASIDE = 1, ABOVE = 0.25;
+/** What it does to run into somebody behind a harpoon. */
+const RAM = 8;
 
 /** What the player's hands do: digging, building, fighting, eating, shooting. */
 export class Use {
@@ -229,6 +236,7 @@ export class Use {
     this.inLeft = other;
     const idle = p.dead || g.travelling;
     this.cast.tick((key === 'rod' || other === 'rod') && !idle);
+    if (p.surging && !idle) this.ram();
     if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.eating = this.drawing = this.guarding = this.petting = 0; this.asked = null; return; }
     this.aim();
     if (this.petting) this.stroke();
@@ -307,15 +315,45 @@ export class Use {
     this.wave();
     this.rest = 0;
     this.fray = FRAY;
-    const by = p.inv.held, keen = rune(by, 'keen'), scorch = rune(by, 'scorch'), force = Math.max(0.5, (sturdy(tool) ? tool!.damage : 1) + 3 * p.has('might') - 4 * p.has('weak'));
-    const dealt = force * (0.2 + s * s * 0.8) * (fierce ? 1.5 : 1) + (keen ? (0.5 + 0.5 * keen) * s : 0);
-    if (!g.strike(m, dealt, (rush ? 0.8 : 0.4) + 0.4 * rune(by, 'shove'), { fire: 80 * scorch, spoils: rune(by, 'spoils') })) return;
+    const by = p.inv.held, force = Math.max(0.5, (sturdy(tool) ? tool!.damage : 1) + 3 * p.has('might') - 4 * p.has('weak')) * (0.2 + s * s * 0.8);
+    const wide = s > 0.9 && !fierce && !rush && b.onGround && !p.flying && !p.ride && sweeps(by);
+    if (!this.blow(m, force * (fierce ? 1.5 : 1), (rush ? 0.8 : 0.4) + 0.4 * rune(by, 'shove'), s)) return;
     p.tire(0.1);
     g.audio.play(fierce || rush ? 'smack' : 'hit', m.body.x, m.body.y + m.body.h * 0.6, m.body.z, 0.5 + 0.5 * s);
     if (fierce) g.fx.sparkle(m.body.x, m.body.y + m.body.h * 0.7, m.body.z, 10, [1.4, 0.9, 0.4]);
-    if (keen && s > 0.9) g.fx.sparkle(m.body.x, m.body.y + m.body.h * 0.6, m.body.z, 6, [0.5, 0.25, 1.9]);
+    if (s > 0.9 && edge(by, m instanceof Mob ? m.spec : null)) g.fx.sparkle(m.body.x, m.body.y + m.body.h * 0.6, m.body.z, 6, [0.5, 0.25, 1.9]);
+    if (wide) this.sweep(m, force, s);
     if (rush) { b.vx *= 0.6; b.vz *= 0.6; p.sprinting = false; }
     if (tool && sturdy(tool) && !p.creative) this.wear(tool.kind === 'blade' ? 1 : 2);
+  }
+  /** Whoever is struck feels what is in the hand and everything that is written on it. `s`: how far the arm had recovered from the last blow. */
+  private blow(m: Mob | Peer, force: number, push: number, s: number): boolean {
+    const g = this.game, by = g.player.inv.held, spec = m instanceof Mob ? m.spec : null;
+    return g.strike(m, force + edge(by, spec) * s, push, { fire: 80 * rune(by, 'scorch'), spoils: rune(by, 'spoils'), slow: crippled(by, spec, g.rng) });
+  }
+  /** Everybody the player may strike. */
+  private foes(): (Mob | Peer)[] { return [...this.game.mobs.list, ...this.game.rivals()].filter((q) => !q.dead && !spared(q)); }
+  /** A blade that had all the time it needed cuts a wide arc on firm ground, and those close to the enemy get their share. */
+  private sweep(m: Mob | Peer, force: number, s: number) {
+    const g = this.game, p = g.player, b = p.body, t = m.body, hurt = swept(p.inv.held, force) * s;
+    for (const q of this.foes()) {
+      const c = q.body, r = (t.w + c.w) / 2 + ASIDE;
+      if (q === m || Math.abs(c.x - t.x) > r || Math.abs(c.z - t.z) > r || c.y > t.y + t.h + ABOVE || c.y + c.h < t.y - ABOVE || Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z) > SWEEP) continue;
+      this.blow(q, hurt, 0.4, s);
+    }
+    g.fx.sweep(b.x - Math.sin(p.yaw), b.y + b.h * 0.5, b.z - Math.cos(p.yaw), p.yaw % TAU);
+    g.audio.play('sweep', b.x, p.eyeY - 0.4, b.z, 0.8);
+  }
+  /** Whoever is in the way of somebody behind a harpoon is run through, and that is the end of the ride. */
+  private ram() {
+    const g = this.game, p = g.player, b = p.body, r = b.w / 2;
+    const m = this.foes().find(({ body: c }) => { const w = c.w / 2 + r; return c.x > Math.min(b.px, b.x) - w && c.x < Math.max(b.px, b.x) + w && c.z > Math.min(b.pz, b.z) - w && c.z < Math.max(b.pz, b.z) + w && c.y < Math.max(b.py, b.y) + b.h && c.y + c.h > Math.min(b.py, b.y); });
+    if (!m) return;
+    p.surging = 0;
+    b.vx *= -0.2; b.vy *= -0.2; b.vz *= -0.2;
+    if (!this.blow(m, RAM, 0.4, 1)) return;
+    g.audio.play('smack', m.body.x, m.body.y + m.body.h * 0.6, m.body.z, 1);
+    this.wear(1);
   }
   wear(n: number) {
     const g = this.game, p = g.player, held = p.inv.held;
@@ -572,12 +610,24 @@ export class Use {
   /** Throws a flask, a pearl or whatever else is made for it. */
   private lob(s: Stack) {
     if (this.heave) return;
-    const g = this.game, p = g.player, d = this.way(), r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + 1;
+    const g = this.game, p = g.player, d = this.way(), r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge');
     this.heave = wait;
+    if (uses && !p.creative && (s.wear ?? 0) + 1 >= uses) { g.ui.say(`Your ${item(s.key).name.toLowerCase()} is too worn to be thrown`); return; }
+    if (surge) { this.surge(surge, d); return; }
     this.wave();
-    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative && !(uses && worn >= uses)), x: p.body.x + d[0] * 0.3, y: p.eyeY - 0.1, z: p.body.z + d[2] * 0.3, vx: d[0] * v + p.body.vx + r.range(-j, j), vy: d[1] * v + up + r.range(-j, j), vz: d[2] * v + p.body.vz + r.range(-j, j), by: p });
+    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: p.body.x + d[0] * 0.3, y: p.eyeY - 0.1, z: p.body.z + d[2] * 0.3, vx: d[0] * v + p.body.vx + r.range(-j, j), vy: d[1] * v + up + r.range(-j, j), vz: d[2] * v + p.body.vz + r.range(-j, j), by: p });
     g.audio.play('throw', p.body.x, p.eyeY, p.body.z, LOBS[s.key]?.keep ? 0.9 : 0.6);
     if (!p.creative) p.inv.spend();
+  }
+  /** Riptide: the harpoon stays in the hand, and takes whoever holds it along. */
+  private surge(level: number, d: readonly [number, number, number]) {
+    const g = this.game, p = g.player, b = p.body;
+    if (p.ride || b.wet <= 0) { g.ui.say('With Riptide on it, it pulls you along, but only while you are in water'); return; }
+    this.wave();
+    p.surge(level, d);
+    g.audio.play('surge', b.x, b.y + 0.5, b.z, 1);
+    g.fx.splash(b.x, b.y + Math.min(1.2, b.wet), b.z, 1);
+    this.wear(1);
   }
   /** Lets whoever is in an egg or a bucket out, on the ground or into the water. */
   private release(s: Stack): boolean {

@@ -1,5 +1,5 @@
 import type { Flier } from '../src/entity/flock.ts';
-import type { Mob } from '../src/entity/mobs.ts';
+import type { Extra, Mob } from '../src/entity/mobs.ts';
 import type { Ride } from '../src/entity/rides.ts';
 import type { Post } from '../src/entity/tethers.ts';
 import type { Cell } from '../src/game/furnish.ts';
@@ -159,7 +159,7 @@ export class Play extends Workshop {
   taken(at: Cell) { return this.seats.has(at.join()); }
   glide() {}
   lieDown(x: number, y: number, z: number) { this.opened.push(`bed ${[x, y, z].join()}`); }
-  strike(m: Mob, amount: number, push: number) { return m.hurt(amount, this.player, [this.player.body.x, this.player.body.z], push); }
+  strike(m: Mob, amount: number, push: number, more?: Extra) { return m.hurt(amount, this.player, [this.player.body.x, this.player.body.z], push, more); }
   offer(m: Mob, s: Stack | null) { return m.offer(s, this.player); }
   hitch(e: Mob | Ride | Post) { return this.tethers.use(this.player, e, this.player.holding) !== null; }
   /** Puts things into the hands. */

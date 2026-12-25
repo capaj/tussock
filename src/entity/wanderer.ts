@@ -3,6 +3,7 @@ import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
 import type { Movers } from '../render/movers.ts';
 import { GLOW } from '../game/items.ts';
+import { HARPOON } from '../game/runes.ts';
 import { COVER, shrink } from '../render/hand.ts';
 import type { Perch } from './rides.ts';
 import { arrowBoxes, bowBoxes, itemModel, type ItemBox } from '../render/models.ts';
@@ -12,7 +13,7 @@ import { AVATARS, same, type Look } from './look.ts';
 
 /** What the person playing is doing, as far as it shows from outside. */
 export interface Act {
-  /** There are runes on what they hold, in the right hand and in the left. */
+  /** There are enchantments on what they hold, in the right hand and in the left. */
   runed?: boolean;
   runedLeft?: boolean;
   walked: number;
@@ -81,6 +82,8 @@ const CHEST = 1.05, HOVERS = 0.32, CRAWLS = 0.16;
 // ------------------------------------------------------------------ movement
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Does it pull along whoever holds it? */
+const pulls = (key: string | null | undefined) => key === 'rocket' || key === HARPOON;
 /** How far an arm comes up for what the hand holds: lamps are carried high. */
 const lift = (key: string | null | undefined) => (key ? (key in GLOW ? -1.02 : -0.30) : 0);
 
@@ -116,7 +119,7 @@ function stance(a: Act, set: Set, ease: Ease, skirted: boolean) {
   }
   if (a.tipped > 0.01) {
     for (const [arm, s] of [[R, -1], [L, 1]] as const) { const reach = -2.98 - 0.10 * Math.max(0, -s * Math.cos(p)) * a.pace; arm[0] = mix(arm[0]!, mix(0.16 + 0.03 * s * kick, reach, a.crawl), a.tipped); arm[2] = mix(arm[2]!, s * mix(0.46 + 0.02 * wave, 0.46 + 0.34 * s * pull, a.crawl), a.tipped); }
-    const [arm, s] = a.aside === 'rocket' && a.item !== 'rocket' ? [L, 1] : [R, -1], k = a.pulled * soar; // stretched out ahead
+    const [arm, s] = pulls(a.aside) && !pulls(a.item) ? [L, 1] : [R, -1], k = a.pulled * soar; // stretched out ahead
     arm[0] = mix(arm[0]!, -Math.PI + 0.16, k); arm[2] = mix(arm[2]!, s * 0.10, k);
   }
   // one hand does something, perhaps with the help of the other
@@ -261,7 +264,7 @@ export class Wanderer {
       return;
     }
     mtx.copy(hand);
-    if (key === 'rocket') mtx.multiply(at(0, 0.005, 0.01, 1.22 + 1.75 * a.pulled * a.tipped, (-Math.PI / 2) * side, 0, 0.62)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // points to where it pulls
+    if (pulls(key)) mtx.multiply(at(0, 0.005, 0.01, 1.22 + 1.75 * a.pulled * a.tipped, (-Math.PI / 2) * side, 0, key === HARPOON ? 0.80 : 0.62)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // points to where it pulls
     else if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // blades point forward in both
     else if (key === 'shield') mtx.multiply(uses && a.draw >= 0 ? at(0.02, -0.05, 0.10, Math.PI / 2, 0, 0, 0.72) : at(-0.07, 0.04, 0.02, 0.26, -Math.PI / 2, 0, 0.72)).multiply(t.makeTranslation(-0.5, -0.5, -0.35)); // held up in front, or hanging outside the arm
     else if (m.pose === 'block') mtx.multiply(at(0, -0.035, 0.175, 0.28, 0.6, 0, 0.27)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));

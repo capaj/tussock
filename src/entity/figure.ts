@@ -36,7 +36,11 @@ export interface Stance {
   greet?: number;
   /** Lies in the air on open wings, perhaps behind a rocket, or crawls through a gap. */
   gliding?: boolean; boosting?: boolean; prone?: boolean;
+  /** Turns about their own length like a drill, behind a harpoon that drags them along. */
+  surging?: boolean;
 }
+/** Radians a second at which such a drill turns. */
+const DRILL = 24;
 
 /** A body that follows its person: the trunk trails the feet and lets the head turn a little further. */
 export class Figure {
@@ -53,12 +57,14 @@ export class Figure {
   private opens = 0;
   private bends = 0;
   private glided = false;
+  /** How far they have turned behind a harpoon. */
+  private spun = 0;
   private readonly act: Act = still();
   constructor(look?: Look) { this.wanderer = new Wanderer(look); }
 
   /** `shown` is false while the body is nowhere in the world; its movement then only goes on. */
   update(dt: number, now: number, s: Stance, shown = true) {
-    const a = this.act, look = s.yaw + Math.PI, speed = s.sitting ? 0 : Math.hypot(s.dx, s.dz), on = s.perch ?? null, soars = !!s.gliding && !s.dead, lies = soars || (!!s.prone && !s.dead);
+    const a = this.act, look = s.yaw + Math.PI, speed = s.sitting ? 0 : Math.hypot(s.dx, s.dz), on = s.perch ?? null, soars = !!s.gliding && !s.dead, drills = !!s.surging && !s.dead, lies = soars || drills || (!!s.prone && !s.dead);
     const firm = on?.heading ?? s.rests ?? (lies ? look : null); // whoever rides sits the way the animal points
     this.turn ??= look;
     if (firm !== null) this.turn += angleDelta(this.turn, firm) * (1 - Math.exp(-16 * dt));
@@ -72,11 +78,12 @@ export class Figure {
     a.walked = s.walked; a.time = now; a.y = s.y; a.pace = s.pace;
     a.speed = damp(a.speed, speed, 9, dt);
     a.headYaw = clamp(twist, -0.85, 0.85);
-    a.tipped = damp(a.tipped, lies ? 1 : 0, lies ? 6.5 : 11, dt);
-    if (lies) { a.tip = soars ? Math.PI / 2 - s.pitch : 1.52; a.crawl = damp(a.crawl, soars ? 0 : 1, 9, dt); } else if (a.tipped < 0.02) a.tipped = a.crawl = 0;
+    a.tipped = damp(a.tipped, lies ? 1 : 0, drills ? 22 : lies ? 6.5 : 11, dt);
+    if (lies) { a.tip = soars || drills ? Math.PI / 2 - s.pitch : 1.52; a.crawl = damp(a.crawl, soars || drills ? 0 : 1, 9, dt); } else if (a.tipped < 0.02) a.tipped = a.crawl = 0;
     a.headPitch = lerp(-s.pitch * 0.92, lerp(-0.88, -1.05 - s.pitch * 0.5, a.crawl), a.tipped);
     a.sneak = clamp((1.62 - s.eye) / 0.35, 0, 1) * (1 - a.tipped);
     this.fan(dt, s, soars, soars && speed > 0.02 ? angleDelta(Math.atan2(s.dx, s.dz), look) : 0);
+    if (drills) { a.bank = (this.spun += DRILL * dt); a.pulled = damp(a.pulled, 1, 20, dt); } else if (this.spun) { this.spun = 0; a.bank = angleDelta(0, a.bank); } // whoever comes out of it does not turn all the way back
     a.swim = damp(a.swim, s.swimming ? 1 : 0, 7, dt);
     a.fly = damp(a.fly, s.flying ? 1 : 0, 7, dt);
     a.climb = damp(a.climb, s.climbing ? 1 : 0, 10, dt);

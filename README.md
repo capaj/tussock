@@ -56,7 +56,7 @@ npm run dev      # http://localhost:5173
 | Esc | pause |
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
-- **Things:** 229 blocks, 408 items (every kind of potion counted, furniture not), 236 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 230 blocks, 410 items (every kind of potion counted, furniture not), 237 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height.
@@ -264,21 +264,32 @@ Elytra carry you exactly the way they do in the game that made this genre famous
 |---|---|
 | Gunpowder | Left behind by puffcaps, witches and dirges, and sold by pedlars |
 | Rocket | Paper and one to three gunpowder make three. The more gunpowder, the longer it flies. Up to seven stars go in as well. Set one off from the ground, out of a dispenser, or in your hand while you glide |
-| Star | Gunpowder and up to eight dyes: flowers, fern, glow ink, coal. An ember rod makes the ball large, a copper ingot turns it into a star, a soot skull into a skull and a feather into a fountain. A crystal shard makes it twinkle, a diamond gives it trails. Mixed with a dye once more, a star fades to that colour |
+| Star | Gunpowder and up to eight dyes: flowers, fern, glow ink, coal, lapis lazuli. An ember rod makes the ball large, a copper ingot turns it into a star, a soot skull into a skull and a feather into a fountain. A crystal shard makes it twinkle, a diamond gives it trails. Mixed with a dye once more, a star fades to that colour |
 | TNT | Five gunpowder and four sand. A firesteel, a signal, a burning arrow or another blast lights it, and after four seconds it goes off. Everything it breaks lies there to be picked up. Under water it breaks nothing. No creature ever sets it off |
 
-### Runes and potions
+### Enchanting and potions
 
-![A rune table between bookshelves, an alembic and an anvil](docs/runes.jpg)
+![An enchanting table between bookshelves in the evening, its book open, next to it an alembic and an anvil](docs/enchanting.jpg)
 
-Digging ore, smelting, breeding, fishing and fighting give experience. It is spent on runes, which make tools, weapons and armour better. There are 23 of them, from digging faster to walking through water with ease.
+Digging ore, smelting, breeding, fishing and fighting give experience. It is spent on enchantments, which make weapons, tools and armour better. There are 30 of them, with the names, levels, costs and effects of the original.
 
 | | |
 |---|---|
-| Rune table | Offers three runes for a thing or a book, paid with levels and crystal shards. Up to 15 bookshelves around it make them stronger |
-| Anvil | Mends things with what they are made of, joins two of a kind, lays the runes of a book on them, gives names. It wears out |
-| Whetstone | Joins two worn things for free, or grinds runes off and gives some of their experience back |
+| Enchanting table | A book, two diamonds and four basalt. It makes three offers for a thing or a book, paid with levels and one to three lapis lazuli. Up to 15 bookshelves two blocks away from it make them stronger |
+| Lapis lazuli | Comes out of a blue ore that takes a stone pick, most of it between a height of 16 and 44 |
+| Anvil | Mends things with what they are made of, joins two of a kind, lays the enchantments of a book on them, gives names. It wears out |
+| Grindstone | Joins two worn things for free, or takes enchantments off and gives some of their experience back. Curses stay |
 | Alembic | Brews three vials at a time over coal. It names what each ingredient does |
+
+| Weapon | What can be on it |
+|---|---|
+| Blade | Sharpness, Smite against the undead, Bane of Arthropods against spiders and insects, which it slows down as well, Knockback, Fire Aspect, Looting and Sweeping Edge |
+| Axe | Efficiency, Fortune and Silk Touch, and out of a book also Sharpness, Smite or Bane of Arthropods |
+| Bow | Power, Punch, Flame and Infinity |
+| Harpoon | Impaling against whatever lives in water, Loyalty, which brings it back after every throw, and Riptide, with which it pulls you along while you are in water |
+| All of them | Unbreaking, and Mending and the Curse of Vanishing, which no table offers: such books are found, fished up or bought |
+
+A blade that had time for a full blow cuts a wide arc and also hurts those who stand next to the enemy, but never pets, settlers, pedlars or golems. Channeling is missing, for there are no thunderstorms.
 
 Potions heal, harm, speed up, slow down, let you see in the dark or breathe under water, and so on. A crystal shard makes them stronger, thrum dust makes them last longer, and gunpowder turns them into flasks to throw. Milk ends every effect.
 

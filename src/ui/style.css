@@ -12,7 +12,7 @@ html.playing, html.playing * { cursor: none !important; }
 :where(#ui button) { border: 0; background: none; padding: 0; cursor: pointer; }
 #ui :focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
 .icon { display: block; background-image: var(--sheet); background-size: var(--sheet-size); background-repeat: no-repeat; }
-/* a slow gleam over whatever bears runes, cut out along its outline */
+/* a slow gleam over whatever is enchanted, cut out along its outline */
 .icon.runed::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 36%, rgba(168, 120, 255, .78) 46%, rgba(150, 226, 255, .82) 51%, rgba(168, 120, 255, .78) 56%, transparent 66%) 0 0 / 320% 100%, rgba(140, 92, 255, .2); -webkit-mask: var(--sheet) var(--at) / var(--sheet-size) no-repeat; mask: var(--sheet) var(--at) / var(--sheet-size) no-repeat; mix-blend-mode: screen; animation: gleam 4.4s steps(44) infinite; }
 @keyframes gleam { from { background-position: 118% 0, 0 0; } to { background-position: -18% 0, 0 0; } }
 .glyph { width: 1.1em; height: 1.1em; fill: currentColor; flex: none; }
@@ -145,7 +145,7 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .flame { width: 2em; height: 2em; position: relative; margin: .3em auto; color: rgba(236, 229, 211, .16); }
 .flame svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: currentColor; }
 .flame .fill { color: #f19a3e; clip-path: inset(var(--top, 100%) 0 0 0); }
-/* rune table, anvil, whetstone and alembic */
+/* enchanting table, anvil, grindstone and alembic */
 .station { width: 30.3em; }
 .line { margin: 0 0 1.1em; min-height: 1.4em; text-align: center; color: var(--dim); font-size: .94em; }
 .line.ok { color: #cfe07c; }
@@ -167,7 +167,7 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .search.name { display: block; margin-bottom: .5em; font-size: 1.05em; }
 .search.name:disabled { opacity: .5; }
 /* trading: what it costs, what it brings, and how far they have got */
-.split > .wares { flex: none; width: 21.5em; max-height: 20.6em; margin: -.2em 0 -.2em -.2em; padding: .2em .4em .2em .2em; overflow-y: auto; align-content: start; scrollbar-width: thin; scrollbar-color: rgba(236, 229, 211, .25) transparent; }
+.split > .wares { flex: none; width: 21.5em; max-height: 20.6em; margin: -.2em 0 -.2em -.2em; padding: .2em .4em .2em .2em; overflow-y: auto; align-content: start; grid-auto-rows: max-content; scrollbar-width: thin; scrollbar-color: rgba(236, 229, 211, .25) transparent; }
 .wares .offer { grid-template-columns: 5.4em 1.3em 2.6em 1fr; gap: .55em; min-height: 3.2em; padding: .2em .7em .2em .3em !important; touch-action: pan-y; }
 .wares .offer:not(.no, .none) { background: rgba(207, 138, 80, .17); box-shadow: inset 0 0 0 1px rgba(207, 138, 80, .42); }
 .wares .offer:not(.no, .none):hover { background: rgba(207, 138, 80, .32); }
@@ -177,7 +177,7 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .ware { position: relative; width: 2.6em; aspect-ratio: 1; }
 .ware.lack .n { color: #ff9c88; }
 .gives { width: 1.3em; fill: rgba(236, 229, 211, .45); }
-.named small, .named em { display: block; line-height: 1.25; } .named em { font: 400 .84em/1.25 var(--sans); color: #c3aaff; } .named small:empty { display: none; }
+.named small, .named em { display: block; line-height: 1.25; } .named em { font: 400 .84em/1.25 var(--sans); color: #c3aaff; } .named em span { display: inline-block; } .named small:empty { display: none; }
 .standing { display: flex; align-items: center; gap: .8em; min-height: 1.9em; margin-bottom: .3em; }
 .standing b { font: 500 1.06em var(--serif); } .standing small { color: var(--dim); }
 .meter { flex: 1; height: .42em; border-radius: 1em; background: rgba(0, 0, 0, .45); overflow: hidden; } .meter i { display: block; height: 100%; border-radius: 1em; background: var(--copper); transition: width .3s; }
@@ -245,6 +245,7 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .tip b.runic { color: #cdb6ff; }
 .tip b.own { font-style: italic; }
 .tip .rune em { font-style: normal; color: #cdb6ff; margin-right: .5em; }
+.tip .curse em { color: #ef8a76; }
 .tip p { margin: .15em 0 0; color: var(--dim); font-size: .88em; }
 .tip .need { display: grid; gap: .15em; margin-top: .5em; grid-template-columns: repeat(var(--c), 2.2em); }
 .tip .need span { width: 2.2em; height: 2.2em; border-radius: .3em; background: rgba(236, 229, 211, .06); display: block; }

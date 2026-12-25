@@ -2,6 +2,7 @@ import { Vector3, Vector4 } from 'three';
 import { clamp, damp, smoothstep } from '../core/math.ts';
 import { Ride, Steed, perchOf, type RideSave } from '../entity/rides.ts';
 import type { Post } from '../entity/tethers.ts';
+import { Grimoire } from '../entity/grimoire.ts';
 import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
 import { Aviary } from '../entity/aviary.ts';
@@ -110,6 +111,8 @@ export class Game extends Stage {
   private readonly script: Script;
   /** What goes on in houses by itself. */
   private readonly parlour: Parlour;
+  /** The books above enchanting tables. */
+  private readonly grimoire: Grimoire;
   /** Birds and insects, seen and heard. */
   private readonly aviary: Aviary;
   private yawLast = 0;
@@ -144,6 +147,7 @@ export class Game extends Stage {
     this.use = new Use(this);
     this.script = new Script(this);
     this.parlour = new Parlour(this, engine.fx, audio);
+    this.grimoire = new Grimoire(this, engine.fx, () => [this.player.body, ...(link ? [...link.peers.all.values()].map((q) => q.body) : [])]);
     this.aviary = new Aviary(world, audio);
     this.figure = new Figure(link?.look);
     if (link) { this.mobs = new EchoMobs(this, link); this.things = new EchoThings(this, link); this.rides = new EchoRides(this, link); this.tethers = new EchoTethers(this); this.flock = new EchoFlock(this); }
@@ -156,7 +160,7 @@ export class Game extends Stage {
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc, engine.fx, audio); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
-    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) wanderer.carry(engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
+    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) wanderer.carry(engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
     engine.cords.collect.push((f) => { drawRopes(this, f, engine.cords, this.acc, (who) => this.handOf(who)); const { cast } = this.use; if (cast.out && this.embodied) engine.cords.rope(-1, cast.tip, cast.end, cast.slack, LINE); });
     engine.onFrame = (f) => this.onFrame(f);
   }
@@ -293,7 +297,11 @@ export class Game extends Stage {
     this.wetness();
     for (const s of this.things.shots) if (s.fire && !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40) this.engine.fx.embers(s.x, s.y, s.z, 2); else if (s.kind === 'rocket') this.engine.fx.wake(s.x, s.y, s.z, s.vx, s.vy, s.vz);
     if (p.gliding) for (const _ of p.boosts) this.pulled(p.body, p.yaw);
-    if (link) for (const q of link.peers.all.values()) if (q.now.boosting && q.at.away < 250) this.pulled(q.body, q.now.yaw);
+    if (p.surging) this.engine.fx.whirl(p.body.x, p.body.y + 0.35, p.body.z, p.body.x - p.body.px, p.body.y - p.body.py, p.body.z - p.body.pz);
+    if (link) for (const q of link.peers.all.values()) {
+      if (q.now.boosting && q.at.away < 250) this.pulled(q.body, q.now.yaw);
+      if (q.now.surging && q.at.away < 120) this.engine.fx.whirl(q.body.x, q.body.y + 0.35, q.body.z, q.body.x - q.body.px, q.body.y - q.body.py, q.body.z - q.body.pz);
+    }
   }
   /** Sparks from the rocket in the hand of somebody on wings. */
   private pulled(b: Mover, yaw: number) { const a = yaw - 1.4, vx = b.x - b.px, vy = b.y - b.py, vz = b.z - b.pz; this.engine.fx.wake(b.x - Math.sin(a) * 0.5, b.y + 0.25, b.z - Math.cos(a) * 0.5, vx, vy, vz); }
@@ -414,7 +422,7 @@ export class Game extends Stage {
     const s = this.use, wet = b.wet > 0.7 && !b.onGround && !p.flying, { model } = this;
     if (model) { model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
       x, y: chair ? chair.y - HIP + slip.y : y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye: chair ? 1.62 : eye,
-      swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, gliding: p.gliding, boosting: p.boosts.length > 0, prone: !p.gliding && b.h === LYING, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
+      swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, gliding: p.gliding, boosting: p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
       swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : -1, pets: s.petting > 0,
     }, this.embodied);
     if (!model && this.outside) this.stepBack(dt, x, y + eye, z);

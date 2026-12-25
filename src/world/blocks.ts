@@ -1,4 +1,4 @@
-import { DYED, DYES, PAGE, POLISHED, SHELLAC, SILVER, WRAPPER } from '../data/palette.ts';
+import { DYED, DYES, GOLD, PAGE, POLISHED, SHELLAC, SILVER, WRAPPER } from '../data/palette.ts';
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
 import { aimBoxes, box, faces, moved, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
@@ -656,17 +656,24 @@ export const TRIGGER_RAIL = def('trigger_rail', 'Trigger Rail', { ...RAILS, tex:
 const spun = (b: ModelBox, a: number): ModelBox => { const c = Math.cos(a), k = Math.sin(a); return { ...b, warp: ([x, y, z]) => [8 + (x - 8) * c + (z - 8) * k, y, 8 + (z - 8) * c - (x - 8) * k] }; };
 /** Turns a box about a line along x. */
 const wheeled = (b: ModelBox, a: number, cy: number, cz: number): ModelBox => { const c = Math.cos(a), k = Math.sin(a); return { ...b, warp: ([x, y, z]) => [x, cy + (y - cy) * c - (z - cz) * k, cz + (z - cz) * c + (y - cy) * k] }; };
-/** The sign on the sides of a rune table, a stem with two shoots: from, bottom, to, top. */
-const SPRIG = [[7.65, 3.2, 8.35, 8.2], [5.7, 4.2, 7.65, 4.9], [5.7, 4.9, 6.4, 6.6], [8.35, 5.3, 10.3, 6], [9.6, 6, 10.3, 7.7]] as const;
-export const RUNE_TABLE = def('rune_table', 'Rune Table', {
-  kind: 'model', tex: ['basalt', 'slate', 'slate'], hardness: 5, tool: 'pick', tier: 1, light: [0, 8], drops: [['rune_table', 1]],
+/** The sign on the sides of an enchanting table, a stem with two shoots: from, bottom, to, top. */
+const SPRIG = [[7.65, 2.6, 8.35, 7], [5.7, 3.3, 7.65, 4], [5.7, 4, 6.4, 5.5], [8.35, 4.3, 10.3, 5], [9.6, 5, 10.3, 6.4]] as const;
+/** How the cloth on it hangs over an edge: from, lower end, to, upper end. */
+const DRAPE = [[3.4, 10.2, 12.6, 12], [4.7, 9.2, 11.3, 10.2], [6, 8.2, 10, 9.2], [7.2, 7.2, 8.8, 8.2]] as const;
+/** Dark stone with a red cloth over it and a diamond in every corner. The book above it moves, see entity/grimoire.ts. */
+export const RUNE_TABLE = def('rune_table', 'Enchanting Table', {
+  kind: 'model', tex: ['basalt', 'slate', 'slate'], hardness: 5, tool: 'pick', tier: 1, light: [0, 7], drops: [['rune_table', 1]],
   model: () => {
-    const g = { glow: 4 }, line = (a: V3, b: V3) => box(a, b, 'crystal', g);
+    const lit = { glow: 4 }, red = { tint: WRAPPER }, gold = { tint: GOLD };
+    const gem = (x: number, z: number): ModelBox => ({ ...box([x - 1.2, 12, z - 1.2], [x + 1.2, 13.3, z + 1.2], 'crystal', lit), warp: ([a, y, c]) => { const k = y > 12.6 ? 0.42 : 1; return [x + (a - x) * k, y, z + (c - z) * k]; } });
+    const side = (f: number) => rotateBoxes([
+      ...DRAPE.flatMap(([x, y, to, top]) => [box([x, y, 15.72], [to, top, 16.02], 'weave', red), box([x - 0.45, y - 0.45, 15.5], [to + 0.45, top, 15.86], 'metal', gold)]),
+      ...SPRIG.map(([x, y, to, top]) => box([x, y, 13.4], [to, top, 13.8], 'crystal', lit)),
+    ], f);
     return [
-      box([1, 0, 1], [15, 2.4, 15], 'basalt'), box([2.6, 2.4, 2.6], [13.4, 9, 13.4], 'slate'), box([0, 9, 0], [16, 12, 16], 'basalt'),
-      ...[[2, 2], [12, 2], [2, 12], [12, 12]].map(([x, z]) => box([x!, 2.4, z!], [x! + 2, 9, z! + 2], 'basalt')), ...[2.2, 13.4].flatMap((k) => SPRIG.flatMap(([a, y, b, t]) => [line([a, y, k], [b, t, k + 0.4]), line([k, y, a], [k + 0.4, t, b])])),
-      ...[0, 0.785].map((a) => spun(line([2.6, 11.7, 2.6], [13.4, 12.2, 3.2]), a)), ...[1.571, 2.356, 3.142, 3.927, 4.712, 5.498].map((a) => spun(line([2.6, 11.7, 2.6], [13.4, 12.2, 3.2]), a)),
-      ...[0, 0.785].map((a) => spun(box([5.4, 12, 5.4], [10.6, 12.6, 10.6], 'ashlar'), a)), spun(line([6.4, 12.6, 6.4], [9.6, 14.2, 9.6]), 0.785), spun(line([7.2, 14.2, 7.2], [8.8, 15.4, 8.8]), 0.4),
+      box([1, 0, 1], [15, 2, 15], 'basalt'), box([2.6, 2, 2.6], [13.4, 8.6, 13.4], 'slate'), box([0.4, 8.6, 0.4], [15.6, 11.8, 15.6], 'basalt'), ...[[1.8, 1.8], [12, 1.8], [1.8, 12], [12, 12]].map(([x, z]) => box([x!, 2, z!], [x! + 2.2, 8.6, z! + 2.2], 'basalt')),
+      box([3.4, 11.7, 0], [12.6, 12.04, 16], 'weave', red), box([0, 11.7, 3.4], [16, 12.02, 12.6], 'weave', red), box([2.95, 11.6, 0.1], [13.05, 11.94, 15.9], 'metal', gold), box([0.1, 11.6, 2.95], [15.9, 11.92, 13.05], 'metal', gold),
+      ...[0, 1, 2, 3].flatMap(side), ...[1.6, 14.4].flatMap((x) => [1.6, 14.4].flatMap((z) => [box([x - 1.5, 11.4, z - 1.5], [x + 1.5, 12.1, z + 1.5], 'metal', gold), gem(x, z)])),
     ];
   },
 });
@@ -683,8 +690,8 @@ export const ANVIL = def('anvil', 'Anvil', {
     ], s & 3);
   },
 });
-/** Whetstone state: bits 0-1 facing. */
-export const WHETSTONE = def('whetstone', 'Whetstone', {
+/** Grindstone state: bits 0-1 facing. */
+export const WHETSTONE = def('whetstone', 'Grindstone', {
   kind: 'model', tex: 'ashlar', hardness: 2, tool: 'pick', tier: 1, drops: [['whetstone', 1]],
   model: (s) => rotateBoxes([
     ...[1.6, 12.2].flatMap((x) => [box([x, 0, 3], [x + 2.2, 1.6, 13], 'pine_planks'), box([x + 0.2, 1.6, 6], [x + 2, 11, 10], 'oak_planks'), box([x - 0.3, 8.4, 6.8], [x + 2.5, 10.8, 9.2], 'metal', { tint: DARK })]),
@@ -784,6 +791,8 @@ for (const key of F.ORDER) {
   const drops = (s: number): Drop[] => { const v = F.read(p, s); return v.up || key === 'bed_head' ? [] : [[F.itemOf(p, v), 1], ...(p.drops?.(v) ?? []).map(([k, n]): Drop => [k === '$self' ? F.itemOf(p, v) : k, n])]; };
   def(key, p.name, { kind: 'model', solid: p.solid(F.read(p, state), 0).length > 0, tex, hardness: sound === 'stone' || sound === 'metal' ? 0.9 : 0.6, tool: sound === 'stone' || sound === 'metal' ? 'pick' : sound === 'cloth' ? 'shears' : 'axe', sound, drops, model: (s, link, salt) => F.build(id, s, link, salt), ...(light ? { glows: (s: number) => light(F.read(p, s)) } : {}) });
 }
+/** Defined last of all, for the numbers of blocks follow the order they are defined in, and worlds are full of those numbers. */
+export const LAPIS_ORE = def('lapis_ore', 'Lapis Lazuli Ore', { ...ORE, tex: 'lapis_ore', tier: 2, drops: [['lapis', 4], ['lapis', 2, 0.5], ['lapis', 2, 0.5], ['lapis', 1, 0.5]] });
 const { bed_foot, bed_head, joiners_bench } = F.ID as Record<F.PieceKey, number>;
 export const JOINERY = joiners_bench, BED_FOOT = bed_foot, BED_HEAD = bed_head, STOVE = F.ID.stove!;
 /** Whatever one can sleep in. */

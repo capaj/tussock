@@ -54,7 +54,7 @@ const TRUCE = 300;
 /** What wild wolves hunt when there is nobody around. */
 const PREY = new Set<string>(['drumlin', 'lopkin']), BONY = new Set<string>(['skeleton', 'rimebones', 'mirebones', 'dustbones', 'sootbones']);
 const SOFT = new Set([B.TURF, B.DIRT, B.LITTER, B.MOSS]);
-/** Few enough as it is; no rune brings out more of these. */
+/** Few enough as it is; no enchantment brings out more of these. */
 const RARE = new Set(['copper_ingot', 'nautilus_shell', 'harpoon', 'soot_skull', 'glowcrystal']);
 /** Plants that give the collar of a wolf another colour, and the colour it starts with. */
 const RUSSET = 2;
@@ -93,10 +93,12 @@ const PETTED = 24;
 const HEARS = 30;
 /** Those that stay where their human tells them to. The first come along with them otherwise, the others go where they like. */
 const COMPANIONS = new Set<MobKey>(['wolf', 'cat', 'parrot', 'nautilus', 'grave_nautilus']), LOYAL = new Set<MobKey>([...COMPANIONS, 'horse', 'donkey', 'mule', 'pegasus', 'llama', 'pack_llama']);
+/** From this level on slowness leaves hardly anything of its speed. */
+const CRIPPLES = 4;
 /** Those that are not alive do not grow up either. */
 export const AGELESS = 0xffff;
-/** What a blow does besides hurting: sets alight, and how much more it makes a creature leave behind. */
-export interface Extra { fire?: number; spoils?: number; kind?: Harm }
+/** What a blow does besides hurting: sets alight, how much more it makes a creature leave behind, and for how many ticks it can hardly move. */
+export interface Extra { fire?: number; spoils?: number; slow?: number; kind?: Harm }
 
 /** One creature. */
 export class Mob {
@@ -608,7 +610,7 @@ export class Mob {
     if (this.kind === 'lopkin' && b.onGround && (wx || wz)) { b.vy = 0.24 + 0.04 * Math.min(1, speed / 3); }
     const broad = b.w > 1.1 && !s.equine && b.hot <= 0.1 && b.wet <= 0.25 ? (this.wit?.step ?? 0) : 0, y0 = b.y, stood = b.onGround; // the big ones do not hop, they step up
     if (hop && b.onGround && !broad) b.vy = Math.max(b.vy, 0.42);
-    speed *= (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.6 : 1);
+    speed *= this.haste;
     travel(this.ways, b, { wx, wz, speed: (0.1 * speed) / 4.317, air: 0.02 * Math.min(1.2, speed / 4.317), jump: (hop && !broad) || (this.swims && !s.sinks), sneak: false, step: broad || 0.6, drift: this.has('drift') > 0 || this.kind === 'hen' });
     if (broad && stood && b.onGround && Math.abs(b.y - y0) > 0.2) this.sag -= b.y - y0;
     if (this.kind === 'hen' && b.vy < -0.15) b.vy = -0.15 - 0.02 * Math.sin(g.tick * 0.9); // beats its wings for all they are worth
@@ -620,7 +622,7 @@ export class Mob {
   /** Metres per second at full speed with somebody on its back. */
   get top() { return this.spec.equine ? 7 + (6 * this.gift[0]) / 255 : (this.spec.top ?? 4.4) * (this.wit?.pep ?? 1); }
   /** Metres a tick on its wings, with somebody on its back. */
-  get soaring() { return ((11 + (5 * this.gift[0]) / 255) / 20) * (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.6 : 1); }
+  get soaring() { return ((11 + (5 * this.gift[0]) / 255) / 20) * this.haste; }
   /** One tick of doing what the rider wants. */
   drive(s: Steer | null) {
     const g = this.game, b = this.body, f = s ? (s.forward > 0 ? Math.min(1, s.forward) : s.forward * 0.35) : 0, side = s ? s.strafe * 0.4 : 0, wish = Math.min(1, Math.hypot(f, side));
@@ -630,7 +632,7 @@ export class Mob {
     if (s) this.yaw += clamp(angleDelta(this.yaw, s.yaw + Math.PI), -0.3, 0.3);
     // it takes a few steps to reach a gallop
     this.urge = wish < 0.01 ? this.urge * 0.7 : this.urge + (wish - this.urge) * (wish > this.urge ? 0.1 : 0.3);
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), l = wish || 1, deep = b.wet > 0.4, v = this.top * this.urge * (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.6 : 1) * (deep ? 0.6 : 1);
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), l = wish || 1, deep = b.wet > 0.4, v = this.top * this.urge * this.haste * (deep ? 0.6 : 1);
     if (s?.leap && b.onGround && !deep && !this.wit?.bound(s.leap)) {
       const k = s.leap >= 0.9 ? 1 : 0.4 + (0.4 * s.leap) / 0.9;
       b.vy = (this.spec.equine ? 0.52 + (this.kind === 'donkey' ? 0 : (0.4 * this.gift[1]) / 255) : 0.46) * k + 0.1 * this.has('leap');
@@ -1103,6 +1105,8 @@ export class Mob {
   // ------------------------------------------------------------ harm
 
   has(e: EffectKey): number { return this.brews.get(e)?.level ?? 0; }
+  /** How fast it is with all that in its blood, 1 = as always. */
+  get haste(): number { const slow = this.has('slow'); return (1 + 0.2 * this.has('swift')) * (slow >= CRIPPLES ? 0.4 : slow ? 0.6 : 1); }
   /** Who struck it a moment ago. */
   get bane(): Person | null { return this.blame && this.blame.until > this.game.tick ? this.blame.by : null; }
   /** Stone does not burn. */
@@ -1139,13 +1143,14 @@ export class Mob {
     }
   }
 
-  hurt(amount: number, by: Mob | Person | null, from: [number, number] | null, push: number, { fire = 0, spoils = 0, kind }: Extra = {}): boolean {
+  hurt(amount: number, by: Mob | Person | null, from: [number, number] | null, push: number, { fire = 0, spoils = 0, slow = 0, kind }: Extra = {}): boolean {
     if (this.dead || (this.hurtTime > 4 && by)) return false;
     const g = this.game, b = this.body;
     if (this.wit) { const left = this.wit.ward(amount, by, kind); if (left <= 0 && amount > 0) return false; amount = left; }
     if (by && !(by instanceof Mob)) this.blame = { by, until: g.tick + 100 + fire, spoils };
     if (fire && (this.spec.burns || !(by instanceof Mob))) this.ignite(fire); // many zombies and skeletons are on fire in the morning, and nobody else is to burn because of that
     if (this.kind === 'wolf' && this.saddled && (by || kind === 'arrow' || kind === 'blast')) amount = this.mailed(amount);
+    if (slow && !this.wit?.hardy) this.brews.set('slow', { level: CRIPPLES, left: slow });
     this.hp -= amount;
     this.hurtTime = 10;
     if (from) { const dx = b.x - from[0], dz = b.z - from[1], d = Math.hypot(dx, dz) || 1, give = this.spec.gives ?? 1, k = push * give; b.vx = b.vx * 0.5 + (dx / d) * k; b.vz = b.vz * 0.5 + (dz / d) * k; if (push > 0 && give > 0) b.vy = Math.min(0.4, b.vy * 0.5 + 0.34 * Math.min(1, give * 2)); }

@@ -545,7 +545,7 @@ class Nautilus extends Finned {
       b.landed = b.fallen = 0;
       return true;
     }
-    const up = s && m.rider ? clamp(m.rider.gaze[1], -0.95, 0.95) : 0, flat = Math.sqrt(1 - up * up), v = (m.top / 20) * (1 + 0.2 * m.has('swift')) * (m.has('slow') ? 0.6 : 1), to = (now: number, wish: number, k: number) => now + (wish * v - now) * k;
+    const up = s && m.rider ? clamp(m.rider.gaze[1], -0.95, 0.95) : 0, flat = Math.sqrt(1 - up * up), v = (m.top / 20) * m.haste, to = (now: number, wish: number, k: number) => now + (wish * v - now) * k;
     b.vx = to(b.vx, (sin * f - cos * side) * flat, 0.1); b.vz = to(b.vz, (cos * f + sin * side) * flat, 0.1); b.vy = to(b.vy, up * f, 0.12);
     if (s?.leap && !this.again) { this.again = 45; b.vx += sin * flat * DASH; b.vz += cos * flat * DASH; b.vy += up * DASH * 0.8; }
     this.keep();

@@ -45,7 +45,7 @@ const add = (key: string, name: string, tab: Tab, o: Partial<ItemDef> = {}) => {
 
 // ------------------------------------------------------------------ things that can be placed
 
-const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SNOW_LAYER, B.BEE_NEST]);
+const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SNOW_LAYER, B.BEE_NEST]);
 const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING]);
 /** Signals, machines and everything that moves. */
 const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
@@ -59,15 +59,15 @@ const HINTS: Record<string, string> = {
   hopper: 'Takes things in from above and passes them on. A signal stops it', chime_block: 'Use it to tune it. The block below decides how it sounds', daylight_plate: 'A signal as strong as the daylight. Use it to count the darkness', blast_keg: 'Light it with a firesteel, a signal or a burning arrow, then run. It goes off after four seconds', iron_door: 'Opens only on a signal', iron_trapdoor: 'Opens only on a signal',
   rail: 'Bends around corners and climbs by itself. A signal throws the switch where three meet', drive_rail: 'Speeds carts up on a signal and stops them without', sensor_rail: 'Gives a signal while a cart is on it', campfire: 'Use raw food on it to roast up to four pieces', resin_block: 'Sticks to what is next to it when a piston moves it', sign: 'Write something on it',
   barrel: 'Holds 27 stacks and opens even with something on top', forge: 'Smelts ore twice as fast as a kiln', smoker: 'Roasts food twice as fast as a kiln', composter: 'Turns plants and seeds into bone meal', pot: 'Use a flower or a sapling on it', cake: 'Put it down and eat it slice by slice. Seven in all',
-  trigger_rail: 'On a signal it throws out riders, lights TNT and holds hoppers shut', rune_table: 'Puts runes on tools, weapons and armour for experience. Bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one and grinds runes off', still: 'Brews potions from vials of water',
-  aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20',
+  trigger_rail: 'On a signal it throws out riders, lights TNT and holds hoppers shut', rune_table: 'Puts enchantments on tools, weapons, armour and books, for lapis lazuli and experience. Up to 15 bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one, and takes enchantments off for some of their experience', still: 'Brews potions from vials of water',
+  aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20', lapis_ore: 'Lies deep below ground, most of it between a height of 16 and 44. Takes a stone pick',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
 };
 const ALSO: Record<string, string> = {
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'blast keg explosive bomb dynamite', drive_rail: 'powered golden booster', sensor_rail: 'detector',
-  barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'enchanting enchantment table magic', anvil: 'repair rename smith', whetstone: 'grindstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
-  mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
+  barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'rune table runes enchantment magic', anvil: 'repair rename smith enchanting', whetstone: 'whetstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
+  mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', lapis_ore: 'blue', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
 for (const b of B.BLOCKS) {
   if (HIDDEN.has(b.id) || F.PIECE[b.id]) continue;
@@ -100,6 +100,7 @@ add('raw_iron', 'Raw Iron', 'goods', { hint: 'Smelt it in a kiln' });
 add('copper_ingot', 'Copper Ingot', 'goods');
 add('iron_ingot', 'Iron Ingot', 'goods');
 add('aurorite', 'Diamond', 'goods', { hint: 'The hardest thing there is. Makes the best tools and armour', also: 'aurorite' });
+add('lapis', 'Lapis Lazuli', 'goods', { hint: 'An enchanting table takes it as payment. It also dyes wool and fireworks indigo', also: 'blue dye enchanting' });
 add('crystal_shard', 'Crystal Shard', 'goods');
 add('flint', 'Flint', 'goods');
 add('clay_lump', 'Lump of Clay', 'goods', { hint: 'Bake it in a kiln' });
@@ -210,7 +211,7 @@ add('shield', 'Shield', 'gear', { tool: { kind: 'shield', tier: 0, speed: 1, dam
 add('firesteel', 'Firesteel', 'gear', { tool: { kind: 'steel', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Lights TNT and campfires', also: 'flint and steel lighter' });
 add('rocket', 'Firework Rocket', 'gear', { hint: 'Use it while you glide and it pulls you along. From the ground it climbs and bursts. More gunpowder makes it fly longer', also: 'fireworks' });
 add('rod', 'Fishing Rod', 'gear', { fuel: 15, tool: { kind: 'rod', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Cast it into water and pull when the float goes under' });
-add('rune_book', 'Book of Runes', 'gear', { stack: 1, hint: 'On an anvil its runes go over to something that can bear them', also: 'enchanted book enchantment' });
+add('rune_book', 'Enchanted Book', 'gear', { stack: 1, hint: 'On an anvil its enchantments go over to something that can have them', also: 'book of runes enchantment' });
 add('clock', 'Clock', 'gear', { hint: 'Tells the time, also underground' });
 const BOAT = { stack: 1, fuel: 60, hint: 'Put it on water and get in. Sneak to get out', also: 'ship raft' };
 for (const [k, n] of [['oak', 'Oak'], ['birch', 'Birch'], ['pine', 'Pine'], ['blossom', 'Blossom']] as const) add(`${k}_boat`, `${n} Boat`, 'works', BOAT);
@@ -424,6 +425,7 @@ for (const [dye, from] of DYE_FROM) mix(`wool_${dye}`, 1, ['#wool', from]);
 mix('wool_teal', 1, ['#wool', 'flower_1', 'fern']);
 mix('wool_rose', 1, ['#wool', 'flower_4']);
 mix('wool_charcoal', 1, ['#wool', 'ink']);
+mix('wool_indigo', 1, ['#wool', 'lapis']);
 mix('snowball', 4, ['snow']);
 shaped('snow', 1, ['SS', 'SS'], { S: 'snowball' });
 shaped('lantern', 1, ['C', 'G', 'C'], { C: 'copper_ingot', G: 'glow_ink' });
@@ -494,7 +496,7 @@ export const leftover = (key: string): string | null => (key.endsWith('_bucket')
 // ------------------------------------------------------------------ kiln
 
 export const SMELT: Record<string, string> = {
-  raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', copper_ore: 'copper_ingot', iron_ore: 'iron_ingot', coal_ore: 'coal', aurorite_ore: 'aurorite', thrum_ore: 'thrum_dust',
+  raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', copper_ore: 'copper_ingot', iron_ore: 'iron_ingot', coal_ore: 'coal', aurorite_ore: 'aurorite', thrum_ore: 'thrum_dust', lapis_ore: 'lapis',
   sand: 'glass', redsand: 'glass', rubble: 'stone', clay_lump: 'fired_brick', clay: 'plaster', cactus: 'wool_moss',
   raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char',
 };

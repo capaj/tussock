@@ -38,7 +38,7 @@ const say = (r: Realm, s: Someone, m: FromClient) => r.hear(s.g, JSON.stringify(
 const stand = (r: Realm, s: Someone, x: number, y: number, z: number, more: Partial<PersonState> = {}) => {
   const p = new Pen();
   p.u8(STATE);
-  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
+  putPerson(p, { id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, surging: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more });
   r.hear(s.g, p.done());
 };
 /** Is it a look that exists? */
@@ -228,11 +228,11 @@ describe('the server world', () => {
     expect(a.got('box').length).toBeGreaterThan(10);
   });
   it('passes on blows between players, unless the house forbids it', () => {
-    say(r, a, ['hit', 'person', b.g.id, 6, 0.4, 0, 0]);
+    say(r, a, ['hit', 'person', b.g.id, 6, 0.4, 0, 0, 0]);
     expect(b.got('hurt')[0]!.slice(0, 3)).toEqual(['hurt', 6, 'Fern']);
     const calm = new Realm(r.world.pool, { ...options, duel: false }), c = new Someone(calm, 'Ash'), d = new Someone(calm, 'Elm');
     for (const s of [c, d]) { stand(calm, s, 0, 70, 0); say(calm, s, ['here']); }
-    say(calm, c, ['hit', 'person', d.g.id, 6, 0.4, 0, 0]);
+    say(calm, c, ['hit', 'person', d.g.id, 6, 0.4, 0, 0, 0]);
     expect(d.got('hurt')).toEqual([]);
   });
   it('sends sounds and sparks to the others only, and only sensible ones', () => {
@@ -339,6 +339,46 @@ describe('the server world', () => {
     expect(r.things.shots).toHaveLength(0);
     for (const s of [a, b]) expect(s.got('fx').filter((m) => m[1] === 'stars').map((m) => [Math.abs((m[2] as unknown as number) - x - 1.5) < 4, m[5]])).toEqual([[true, '1,1024']]);
   });
+  it('brings a harpoon with Loyalty back to whoever threw it, and lets nobody else catch it', async () => {
+    flat(10);
+    for (let h = 0; h < 8; h++) for (let i = -2; i <= 2; i++) r.world.set(x + i, y + h, z - 8, B.STONE);
+    stand(r, b, x + 0.5, y, z - 4.5); // right in its way back
+    say(r, a, ['lob', [x + 0.5, y + 2.6, z + 0.2], [0, 0.1, -1.6], 'harpoon', 40, 'loyal2.impale2|1|Old Tooth']);
+    const shot = () => r.things.shots[0];
+    for (let i = 0; i < 40 && !shot()?.home; i++) await steps(r, 1);
+    await steps(r, 1);
+    expect(b.last!.shots).toMatchObject([{ kind: 'harpoon', home: true, gleam: true }]);
+    say(r, b, ['pluck', shot()!.id]);
+    expect([r.things.shots.length, b.got('give')]).toEqual([1, []]);
+    for (let i = 0; i < 100 && Math.hypot(shot()!.x - x - 0.5, shot()!.z - z - 0.5) > 0.9; i++) await steps(r, 1);
+    say(r, a, ['pluck', shot()!.id]);
+    expect([r.things.shots, a.got('give')]).toEqual([[], [['give', 'harpoon', 1, 40, true, 'loyal2.impale2|1|Old Tooth']]]);
+  });
+  it('drops such a harpoon where it is if whoever threw it has gone', async () => {
+    flat(10);
+    say(r, a, ['lob', [x + 0.5, y + 1.6, z + 0.2], [0, -0.2, -0.8], 'harpoon', 3, 'loyal1']);
+    for (let i = 0; i < 40 && !r.things.shots[0]?.home; i++) await steps(r, 1);
+    expect(r.things.shots).toHaveLength(1);
+    r.leave(a.g, 'gone');
+    await steps(r, 2);
+    expect([r.things.shots.length, r.things.drops.map((d) => d.s)]).toEqual([0, [{ key: 'harpoon', n: 1, wear: 3, lore: 'loyal1' }]]);
+  });
+  it('sets all the experience free that a grindstone gets out of two swords, but not any amount', () => {
+    const free = () => r.things.orbs.reduce((n, o) => n + o.n, 0);
+    say(r, a, ['shed', [x + 0.5, y + 0.7, z + 0.5], 403]);
+    expect(free()).toBe(403);
+    say(r, a, ['shed', [x + 0.5, y + 0.7, z + 0.5], 60000]);
+    expect(free()).toBe(403);
+  });
+  it('lets a guest with Bane of Arthropods slow a spider down, but not for longer than there is', () => {
+    flat();
+    const spider = r.mobs.add('spider', x + 1.5, y, z + 0.5);
+    spider.hp = 100;
+    say(r, a, ['hit', 'mob', spider.id, 6, 0.4, 0, 0, 71]);
+    expect([spider.hp, spider.has('slow')]).toEqual([100, 0]);
+    say(r, a, ['hit', 'mob', spider.id, 6, 0.4, 0, 0, 70]);
+    expect([spider.hp, spider.has('slow'), (spider as unknown as { brews: Map<string, { left: number }> }).brews.get('slow')?.left]).toEqual([94, 4, 70]);
+  });
   it('lets nobody launch a rocket out of reach or with nonsense in it', () => {
     open();
     say(r, a, ['rocket', [x + 40, y, z], '2']);
@@ -374,7 +414,7 @@ describe('the server world', () => {
     say(r, a, ['keep', mine()]);
     for (let i = 1; i < 5; i++) { stand(r, a, x + 0.5 + i * 1.6, y + 30, z + 0.5, { gliding: true, boosting: i > 2, grounded: false, gear: [null, 'elytra', null, null] }); await steps(r, 1); }
     await steps(r, 3);
-    expect(b.last!.people.find((q) => q.id === a.g.id)).toMatchObject({ gliding: true, boosting: true, prone: false, gear: [null, 'elytra', null, null] });
+    expect(b.last!.people.find((q) => q.id === a.g.id)).toMatchObject({ gliding: true, boosting: true, prone: false, surging: false, gear: [null, 'elytra', null, null] });
     expect(a.g.body.h).toBe(0.6);
     const kept = () => (JSON.parse(JSON.stringify(r.save())) as ReturnType<Realm['save']>).people.find(([n]) => n === 'fern')![1];
     expect(kept()).toMatchObject({ gliding: true, x: expect.closeTo(x + 6.9, 1), y: y + 30 });
@@ -534,13 +574,13 @@ describe('the server world', () => {
     r.peaceful = false;
     goat.body.put(x + 13, y, z + 0.5);
     m.body.put(x + 13, y, z + 0.5);
-    say(r, a, ['hit', 'mob', goat.id, 6, 0, 0, 0]);
-    say(r, a, ['hit', 'mob', m.id, 6, 0, 0, 0]);
+    say(r, a, ['hit', 'mob', goat.id, 6, 0, 0, 0, 0]);
+    say(r, a, ['hit', 'mob', m.id, 6, 0, 0, 0, 0]);
     expect([goat.hp === goat.full, m.hp < m.full, m.foe === a.g]).toEqual([true, true, true]);
     m.hurtTime = 0;
     m.body.put(x + 16, y, z + 0.5);
     const { hp } = m;
-    say(r, a, ['hit', 'mob', m.id, 6, 0, 0, 0]);
+    say(r, a, ['hit', 'mob', m.id, 6, 0, 0, 0, 0]);
     expect(m.hp).toBe(hp);
   });
   it('calls the king of the barrow for whoever hangs up the third skull', async () => {

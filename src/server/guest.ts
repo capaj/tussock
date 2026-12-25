@@ -120,7 +120,7 @@ export class Guest implements Person {
     this.counted = true;
     if (this.goal && Math.hypot(s.x - this.goal.x, s.y - this.goal.y, s.z - this.goal.z) < 3) this.goal = null;
     if (!this.state || Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > 8) b.put(s.x, s.y, s.z); else { b.px = b.x; b.py = b.y; b.pz = b.z; b.x = s.x; b.y = s.y; b.z = s.z; b.vx = b.x - b.px; b.vz = b.z - b.pz; }
-    b.h = s.gliding || s.prone ? LYING : s.sneaking ? 1.5 : 1.8;
+    b.h = s.gliding || s.prone || s.surging ? LYING : s.sneaking ? 1.5 : 1.8;
     b.vy = s.vy; b.onGround = s.grounded;
     this.state = s;
   }
@@ -138,7 +138,7 @@ export const voxelOk = (v: unknown): v is number => whole(v, 0, 65535) && (v ===
 
 /** What the arguments of effects and sounds have to look like: p place, d number, v voxel, c count, k item, s word, r colour. Small letters may be missing at the end. */
 const SHAPE: Record<string, string> = {
-  'fx.shatter': 'pppv', 'fx.peck': 'pppdddvc', 'fx.crumbs': 'pppk', 'fx.dust': 'pppvc', 'fx.smoke': 'pppcd', 'fx.sparkle': 'pppcr', 'fx.bubbles': 'pppc', 'fx.splash': 'pppd', 'fx.poof': 'pppddd', 'fx.burst': 'pppr',
+  'fx.shatter': 'pppv', 'fx.peck': 'pppdddvc', 'fx.crumbs': 'pppk', 'fx.dust': 'pppvc', 'fx.smoke': 'pppcd', 'fx.sparkle': 'pppcr', 'fx.bubbles': 'pppc', 'fx.splash': 'pppd', 'fx.poof': 'pppddd', 'fx.burst': 'pppr', 'fx.sweep': 'pppd',
   'audio.play': 'spppd', 'audio.step': 'spppd', 'audio.dig': 'sppp', 'audio.shatter': 'sppp', 'audio.place': 'sppp', 'audio.voice': 'sspppd',
 };
 const FITS: Record<string, (v: unknown) => boolean> = { p: (v) => num(v), d: (v) => num(v, 32), v: voxelOk, c: (v) => whole(v, 0, 40), k: (v) => typeof v === 'string' && ITEMS.has(v), s: (v) => typeof v === 'string' && /^\w{1,24}$/.test(v), r: (v) => triple(v, 8) };

@@ -21,7 +21,7 @@ export interface Trade {
 }
 
 /**
- * What each of them deals in, rank by rank: `20 wheat = penny`. A star behind the last thing means that it has runes on it. Everything
+ * What each of them deals in, rank by rank: `20 wheat = penny`. A star behind the last thing means that it is enchanted. Everything
  * except that is sold for pennies or bought with them. The quantities are those people know from other places.
  */
 const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
@@ -50,7 +50,7 @@ const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
     ['12 slate = penny', '1 penny = 8 roof_slate', '1 penny = 8 plaster'], ['1 penny = 2 glowcrystal', '4 penny = copper_block'],
   ],
   healer: [
-    ['32 rotten_meat = penny', '1 penny = 2 thrum_dust'], ['3 copper_ingot = penny', '1 penny = crystal_shard', '9 vial = penny'], ['4 spider_eye = penny', '4 penny = glowcrystal', '4 penny = potion_mend'],
+    ['32 rotten_meat = penny', '1 penny = 2 thrum_dust'], ['3 copper_ingot = penny', '1 penny = lapis', '9 vial = penny'], ['4 spider_eye = penny', '4 penny = glowcrystal', '4 penny = potion_mend'],
     ['4 scute = penny', '5 penny = flicker_pearl', '5 penny = potion_renew'], ['6 penny = flask_weak', '3 penny = flask_mend', '22 mushroom = penny'],
   ],
   hunter: [
@@ -64,7 +64,7 @@ const RARITIES = ['1 penny = 4 spore_dust', '5 penny = nautilus_shell', '4 penny
 const FINDS = ['1 penny = flower_0', '1 penny = flower_1', '1 penny = flower_2', '1 penny = flower_3', '1 penny = flower_4', '1 penny = flower_5', '1 penny = seeds', '5 penny = oak_sapling', '5 penny = birch_sapling', '5 penny = pine_sapling', '5 penny = blossom_sapling', '5 penny = maple_sapling', '3 penny = cactus', '1 penny = 2 moss', '1 penny = 8 sand', '1 penny = 8 redsand', '1 penny = mushroom', '1 penny = fern', '1 penny = 3 reed', '1 penny = 3 berries', '5 penny = reef_bucket', '1 penny = 4 clay', '1 penny = 2 ochre'];
 
 const stack = (text: string): Stack => { const [a, b] = text.trim().split(' '); return b ? { key: b, n: Number(a) } : { key: a!, n: 1 }; };
-/** One line of a list. Runes come from the seed, so that everybody sees the same ones. */
+/** One line of a list. Enchantments come from the seed, so that everybody sees the same ones. */
 function parse(line: string, rank: number, seed: number): Trade {
   const [from, to] = line.split(' = ') as [string, string], fine = to.endsWith('*'), give = from.split(' + ').map(stack), sells = give[0]!.key === COIN;
   let get = stack(fine ? to.slice(0, -1) : to);

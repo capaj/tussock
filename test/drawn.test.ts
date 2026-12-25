@@ -100,7 +100,7 @@ describe('a horse that gallops past', () => {
 /** Somebody else in the same world. */
 const person = (o: Partial<PersonState> = {}): PersonState => sent(putPerson, getPerson, {
   id: 2, x: 0.5, y: 11, z: 4.5, vy: 0, yaw: 0.3, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false,
-  sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
+  sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, surging: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
 const anybody = (o: Partial<PersonState>) => person({
   x: 0.5 + rng.range(-0.3, 0.3), vy: odd() ? rng.range(-1, 1) : 0, yaw: rng.range(-3.1, 3.1), pitch: rng.range(-1.5, 1.5), walked: rng.range(0, 900), pace: part(), eye: odd() ? 1.27 : 1.62, swing: part(), draw: odd() ? rng.next() : -1, eat: odd() ? rng.next() : -1, sneaking: odd(), flying: odd(), grounded: odd(), climbing: odd(), swimming: odd(),
   dead: odd(), hurt: odd(), sprinting: odd(), burning: odd(), runed: odd(), runedLeft: odd(), swingsLeft: odd(), usesLeft: odd(), pets: odd(), ...o });

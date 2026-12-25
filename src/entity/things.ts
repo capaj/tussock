@@ -4,7 +4,7 @@ import { sound, type Stack } from '../game/inventory.ts';
 import type { Harm, Person, Stage } from '../game/stage.ts';
 import { item } from '../game/items.ts';
 import { BREWS, EFFECT, type Brew, type Dose } from '../game/potions.ts';
-import { rune, runic } from '../game/runes.ts';
+import { edge, rune, runic } from '../game/runes.ts';
 import { Mover, free, moveBy, rayBox, raycast, sense, solids } from '../game/physics.ts';
 import { SIDES } from '../game/places.ts';
 import * as B from '../world/blocks.ts';
@@ -29,7 +29,7 @@ export interface Orb { id: number; m: Mover; n: number; age: number }
 const HITS: Record<Missile, [cause: string, kind: Harm, sound: string]> = { stone: ['a thrown stone', 'arrow', 'rockHit'], arrow: ['an arrow', 'arrow', 'arrowHit'], flask: ['a flask', 'magic', 'smash'], bolt: ['a crossbow bolt', 'arrow', 'arrowHit'], harpoon: ['a harpoon', 'arrow', 'arrowHit'], ember: ['a burning ember', 'fire', 'hiss'], fireball: ['a fireball', 'fire', 'hiss'], snowball: ['a snowball', 'arrow', 'snowHit'], iceball: ['a ball of ice', 'arrow', 'snowHit'], spit: ['spittle', 'arrow', 'spat'], gust: ['a gust of wind', 'arrow', 'gust'], pearl: ['a pearl', 'arrow', 'smash'], skull: ['a skull', 'magic', 'rockHit'], orb: ['a drifting orb', 'magic', 'smash'], breath: ['the breath of a dragon', 'magic', 'hiss'], rocket: ['a firework rocket', 'blast', 'rockHit'] };
 /** Those that stay where they hit. */
 const STICKS = new Set<Missile>(['arrow', 'bolt', 'harpoon']);
-export interface Shot { id: number; kind: Missile; /** What one gets for pulling it out again. */ back?: Stack; /** Which flask. */ item?: string; /** What it does besides hurting. */ dose?: Dose; /** Whom it turns after. */ after?: Mob | Person; /** How big a blast it goes off with; that never harms the ground. */ blast?: number; /** Ticks it sets somebody alight for. */ fire?: number; /** How hard it throws somebody back. */ push?: number; /** What is in a rocket, the tick of its life after which it goes off, and whether it goes straight ahead because something aimed it. */ fill?: string; fuse?: number; aimed?: boolean; /** Something at its side holds it back, and it has got away from whoever lit it. */ held?: boolean; off?: boolean; x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Mob | Person | null; damage: number; age: number; stuck: boolean; keep: boolean; seed: number }
+export interface Shot { id: number; kind: Missile; /** What one gets for pulling it out again. */ back?: Stack; /** There are enchantments on it. */ gleam?: boolean; /** How eagerly it comes back to whoever threw it, 1..3, and whether it is on its way. */ loyal?: number; home?: boolean; /** Which flask. */ item?: string; /** What it does besides hurting. */ dose?: Dose; /** Whom it turns after. */ after?: Mob | Person; /** How big a blast it goes off with; that never harms the ground. */ blast?: number; /** Ticks it sets somebody alight for. */ fire?: number; /** How hard it throws somebody back. */ push?: number; /** What is in a rocket, the tick of its life after which it goes off, and whether it goes straight ahead because something aimed it. */ fill?: string; fuse?: number; aimed?: boolean; /** Something at its side holds it back, and it has got away from whoever lit it. */ held?: boolean; off?: boolean; x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Mob | Person | null; damage: number; age: number; stuck: boolean; keep: boolean; seed: number }
 
 const LIFE = 6000, SLIDE = 2, LINGER = 8;
 /** For how many ticks lit TNT swells before it goes off. */
@@ -51,11 +51,13 @@ const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ??
 export const LOBS: Record<string, { kind: Missile; damage?: number; keep?: boolean }> = { egg: { kind: 'flask' }, flicker_pearl: { kind: 'pearl' }, gust: { kind: 'gust', damage: 1 }, snowball: { kind: 'snowball' }, harpoon: { kind: 'harpoon', damage: 8, keep: true } };
 /** Can somebody throw this? */
 export const lobbed = (key: string) => key in LOBS || BREWS.get(key)?.vessel === 'flask';
-/** What becomes of a thing that somebody throws. One that is worth fetching keeps its wear and its runes. */
-export function thrown(s: Stack, fetch: boolean): Pick<Shot, 'kind' | 'item' | 'damage' | 'keep' | 'back'> {
-  const how = LOBS[s.key], keep = fetch && !!how?.keep, keen = rune(s, 'keen');
-  return { kind: how?.kind ?? 'flask', item: s.key, damage: (how?.damage ?? 0) + (keen ? 0.5 + 0.5 * keen : 0), keep, ...(keep ? { back: { ...s, n: 1 } } : {}) };
+/** What becomes of a thing that somebody throws. One that is worth fetching keeps its wear and its enchantments, and falls to pieces with its last throw. */
+export function thrown(s: Stack, fetch: boolean): Pick<Shot, 'kind' | 'item' | 'damage' | 'keep' | 'back' | 'gleam' | 'loyal'> {
+  const how = LOBS[s.key], uses = item(s.key).tool?.uses ?? Infinity, loyal = rune(s, 'loyal');
+  return { kind: how?.kind ?? 'flask', item: s.key, damage: how?.damage ?? 0, keep: fetch && !!how?.keep && (s.wear ?? 0) < uses, ...(how?.keep ? { back: { ...s, n: 1 } } : {}), ...(runic(s) ? { gleam: true } : {}), ...(loyal ? { loyal } : {}) };
 }
+/** Ticks for which a loyal one stays where it hit. */
+const STAYS = 5;
 /** How far a flask reaches when it bursts. */
 const BURST = 4;
 const mtx = new THREE.Matrix4(), t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
@@ -291,13 +293,37 @@ export class Things {
     for (const m of lit) g.explode(m.x, m.y + 0.06, m.z, 4, 'TNT');
   }
 
+  /** Whoever threw it, as long as they are there and alive. */
+  private thrower(a: Shot): Person | undefined { return this.game.people.find((p) => p === a.by && !p.dead); }
+  /** A loyal harpoon has done what it was thrown for. */
+  private turnsBack(a: Shot): boolean {
+    if (!this.thrower(a)) return false;
+    a.stuck = false; a.home = true; a.age = 0;
+    this.game.audio.play('recall', a.x, a.y, a.z, 1);
+    return true;
+  }
+  /** One tick on its way back, straight through everything. As long as nobody has room for it, it goes around them. */
+  private homing(a: Shot): boolean {
+    const who = this.thrower(a), k = a.loyal ?? 1;
+    if (!who) { if (a.keep) this.drop(a.x, a.y, a.z, picked(a)); return false; }
+    if (within(a, who) && (!a.keep || (who.grab && !who.grab(picked(a))))) return false;
+    const b = who.body, turn = a.age * 0.22 + a.seed * 6.283, dx = b.x + Math.cos(turn) * 0.8 - a.x, dy = b.y + b.h * 0.6 - a.y, dz = b.z + Math.sin(turn) * 0.8 - a.z, l = Math.hypot(dx, dy, dz) || 1;
+    a.vx = a.vx * 0.94 + (dx / l) * 0.05 * k; a.vy = a.vy * 0.94 + (dy / l) * 0.05 * k; a.vz = a.vz * 0.94 + (dz / l) * 0.05 * k;
+    const v = Math.hypot(a.vx, a.vy, a.vz), far = Math.min(1, l / (v || 1)); // no further than that
+    a.vx *= far; a.vy *= far; a.vz *= far;
+    a.x += a.vx; a.y += a.vy + dy * 0.015 * k; a.z += a.vz;
+    if (a.age % 2 === 0 && (this.game.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255) === B.WATER) this.game.fx.bubbles(a.x, a.y, a.z, 1);
+    return true;
+  }
   private tickShots() {
     const g = this.game;
     this.shots = this.shots.filter((a) => {
       a.age++;
       a.px = a.x; a.py = a.y; a.pz = a.z;
       if (a.kind === 'rocket') return this.soar(a);
+      if (a.home) return this.homing(a);
       if (a.stuck) {
+        if (a.loyal && a.age >= STAYS && this.turnsBack(a)) return true;
         if (a.keep && g.people.some((who) => who.grab && within(a, who) && !who.grab(picked(a)))) return false;
         if (a.age % 20 === 0 && !raycast(g.get, a.x - a.vx * 0.2, a.y - a.vy * 0.2, a.z - a.vz * 0.2, ...unit(a), 0.6)) { a.stuck = false; a.vx = a.vy = a.vz = 0; }
         return a.age < 1200;
@@ -316,13 +342,14 @@ export class Things {
         if (who) {
           const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best, q = who as Mob | Person;
           if (a.kind === 'flask' || a.kind === 'pearl') { this.burst(a, X, Y, Z, q); return false; }
-          const from: [number, number] = [a.x - d[0] * 3, a.z - d[2] * 3], [, kind, noise] = HITS[a.kind], hurt = a.kind === 'arrow' || a.kind === 'bolt' ? Math.ceil(len * a.damage) : a.damage;
+          const from: [number, number] = [a.x - d[0] * 3, a.z - d[2] * 3], [, kind, noise] = HITS[a.kind], hurt = a.kind === 'arrow' || a.kind === 'bolt' ? Math.ceil(len * a.damage) : a.damage + edge(a.back, q instanceof Mob ? q.spec : null);
           if (q instanceof Mob) {
             if (q.wit?.dodges(a)) return true;
             const hit = q.hurt(hurt, a.by, from, a.push ?? 0.4, { fire: a.fire, kind });
             if (hit && a.dose) q.dose(a.dose, 1, a.by);
           } else this.wound(q, a, hurt, from);
           g.audio.play(noise, X, Y, Z, 0.7);
+          if (a.loyal) { a.x = X; a.y = Y; a.z = Z; a.vx *= -0.01; a.vy *= -0.1; a.vz *= -0.01; if (this.turnsBack(a)) return true; }
           if (a.keep && a.back) this.drop(X, Y, Z, a.back, [-d[0] * 0.08, 0.12, -d[2] * 0.08], 6);
           this.spatter(a, X, Y, Z, d);
           return false;
@@ -455,10 +482,10 @@ export class Things {
     for (const a of this.shots) {
       const x = a.px + (a.x - a.px) * alpha, y = a.py + (a.y - a.py) * alpha, z = a.pz + (a.z - a.pz) * alpha;
       lit(x, y, z);
-      if (SLIM.has(a.kind)) { dir.set(a.vx, a.vy, a.vz); if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0); mtx.compose(p.set(x, y, z), q.setFromUnitVectors(UP, dir.normalize()), s.set(0.62, 0.62, 0.62)).multiply(t.makeTranslation(-0.5, a.stuck ? -0.86 : -0.9, -0.5)); }
+      if (SLIM.has(a.kind)) { dir.set(a.vx, a.vy, a.vz); if (a.home) dir.negate(); /* with its handle first */ if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0); mtx.compose(p.set(x, y, z), q.setFromUnitVectors(UP, dir.normalize()), s.set(0.62, 0.62, 0.62)).multiply(t.makeTranslation(-0.5, a.stuck ? -0.86 : -0.9, -0.5)); }
       else if (a.kind === 'flask') mtx.compose(p.set(x, y, z), q.setFromEuler(e.set(a.age * 0.34 + alpha * 0.34, a.seed * 6, 0)), s.set(0.42, 0.42, 0.42)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
       else { const k = SIZE[a.kind] ?? 0.26, turn = a.age + alpha; mtx.compose(p.set(x, y, z), a.kind === 'skull' ? q.setFromEuler(e.set(0, Math.atan2(a.vx, a.vz), 0)) : q.setFromEuler(e.set(turn * 0.3 + a.seed * 6, turn * 0.23, 0)), s.set(k, k, k)).multiply(t.makeTranslation(-0.5, -0.5, -0.5)); }
-      boxes.add(mtx, look(a), light, { shadow: a.kind !== 'gust', part: boxes.movers.one(a, mtx, 0.5) });
+      boxes.add(mtx, look(a), light, { shadow: a.kind !== 'gust', flash: a.gleam ? -1 : 0, part: boxes.movers.one(a, mtx, 0.5) });
     }
   }
 

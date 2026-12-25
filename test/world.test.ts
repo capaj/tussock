@@ -23,15 +23,17 @@ describe('the world', () => {
     const seen = new Set<number>();
     for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) for (const v of chunk(x, z).blocks) seen.add(v & 255);
     for (let i = 0; i < CS * CS; i++) expect(chunk(0, 0).blocks[i << 8]).toBe(B.ROOTROCK);
-    for (const id of [B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.MAGMA, B.TURF, B.WATER]) expect(seen.has(id), B.BLOCKS[id]!.key).toBe(true);
+    for (const id of [B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.MAGMA, B.TURF, B.WATER]) expect(seen.has(id), B.BLOCKS[id]!.key).toBe(true);
   });
-  it('has iron nearly everywhere below ground, and diamonds deep down where a tunnel comes upon them', () => {
-    const n = new Map<number, number[]>([[B.IRON_ORE, []], [B.AURORITE_ORE, []]]), rock = new Array<number>(256).fill(0);
+  it('has iron nearly everywhere below ground, lapis lazuli half way down, and diamonds deep down where a tunnel comes upon them', () => {
+    const n = new Map<number, number[]>([[B.IRON_ORE, []], [B.AURORITE_ORE, []], [B.LAPIS_ORE, []]]), rock = new Array<number>(256).fill(0);
     for (const list of n.values()) for (let y = 0; y < 256; y++) list.push(0);
     for (let z = 0; z < 6; z++) for (let x = 0; x < 6; x++) chunk(x, z).blocks.forEach((v, i) => { const id = v & 255; if (B.SOLID[id]) rock[i & 255]!++; const l = n.get(id); if (l) l[i & 255]!++; });
     const share = (id: number, lo: number, hi: number) => { let a = 0, b = 0; for (let y = lo; y < hi; y++) { a += n.get(id)![y]!; b += rock[y]!; } return (a / b) * 1000; };
     for (const [lo, hi] of [[8, 20], [20, 32], [32, 44], [44, 56]] as const) expect([lo, share(B.IRON_ORE, lo, hi) > 10]).toEqual([lo, true]);
     expect([share(B.AURORITE_ORE, 6, 19) > 5, share(B.AURORITE_ORE, 22, 34) > 0.5, share(B.AURORITE_ORE, 6, 19) > 3 * share(B.AURORITE_ORE, 22, 34), share(B.AURORITE_ORE, 37, 200)]).toEqual([true, true, true, 0]);
+    // lapis lazuli above them, most of it where its description says
+    expect([share(B.LAPIS_ORE, 16, 44) > 1.5, share(B.LAPIS_ORE, 16, 44) > 1.5 * share(B.LAPIS_ORE, 46, 64), share(B.LAPIS_ORE, 66, 200)]).toEqual([true, true, 0]);
     // a tunnel one wide and two high, at the best height
     const far: number[] = [];
     for (let z = 2; z < 190; z += 5) { let x = 1; while (x < 190 && ![[0, -1], [0, 2], [-1, 0], [-1, 1], [1, 0], [1, 1], [0, 0], [0, 1]].some(([c, y]) => (at(x, 12 + y!, z + c!) & 255) === B.AURORITE_ORE)) x++; far.push(x); }

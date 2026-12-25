@@ -2,7 +2,7 @@ import { ITEMS, WINGS, item } from './items.ts';
 import { rune } from './runes.ts';
 import type { Harm } from './stage.ts';
 
-export interface Stack { key: string; n: number; /** Uses spent, for tools and armour. */ wear?: number; /** Runes and a name of its own, as runes.ts writes them. */ lore?: string }
+export interface Stack { key: string; n: number; /** Uses spent, for tools and armour. */ wear?: number; /** Enchantments and a name of its own, as runes.ts writes them. */ lore?: string }
 export type Slot = Stack | null;
 
 export const same = (a: Slot, b: Slot) => !!a && !!b && a.key === b.key && (a.wear ?? 0) === (b.wear ?? 0) && (a.lore ?? '') === (b.lore ?? '');
@@ -114,7 +114,7 @@ export class Inventory {
     return true;
   }
   get protection(): number { return this.armor.reduce((n, s) => n + (s ? item(s.key).armor!.points : 0), 0); }
-  /** The share of a blow that the runes on the armour let through. */
+  /** The share of a blow that the enchantments on the armour let through. */
   ward(kind?: Harm): number {
     const more = kind === 'fire' ? 'fireward' : kind === 'blast' ? 'blastward' : kind === 'arrow' ? 'arrowward' : null;
     let n = 0;
@@ -139,9 +139,9 @@ export class Inventory {
     if (s && carries(s) && (!tough || Math.random() * (tough + 1) < 1)) s.wear = (s.wear ?? 0) + 1;
     return !carries(s);
   }
-  /** Everything carried, removed from the inventory. */
+  /** Everything that falls to the ground when its owner dies. The bag is empty afterwards, and what is cursed with vanishing is gone. */
   spill(): Stack[] {
-    const all = [...this.slots, ...this.armor, ...this.left].filter((s): s is Stack => !!s);
+    const all = [...this.slots, ...this.armor, ...this.left].filter((s): s is Stack => !!s && !rune(s, 'vanish'));
     this.slots = Array(BAG).fill(null);
     this.left = [null];
     this.armor = Array(4).fill(null);

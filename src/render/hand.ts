@@ -7,7 +7,7 @@ import { arrowBoxes, bowBoxes, itemModel, tone, type ItemBox } from './models.ts
 
 export interface HandState {
   item: string | null;
-  /** There are runes on it. */
+  /** It is enchanted. */
   runed: boolean;
   /** 0..1 progress of a swing, 0 = at rest. */
   swing: number;

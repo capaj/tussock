@@ -598,6 +598,19 @@
   "rough": 0.442
  },
  {
+  "name": "lapis_ore",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.0781,
+   0.0961,
+   0.3409
+  ],
+  "rough": 0.554
+ },
+ {
   "name": "leaves_oak",
   "tile": 1,
   "perBlock": 0,

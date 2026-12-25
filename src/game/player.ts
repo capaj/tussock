@@ -26,7 +26,7 @@ export interface PlayerSave {
   slots: Slot[]; armor: Slot[]; selected: number; flying: boolean; home: [number, number, number] | null;
   /** What the left hand carries. */
   off?: Slot;
-  /** Experience: whole levels, the way to the next (0..1), and what a rune table draws from. */
+  /** Experience: whole levels, the way to the next (0..1), and what an enchanting table draws from. */
   level?: number; bar?: number; seed?: number;
   /** What is in the blood: effect, level, ticks left. And what is left of the extra hearts. */
   effects?: [EffectKey, number, number][]; extra?: number;
@@ -35,6 +35,8 @@ export interface PlayerSave {
 }
 
 export const FULL_AIR = 300;
+/** For how many ticks a harpoon with Riptide makes a drill of whoever holds on to it. */
+export const SURGE = 20;
 /** How far above a seat the eyes of somebody are who sits on it. */
 const ABOVE = 0.97;
 /** Ticks for which somebody falls softly who has left the game high up in the air. */
@@ -61,6 +63,8 @@ export class Player implements Person {
   /** In the air on open wings, and for how many ticks. */
   gliding = false;
   aloft = 0;
+  /** A harpoon with Riptide drags them along, spinning: ticks left. */
+  surging = 0;
   /** Rockets that pull somebody on wings along: ticks left, and what is written on them. */
   readonly boosts: { left: number; fire: string }[] = [];
   sprinting = false;
@@ -75,7 +79,7 @@ export class Player implements Person {
   /** Experience: levels, and how far it is to the next one, 0..1. */
   level = 0;
   bar = 0;
-  /** Decides what a rune table offers. */
+  /** Decides what an enchanting table offers. */
   seed = newSeed();
   /** What is in the blood at the moment. */
   readonly effects = new Map<EffectKey, { level: number; left: number }>();
@@ -123,7 +127,7 @@ export class Player implements Person {
   hear(text: string) { this.game.ui.say(text); }
   grab(s: Stack): number { const left = this.inv.add(s); if (left < s.n) this.game.picked(s.key, s.n - left); return left; }
   shove(vx: number, vy: number, vz: number) { const b = this.body; b.vx += vx; b.vy += vy; b.vz += vz; }
-  whisk(x: number, y: number, z: number) { if (this.dead) return; const g = this.game, b = this.body; this.gliding = false; if (this.ride) { g.rides.alight(this); this.ride = null; } b.put(x, y, z); b.vx = b.vy = b.vz = 0; b.fallen = 0; g.audio.play('blink', x, y + 1, z, 0.8); g.cut?.(); }
+  whisk(x: number, y: number, z: number) { if (this.dead) return; const g = this.game, b = this.body; this.gliding = false; this.surging = 0; if (this.ride) { g.rides.alight(this); this.ride = null; } b.put(x, y, z); b.vx = b.vy = b.vz = 0; b.fallen = 0; g.audio.play('blink', x, y + 1, z, 0.8); g.cut?.(); }
   /** Level of an effect, 0 = none. */
   has(e: EffectKey): number { return this.effects.get(e)?.level ?? 0; }
   look(): [number, number, number] { const c = Math.cos(this.pitch); return [-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c]; }
@@ -139,11 +143,11 @@ export class Player implements Person {
     this.pacePrev = this.pace;
     if (!g.world.loaded(Math.floor(b.x), Math.floor(b.z))) { b.px = b.x; b.py = b.y; b.pz = b.z; return; }
     this.brew();
-    if (this.aboard(input) || this.seated(input)) { this.gliding = false; this.burn(); return; }
+    if (this.aboard(input) || this.seated(input)) { this.gliding = false; this.surging = 0; this.burn(); return; }
     this.unfold(!!input.leap);
     this.sneaking = input.sneak && !this.flying && !this.gliding;
     // stand up only where there is room; whoever comes down in a low gap goes on on their belly
-    const fits = (h: number) => h <= b.h || free(g.get, b.x, b.y, b.z, b.w, h), tall = this.gliding ? LYING : !this.sneaking && fits(1.8) ? 1.8 : fits(1.5) ? 1.5 : LYING, low = tall === LYING;
+    const fits = (h: number) => h <= b.h || free(g.get, b.x, b.y, b.z, b.w, h), tall = this.gliding || this.surging ? LYING : !this.sneaking && fits(1.8) ? 1.8 : fits(1.5) ? 1.5 : LYING, low = tall === LYING;
     b.h = tall;
     this.eye += ((low ? LOW_EYE : tall < 1.7 ? 1.27 : 1.62) - this.eye) * 0.5;
     const hungry = !this.creative && this.food <= 6, moving = input.forward > 0.3;
@@ -176,7 +180,7 @@ export class Player implements Person {
       if (!input.jump) this.jumpWait = 0;
       const haste = (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.7 : 1);
       if (this.gliding && b.vy > -0.5) b.fallen = Math.min(1, b.fallen); // only a dive ends like a fall
-      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null });
+      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null, sleek: this.surging > 0 });
       this.crash(lost * 10 - 3);
       if (b.onGround || b.ladder) this.gliding = false;
       const raft = g.mobs.list.find((m) => m.bearing(b));
@@ -191,6 +195,7 @@ export class Player implements Person {
       if (up) { b.vy += (0.045 * up - b.vy) * 0.2; b.fallen = 0; }
     }
     this.burn();
+    if (this.surging) this.surging = b.hitSide ? 0 : this.surging - 1;
     const moved = Math.hypot(b.x - x0 - drift[0], b.z - z0 - drift[1]);
     this.steps(moved);
     this.pace += ((b.onGround && !this.flying ? Math.min(1, moved * 4) : 0) - this.pace) * 0.4;
@@ -200,6 +205,16 @@ export class Player implements Person {
     if (b.y < -24) this.hurt(4, 'the void', { through: true, kind: 'bare' });
     this.elements();
     this.needs();
+  }
+
+  /** Riptide: whatever level it has, that much further it drags whoever threw it in that direction. */
+  surge(level: number, [x, y, z]: readonly [number, number, number]) {
+    const b = this.body, v = 0.75 * (level + 1);
+    this.surging = SURGE;
+    this.sneaking = false;
+    b.h = LYING;
+    if (b.onGround) moveBy(this.game.get, b, 0, 1.2, 0);
+    b.vx += x * v; b.vy += y * v; b.vz += z * v;
   }
 
   // ------------------------------------------------------------ wings
@@ -423,7 +438,7 @@ export class Player implements Person {
 
   // ------------------------------------------------------------ experience and brews
 
-  /** Gains experience. Things with the right rune are mended with it first. */
+  /** Gains experience. Things with Mending on them are mended with it first. */
   learn(n: number) {
     const g = this.game, b = this.body;
     if (n <= 0 || this.dead) return;
@@ -522,7 +537,7 @@ export class Player implements Person {
     this.cure();
     this.safe = 60;
     this.sprinting = this.flying = this.gliding = false;
-    this.boosts.length = 0;
+    this.surging = this.boosts.length = 0;
     this.ride = null;
   }
 

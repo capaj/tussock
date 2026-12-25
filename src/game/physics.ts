@@ -412,8 +412,10 @@ export interface Drive {
   jump: boolean;
   sneak: boolean;
   step: number;
-  /** Level of the runes that make water easier to wade through. */
+  /** Level of Depth Strider, which makes water easier to wade through. */
   stride?: number;
+  /** Cuts through the water, as whoever is dragged along by a harpoon does. */
+  sleek?: boolean;
   /** Sinks through the air like a feather. */
   drift?: boolean;
   /** Hangs in the air on open wings: where the head points, as a direction of length one. */
@@ -451,8 +453,8 @@ export function travel(get: Get, m: Mover, d: Drive): number {
   sense(get, m);
   const deep = d.wings ? 0.001 : 0.25; // a puddle keeps nobody from walking, but wings are of no use as soon as they touch water
   if (m.wet > deep || m.hot > deep) {
-    // boots with the right runes find a footing in water
-    const drag = m.wet > deep ? 0.8 : 0.5, k = m.wet > deep ? (Math.min(3, d.stride ?? 0) / 3) * (m.onGround ? 1 : 0.5) : 0, push = 0.02 * (d.speed / 0.1) * (1 - k) + d.speed * k, slow = drag - 0.254 * k;
+    // boots with the right enchantment find a footing in water
+    const drag = m.wet > deep ? (d.sleek ? 0.9 : 0.8) : 0.5, k = m.wet > deep ? (Math.min(3, d.stride ?? 0) / 3) * (m.onGround ? 1 : 0.5) : 0, push = 0.02 * (d.speed / 0.1) * (1 - k) + d.speed * k, slow = drag - 0.254 * k;
     m.vx += d.wx * push; m.vz += d.wz * push;
     if (d.jump) m.vy += 0.04; else if (d.sneak) m.vy -= 0.04;
     const y0 = m.y;

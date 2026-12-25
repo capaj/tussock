@@ -11,7 +11,7 @@ import { EFFECT, type Brew } from '../game/potions.ts';
 import { beside } from '../game/landing.ts';
 import { sense } from '../game/physics.ts';
 import { isRail } from '../game/rails.ts';
-import { proper as decent, runic } from '../game/runes.ts';
+import { CRIPPLED, MOST_FREED, proper as decent, runic } from '../game/runes.ts';
 import { coverable, covers, seatAt, sheetKey, upFrom } from '../game/furnish.ts';
 import { BOXES, hold, pos, wording, type SimSave } from '../game/sim.ts';
 import { vista } from '../game/spawn.ts';
@@ -265,11 +265,11 @@ export class Realm extends Stage {
         this.hatch(key, at, coat, young === true);
         return;
       }
-      case 'shed': { const [, at, n] = m; if (triple(at) && whole(n, 1, 100) && g.near(...at, 16)) this.things.shed(...at, n); return; }
+      case 'shed': { const [, at, n] = m; if (triple(at) && whole(n, 1, MOST_FREED) && g.near(...at, 16)) this.things.shed(...at, n); return; }
       case 'hit': {
-        const [, who, id, amount, push, fire, spoils] = m, b = g.body;
-        if (!num(amount, 60) || amount <= 0 || !num(push, 3) || !whole(fire, 0, 400) || !whole(spoils, 0, 3) || g.dead) return;
-        if (who === 'mob') { const q = this.mob(id); if (q && g.near(q.body.x, q.body.y, q.body.z, q.spec.boss ? 14 : 10)) q.hurt(amount, g, [b.x, b.z], push, { fire, spoils }); return; }
+        const [, who, id, amount, push, fire, spoils, slow] = m, b = g.body;
+        if (!num(amount, 60) || amount <= 0 || !num(push, 3) || !whole(fire, 0, 400) || !whole(spoils, 0, 3) || !whole(slow, 0, CRIPPLED) || g.dead) return;
+        if (who === 'mob') { const q = this.mob(id); if (q && g.near(q.body.x, q.body.y, q.body.z, q.spec.boss ? 14 : 10)) q.hurt(amount, g, [b.x, b.z], push, { fire, spoils, slow }); return; }
         if (who === 'shot') { const a = this.things.shots.find((q) => q.id === id); if (a && g.near(a.x, a.y, a.z)) this.things.bat(a, g, g.gaze); return; }
         if (who === 'ride') { const r = this.ride(g, id); if (r) this.rides.strike(r, amount, g); return; }
         const p = this.guests.get(id);
@@ -321,7 +321,7 @@ export class Realm extends Stage {
       }
       case 'pluck': {
         const i = this.things.shots.findIndex((q) => q.id === m[1]), a = this.things.shots[i];
-        if (!a || !a.stuck || !a.keep || !(within(a, g) || g.near(a.x, a.y, a.z, 5))) return;
+        if (!a || !a.keep || !(a.home ? a.by === g : a.stuck) || !(within(a, g) || g.near(a.x, a.y, a.z, 5))) return;
         this.things.shots.splice(i, 1);
         { const s = picked(a); g.tell(['give', s.key, 1, s.wear ?? 0, true, s.lore ?? '']); }
         return;

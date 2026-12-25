@@ -22,7 +22,7 @@ export const DAY = 24000;
 
 /** What somebody on board wants the vehicle to do, and where they look. */
 export interface Steer { forward: number; strafe: number; yaw: number; /** Lets an animal jump, 0..1. */ leap?: number; /** Lets one with wings come down. */ sink?: boolean }
-/** What a blow is made of; runes ward off some better than others. `bare` is beyond any help. */
+/** What a blow is made of; enchantments ward off some better than others. `bare` is beyond any help. */
 export type Harm = 'fire' | 'blast' | 'arrow' | 'fall' | 'magic' | 'bare';
 export interface Blow { /** Armour does not help. */ through?: boolean; from?: [number, number]; push?: number; kind?: Harm; /** Ticks it leaves one burning. */ fire?: number }
 /** A noise: where it came from, how loud it was (1 = steps), who made it, in which tick, and how many there were before it. */
@@ -66,15 +66,15 @@ export interface Person {
   grab?(s: Stack): number;
 }
 
-export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist' | 'stars'>;
+export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist' | 'stars' | 'sweep'>;
 export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 'place' | 'voice'>;
 
 /** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
 const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST]);
 const intact = (b: B.BlockDef) => ((b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(b.key) ? b.key : null);
 /** Experience in a vein, and those a good hand gets many times as much from. The others give a few pieces more. */
-const VEINS: Record<number, [number, number]> = { [B.COAL_ORE]: [0, 2], [B.THRUM_ORE]: [1, 5], [B.AURORITE_ORE]: [3, 7], [B.GLOWCRYSTAL]: [0, 1] };
-const RICH = new Set([B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE]);
+const VEINS: Record<number, [number, number]> = { [B.COAL_ORE]: [0, 2], [B.THRUM_ORE]: [1, 5], [B.AURORITE_ORE]: [3, 7], [B.LAPIS_ORE]: [2, 5], [B.GLOWCRYSTAL]: [0, 1] };
+const RICH = new Set([B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE]);
 /** How well each block stands up to a blast, as in the original: ores come loose easily, masonry hardly, and nothing moves an anvil. */
 const WITHSTANDS: Record<string, number> = { anvil: 1200, rune_table: 1200, iron_door: 5, iron_trapdoor: 5, hopper: 4.8, lantern: 3.5, kiln: 3.5, forge: 3.5, dispenser: 3.5, dropper: 3.5, watcher: 3, piston: 1.5, sticky_piston: 1.5, piston_head: 1.5 };
 const TOUGH = Float32Array.from({ length: 256 }, (_, id) => {
@@ -225,8 +225,8 @@ export abstract class Stage {
     if (!quiet) audio.shatter(b.sound, x + 0.5, y + 0.5, z + 0.5); else if (d < 16) audio.dig(b.sound, x + 0.5, y + 0.5, z + 0.5);
   }
   dropBlock(x: number, y: number, z: number, v: number, { gentle = false, bounty = 0 }: Skill = {}) {
-    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b) : null, times = bounty && RICH.has(b.id) ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !RICH.has(b.id) && b.id in VEINS;
-    for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 ? Math.min(1, chance * (1 + bounty * 0.9)) : 1)) this.strew(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) });
+    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b) : null, rich = RICH.has(b.id), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && b.id in VEINS;
+    for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 && !rich ? Math.min(1, chance * (1 + bounty * 0.9)) : chance)) this.strew(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) });
   }
 
   /** A blast that throws people and creatures about and leaves the ground as it was. */

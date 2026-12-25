@@ -27,6 +27,8 @@ export interface Species {
   sinks?: boolean;
   /** Not alive: what heals others harms it, and the other way round. */
   undead?: boolean;
+  /** An insect or a spider. */
+  bug?: boolean;
   /** Catches fire in the sun: zombies and skeletons do, apart from those that live where it always shines or where it never does. Nobody else. */
   burns?: boolean;
   /** Neither fire nor magma harms it. */
@@ -102,7 +104,7 @@ const FIRST = {
   horse: { name: 'Horse', egg: [0x8a5427, 0x24160d], w: 1.2, h: 1.6, hp: 22, walk: 1.4, run: 7.2, hostile: false, likes: ['apple', 'aurora_apple'], equine: true, proud: true, grazes: true, mount: 'own', back: [1.485, -0.02], drops: (_m, r) => [['hide', n(r, 0, 2)]] },
   puffcap: { name: 'Puffcap', egg: [0xb3301f, 0xf2e8d6], w: 0.7, h: 1.2, hp: 18, walk: 1.3, run: 4.2, hostile: false, likes: [], drops: (_m, r) => [['spore_dust', n(r, 0, 2)], ['mushroom', n(r, 0, 1)]] },
   hen: { name: 'Hen', egg: [0xd98f4a, 0xb3201a], w: 0.42, h: 0.72, hp: 4, walk: 1.0, run: 4.0, hostile: false, likes: ['seeds'], light: true, drops: (_m, r) => [['raw_poultry', 1], ['feather', n(r, 0, 2)]] },
-  bee: { name: 'Bee', egg: [0xf0b429, 0x2a1d10], w: 0.42, h: 0.4, hp: 6, walk: 2.3, run: 4.6, hostile: false, flies: true, likes: B.FLOWERS.map((_, i) => `flower_${i}`), drops: () => [] },
+  bee: { name: 'Bee', egg: [0xf0b429, 0x2a1d10], w: 0.42, h: 0.4, hp: 6, walk: 2.3, run: 4.6, hostile: false, bug: true, flies: true, likes: B.FLOWERS.map((_, i) => `flower_${i}`), drops: () => [] },
 } satisfies Record<string, Species>;
 
 const BONES = (_m: Mob, r: Rng): [string, number][] => [['bone', n(r, 0, 2)], ['arrow', n(r, 0, 2)]];
@@ -122,10 +124,10 @@ const NIGHT = {
   tidewalker: { name: 'Tidewalker', also: 'drowned zombie', egg: [0x4f8f88, 0x24504e], w: 0.6, h: 1.95, hp: 20, walk: 1.0, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => (r.chance(0.12) ? 1 : 0), drops: (m, r) => [['rotten_meat', n(r, 0, 2)], rare(r, 'copper_ingot', 0.11), rare(r, 'nautilus_shell', 0.03), rare(r, 'harpoon', m.coat ? 0.3 : 0)] },
   draugr: { name: 'Draugr', also: 'frostbite zombie', egg: [0x9cc3d6, 0x40565f], w: 0.65, h: 2.0, hp: 24, walk: 1.0, run: 2.0, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => (r.chance(0.25) ? 1 : 0), drops: (_m, r) => [['rotten_meat', n(r, 0, 2)], ['ice', n(r, 0, 1)]] },
   moonstruck: { name: 'Moonstruck Settler', also: 'zombie villager', egg: [0x6d8f63, 0x6a4a2c], w: 0.6, h: 1.95, hp: 20, walk: 1.1, run: 2.3, hostile: true, likes: NONE, undead: true, sinks: true, burns: true, coats: (r) => r.int(0, 15), drops: ROT },
-  spider: { name: 'Spider', egg: [0x2c2320, 0xb3171b], w: 1.3, h: 0.85, hp: 16, walk: 1.6, run: 3.9, hostile: true, likes: NONE, drops: WEB },
-  cave_spider: { name: 'Cave Spider', egg: [0x16383d, 0x9a1c3a], w: 0.7, h: 0.5, hp: 12, walk: 1.6, run: 3.9, hostile: true, likes: NONE, drops: WEB },
-  silverfish: { name: 'Silverfish', egg: [0x9aa0a4, 0x4c5156], w: 0.4, h: 0.3, hp: 8, walk: 1.4, run: 2.8, hostile: true, likes: NONE, drops: () => [] },
-  glimmermite: { name: 'Glimmermite', also: 'endermite', egg: [0x2a1a3a, 0x9b5de0], w: 0.4, h: 0.3, hp: 8, walk: 1.4, run: 2.8, hostile: true, likes: NONE, xp: 3, drops: () => [] },
+  spider: { name: 'Spider', egg: [0x2c2320, 0xb3171b], w: 1.3, h: 0.85, hp: 16, walk: 1.6, run: 3.9, hostile: true, bug: true, likes: NONE, drops: WEB },
+  cave_spider: { name: 'Cave Spider', egg: [0x16383d, 0x9a1c3a], w: 0.7, h: 0.5, hp: 12, walk: 1.6, run: 3.9, hostile: true, bug: true, likes: NONE, drops: WEB },
+  silverfish: { name: 'Silverfish', egg: [0x9aa0a4, 0x4c5156], w: 0.4, h: 0.3, hp: 8, walk: 1.4, run: 2.8, hostile: true, bug: true, likes: NONE, drops: () => [] },
+  glimmermite: { name: 'Glimmermite', also: 'endermite', egg: [0x2a1a3a, 0x9b5de0], w: 0.4, h: 0.3, hp: 8, walk: 1.4, run: 2.8, hostile: true, bug: true, likes: NONE, xp: 3, drops: () => [] },
   nightkite: { name: 'Nightkite', also: 'phantom', egg: [0x2a3a66, 0x8fd0c0], w: 0.9, h: 0.5, hp: 20, walk: 6, run: 14, hostile: true, likes: NONE, undead: true, flies: true, drops: (_m, r) => [['kite_membrane', n(r, 0, 1)]] },
   slime: { name: 'Slime', egg: [0x74b04c, 0x3f7a2a], w: 2.04, h: 1.9, hp: 16, walk: 1.6, run: 3.2, hostile: true, likes: NONE, sizes: [0.25, 0.5, 1], coats: thirds, drops: (m, r) => [['resin', m.coat ? 0 : n(r, 0, 2)]] },
   magma_slime: { name: 'Magma Slime', also: 'magma cube', egg: [0x2c1a14, 0xff7a1c], w: 2.04, h: 1.9, hp: 16, walk: 1.8, run: 3.6, hostile: true, likes: NONE, sizes: [0.25, 0.5, 1], coats: thirds, fireproof: true, light: true, drops: (m, r) => [['magma_cream', m.coat ? r.int(0, 1) : 0]] },

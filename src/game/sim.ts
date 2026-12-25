@@ -366,13 +366,14 @@ export class Sim {
     const r = new Rng(hash3(x, y, z, t.seed));
     const table: [string, number, number, number][] = [['bread', 1, 4, 0.8], ['apple', 1, 5, 0.6], ['wheat', 2, 9, 0.6], ['seeds', 2, 8, 0.5], ['coal', 2, 9, 0.7], ['torch', 3, 12, 0.6], ['iron_ingot', 1, 4, 0.55], ['copper_ingot', 2, 7, 0.5], ['twine', 1, 5, 0.5], ['stick', 2, 8, 0.4], ['iron_pick', 1, 1, 0.18], ['iron_blade', 1, 1, 0.14], ['bow', 1, 1, 0.2], ['arrow', 4, 14, 0.3], ['bucket', 1, 1, 0.3], ['aurorite', 1, 2, 0.12], ['oak_sapling', 1, 3, 0.3], ['blossom_sapling', 1, 2, 0.25], ['wool_teal', 1, 4, 0.25], ['lantern', 1, 2, 0.35], ['hide_coat', 1, 1, 0.2], ['bone_meal', 2, 6, 0.35]];
     for (const [key, a, b, p] of table) if (r.chance(p)) { const at = r.int(0, 26); if (!slots[at]) slots[at] = { key, n: r.int(a, b), ...(item(key).tool ? { wear: Math.floor(item(key).tool!.uses * r.range(0.1, 0.6)) } : {}) }; }
-    // whoever lived here knew a little about runes and brews
+    // whoever lived here knew a little about enchanting and brews
     for (const [key, a, b, p] of [['crystal_shard', 1, 4, 0.4], ['potion_mend', 1, 1, 0.3], ['potion_swift', 1, 1, 0.15], ['potion_owl', 1, 1, 0.15], ['vial', 1, 3, 0.25]] as const) if (r.chance(p)) { const at = r.int(0, 26); slots[at] ??= { key, n: r.int(a, b) }; }
     // and kept animals
     for (const [key, a, b, p] of [['saddle', 1, 1, 0.3], ['rope', 1, 3, 0.4], ['bone', 1, 5, 0.45]] as const) if (r.chance(p)) { const at = r.int(0, 26); slots[at] ??= { key, n: r.int(a, b) }; }
     if (r.chance(0.35)) { const at = r.int(0, 26), runes = draw(r, 'book', r.int(12, 30), true); if (runes.size) slots[at] ??= engraved({ key: 'book', n: 1 }, runes); }
     // bees and hens among them
     for (const [key, a, b, p] of [['honeycomb', 1, 4, 0.35], ['honey', 1, 2, 0.2], ['egg', 1, 6, 0.4], ['feather', 1, 7, 0.4]] as const) if (r.chance(p)) { const at = r.int(0, 26); slots[at] ??= { key, n: r.int(a, b) }; }
+    if (r.chance(0.4)) { const at = r.int(0, 26); slots[at] ??= { key: 'lapis', n: r.int(2, 9) }; }
     return slots;
   }
   /** Placing a crate starts it empty, and a head may bring something to life. */

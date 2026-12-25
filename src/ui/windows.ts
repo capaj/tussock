@@ -2,10 +2,10 @@ import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
 import { SHOWN, hues, pyrotechnics, telling } from '../game/fireworks.ts';
 import { HOTBAR, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
-import { ITEMS, RECIPES, WINGS, bakeTime, bakes, craft, fits, item, leftover, mended, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
+import { ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
 import { newSeed } from '../game/player.ts';
 import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
-import { LIMIT, NAME, RUNE, RUNES, TOMES, engraved, grind, hammer, offers, open, read, runeName, runic, shelves, titled, type Offer, type Work } from '../game/runes.ts';
+import { FEE, LIMIT, NAME, RUNE, RUNES, TOMES, edge, engraved, freed, grind, hammer, offers, open, patched, read, runeName, runic, shelves, titled, type Offer, type Work } from '../game/runes.ts';
 import { BOXES, HEAT, STIR, type BoxKind } from '../game/sim.ts';
 import { SHELVES, WARES } from '../game/joiner.ts';
 import { RANKS, TITLE, barter, booked, lacking, priced } from '../game/trades.ts';
@@ -17,14 +17,14 @@ import { chosen, dabs, seek } from './joinery.ts';
 export type Kind = 'bag' | 'bench' | 'catalog' | 'sign' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | BoxKind;
 /** Whatever takes the place of the game for a while and leaves the world visible behind it. */
 export interface Sheet { readonly el: HTMLElement; readonly kind: Kind; readonly loose: Stack[]; fit(): void; owe(s: Stack): number; key(e: KeyboardEvent): boolean; refresh(): boolean; close(): void }
-/** `place`: a slot with a purpose of its own, on a rune table, an anvil, a whetstone or in an alembic. */
+/** `place`: a slot with a purpose of its own, on an enchanting table, an anvil, a grindstone or in an alembic. */
 type Role = 'store' | 'hot' | 'left' | 'box' | 'craft' | 'made' | 'input' | 'fuel' | 'done' | 'place' | 'armor' | 'shelf' | 'book';
 interface Press { button: number; shiftKey?: boolean }
 interface Cell { el: HTMLElement; list: () => Slot[]; i: number; role: Role; seen: string; recipe?: Recipe }
 
 const ARROW = '<path d="M2 9h17V4l11 8-11 8v-5H2z"/>', FLAME = '<path d="M12 2c1 4 6 6.500 6 12a6 6 0 01-12 0c0-2.500 1.200-4 2.300-5.200.3 1.500 1 2.300 1.700 2.600C9.600 8 10.500 5 12 2z"/>';
 const TABS: [Tab, string][] = [['build', 'Building'], ['home', 'Home'], ['nature', 'Nature'], ['works', 'Machines'], ['gear', 'Gear'], ['food', 'Food'], ['brews', 'Potions'], ['goods', 'Materials'], ['beasts', 'Creatures']];
-const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Rune table', anvil: 'Anvil', whetstone: 'Whetstone' };
+const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
 /** What has to stand there for the window to stay open. */
 const STANDS: Partial<Record<Kind, number>> = { bench: B.WORKBENCH, runes: B.RUNE_TABLE, anvil: B.ANVIL, whetstone: B.WHETSTONE };
 /** How many slots lie side by side. */
@@ -110,7 +110,7 @@ export class Window implements Sheet {
   private guard: HTMLElement | null = null;
   private arrow: HTMLElement | null = null;
   private flame: HTMLElement | null = null;
-  /** The rune table: what it offers, and for what. */
+  /** The enchanting table: what it offers, and for what. */
   private bids: { el: HTMLButtonElement; name: HTMLElement; needs: HTMLElement; price: HTMLElement }[] = [];
   private offered: (Offer | null)[] = [];
   private offeredFor = '';
@@ -277,7 +277,7 @@ export class Window implements Sheet {
     this.cells.push(c);
     return el;
   }
-  /** A slot of a rune table, an anvil or a whetstone. */
+  /** A slot of an enchanting table, an anvil or a grindstone. */
   private place(i: number, ...inside: Node[]): HTMLElement { const el = this.cell(() => this.grid, i, 'place'); el.append(...inside); return el; }
   private table(): HTMLElement {
     const list = h('div', 'offers');
@@ -287,7 +287,7 @@ export class Window implements Sheet {
       this.bids.push({ el, name, needs, price });
       list.append(el);
     }
-    return h('div', 'station', h('div', 'make', h('div', 'pair', this.place(0, ghost('iron_blade')), this.place(1, ghost('crystal_shard'))), list), this.line);
+    return h('div', 'station', h('div', 'make', h('div', 'pair', this.place(0, ghost('iron_blade')), this.place(1, ghost(FEE))), list), this.line);
   }
   private smithy(): HTMLElement {
     const name = this.naming = h('input', 'search name');
@@ -308,9 +308,9 @@ export class Window implements Sheet {
   private market(): HTMLElement {
     const list = h('div', 'offers wares');
     this.other?.wit?.wares.forEach((t, i) => {
-      const el = h('button', 'offer'), cost = t.give.map(() => h('span', 'ware')), got = h('span', 'ware'), note = h('small'), runes = [...read(t.get).runes].map(([k, l]) => runeName(k, l)).join(', ');
+      const el = h('button', 'offer'), cost = t.give.map(() => h('span', 'ware')), got = h('span', 'ware'), note = h('small'), runes = [...read(t.get).runes].flatMap(([k, l], j, all) => [h('span', '', runeName(k, l) + (all[j + 1] ? ',' : '')), ' ']);
       el.type = 'button';
-      el.append(h('span', 'cost', ...cost), svg('0 0 32 24', ARROW, 'gives'), got, h('span', 'named', h('b', '', nameOf(t.get.key)), ...(runes ? [h('em', '', runes)] : []), note));
+      el.append(h('span', 'cost', ...cost), svg('0 0 32 24', ARROW, 'gives'), got, h('span', 'named', h('b', '', nameOf(t.get.key)), ...(runes.length ? [h('em', '', ...runes)] : []), note));
       // a finger that rests on it means as many as possible, as Shift does
       let rest = 0, done = false;
       const off = () => clearTimeout(rest);
@@ -430,7 +430,7 @@ export class Window implements Sheet {
       case 'fuel': return !!item(s.key).fuel;
       case 'input': return this.smelts(s.key);
       case 'place':
-        if (this.kind === 'runes') return c.i ? s.key === 'crystal_shard' : s.key === 'book' || s.key === 'rune_book' || (wears(s.key) && s.key !== WINGS);
+        if (this.kind === 'runes') return c.i ? s.key === FEE : s.key === 'book' || s.key === 'rune_book' || wears(s.key);
         if (this.kind === 'whetstone') return s.key === 'rune_book' || wears(s.key);
         if (this.kind === 'still') return c.i === STIR ? STIRS.has(s.key) : c.i === HEAT ? s.key === 'coal' || s.key === 'charcoal' : VIALS(s.key);
         return true;
@@ -539,19 +539,19 @@ export class Window implements Sheet {
     if (this.kind === 'whetstone') return grind(this.grid[0] ?? null, this.grid[1] ?? null)?.out ?? null;
     if (!this.crafts) return null;
     const r = this.result();
-    return pyrotechnics(this.grid) ?? (r ? (r.varies ? null : made(r)) : mended(this.grid));
+    return pyrotechnics(this.grid) ?? (r ? (r.varies ? null : made(r)) : patched(this.grid));
   }
   private work(): Work | null { return hammer(this.grid[0] ?? null, this.grid[1] ?? null, this.naming!.value, this.game.player.creative); }
   /** Is the work beyond what the player can pay? */
   private get barred() { const p = this.game.player, w = this.kind === 'anvil' && !p.creative ? this.work() : null; return !!w && (w.cost >= LIMIT || w.cost > p.level); }
-  /** The rune table does its work. */
+  /** The enchanting table does its work: the first offer takes one level and one piece of lapis lazuli, the third three of each. */
   private carve(i: number) {
-    const g = this.game, p = g.player, o = this.offered[i], s = this.grid[0], shards = this.grid[1] ?? null, n = i + 1;
+    const g = this.game, p = g.player, o = this.offered[i], s = this.grid[0], fee = this.grid[1] ?? null, n = i + 1;
     if (!o || !s) return;
     if (!p.creative) {
-      if (p.level < o.level || (shards?.n ?? 0) < n) { g.audio.ui('dry', 0.5); return; }
-      shards!.n -= n;
-      if (!shards!.n) this.grid[1] = null;
+      if (p.level < o.level || (fee?.n ?? 0) < n) { g.audio.ui('dry', 0.5); return; }
+      fee!.n -= n;
+      if (!fee!.n) this.grid[1] = null;
       p.spend(n);
     }
     this.grid[0] = engraved(s, o.runes);
@@ -581,7 +581,7 @@ export class Window implements Sheet {
       this.grid = [null, null];
       g.audio.play('grind', x, y + 0.4, z, 0.8);
       g.fx.sparkle(x, y + 0.5, z, 10, [2, 1.2, 0.5]);
-      if (xp) g.things.shed(x, y + 0.7, z, Math.ceil(xp * g.rng.range(0.6, 1)));
+      if (xp) g.things.shed(x, y + 0.7, z, freed(xp, g.rng));
       return;
     }
     this.grid.forEach((s, i) => {
@@ -647,8 +647,8 @@ export class Window implements Sheet {
   private describe(c: Cell) {
     const s = c.list()[c.i] ?? null;
     if (!s || this.carry) { this.tip.hidden = true; return; }
-    const d = item(s.key), lines: string[] = [];
-    if (d.tool && sturdy(d.tool)) lines.push(`Damage ${d.tool.damage}, ${d.tool.rate} blows a second${d.tool.kind === 'blade' || d.tool.kind === 'shears' ? '' : `, digging speed ${d.tool.speed}`}`);
+    const d = item(s.key), lines: string[] = [], more = edge(s, null);
+    if (d.tool && sturdy(d.tool)) lines.push(`Damage ${d.tool.damage}${more ? ` + ${more}` : ''}, ${d.tool.rate} blows a second${d.tool.kind === 'blade' || d.tool.kind === 'shears' ? '' : `, digging speed ${d.tool.speed}`}`);
     if (d.food?.hunger) lines.push(`Restores ${d.food.hunger / 2} food`);
     lines.push(...telling(s));
     if (d.armor?.points) lines.push(`Protection ${d.armor.points}`);
@@ -658,7 +658,7 @@ export class Window implements Sheet {
     for (const o of d.dose ?? []) lines.push(`${EFFECT[o.effect].what(o.level)}${o.ticks ? `, for ${lasting(o.ticks)}` : ''}`);
     if (d.hint) lines.push(d.hint);
     const { runes, name } = read(s), head = h('b', `${runes.size ? 'runic' : ''} ${name ? 'own' : ''}`, titled(s));
-    this.tip.replaceChildren(head, ...(name ? [h('p', '', d.name)] : []), ...[...runes].map(([k, l]) => h('p', 'rune', h('em', '', runeName(k, l)), RUNE[k].what)), ...lines.map((l) => h('p', '', l)));
+    this.tip.replaceChildren(head, ...(name ? [h('p', '', d.name)] : []), ...[...runes].map(([k, l]) => h('p', RUNE[k].curse ? 'rune curse' : 'rune', h('em', '', runeName(k, l)), RUNE[k].what)), ...lines.map((l) => h('p', '', l)));
     if (c.recipe) {
       const r = c.recipe, cols = r.shapeless ? Math.min(3, r.cells.length) : r.w, g = h('div', 'need'), stock = [...this.game.player.inv.slots, ...this.grid].filter((q): q is Stack => !!q).map((q) => ({ ...q }));
       g.style.setProperty('--c', String(cols));
@@ -700,28 +700,28 @@ export class Window implements Sheet {
       this.flame!.style.setProperty('--top', `${now.burn > 0 ? 100 - (now.burn / Math.max(1, now.burnMax)) * 92 : 100}%`);
     }
     if (this.kind === 'runes') this.bid(); else if (this.kind === 'anvil') this.price(); else if (this.kind === 'still') this.foresee();
-    else if (this.kind === 'whetstone') { const q = grind(this.grid[0] ?? null, this.grid[1] ?? null); this.tell(q ? (q.xp ? 'Takes the runes off and sets free what they hold' : 'Two worn ones make a better one') : 'Takes runes off, or makes one good thing of two worn ones'); }
+    else if (this.kind === 'whetstone') { const q = grind(this.grid[0] ?? null, this.grid[1] ?? null); this.tell(q ? (q.xp ? 'Takes the enchantments off and sets some experience free' : 'Two worn ones make a better one') : [...this.grid].some((s) => s && [...read(s).runes.keys()].some((k) => RUNE[k].curse)) ? 'No grindstone takes a curse off' : 'Takes enchantments off, or makes one good thing of two worn ones'); }
     if (!this.at) return true;
     const [x, y, z] = this.place3(), b = g.player.body, there = this.kind === 'trade' ? this.haggle() : boxed(this.kind) ? g.sim.box(this.kind, this.at) !== null : (g.get(...this.at) & 255) === STANDS[this.kind];
     return there && Math.hypot(b.x - x, b.y + 1 - y, b.z - z) < 7;
   }
 
   private tell(text: string, cls = '') { if (this.line.textContent !== text) this.line.textContent = text; if (this.line.className !== `line ${cls}`) this.line.className = `line ${cls}`; }
-  /** Shows what the rune table offers for what lies on it. */
+  /** Shows what the enchanting table offers for what lies on it. */
   private bid() {
-    const g = this.game, p = g.player, s = this.grid[0] ?? null, n = shelves(g.get, ...this.at!), shards = this.grid[1]?.n ?? 0, key = `${s ? mark(s) : ''}|${n}|${p.seed}`;
+    const g = this.game, p = g.player, s = this.grid[0] ?? null, n = shelves(g.get, ...this.at!), fee = this.grid[1]?.n ?? 0, key = `${s ? mark(s) : ''}|${n}|${p.seed}`;
     if (key !== this.offeredFor) { this.offeredFor = key; this.offered = s && open(s) ? offers(p.seed, s.key, n) : []; }
     this.bids.forEach(({ el, name, needs, price }, i) => {
-      const o = this.offered[i] ?? null, can = !!o && (p.creative || (p.level >= o.level && shards > i)), first = o && [...o.runes][0], text = first ? `${runeName(...first)}${o!.runes.size > 1 ? ' and more' : ''}` : '';
+      const o = this.offered[i] ?? null, can = !!o && (p.creative || (p.level >= o.level && fee > i)), first = o && [...o.runes][0], text = first ? `${runeName(...first)}${o!.runes.size > 1 ? ' and more' : ''}` : '';
       el.classList.toggle('none', !o);
       el.classList.toggle('no', !!o && !can);
       el.disabled = !o;
       if (name.textContent !== text) name.textContent = text;
-      const cost = o ? (p.creative ? 'Free' : `${i + 1} crystal shard${i ? 's' : ''} and ${levels(i + 1)}`) : '', at = o && !p.creative ? `Level ${o.level}` : '';
+      const cost = o ? (p.creative ? 'Free' : `${i + 1} lapis lazuli and ${levels(i + 1)}`) : '', at = o && !p.creative ? `Level ${o.level}` : '';
       if (price.textContent !== cost) price.textContent = cost;
       if (needs.textContent !== at) needs.textContent = at;
     });
-    this.tell(s && !open(s) ? (read(s).runes.size ? 'It already bears runes' : 'Nothing takes hold on this') : n ? `${n} of 15 bookshelves nearby${n < 15 ? '. More make stronger offers' : ''}` : 'Bookshelves around the table make stronger offers');
+    this.tell(s && !open(s) ? (read(s).runes.size ? 'It is enchanted already' : 'Only an anvil and an enchanted book can do that') : !fee && !p.creative && this.offered.some((o) => o) ? 'Pay with lapis lazuli: it goes into the lower slot' : n ? `${n} of 15 bookshelves nearby${n < 15 ? '. More make stronger offers' : ''}` : 'Bookshelves around the table make stronger offers');
   }
   /** Shows how things stand with whoever the player trades with. Returns false when they are gone or have had enough. */
   private haggle(): boolean {
@@ -762,7 +762,7 @@ export class Window implements Sheet {
   private price() {
     const w = this.work(), p = this.game.player;
     if (w) this.tell(p.creative ? 'Free' : w.cost >= LIMIT ? 'Too much work for any anvil' : `Costs ${levels(w.cost)}${w.cost > p.level ? `, you have ${p.level}` : ''}`, p.creative || !this.barred ? 'ok' : 'bad');
-    else this.tell(this.grid[0] && this.grid[1] ? 'These two do not go together' : 'Add its material, a second one or a book of runes');
+    else this.tell(this.grid[0] && this.grid[1] ? 'These two do not go together' : 'Add its material, a second one or an enchanted book');
   }
   /** Says what is going to come out of the alembic. */
   private foresee() {

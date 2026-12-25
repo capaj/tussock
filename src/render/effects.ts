@@ -21,7 +21,10 @@ import { Bursts } from './bursts.ts';
 import { unpacked } from '../game/fireworks.ts';
 
 /** Kinds of sprite known to the shader. */
-export const Sprite = { Puff: 0, Flame: 1, Ember: 2, Drop: 3, Petal: 4, Bubble: 5, Halo: 6, Firefly: 7, Mote: 8, Feather: 9, Pyre: 10 } as const;
+export const Sprite = { Puff: 0, Flame: 1, Ember: 2, Drop: 3, Petal: 4, Bubble: 5, Halo: 6, Firefly: 7, Mote: 8, Feather: 9, Pyre: 10, Arc: 11, Glyph: 12 } as const;
+/** Signs of a script nobody can read, five by five, from the top left to the bottom right. */
+const SIGNS = ['##.## #...# #.#.# #...# ##.##', '##### ....# ###.# #...# #.###', '..#.. ..#.. ##### ..#.. #.#.#', '#...# #...# #.### #.... #####', '###.. ..#.. ..### ....# #...#', '#.#.# #.#.# #.#.# ..... #####', '####. ...#. ##.#. ...#. ..###', '.###. #.... #.##. #.... .####']
+  .map((s) => [...s.replaceAll(' ', '')].reduce((n, c, i) => (c === '#' ? n | (1 << ((4 - Math.floor(i / 5)) * 5 + (i % 5))) : n), 0));
 const FLOATS = 16, MAX = 4096;
 
 const VS = DEPTH + /* glsl */ `
@@ -37,6 +40,7 @@ void main() {
   else if (kind == 4) { float t = uTime * (1.4 + a2.y * 2.0) + a2.y * 40.0; vec3 n = normalize(vec3(sin(t), 0.6 + 0.4 * cos(t * 0.7), cos(t * 0.8))), s = normalize(cross(n, vec3(0.3, 0.1, 0.9))); p += (s * q.x + cross(n, s) * q.y * 0.7) * a0.w; }
   else if (kind == 9) { float t = uTime * (0.9 + a2.y * 0.9) + a2.y * 40.0; vec3 s = normalize(vec3(cos(t * 0.8), 0.35 * sin(t * 1.7), sin(t * 0.8))), n = normalize(vec3(0.5 * sin(t * 1.3), 1.0, 0.5 * cos(t * 1.1))), w = normalize(cross(n, s)); p += (s * q.x + w * q.y * 0.34 + n * (q.x * q.x - 0.3) * 0.22) * a0.w; }
   else if (kind == 10) { vec3 T = uCam - p; T.y = 0.0; T = normalize(T + vec3(1e-4, 0.0, 0.0)); p += T * a2.z + vec3(T.z, 0.0, -T.x) * q.x * a0.w + vec3(0.0, (q.y * 0.5 + 0.5) * a3.z, 0.0); }
+  else if (kind == 11) { vec3 n = normalize(vec3(0.0, 1.0, 0.0) + 0.9 * normalize(uCam - p)), s = vec3(cos(a2.w), a3.z, -sin(a2.w)); s = normalize(s - n * dot(s, n)); p += (s * q.x + cross(n, s) * q.y) * a0.w; } // leans towards whoever looks: lying flat it would be a thin line to the one who strikes
   else { float c = cos(a2.w), s = sin(a2.w); vec2 r = vec2(q.x * c - q.y * s, q.x * s + q.y * c); p += (R * r.x + U * r.y * (1.0 + a3.z)) * a0.w; }
   vec3 lit = vec3(1.0);
   if (kind == 0 || kind == 4 || kind == 3 || kind == 5 || kind == 9) lit = indirect(vec3(0.0, 1.0, 0.0), a3.x, vec3(0.1), a3.y, 0.0) + uLightColor * (kind == 0 ? 0.13 : 0.26) * smoothstep(0.35, 0.95, a3.x);
@@ -45,6 +49,7 @@ void main() {
 }`;
 const FS = DEPTH + /* glsl */ `
 in vec2 vQ; in vec4 vC; flat in ivec2 vK; flat in vec4 vM; in float vZ; out vec4 o; uniform sampler2D uSceneDepth;
+const int SIGNS[8] = int[8](${SIGNS.join()});
 void main() {
   float d = texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r, gap = viewZ(d) - vZ; if (gap <= 0.0) discard; float r = length(vQ), a = 0.0; vec3 c = vC.rgb, add = vec3(0.0); int k = vK.x;
   if (k == 0) { float n = vnoise(vQ * 1.7 + vM.x * 50.0 + vec2(0.0, -vM.y * 1.5)) * 0.65 + vnoise(vQ * 4.1 + vM.x * 91.0) * 0.35; a = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.9) * sat(gap / 0.35); c *= 0.75 + 0.5 * n; }
@@ -67,6 +72,11 @@ void main() {
     float q = sat((n - keep) * 3.2) * smoothstep(0.02, 0.15, h + (n2 - 0.5) * 0.14) * smoothstep(0.0, 0.03, h) * sat(gap / 0.12), cover = smoothstep(0.02, 0.24, q), hot = q * mix(1.0, 0.72, h);
     vec3 hue = mix(mix(vec3(1.0, 0.085, 0.006), vec3(1.0, 0.28, 0.026), smoothstep(0.05, 0.45, hot)), vec3(1.0, 0.56, 0.14), smoothstep(0.42, 1.0, hot));
     add = hue * (1.5 + 4.6 * hot + 5.0 * hot * hot * hot) * cover * vC.a; a = 0.82 * cover; c = vec3(0.0); }
+  else if (k == 11) { // a blade has gone round from the right to the left: sharp on the outside, thin at both ends, and gone first where it began
+    vec2 p = vec2(vQ.x, vQ.y + 0.5); float R = length(p), T = atan(p.x, p.y) / 1.3, w = 0.36 * pow(sat(1.0 - T * T), 0.75) + 1e-3, e = (R - 0.94 + w) / w, h = 1.0 - 2.0 * smoothstep(0.0, 0.5, vM.y), late = T - h;
+    float body = smoothstep(0.0, 0.85, e) * smoothstep(1.0, 0.95, e) * (0.72 + 0.28 * vnoise(vec2(R * 34.0, T * 2.0 + vM.x * 9.0))) * smoothstep(0.0, 0.10, late) * exp(-max(late, 0.0) * 1.1) * sat(gap / 0.15);
+    add = c * body * (0.45 + 1.2 * smoothstep(0.55, 0.95, e)) * vM.z; a = 0.42 * body; c *= 0.8; }
+  else if (k == 12) { vec2 s = (vQ * 0.5 + 0.5) * 5.0; ivec2 i = clamp(ivec2(floor(s)), 0, 4); vec2 q = abs(fract(s) - 0.5); if (((SIGNS[vK.y & 7] >> (i.y * 5 + i.x)) & 1) == 1) add = c * vM.z * vC.a * smoothstep(0.56, 0.40, max(q.x, q.y)); add += c * 0.16 * sq(sat(1.0 - r)) * vC.a; }
   else { float g = smoothstep(1.0, 0.0, r); add = vC.rgb * g * vC.a; }
   a *= vC.a; o = vec4(c * a + add, a); }`;
 
@@ -248,6 +258,19 @@ export class Effects implements Layer {
     for (let i = 0; i < Math.round(26 * k); i++) { const a = r.range(0, 6.28), s = r.range(0.4, 1.8) * k; this.bit(Sprite.Drop, x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, { vx: Math.cos(a) * s, vy: r.range(1.2, 3.6) * k, vz: Math.sin(a) * s, grav: 9, drag: 0.6, size: r.range(0.012, 0.035), stretch: 0.7, life: r.range(0.5, 1), r: 0.75, g: 0.9, b: 1, spin: 0, a: 0.9 }); }
     for (let i = 0; i < 5 * k; i++) this.bit(Sprite.Puff, x + r.range(-0.3, 0.3), y + 0.05, z + r.range(-0.3, 0.3), { vy: 0.5 * k, size: 0.2, grow: 0.5, life: 0.6, a: 0.22, r: 0.85, g: 0.95, b: 1 });
   }
+  /** A blade cuts a wide arc one metre ahead of whoever looks in that direction. */
+  sweep(x: number, y: number, z: number, yaw: number) { this.bit(Sprite.Arc, x, y + 0.08, z, { size: 1.95, life: 0.36, spin: yaw, stretch: this.rng.range(0.12, 0.30), glow: 2.4, r: 0.86, g: 0.93, b: 1 }); }
+  /** Water whirls about somebody whom a harpoon drags along, in one tick in which they have come so far. */
+  whirl(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+    const r = this.rng, wet = (this.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255) === B.WATER, l = Math.hypot(vx, vy, vz) || 1, flat = Math.hypot(vx, vz) / l || 1e-3, sin = vx / l / flat, cos = vz / l / flat, up = vy / l;
+    for (let i = 0; i < 14 * Math.max(0.5, this.amount); i++) { // all around the way they go
+      const k = r.next(), a = r.range(0, 6.28), w = r.range(0.38, 0.72), c = Math.cos(a), s = Math.sin(a), across = (p: number, q: number): [number, number, number] => [cos * p - sin * up * q, flat * q, -sin * p - cos * up * q], [ox, oy, oz] = across(c * w, s * w), [tx, ty, tz] = across(-s * 4.2, c * 4.2);
+      const go = { vx: tx + vx * 5, vy: ty + vy * 5, vz: tz + vz * 5, drag: 0.03 };
+      if (wet) this.bit(Sprite.Bubble, x - vx * k + ox, y - vy * k + oy, z - vz * k + oz, { ...go, size: r.range(0.02, 0.075), life: r.range(0.35, 0.9), a: 1 });
+      else this.bit(Sprite.Drop, x - vx * k + ox, y - vy * k + oy, z - vz * k + oz, { ...go, grav: 7, size: r.range(0.014, 0.036), stretch: 0.6, life: r.range(0.3, 0.7), r: 0.78, g: 0.92, b: 1, spin: 0, a: 0.9 });
+    }
+    this.bit(Sprite.Puff, x - vx * r.next(), y - vy * r.next(), z - vz * r.next(), { vx: vx * 3, vy: vy * 3, vz: vz * 3, drag: 0.05, size: 0.35, grow: 0.6, life: 0.4, a: wet ? 0.16 : 0.24, r: 0.8, g: 0.94, b: 1 });
+  }
   /** A flask breaks and sprays its contents about. */
   burst(x: number, y: number, z: number, c: [number, number, number]) {
     const r = this.rng, light = this.lightHere(x, y + 0.2, z), [cr, cg, cb] = c.map((k) => Math.min(1.6, k * 1.5 + 0.04)) as [number, number, number];
@@ -376,6 +399,8 @@ export class Effects implements Layer {
   flame(f: FrameInfo, x: number, y: number, z: number, size: number, seed: number, k = 1) { this.put(f, Sprite.Flame, x, y, z, size, 1, 1, 1, k, ((seed % 1) + 1) % 1, 0, 0, 0, 0, 0, 1); }
   /** The shine in the air around a light. */
   halo(f: FrameInfo, x: number, y: number, z: number, size: number, [r, g, b]: readonly [number, number, number], a: number, seed = 0.5) { this.put(f, Sprite.Halo, x, y, z, size, r, g, b, a, seed, 0, 0, 0, 0, 0, 1); }
+  /** One of those signs at this moment, `k` 0..1 how bright. */
+  glyph(f: FrameInfo, x: number, y: number, z: number, size: number, which: number, k: number) { this.put(f, Sprite.Glyph, x, y, z, size, 0.72, 0.62, 1, k, ((which & 7) + 0.5) / 255, 0, 0, 0, 0, 0, 3.2); }
   /** A drop at this moment. */
   bead(f: FrameInfo, x: number, y: number, z: number, size: number, long: number, sky: number, warm: number) { this.put(f, Sprite.Drop, x, y, z, size, 0.8, 0.92, 1, 1, 0.5, 0.5, 0, sky, warm, long, 1); }
   /** What rises from something hot. */
