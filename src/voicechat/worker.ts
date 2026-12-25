@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { arrived } from './files.ts';
 import { Gate, loudness } from './gate.ts';
 import wasm from './opus.wasm?url';
 import { Codec } from './opus.ts';
@@ -115,4 +116,4 @@ scope.onmessage = ({ data: m }: MessageEvent<ToWorker>) => {
     hushed = m.hush;
   } else if ('meter' in m) { meter = m.meter; levels = 0; peak = -90; }
 };
-fetch(wasm).then((r) => r.arrayBuffer()).then((b) => Codec.from(b)).then((c) => { codec = c; tell({ ready: true }); }, (e: unknown) => tell({ failed: String(e) }));
+arrived(wasm).then((b) => Codec.from(b)).then((c) => { codec = c; tell({ ready: true }); }, (e: unknown) => tell({ failed: String(e) }));

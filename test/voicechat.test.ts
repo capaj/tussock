@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { between } from '../src/game/physics.ts';
 import { Earshot, type Throat } from '../src/server/earshot.ts';
 import type { Guest } from '../src/server/guest.ts';
+import { arrived } from '../src/voicechat/files.ts';
 import { Flow } from '../src/voicechat/flow.ts';
 import { Gate, loudness } from '../src/voicechat/gate.ts';
 import { Codec } from '../src/voicechat/opus.ts';
@@ -330,5 +331,31 @@ describe('voice chat as somebody likes it', () => {
     expect(['KeyW', 'KeyE', 'KeyV', 'Space', 'ShiftLeft', 'Digit3', 'Escape', 'F5', ''].some(free)).toBe(false);
     expect(['KeyC', 'CapsLock', 'Mouse5', 'Numpad0', 'Digit0'].map(nameOf)).toEqual(['C', 'Caps Lock', 'Mouse 5', 'Num 0', '0']);
     expect([keyOf({ button: 0 } as MouseEvent), keyOf({ button: 3 } as MouseEvent), keyOf({ code: 'KeyC' } as KeyboardEvent)]).toEqual(['', 'Mouse4', 'KeyC']);
+  });
+});
+
+describe('the files that voice chat is made of', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('are asked for again when they are not there yet, as in the first minute after an update', async () => {
+    const asked: (string | undefined)[] = [];
+    vi.stubGlobal('fetch', async (_: string, o: RequestInit) => { const n = asked.push(o.cache); if (n === 2) throw new TypeError('Failed to fetch'); return new Response(n < 4 ? null : 'here', { status: n < 4 ? 404 : 200 }); });
+    const file = arrived('opus.wasm');
+    await vi.advanceTimersByTimeAsync(5900);
+    expect(asked).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(new TextDecoder().decode(await file)).toBe('here');
+    expect(asked).toEqual([undefined, 'reload', 'reload', 'reload']); // whatever the browser remembers of the first time
+  });
+
+  it('are given up on after a good minute', async () => {
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => { asked++; return new Response(null, { status: 404 }); });
+    const file = arrived('opus.wasm').catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(asked).toBeLessThan(13);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(await file).toBe('opus.wasm did not arrive');
   });
 });

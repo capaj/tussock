@@ -433,7 +433,7 @@ The server prints its addresses. The others open one of them, such as `http://19
 - **Trust:** each player's computer moves its own player and looks after health and belongings, so somebody with a changed page can cheat. That goes for public servers too: play with strangers only where little is lost, and with friends behind a password or a link that is in no list. In the local network a name is all it takes to be somebody, and connections are not encrypted. On public servers they are.
 - **Firewall:** the server's computer has to let in TCP port 4270, and UDP port 4271 for the list of servers.
 
-With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions. It makes no difference if all 32 also talk at the same time.
+With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions. It makes no difference if all 32 also talk at the same time. On a public server 8 of 16 can talk without a break and nobody notices; if all 16 do, voices come up to half a second late now and then.
 
 What others do shows about a tenth of a second later in the local network. Over the internet, the time the line takes comes on top. On a poor line everything runs a little further behind instead of stopping all the time; the page works out by itself how much that takes.
 
@@ -483,7 +483,7 @@ They run on Cloudflare (`src/cloud`, `wrangler.jsonc`). Each one is a Durable Ob
 | Command | |
 |---|---|
 | `npm run cloud` | the whole site on this computer, for trying things out |
-| `npm run deploy` | puts it online; needs `npx wrangler login` once. Whoever is playing goes back in by themselves |
+| `npm run deploy` | puts it online; needs `npx wrangler login` once. Whoever is playing goes back in by themselves. New files may take a minute until they are everywhere, and pages wait for them |
 | `npx wrangler secret put KEEPER` | a key that opens every server: with `/s/name#owner=key` whoever looks after the site can rename or delete any of them |
 
 ### Voices

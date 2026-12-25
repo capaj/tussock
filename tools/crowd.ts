@@ -9,7 +9,7 @@ let bytes = 0, reports = 0, late = 0, worst = 0, bad = 0, said = 0, voices = 0, 
 /** The second line of somebody with voice chat on. What they say is only as long as speech, and carries the time at which it was said. */
 function voice(word: string, talks: boolean) {
   const ws = new WebSocket(lineTo(host, 'voice')), piece = new Uint8Array(HEAD + 76), at = new DataView(piece.buffer, HEAD);
-  let heard = 0, n = 0, timer: NodeJS.Timeout | undefined;
+  let heard = 0, n = 0, over = false, timer: NodeJS.Timeout | undefined;
   ws.binaryType = 'nodebuffer';
   ws.on('open', () => {
     ws.send(word); ws.send(Uint8Array.of(KNOCK));
@@ -18,8 +18,8 @@ function voice(word: string, talks: boolean) {
     timer = setInterval(() => { while (n * PIECE < performance.now() - since) { piece[0] = TALK; piece[2] = (++n >> 8) & 255; piece[3] = n & 255; at.setFloat64(0, performance.now()); ws.send(piece.slice()); said++; } }, 5);
   });
   ws.on('message', (d: Buffer) => { bytes += d.length; if (d[0] !== TALK) return; voices++; took.push(performance.now() - d.readDoubleBE(HEAD)); if (++heard % 10 === 0) ws.send(got(heard & 0xffff)); });
-  ws.on('close', (code) => { clearInterval(timer); if (code !== 1005) console.log(`a line for voices is gone: ${code}`); });
-  return { close: () => { clearInterval(timer); ws.close(); } };
+  ws.on('close', (code) => { clearInterval(timer); if (!over) console.log(`a line for voices is gone: ${code}`); });
+  return { close: () => { over = true; clearInterval(timer); ws.close(); } };
 }
 const bots = Array.from({ length: Number(count) }, (_, i) => {
   const ws = new WebSocket(lineTo(host)), pen = new Pen();

@@ -5,10 +5,12 @@ import type { Link } from '../net/link.ts';
 import { MOST_PEOPLE } from '../net/wire.ts';
 import type { World } from '../world/world.ts';
 import ears from './ears.ts?worker&url';
+import { arrived } from './files.ts';
 import { Microphone } from './microphone.ts';
 import type { FromWorker, How, ToEars, ToWorker } from './orders.ts';
 import { carries } from './packet.ts';
 import { loadTaste, nameOf, setWays, storeTaste, waysOf, type Ways } from './taste.ts';
+import thread from './worker.ts?worker&url';
 
 /** Whoever has just spoken will soon speak again: for so long their way to the loudspeakers stays open, in ms. */
 const LINGER = 10000;
@@ -59,6 +61,10 @@ export class VoiceChat {
   /** Whether a key has to be held, as the worker knows it. */
   private pushed = false;
   private worker: Worker | null = null;
+  /** What the worker is told as soon as it is there. */
+  private readonly orders: [ToWorker, Transferable[]][] = [];
+  /** Each time it is turned on. */
+  private turn = 0;
   private ears: AudioWorkletNode | null = null;
   private mic: Microphone | null = null;
   private timer = 0;
@@ -106,20 +112,22 @@ export class VoiceChat {
     storeTaste(t);
     this.muted = !(back && t.open);
     this.tries = 0;
-    const worker = (this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
-    worker.onmessage = ({ data }: MessageEvent<FromWorker>) => { if (this.worker === worker) this.hear(data); };
-    worker.onerror = (e) => { console.error('voice chat:', e.message); if (this.worker === worker) this.fail(); };
+    const turn = ++this.turn, mine = () => this.on && this.turn === turn, fail = (e: unknown) => { console.error('voice chat:', e); if (mine()) this.fail(); };
     this.how = -1 as How;
     this.gate(); this.press();
     void this.listen();
-    way.ctx.audioWorklet.addModule(ears).then(() => {
-      if (this.worker !== worker) return;
+    Promise.all([arrived(thread), arrived(ears).then(() => way.ctx.audioWorklet.addModule(ears))]).then(() => {
+      if (!mine()) return;
+      const worker = (this.worker = new Worker(thread, { type: 'module' }));
+      worker.onmessage = ({ data }: MessageEvent<FromWorker>) => { if (this.worker === worker) this.hear(data); };
+      worker.onerror = (e) => fail(e.message);
+      for (const [m, move] of this.orders.splice(0)) worker.postMessage(m, move);
       const node = (this.ears = new AudioWorkletNode(way.ctx, 'ears', { numberOfInputs: 0, numberOfOutputs: MOST_PEOPLE, outputChannelCount: Array<number>(MOST_PEOPLE).fill(1) })), { port1, port2 } = new MessageChannel();
       node.port.postMessage({ port: port2 } satisfies ToEars, [port2]);
       this.tell({ ears: port1 }, port1);
       this.sit();
       this.dial();
-    }, (e: unknown) => { console.error('voice chat:', e); if (this.worker === worker) this.fail(); });
+    }).catch(fail);
   }
   private fail() { this.stop(); this.say('Voice chat could not be loaded. Load the page again and give it another try'); }
 
@@ -128,11 +136,11 @@ export class VoiceChat {
     const { worker } = this;
     this.waits = null;
     if (wish) { this.taste.on = false; storeTaste(this.taste); }
-    if (!worker) return;
+    if (!this.on) return;
     clearTimeout(this.timer);
-    this.tell({ line: null, word: '' }); // hangs up properly
-    setTimeout(() => worker.terminate(), 300);
+    if (worker) { this.tell({ line: null, word: '' }); setTimeout(() => worker.terminate(), 300); } // hangs up properly
     this.worker = null;
+    this.orders.length = 0;
     this.mic?.close(); this.mic = null;
     for (const s of this.seats.values()) this.leave(s);
     this.seats.clear(); this.held.clear();
@@ -158,7 +166,7 @@ export class VoiceChat {
     const mic = (this.mic = new Microphone()), { port1, port2 } = new MessageChannel(), mine = () => this.mic === mic;
     this.asks = true; this.ill = null;
     this.tell({ mouth: port1 }, port1);
-    try { await mic.open(id, port2, () => { if (mine()) void this.listen(''); }); } catch (e) { if (mine()) { this.ill = (e as Error).message; this.live = 0; this.say(`${this.ill}. You can still hear the others`); } }
+    try { await mic.open(id, port2, () => { if (mine()) this.asks = false; }, () => { if (mine()) void this.listen(''); }); } catch (e) { if (mine()) { this.ill = (e as Error).message; this.live = 0; this.say(`${this.ill}. You can still hear the others`); } }
     if (mine()) this.asks = false;
   }
   /** After somebody called, or whatever else puts it to sleep. */
@@ -189,7 +197,7 @@ export class VoiceChat {
 
   // ------------------------------------------------------------ the line
 
-  private tell(m: ToWorker, ...move: Transferable[]) { this.worker?.postMessage(m, move); }
+  private tell(m: ToWorker, ...move: Transferable[]) { if (this.worker) this.worker.postMessage(m, move); else if (this.on) this.orders.push([m, move]); }
   /** Asks the server for the word that opens a line. */
   private dial() { clearTimeout(this.timer); this.link.send(['voice']); this.timer = window.setTimeout(() => this.lost(), LATE); }
   private lost() { this.open = false; clearTimeout(this.timer); this.timer = window.setTimeout(() => this.dial(), Math.min(PAUSE, 500 * 2 ** this.tries++)); }

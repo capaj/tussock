@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MobSave } from '../src/entity/mobs.ts';
 import { addressed, changes, isAddress, named, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
+import { handOut } from '../src/cloud/files.ts';
 import { House, type Pace, type Town } from '../src/cloud/house.ts';
 import { Keep } from '../src/cloud/keep.ts';
 import type { Socket, Storage, Value } from '../src/cloud/platform.ts';
@@ -443,6 +444,15 @@ describe('the register of public servers', () => {
     expect(JSON.stringify(s.sql.exec('SELECT * FROM founders').toArray())).not.toContain('1.2.3.4');
     for (const id of ['a', 'b', 'c']) r.found(entry(id), '');
     expect(await r.allow('9.9.9.9', 'd', NOW)).toContain('no room');
+  });
+});
+
+describe('the files of the public site', () => {
+  const site = { fetch: async (r: Request | string) => { const there = String(r).endsWith('/old.js'); return new Response(there ? 'here' : null, { status: there ? 200 : 404, headers: { 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } }); } };
+  it('stay in the browser for good, but not that one of them was missing', async () => {
+    const old = await handOut(site, 'https://tussock/play/assets/old.js'), fresh = await handOut(site, 'https://tussock/play/assets/fresh.js');
+    expect([old.status, old.headers.get('cache-control'), await old.text()]).toEqual([200, 'public, max-age=31536000, immutable', 'here']);
+    expect([fresh.status, fresh.headers.get('cache-control'), fresh.headers.get('x-content-type-options')]).toEqual([404, 'no-store', 'nosniff']);
   });
 });
 

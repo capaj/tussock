@@ -16,6 +16,10 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <style>html{background:#10130d}</style>
+    <script>
+      // Right after an update it may take a minute until every new file is everywhere.
+      addEventListener('error', (e) => { if (e.target.tagName === 'SCRIPT' || e.target.rel === 'stylesheet') setTimeout(() => location.reload(), 3000); }, true);
+    </script>
   </head>
   <body>
     <noscript>Tussock runs in the browser, and it needs JavaScript for that.</noscript>

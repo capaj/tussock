@@ -5,7 +5,11 @@ export interface Pending { make: () => { job: Send; transfer: Transferable[] } |
 
 /** What a worker has to be able to do; browsers and servers each have their own kind. */
 export interface Helper { onmessage: ((e: { data: { id: number; r: never } }) => void) | null; onerror: ((e: { message: string }) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void; terminate(): unknown }
-const inBrowser = (): Helper => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as unknown as Helper;
+const inBrowser = (): Helper => {
+  const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  w.addEventListener('error', (e) => { if (!('message' in e)) window.startOver?.(); }); // not even its file has arrived, and without it there is no world
+  return w as unknown as Helper;
+};
 
 /** Priority queue over a set of web workers. Inputs are built only when a worker is free, so they are never stale. */
 export class WorkerPool {

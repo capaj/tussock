@@ -32,7 +32,8 @@
         const knock = async () => {
           const there = await fetch(location.href, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
           if (!there) tries = 0;
-          else if (tries < 3) { sessionStorage.setItem('tussock.over', tries + 1); location.reload(); return; } // else only once they have been away: loading it again does not help
+          // right after an update it may take a minute until every new file is everywhere. Whoever is still here after that waits until they have been away: loading it again does not help
+          else if (tries < 14) { sessionStorage.setItem('tussock.over', tries + 1); setTimeout(() => location.reload(), tries * 600); return; }
           setTimeout(knock, 1500);
         };
         knock();

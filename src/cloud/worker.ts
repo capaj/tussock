@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Lan } from '../net/wire.ts';
 import { addressed, changes, isAddress, wishes, type Change, type Entry, type Founded, type Listing, type Trouble, type Wish } from './api.ts';
+import { handOut } from './files.ts';
 import type { House, Town } from './house.ts';
 import { Keep } from './keep.ts';
 import type { Far, Files, Kind, Turnstile } from './platform.ts';
@@ -165,7 +166,7 @@ export default {
         }
         if (what === undefined || what === '') return await invitation(env, url, id);
       }
-      return await env.ASSETS.fetch(r);
+      return await handOut(env.ASSETS, r);
     } catch (e) { console.error(e); return trouble('Something went wrong here. Try again in a moment', 500); }
   },
 };
