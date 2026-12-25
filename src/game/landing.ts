@@ -1,5 +1,6 @@
 import * as B from '../world/blocks.ts';
 import { Mover, free, moveBy, sense, type Get } from './physics.ts';
+import { FACING } from './places.ts';
 
 /** Somebody another person comes to see. */
 export interface Host { x: number; y: number; z: number; yaw: number; flying: boolean }
@@ -60,4 +61,20 @@ export function beside(get: Get, host: Host, others: readonly { x: number; y: nu
     }
   }
   return best;
+}
+
+/** Around something that stands there: quarter turns from its front, and steps to the side. */
+const ROUND = [[0, 0], [0, 1], [0, -1], [1, 0], [3, 0], [2, 1], [2, -1], [2, 0]] as const, SIDES_FIRST = [...ROUND.slice(1), ROUND[0]];
+/**
+ * Where somebody arrives at something that stands there and faces that way: in front of it if there is room, else beside or behind it, and on top of it when
+ * nothing else is left. They have their back to it. Those who only come along keep to its sides, a little further off the bigger they are. Null if it is walled in.
+ */
+export function before(get: Get, x: number, y: number, z: number, facing: number, others: readonly { x: number; y: number; z: number }[] = [], along: { w: number; h: number } | null = null): { x: number; y: number; z: number; yaw: number } | null {
+  const m = new Mover(along?.w ?? WIDE, along?.h ?? TALL), out = m.w > 0.95 ? 2 : 1;
+  for (const crowded of [false, true]) for (const [turn, aside] of along ? SIDES_FIRST : ROUND) {
+    const [dx, dz] = FACING[(facing + turn) & 3]!, [sx, sz] = FACING[(facing + turn + 1) & 3]!, X = x + (dx + sx * aside) * out + 0.5, Z = z + (dz + sz * aside) * out + 0.5;
+    if (![y + 1, y, y - 1, y - 2].some((from) => lower(get, m, X, from, Z, 1)) || (!crowded && others.some((o) => Math.abs(o.y - m.y) < TALL && Math.hypot(o.x - X, o.z - Z) < 0.8))) continue;
+    return { x: m.x, y: m.y, z: m.z, yaw: Math.atan2(-dx, -dz) };
+  }
+  return lower(get, m, x + 0.5, y + 2.05, z + 0.5, 1) ? { x: m.x, y: m.y, z: m.z, yaw: Math.atan2(-FACING[facing & 3]![0], -FACING[facing & 3]![1]) } : null;
 }

@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AVATARS, pack, same, unpack, type Look } from '../src/entity/look.ts';
+import type { Mob } from '../src/entity/mobs.ts';
 import { STEED } from '../src/entity/rides.ts';
 import type { Dragon } from '../src/entity/wits/giants.ts';
 import { newKiln } from '../src/game/inventory.ts';
+import { pos, unX, unZ } from '../src/game/places.ts';
 import type { PlayerSave } from '../src/game/player.ts';
 import { ABSENT, Eye, Pen, SNAPSHOT, STATE, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import { proper, tidy, type Guest } from '../src/server/guest.ts';
@@ -15,7 +17,8 @@ import { Store, readWorld } from '../src/server/store.ts';
 import { homely } from '../src/server/web.ts';
 import * as B from '../src/world/blocks.ts';
 import { ASIDE, UNDER, coverOf } from '../src/world/covers.ts';
-import { ID } from '../src/world/furniture.ts';
+import { ID, PIECE } from '../src/world/furniture.ts';
+import { homesteadAt } from '../src/world/gen/structures.ts';
 import { WorkerPool } from '../src/world/pool.ts';
 import { hire } from '../src/server/hire.ts';
 
@@ -527,6 +530,102 @@ describe('the server world', () => {
     expect(boat.riders).toEqual([null, null]);
     await steps(r, 2);
     expect(r.things.drops.filter((d) => d.s.key === 'rope')).toEqual([]);
+  });
+  /** Somebody puts up a waystone at a height at which nothing is in its way, and hears about it. */
+  const raise = (s: Someone, n: number, i: number, j: number, facing = 0) => {
+    say(r, s, ['set', n, x + i, y, z + j, B.voxel(B.WAYSTONE, facing), 0]); say(r, s, ['set', n + 1, x + i, y + 1, z + j, B.voxel(B.WAYSTONE, facing | 8), 0]);
+    return [x + i, y, z + j] as const;
+  };
+  it('tells everybody only about the waystones they know themselves', async () => {
+    flat();
+    const at = raise(a, 1, 3, 0);
+    expect([a.got('stone'), b.got('stone')]).toEqual([[['stone', ...at, expect.stringMatching(/^\w+ \w+$/), true]], []]);
+    say(r, b, ['name', ...at, 'Mine']); say(r, a, ['name', ...at, ' Home\n']);
+    expect([a.got('stone').at(-1), b.got('stone')]).toEqual([['stone', ...at, 'Home', true], []]);
+    say(r, b, ['wake', ...at]); say(r, b, ['name', ...at, 'Mine']);
+    expect(b.got('stone')).toEqual([['stone', ...at, 'Home', false]]);
+    say(r, b, ['wake', ...at]); // their page has forgotten what it was told
+    expect(b.got('stone').length).toBe(2);
+    say(r, a, ['name', ...at, 'Old Mill']);
+    expect([a.got('stone').at(-1)![4], b.got('stone').at(-1)![4]]).toEqual(['Old Mill', 'Old Mill']);
+    r.leave(b.g, 'gone');
+    const again = new Someone(r, 'moss'), stones = (s: Someone) => { const [, w] = s.got('welcome')[0]!; return w.stones; };
+    expect([stones(again), stones(new Someone(r, 'Ash'))]).toEqual([[[pos(...at), 'Old Mill', false]], []]);
+    say(r, a, ['forget', ...at]);
+    expect([a.got('stone').at(-1), again.got('stone')]).toEqual([['stone', ...at, null, true], []]);
+    say(r, a, ['break', 5, at[0], y + 1, at[2], B.WAYSTONE, 1]);
+    await steps(r, 2);
+    expect([again.got('stone'), r.sim.stones.all.size, r.get(...at)]).toEqual([[['stone', ...at, null, false]], 0, 0]);
+  });
+  it('has waystones of old beside homesteads whose people have moved in', async () => {
+    const t = r.world.terrain, homes = [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((i) => homesteadAt(t, Math.floor(x / 224) + i, Math.floor(z / 224) + j))).filter((s) => !!s).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).slice(0, 4);
+    const found: string[] = [];
+    for (const s of homes) {
+      for (const p of [a, b]) stand(r, p, s.x + s.w / 2, s.y + 30, s.z + s.d + 12.5);
+      const settled = () => [-40, 40].every((i) => [-40, 40].every((j) => r.world.loaded(s.x + i, s.z + j))) && !r.mobs.comers.homes.size;
+      for (let i = 0; i < 600 && !settled(); i++) { await steps(r, 1); await new Promise((ok) => setTimeout(ok, 5)); }
+      await steps(r, 25);
+      const lived = [...r.world.edits.values()].some((e) => [...e].some(([, v]) => PIECE[v & 255] || (v & 255) === B.MOSSY_RUBBLE));
+      if ([...r.sim.stones.all.keys()].some((k) => Math.hypot(unX(k) - s.x - s.w / 2, unZ(k) - s.z - s.d) < 6)) found.push(lived ? 'lived in' : 'bare');
+    }
+    expect([homes.length, found.length > 0, found.every((f) => f === 'lived in')]).toEqual([4, true, true]);
+  }, 20000);
+  it('wakes no waystone from afar, and none that is not there', () => {
+    flat(20);
+    const at = raise(a, 1, 3, 0);
+    stand(r, b, x + 19.5, y, z + 0.5);
+    for (const [i, j, h] of [[3, 0, 0], [3, 0, 1], [5, 0, 0]] as const) say(r, b, ['wake', x + i, y + h, z + j]);
+    say(r, a, ['wake', x + 5, y, z]);
+    for (const bad of [['wake'], ['wake', 'a', y, z], ['name', ...at], ['name', ...at, 5], ['forget', null, 1, 2], ['warp', {}, 0, 0], ['warp', ...at, 1]]) say(r, b, bad as unknown as FromClient);
+    expect([b.got('stone').filter((m) => m[4] !== null), b.got('warp'), r.sim.stones.all.size]).toEqual([[], [], 1]);
+  });
+  it('brings somebody from one waystone to another, and the animals that are with them as soon as they are there', async () => {
+    flat(16);
+    const from = raise(a, 1, -2, 2), to = [x + 14, y, z - 4] as const;
+    stand(r, a, x + 12.5, y, z - 3.5); raise(a, 3, 14, -4, 3); stand(r, a, x + 0.5, y, z + 0.5);
+    const cow = r.mobs.add('shagbrow', x + 1.5, y, z + 1.5), dog = r.mobs.add('wolf', x - 1.5, y, z + 0.5), pig = r.mobs.add('pig', x + 2.5, y, z - 1.5), near = (m: { seed: number }) => { const q = r.mobs.list.find((o) => o.seed === m.seed)!.body; return Math.hypot(q.x - to[0] - 0.5, q.z - to[2] - 0.5) < 5; };
+    dog.owner = 'fern';
+    say(r, a, ['hitch', 'mob', cow.id, 0, 0, 'rope', true]);
+    a.heard.length = 0;
+    say(r, a, ['warp', ...to]);
+    expect([a.got('warp'), b.got('warp'), a.got('give')]).toEqual([[['warp', ...to]], [], []]);
+    await steps(r, 4); // on the way: the land there takes its time to come up on their screen
+    expect([near(cow), near(dog), near(pig)]).toEqual([false, false, false]);
+    stand(r, a, to[0] - 0.5, y, to[2] + 0.5);
+    await steps(r, 2);
+    expect([near(cow), near(dog), near(pig)]).toEqual([true, true, false]);
+    expect(r.tethers.all(a.g).map((t) => (r.tethers.other(t, a.g) as Mob).seed)).toEqual([cow.seed]);
+    await steps(r, 20);
+    expect([r.tethers.all(a.g).length, a.got('give'), r.things.drops.filter((d) => d.s.key === 'rope')]).toEqual([1, [], []]);
+    expect(r.mobs.list.filter((m) => m.seed === cow.seed || m.seed === dog.seed).length).toBe(2);
+    say(r, a, ['warp', ...from]); // and back
+    expect(a.got('warp').at(-1)).toEqual(['warp', ...from]);
+  });
+  it('lets nobody travel who neither stands at a waystone nor holds up what carries them, nor to one they do not know', async () => {
+    flat(20);
+    raise(a, 1, 3, 0); const other = raise(a, 3, 5, 5), there = [x + 3, y, z] as const;
+    stand(r, a, x - 17.5, y, z + 0.5);
+    say(r, a, ['warp', ...there]);
+    expect(a.got('warp')).toEqual([]);
+    for (const [i, how] of [{ item: 'warp_stone' }, { aside: 'warp_scroll' }].entries()) { await steps(r, 10); stand(r, a, x - 17.5, y, z + 0.5, how); say(r, a, ['warp', ...there]); expect(a.got('warp').length).toBe(i + 1); }
+    say(r, a, ['warp', ...other]); // twice in a moment is an accident
+    stand(r, b, x + 3.5, y, z + 1.5, { item: 'warp_stone' });
+    say(r, b, ['warp', ...other]);
+    expect([a.got('warp').length, b.got('warp'), b.got('stone')]).toEqual([2, [], [['stone', ...other, null, false]]]);
+    stand(r, a, x + 3.5, y, z + 1.5, { dead: true }); await steps(r, 10);
+    say(r, a, ['warp', ...other]);
+    expect(a.got('warp').length).toBe(2);
+  });
+  it('gives back the ropes of whoever stays behind, and lets the way go when somebody never arrives', async () => {
+    flat(16);
+    raise(a, 1, 2, 2); stand(r, a, x + 12.5, y, z + 0.5); const to = raise(a, 3, 14, 0); stand(r, a, x + 0.5, y, z + 0.5);
+    const hen = r.mobs.add('hen', x + 1.5, y, z + 0.5), cow = r.mobs.add('shagbrow', x - 1.5, y, z + 0.5);
+    for (const m of [hen, cow]) say(r, a, ['hitch', 'mob', m.id, 0, 0, 'rope', true]);
+    hen.body.put(x - 14.5, y, z + 0.5); // at the end of a long rope
+    say(r, a, ['warp', ...to]);
+    expect([a.got('warp').length, a.got('give')]).toEqual([1, [['give', 'rope', 1, 0, false]]]);
+    await steps(r, 210); // their computer never got there
+    expect([a.g.along, r.mobs.list.find((m) => m.seed === cow.seed)!.body.x < x + 8]).toEqual([null, true]);
   });
   it('lets both of them trade with the same settler, and gives back what was paid too much', async () => {
     const m = r.mobs.add('settler', x + 1.5, y, z + 0.5, false, 0), w = m.wit!;

@@ -86,8 +86,10 @@ export class Tethers {
   private drop(t: Tether) { this.list = this.list.filter((q) => q !== t); }
   /** Off it comes, back to whoever untied it. */
   release(t: Tether, who: Person) { this.drop(t); if (!who.creative) this.game.things.drop(who.body.x, who.body.y + 0.6, who.body.z, { key: 'rope', n: 1 }, [0, 0.05, 0], 0); }
-  /** Somebody goes where no rope reaches: whatever they led stays behind, and the ropes stay with them. Returns how many. */
-  part(who: Person): number { const mine = this.all(who); for (const t of mine) this.drop(t); return mine.length; }
+  /** Somebody goes where no rope reaches: whatever they led stays behind, but for those that come along, and the ropes stay with them. Returns how many. */
+  part(who: Person, but: readonly Mob[] = []): number { const mine = this.all(who).filter((t) => !but.includes(this.other(t, who) as Mob)); for (const t of mine) this.drop(t); return mine.length; }
+  /** These are taken elsewhere, and remember themselves what they were tied to. */
+  forget(gone: readonly Mob[]) { this.list = this.list.filter((t) => !gone.includes(t.a as Mob) && !gone.includes(t.b as Mob)); }
   /** It fell off or snapped: it lies where it was tied. */
   private shed(t: Tether) {
     const e = t.a instanceof Mob || t.a instanceof Ride ? t.a : t.b instanceof Mob || t.b instanceof Ride ? t.b : t.a instanceof Post ? t.a : t.b, at = this.place(e);
@@ -128,11 +130,16 @@ export class Tethers {
 
   // ------------------------------------------------------------ keeping
 
+  /** Who leads an animal that is on the way to another waystone, by the number that tells it from all others, and until when it matters. */
+  private readonly guides = new Map<number, { who: Person; until: number }>();
+  /** Whoever leads an animal goes far away with it, and has it on the rope again as soon as it is there. */
+  expect(seed: number, who: Person) { this.guides.set(seed, { who, until: this.game.tick + 1200 }); }
   /** Ties up again what was tied when it was put away. */
   again(e: Mob | Ride, tied: Tied) {
     const g = this.game, at = this.place(e);
     if (tied !== 'hand') { if (tied.length === 3 && tied.every(Number.isInteger)) this.add(e, new Post(...tied)); return; }
-    const who = this.alone();
+    const guide = e instanceof Mob ? this.guides.get(e.seed) : undefined, who = guide && guide.until > g.tick && g.people.includes(guide.who) ? guide.who : this.alone();
+    if (guide) this.guides.delete((e as Mob).seed);
     if (who && Math.hypot(who.body.x - at.x, who.body.z - at.z) < SNAP) this.add(e, who); else g.things.drop(at.x, at.y, at.z, { key: 'rope', n: 1 });
   }
   /** The only person of a world that is not shared: still holds what they held. */

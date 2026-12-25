@@ -45,11 +45,12 @@ npm run dev      # http://localhost:5173
 | Shift | sneak, never step off an edge; get up from a seat, out of a boat or cart, off an animal; on a pegasus in the air: come down |
 | W twice, Ctrl or R | sprint |
 | Left mouse | dig, attack; on an animal of your own: tell it to stay, or to come along again |
-| Right mouse | place, use, eat, stroke a dog or a cat, sit down, get in or on, tie a rope, draw the bow, hold up the shield, light a rocket |
+| Right mouse | place, use, eat, stroke a dog or a cat, sit down, get in or on, tie a rope, draw the bow, hold up the shield, light a rocket, touch a waystone |
 | Middle mouse | pick the block in view |
 | 1 to 9, wheel | choose what to hold |
 | F | swap your hands; in the satchel: put what is under the pointer into the left one |
 | E | satchel and crafting |
+| R, U, A in a window | show how the thing under the pointer is made, what it is good for, or keep it at hand |
 | Q | drop one, with Ctrl all |
 | F1, F2, F3, F5 | hide the interface, save a picture, show numbers, see yourself |
 | T | write to everybody (when playing together) |
@@ -62,10 +63,10 @@ npm run dev      # http://localhost:5173
 Phones, tablets and Xbox controllers work as well, each with a section of its own below.
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
-- **Things:** 230 blocks, 410 items (every kind of potion counted, furniture not), 237 recipes. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 231 blocks, 414 items (every kind of potion counted, furniture not), 241 recipes, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
-- **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height.
+- **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height. Waystones take you from one place to another, see below.
 - **Creatures:** ninety-one kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
 - **Animals:** can be fed, bred and led on ropes. Many can be won over, and many ridden, across the land, through the sea, over magma and through the air. Wild birds, bumblebees and butterflies come and go on their own.
 - **Mining:** iron lies nearly everywhere below ground and takes a stone pick. Diamonds glow faintly and take an iron pick. The first ones lie at a height of 36, most of them at 20 and below, where the number beside the compass turns blue. Up to a height of 10 the caves are full of magma. Long tunnels show more than deep holes. A full set of armour takes 24 ingots or diamonds.
@@ -94,6 +95,51 @@ Everybody you play with sees your look, and a change at once. The server keeps i
 The slot to the left of the others is your left hand. A torch in it lights the way while the right hand digs, and others see that light too. F swaps what the two hands hold, on a phone a tap on the slot does.
 
 The left hand also acts, whenever the right one has nothing to do with a click of the right mouse button: it puts up the torch while you hold a pick, holds up a shield next to a blade, or eats. Arrows in it are shot first.
+
+### Looking things up
+
+![What an iron ingot is good for, beside the list of everything there is](docs/recipes.jpg)
+
+Beside every window with slots lies a list of everything there is, like that of the mod *Just Enough Items*. Click something in it to see how it is made, right click to see what it is good for. **R** and **U** do the same for whatever is under the pointer, be it in the satchel, in a crate or in a recipe.
+
+It knows every way in which one thing becomes another: workbench, joiner's bench, fires and alembic, what a block or a creature leaves behind, what settlers and pedlars give for what, what mends a tool, what burns and what rots.
+
+- **Laying it out:** the plus next to a recipe puts what it takes on the workbench or into the satchel's grid, with Shift as often as possible. What you lack is red.
+- **Searching:** Ctrl and F. The names that things have in other games work as well, so *furnace* finds the kiln. `@gear` looks on one shelf only, `#planks` for one kind of thing, `-stairs` leaves something out, `iron | copper` takes either. Enter opens the first one found.
+- **Keeping something at hand:** A, or the star in its window. It then lies on the left of every window, also tomorrow.
+- **Going on:** click whatever a recipe takes, and Backspace leads back. A second click on a tab shows everything that is made there.
+- Where a window leaves no room beside it, a magnifier in its corner opens the list. Ctrl and O puts the list away for good, or brings it back.
+
+### Quick hands
+
+Clearing out a satchel takes a few strokes with the mouse, as with the mod *Mouse Tweaks*:
+
+| | |
+|---|---|
+| Right button held | One of what you hold goes into every slot you cross, and another one each time you come back |
+| Left button held | Shares out what you hold evenly among the slots you cross. Begun on a stack with an empty hand, it picks up everything of the same kind along the way |
+| Shift and the left button held | Sends every stack you cross to the other side |
+| Wheel | Moves one at a time. Down sends it to the other side, up fetches one from there. Over the result of a recipe it makes one batch after the other |
+
+A click with Shift and a double click work the way they always have.
+
+### Waystones
+
+![An old waystone beside the path to a hut, with blossoms and the last light of the day behind it](docs/waystone.jpg)
+
+A waystone remembers whoever touches it, and takes them to every other one they know. They follow the mod of the same name, down to what a journey costs.
+
+| | |
+|---|---|
+| Old ones | Stand beside the paths to many homesteads, others out in the open. Nobody knows who put them up. Use one, it begins to shine, and from then on it is on your list. In worlds that exist already they come up as well, as long as nobody has built there |
+| Travelling | Use a waystone you know, and it shows the others: where they are, how far off and at what price. That is one point of experience for every hundred blocks, and never more than 27. In creative mode it is free |
+| Company | Animals you ride or lead on a rope come along, and so do those of your own that follow you. They have to be within ten blocks |
+| Building one | At the workbench: three basalt at the bottom, a warp stone between two ashlar above it, and one more ashlar on top. It asks for a name when you put it up |
+| Names | The one who has put up a waystone, or was first at an old one, can give it another name: sneak and use it, or take the pen in its list |
+| Warp stone | Four crystal shards, four flicker pearls and a silver penny. Hold it up for a moment, and it takes you to any waystone you know from anywhere, at the same price and 128 times. A blow interrupts it |
+| Scrolls | Three at a time, from three sheets of paper, two bars of copper and ink. A return scroll takes you to the closest waystone you know. A warp scroll also needs a flicker pearl, and takes you to any of them. They cost no experience, but work only once |
+
+In company everybody has a list of their own, so your friends have to touch a waystone once themselves.
 
 ### Furniture
 
@@ -329,7 +375,7 @@ Potions heal, harm, speed up, slow down, let you see in the dark or breathe unde
 | Change it | torch (turns it around), repeater (refreshes, delays, holds), comparator (compares, subtracts, reads how full a crate is) |
 | Obey it | lamp, piston and sticky piston, doors, hatches and gates, dispenser, dropper, hopper, chime, TNT, drive rail, trigger rail |
 
-Pistons move up to twelve blocks, resin blocks take their neighbours along. The recipe book in the workbench shows how everything is made and marks what the satchel has the materials for. Its search also understands the names these things have in other games.
+Pistons move up to twelve blocks, resin blocks take their neighbours along. The recipe book in the workbench marks what the satchel has the materials for.
 
 ## On a phone or tablet
 
@@ -339,9 +385,9 @@ Open [a public server](https://tussock.capaj.workers.dev) in the browser of the 
 | --- | --- |
 | Stick on the left | Walk |
 | Drag anywhere | Look around |
-| Tap the world | Build, use, open, get in, strike what is under the finger. While you glide: light the rocket in your hand |
+| Tap the world | Build, use, open, get in, strike what is under the finger, touch a waystone. While you glide: light the rocket in your hand |
 | Tap your own dog, cat or parrot | A bubble over its head asks what it is to do: **Pet** and **Stay**, or **Pet** and **Follow** if it is staying already. The parrot only has the second one. A tap on a horse still gets you on; keep the finger on it for **Stay** and **Roam** |
-| Keep a finger on it | Dig. With a bow in hand: draw it. With a shield: hold it up. With food: eat, or feed the animal under the finger |
+| Keep a finger on it | Dig. With a bow in hand: draw it. With a shield: hold it up. With food: eat, or feed the animal under the finger. With a warp stone or a scroll: travel |
 | Upper arrow | Jump, swim up. With elytra on: again in the air to glide. Twice: fly (creative). On a horse: hold and let go to leap. On a pegasus: take off and climb |
 | Lower arrow | Sneak until the next touch. In the air and in water: down, on a pegasus as well. In a boat or cart, on an animal: get off |
 | Double arrow | Sprint |
@@ -351,7 +397,7 @@ Open [a public server](https://tussock.capaj.workers.dev) in the browser of the 
 | Top | Change the view, see who is here and go there, write, turn on voice chat (all three with others), pause |
 | Microphone on the right | Once voice chat is on: tap it to mute yourself or to be heard again. With *While I hold the button* chosen in the window: hold it to talk |
 
-In the satchel a tap takes and puts, dragging moves, tapping twice sends across, and a resting finger takes half or puts one by one. Single blocks are climbed without a jump; the settings can turn that off.
+In the satchel a tap takes and puts, dragging moves, tapping twice sends across, and a resting finger takes half or puts one by one. The magnifier in the corner opens the list of everything: tap something to see how it is made, and keep the finger on it to see what it is good for. Single blocks are climbed without a jump; the settings can turn that off.
 
 Android goes full screen with the first touch. iPhones only allow that from the home screen: Share, then "Add to Home Screen".
 
@@ -374,7 +420,7 @@ Connect an Xbox controller to the computer, the phone or the tablet, by Bluetoot
 | View | See who is here, go there with A, mute somebody with X (with others) |
 | Menu | Pause |
 
-In windows the cross or the left stick goes from slot to slot, LT and RT to the next group of them, LB and RB turn the pages and the right stick scrolls. A takes and puts, X does so with half or with one, Y sends across, B closes. *Stick speed* in the settings changes how fast the view turns.
+In windows the cross or the left stick goes from slot to slot, LT and RT to the next group of them, LB and RB turn the pages and the right stick scrolls. A takes and puts, X does so with half or with one, Y sends across, B closes. In the list of everything, beside the slots, A shows how something is made, X what it is good for, Y keeps it at hand, and B leads back. *Stick speed* in the settings changes how fast the view turns.
 
 A mouse, a key or a finger can take over at any time, and the controller takes over again when it is used. Unplugged, or with an empty battery, it pauses the game. Other controllers work too if the browser knows how their buttons are arranged.
 

@@ -77,6 +77,11 @@ function parse(line: string, rank: number, seed: number): Trade {
   const dear = fine || /_(coat|leggings|hood|boots|bucket|boat)$/.test(get.key) || ['bow', 'shield', 'saddle', 'harness', 'bed', 'mirror', 'aurora_apple'].includes(get.key);
   return { give, get, rank, uses: !sells ? 16 : dear ? 3 : 12, xp: (sells ? [1, 5, 10, 15, 30] : [2, 10, 20, 30, 30])[rank]! };
 }
+/** Everything anybody deals in, for whoever wants to look it up: who, from which rank on, and whether it comes enchanted. */
+export const DEALS: readonly { job: Job; rank: number; give: Stack[]; get: Stack; fine: boolean }[] = [...Object.entries(LISTS) as [Job, readonly (readonly string[])[]][], ['pedlar', [[...BUYS, ...RARITIES, ...FINDS]]] as [Job, string[][]]].flatMap(([job, ranks]) => ranks.flatMap((lines, rank) => lines.map((line) => {
+  const [from, to] = line.split(' = ') as [string, string], fine = to.endsWith('*');
+  return { job, rank, give: from.split(' + ').map(stack), get: stack(fine ? to.slice(0, -1) : to), fine };
+})));
 const known = new Map<string, readonly Trade[]>();
 /** Up to so many lines of each rank, always in the same order: what somebody offers never changes, only how much of it they show. */
 const EACH = 2;

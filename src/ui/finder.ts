@@ -6,9 +6,9 @@ export type Deed = 'all' | 'half' | 'send';
 /** Everything that can be chosen. B closes a window, so the cross in its corner is left out, and so is whoever stands behind the title: a line in the menu says the same. */
 const SPOTS = ':is(button, input, select, a[href], .slot):not(:disabled, .carry, .cross-out, .figure)';
 /** Where somebody begins, the best place first. */
-const FIRST = ['.list > .btn.main', '.voiceless .btn.main', '.board .line', '.chat .text', '[data-role=box], [data-role=place], [data-role=input]', '[data-role=store]', '.shelf .slot.on, .shelf .slot', '.choices .chip.on, .choices .chip', '.world .what', SPOTS.replace('input', 'input[type=range]')];
+const FIRST = ['.gates .one:not(.shut)', '.cards .lay:not(.no)', '.cards .slot[data-key]', '.list > .btn.main', '.voiceless .btn.main', '.board .line', '.chat .text', '[data-role=box], [data-role=place], [data-role=input]', '[data-role=store]', '.shelf .slot.on, .shelf .slot', '.finds .slot', '.choices .chip.on, .choices .chip', '.world .what', SPOTS.replace('input', 'input[type=range]')];
 /** What belongs together. LT and RT go from one of these to the next. */
-const GROUPS = '.tabs, .pots, .grid, .book, .offers, .pick, .chips, .dabs, .acts, .worlds, .list, .row';
+const GROUPS = '.tabs, .gates, .pots, .grid, .book, .all, .cards, .offers, .pick, .chips, .dabs, .acts, .worlds, .list, .row';
 const writes = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type !== 'range';
 
 /** Finds the way through menus and windows for whoever has a controller and no pointer. What they are at is framed, and hears of it as it would from a mouse. */
@@ -24,10 +24,17 @@ export class Finder {
   private told = '';
   /** Nobody has moved yet. Until then the best place may still turn up, in a list that takes a moment to arrive. */
   private resting = true;
+  /** Where somebody was before something else came to lie on top. */
+  private readonly before = new WeakMap<HTMLElement, HTMLElement>();
 
   /** Every frame: `root` is what lies on top, or null when there is nothing to choose from. */
   look(root: HTMLElement | null) {
-    if (root !== this.root) { this.leave(); this.root = root; this.sheet = null; }
+    if (root !== this.root) {
+      if (this.root && this.at) this.before.set(this.root, this.at);
+      this.leave(); this.root = root; this.sheet = null;
+      const e = root && this.before.get(root);
+      if (e?.isConnected && this.shown(e)) { this.resting = false; this.go(e, false); }
+    }
     if (!root) { this.tell([]); return; }
     // lists are drawn anew when something in them changes, and menus turn their pages
     const gone = !this.at?.isConnected || !this.shown(this.at);
@@ -70,6 +77,7 @@ export class Finder {
   private point() {
     const e = this.at!, r = e.getBoundingClientRect(), o = { clientX: (this.x = (r.left + r.right) / 2), clientY: (this.y = (r.top + r.bottom) / 2), bubbles: true };
     e.dispatchEvent(new MouseEvent('mouseenter', { ...o, bubbles: false }));
+    e.dispatchEvent(new MouseEvent('mouseover', o));
     e.dispatchEvent(new MouseEvent('mousemove', o));
   }
 
@@ -122,9 +130,10 @@ export class Finder {
     if (e instanceof HTMLSelectElement) return;
     if (e instanceof HTMLInputElement) { if (what === 'all' && writes(e)) e.focus(); return; }
     const mouse = (type: string, more: MouseEventInit = {}) => e.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: this.x, clientY: this.y, ...more }));
+    if (e.matches('[data-key]')) { mouse(what === 'all' ? 'click' : what === 'half' ? 'contextmenu' : 'keep'); return; }
     if (!e.matches('button, a')) { const o = { button: what === 'half' ? 2 : 0, shiftKey: what === 'send' }; mouse('mousedown', o); mouse('mouseup', o); return; }
     if (what === 'all') e.click();
-    else if (what === 'send') mouse(e.matches('.wares .offer') ? 'click' : 'dblclick', { shiftKey: true });
+    else if (what === 'send') mouse(e.matches('.wares .offer, .lay') ? 'click' : 'dblclick', { shiftKey: true });
   }
 
   /** Done writing. Returns false when nobody was, or when that is all there is to do here. */
@@ -144,6 +153,8 @@ export class Finder {
     else if (role === 'made') out.push(['A', 'Take'], ['Y', 'As many as possible']);
     else if (role === 'shelf') out.push(['A', full ? 'Put back' : 'Take one'], ...(full ? [] : [['X', 'A stack'], ['Y', 'Into a slot']] as [string, string][]));
     else if (role) out.push(...(full ? [['A', 'Put down'], ['X', 'Put one']] : (e!.querySelector<HTMLElement>(':scope > .icon')?.style.backgroundImage ?? 'none') !== 'none' ? [['A', 'Take'], ['X', 'Half'], ['Y', 'Send across']] : []) as [string, string][]);
+    else if (e?.matches('[data-key]')) out.push(['A', 'How to make it'], ['X', 'What it is for'], ['Y', 'Keep at hand']);
+    else if (e?.matches('.lay')) out.push(['A', 'Lay out'], ['Y', 'As many as possible']);
     else if (e?.matches('.wares .offer')) out.push(['A', 'Trade'], ['Y', 'As often as possible']);
     else if (e?.matches('.joinery .shelf .slot')) out.push(['A', 'Choose'], ['Y', 'Make']);
     else if (e?.matches('.chat .text')) out.push(['A', 'Send']);
@@ -151,7 +162,7 @@ export class Finder {
     else if (e?.matches('[type=range], select')) out.push(['◀ ▶', 'Change']);
     else if (e) out.push(['A', 'Choose']);
     if (root.querySelector('.tabs button')) out.push(['LB RB', 'Pages']);
-    if (!root.matches('.dead, .lost') && !root.querySelector('.column')) out.push(['B', root.matches('.menu') ? 'Back' : 'Close']);
+    if (!root.matches('.dead, .lost') && !root.querySelector('.column')) out.push(['B', root.matches('.menu, .lookup') ? 'Back' : 'Close']);
     return out;
   }
   private tell(keys: [string, string][]) {

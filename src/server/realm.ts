@@ -13,16 +13,17 @@ import { sense } from '../game/physics.ts';
 import { isRail } from '../game/rails.ts';
 import { CRIPPLED, MOST_FREED, proper as decent, runic } from '../game/runes.ts';
 import { coverable, covers, seatAt, sheetKey, upFrom } from '../game/furnish.ts';
+import { unX, unY, unZ } from '../game/places.ts';
 import { BOXES, hold, pos, wording, type SimSave } from '../game/sim.ts';
 import { vista } from '../game/spawn.ts';
 import { clamp } from '../core/math.ts';
 import { DAY, Stage, type Fx, type Noises, type Person } from '../game/stage.ts';
 import { priced } from '../game/trades.ts';
+import { WARPS, doorstep } from '../game/waystones.ts';
 import { MADE, SKIES, wished, type WeatherSave } from '../game/weather.ts';
 import { ABSENT, AUDIO, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS, UNDER } from '../world/covers.ts';
-import { cidx } from '../world/gen/generate.ts';
 import type { WorkerPool } from '../world/pool.ts';
 import { World, chunkKey } from '../world/world.ts';
 import { Earshot } from './earshot.ts';
@@ -36,6 +37,8 @@ export interface RealmSave {
 export interface Likeness { look?: unknown; since?: unknown }
 export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; most: number; /** Whether people may talk to each other, yes if it is missing. */ voice?: boolean }
 
+/** How close to a waystone somebody has to be to go to another one, and for how many ticks their animals wait to be brought along. */
+const AT_STONE = 12, WAITS = 200;
 const HEAR = 64, REACH = 3; // chunks kept awake around everybody, in each direction
 /** Voices that carry over whole valleys, and effects that are seen from a little farther away. */
 const VAST = new Set<unknown>(['dragon', 'barrow_king', 'pegasus']), WIDE = new Set(['blast', 'breath', 'mist']);
@@ -151,6 +154,8 @@ export class Realm extends Stage {
   nearby(x: number, z: number, m: FromServer) { let text = ''; for (const g of this.people) if (Math.abs(g.body.x - x) < 160 && Math.abs(g.body.z - z) < 160) g.line.send((text ||= JSON.stringify(m))); }
   override hung(x: number, y: number, z: number) { this.shout(['fire', x, y, z, (this.sim.fires.get(pos(x, y, z)) ?? []).map((r) => r.key)]); }
   override exhibited(x: number, y: number, z: number) { this.shout(['shown', x, y, z, this.sim.shown.get(pos(x, y, z)) ?? []]); }
+  /** What somebody remembers about a waystone is only their business. */
+  override marked(k: number, who: readonly string[]) { const { stones } = this.sim, s = stones.all.get(k); for (const g of this.guests.values()) if (who.includes(nameless(g.name))) g.tell(['stone', unX(k), unY(k), unZ(k), s && stones.knows(g, k) ? s.name : null, stones.owns(g, k)]); }
   override clad(x: number, y: number, z: number, side: number, v: number) { if (this.world.cover(x, y, z, side, v)) this.shout(['laid', x, y, z, side, v]); }
   shout(m: FromServer, but: Guest | null = null) { const text = JSON.stringify(m); for (const g of this.guests.values()) if (g !== but) g.line.send(text); }
 
@@ -177,7 +182,7 @@ export class Realm extends Stage {
     this.guests.set(id, g);
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
       id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
-      clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
+      clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], stones: this.sim.stones.of(g).map(([k, s]) => [k, s.name, this.sim.stones.owns(g, k)]), fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
       laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
     };
     g.tell(['welcome', w]);
@@ -249,7 +254,7 @@ export class Realm extends Stage {
         this.shout(['look', g.id, pack(look)], g);
         return;
       }
-      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'sign': case 'lay': case 'show':
+      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'sign': case 'lay': case 'show': case 'wake': case 'name':
         if (m[0] === 'open' && BOXES[m[1]] === -1) { const r = this.carrier(g, m[2]); if (r?.slots && hold(r.kind) === m[1]) { g.view = { kind: m[1], x: r.id, y: -1, z: 0, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); } return; }
         // in order, and only once that part of the world is there
         if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
@@ -338,6 +343,8 @@ export class Realm extends Stage {
       }
       case 'shift': if (whole(m[1], 0, 1e12) && Array.isArray(m[2]) && m[2].length <= 64) this.shift(g, m[1], m[2]); return;
       case 'shut': g.view = null; return;
+      case 'forget': if (spot(m[1], m[2], m[3])) this.sim.stones.forget(g, pos(m[1], m[2], m[3])); return;
+      case 'warp': if (spot(m[1], m[2], m[3]) && g.here && !g.dead && this.tick - g.went >= 10) this.warp(g, pos(m[1], m[2], m[3])); return;
       case 'visit': { const to = this.guests.get(m[1]); if (to && to !== g && g.here && !g.dead && this.tick - g.went >= 10) this.visit(g, to); return; }
       case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
       case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (this.asked(g, text)) return; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
@@ -370,10 +377,35 @@ export class Realm extends Stage {
     const ropes = Math.hypot(x - g.body.x, y - g.body.y, z - g.body.z) > SNAP - 3 ? this.tethers.part(g) : 0;
     if (ropes && !this.creative) g.tell(['give', 'rope', ropes, 0, false]);
     g.went = this.tick;
+    g.along = null;
     g.goal = { x, y, z, yaw, flying };
     g.tell(['whisk', x, y, z, yaw, flying, to.name]);
     to.tell(['say', null, `${g.name} came to you`]);
     this.log(`${g.name} went to ${to.name}`);
+  }
+  /**
+   * Brings somebody to a waystone they remember, with the animals they lead, ride, or have with them. They have to stand at another one or hold up what
+   * carries them there from anywhere. Their own computer takes the price, as it keeps everything else that belongs to them.
+   */
+  private warp(g: Guest, k: number) {
+    const { stones } = this.sim, x = unX(k), y = unY(k), z = unZ(k);
+    if (!stones.knows(g, k)) { g.tell(['stone', x, y, z, null, false]); return; }
+    if (!this.creative && ![g.holding, g.aside].some((key) => key !== null && key in WARPS) && !stones.of(g).some(([q]) => q !== k && g.near(unX(q), unY(q), unZ(q), AT_STONE))) return;
+    const company = stones.company(g), at = doorstep(k, this.world.known(x, y, z) ?? 0);
+    this.rides.alight(g);
+    const ropes = this.tethers.part(g, company);
+    if (ropes && !this.creative) g.tell(['give', 'rope', ropes, 0, false]);
+    g.went = this.tick;
+    g.goal = { ...at, flying: false };
+    g.along = { k, with: company };
+    g.tell(['warp', x, y, z]);
+    this.log(`${g.name} went to the waystone ${stones.all.get(k)!.name}`);
+  }
+  /** Their animals follow in the very tick in which they are there themselves. */
+  private follow() {
+    for (const g of this.people) if (g.along) {
+      if (!g.goal) { this.sim.stones.bring(g, g.along.with, g.along.k); g.along = null; } else if (this.tick - g.went > WAITS) g.along = null;
+    }
   }
   /** Wolves take sides when people fight. */
   feud(a: Guest, b: Guest) { this.mobs.rally(a, b); this.mobs.rally(b, a); }
@@ -401,7 +433,7 @@ export class Realm extends Stage {
       const to = m[5], before = m[6];
       if (near && voxelOk(to) && voxelOk(before)) {
         if (!loaded) { done = true; if (this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
-        else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255); }
+        else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255, g); }
       }
     }
     this.hush = false;
@@ -410,6 +442,8 @@ export class Realm extends Stage {
     if (m[0] === 'feed' && near && loaded) this.sim.nourish(x, y, z);
     if (m[0] === 'spark' && near && loaded) this.sim.machines.ignite(x, y, z);
     if (m[0] === 'hang' && near && loaded && typeof m[4] === 'string' && ITEMS.has(m[4]) && hangs(m[4]) && !this.sim.hang(x, y, z, m[4])) g.tell(['give', m[4], 1, 0, false]); // somebody was quicker
+    if (m[0] === 'wake' && near && loaded) { const { stones } = this.sim, k = pos(x, y, z), knew = stones.knows(g, k); if (stones.wake(g, k) && knew) this.marked(k, [nameless(g.name)]); }
+    if (m[0] === 'name' && near && typeof m[4] === 'string') this.sim.stones.rename(g, pos(x, y, z), m[4]);
     if (m[0] === 'sign' && near && loaded && (v & 255) === B.SIGN && typeof m[4] === 'string') { const text = wording(m[4]); this.sim.signs.set(pos(x, y, z), text); this.shout(['sign', x, y, z, text]); }
     if (m[0] === 'lay') {
       const [, , , , side, to, before, paid] = m;
@@ -482,6 +516,7 @@ export class Realm extends Stage {
     this.darken();
     if (this.tick % 20 === 0) { for (const g of this.guests.values()) g.messages = 0; this.earshot.tick(); this.shout(['pings', [...this.guests.values()].flatMap((g) => [g.id, g.ping])]); }
     if (this.tick % 5 === 1) this.wake();
+    this.follow();
     for (const g of this.people) while (g.later.length) { const l = g.later[0]!; if (!this.act(g, l.m, this.tick - l.since > 200)) break; g.later.shift(); }
     this.mobs.tick();
     this.things.tick();
@@ -530,8 +565,8 @@ export class Realm extends Stage {
   }
   /** Sends out what changed about the blocks. */
   private flush() {
-    const all: number[] = [], value = (x: number, y: number, z: number) => (this.world.loaded(x, z) ? this.get(x, y, z) : this.world.edits.get(chunkKey(x >> 5, z >> 5))?.get(cidx(x & 31, y, z & 31)));
-    const add = (to: number[], [x, y, z]: [number, number, number]) => { const v = value(x, y, z); if (v !== undefined) to.push(x, y, z, v); };
+    const all: number[] = [];
+    const add = (to: number[], [x, y, z]: [number, number, number]) => { const v = this.world.known(x, y, z); if (v !== undefined) to.push(x, y, z, v); };
     for (const s of this.sets.values()) add(all, s);
     for (const g of this.guests.values()) {
       if (!all.length && !g.fix.size && g.told === g.ack) continue;

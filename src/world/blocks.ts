@@ -783,6 +783,13 @@ export const MIRROR = def('mirror', 'Mirror', {
     return rotateBoxes(out, s & 3);
   },
 });
+/** Signs on the shaft of a waystone: how high, and the strokes of which each is made, by where they start, how wide and how tall they are. */
+const WAYMARKS: [number, [number, number, number][]][] = [
+  [6.2, [[6.2, 0.7, 3.8], [6.9, 2.4, 0.7], [9.1, 0.7, 2.2]]],
+  [12.8, [[7.65, 0.7, 4.6], [6, 1.7, 0.7], [8.3, 1.7, 0.7]]],
+];
+/** Where moss has settled on an old one. */
+const OVERGROWN: [V3, V3][] = [[[0.2, 1.2, 0.2], [6.4, 2.9, 4]], [[10.6, 2, 9], [15.8, 2.9, 15.8]], [[3, 5, 3], [6.4, 9.6, 3.6]], [[12.4, 7, 7], [12.95, 14, 11.6]], [[1.9, 29.6, 2], [9, 30.5, 6]], [[8, 31.2, 7], [12.1, 31.9, 12.1]], [[1.9, 26.6, 1.9], [4, 30.2, 3.2]]];
 // ------------------------------------------------------------------ furniture, see furniture.ts
 
 for (const key of F.ORDER) {
@@ -793,6 +800,32 @@ for (const key of F.ORDER) {
 }
 /** Defined last of all, for the numbers of blocks follow the order they are defined in, and worlds are full of those numbers. */
 export const LAPIS_ORE = def('lapis_ore', 'Lapis Lazuli Ore', { ...ORE, tex: 'lapis_ore', tier: 2, drops: [['lapis', 4], ['lapis', 2, 0.5], ['lapis', 2, 0.5], ['lapis', 1, 0.5]] });
+/** The hollow in the head of a waystone, in sixteenths above its lower half, where the crystal is: it moves, so somebody else draws it. */
+export const EYE = { y0: 21, y1: 28 } as const;
+/** Waystone state: bits 0-1 the side it faces, bit 2 old and overgrown, bit 3 upper half. */
+export const WAYSTONE = def('waystone', 'Waystone', {
+  kind: 'model', tex: ['ashlar', 'slate', 'ashlar'], hardness: 5, tool: 'pick', tier: 1, light: [0, 7], drops: (s) => (s & 8 ? [] : [['waystone', 1]]),
+  model: (s) => {
+    const up = s & 8 ? 16 : 0, old = (s & 4) !== 0, out: ModelBox[] = [], dressed = old ? 'mossy_rubble' : 'ashlar', shaft = old ? 'rubble' : 'slate', lit = { glow: 4 }, gold = { tint: GOLD };
+    // drawn as a whole and cut in two at the height of a block
+    const part = (a: V3, b: V3, tex: string, o: Partial<ModelBox> = {}) => { const lo = Math.max(0, a[1] - up), hi = Math.min(16, b[1] - up); if (hi - lo > 0.05) out.push(box([a[0], lo, a[2]], [b[0], hi, b[2]], tex, o)); };
+    const about = (r: number, y0: number, y1: number, tex: string, o: Partial<ModelBox> = {}) => part([8 - r, y0, 8 - r], [8 + r, y1, 8 + r], tex, o);
+    about(7.5, 0, 2.6, dressed); about(6.2, 2.6, 5, shaft);
+    about(4.8, 5, 12, shaft); about(4.4, 12, 19, shaft);
+    // signs cut into its sides, with some of the light in them
+    for (const [y, l] of WAYMARKS) for (const [x, w, h] of l) {
+      const r = y < 12 ? 4.86 : 4.46;
+      part([x, y, 8 - r], [x + w, y + h, 8 + r], 'crystal', lit); part([8 - r, y, 16 - x - w], [8 + r, y + h, 16 - x], 'crystal', lit);
+    }
+    about(5.6, 19, EYE.y0, dressed); about(5.8, 19.7, 20.3, 'metal', gold);
+    for (const x of [2.6, 11.4]) for (const z of [2.6, 11.4]) { part([x, EYE.y0, z], [x + 2, EYE.y1, z + 2], shaft); part([x - 0.15, EYE.y0, z - 0.15], [x + 2.15, EYE.y0 + 0.8, z + 2.15], dressed); }
+    about(5.9, EYE.y1, 30, dressed); about(6.1, 28.7, 29.3, 'metal', gold); about(3.9, 30, 31.6, shaft); about(1.5, 31.6, 32, 'metal', gold);
+    // a plate where the name would stand, on the side it faces
+    part([5, 0.7, 15.3], [11, 2, 15.8], 'metal', gold);
+    if (old) for (const [a, b] of OVERGROWN) part(a, b, 'moss');
+    return rotateBoxes(out, s & 3);
+  },
+});
 const { bed_foot, bed_head, joiners_bench } = F.ID as Record<F.PieceKey, number>;
 export const JOINERY = joiners_bench, BED_FOOT = bed_foot, BED_HEAD = bed_head, STOVE = F.ID.stove!;
 /** Whatever one can sleep in. */
@@ -811,7 +844,7 @@ const PETTY: ReadonlySet<number> = new Set([POT, CAKE, STILL, ...F.PIECES.filter
 export const petty = (v: number): boolean => { const id = v & 255, s = v >> 8; return PETTY.has(id) || (id === LANTERN && !(s & 1)) || (id === TORCH && s === 0) || (id === THRUM_TORCH && (s & 7) === 0); };
 
 /** What stands two blocks high: both halves are one thing, bit 3 of the state is the upper one. */
-export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR, ...F.PIECES.filter((p) => p.tall).map((p) => F.ID[p.key]!)]);
+export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR, WAYSTONE, ...F.PIECES.filter((p) => p.tall).map((p) => F.ID[p.key]!)]);
 /** What takes up two blocks, one on top of or behind the other. If one half goes, so does the other. */
 export const HALVED: ReadonlySet<number> = new Set([...TALL, ...BEDS, ...F.PIECES.filter((p) => p.twin).map((p) => F.ID[p.key]!)]);
 /** Where bees live. */

@@ -42,7 +42,7 @@ export function setWays(t: Taste, who: string, change: Partial<Ways>) {
 // ------------------------------------------------------------ keys
 
 /** Keys that already do something in the game. */
-const TAKEN = /^(Key[WASDRFEIQTVMN]|Digit[1-9]|Space|Shift(Left|Right)|Control(Left|Right)|Meta.*|Tab|Escape|Enter|Arrow.*|F\d+)$/;
+const TAKEN = /^(Key[WASDRFEIQTVMNUO]|Digit[1-9]|Space|Shift(Left|Right)|Control(Left|Right)|Meta.*|Tab|Escape|Enter|Arrow.*|F\d+)$/;
 export const free = (code: string) => code !== '' && !TAKEN.test(code);
 /** Only the buttons of a mouse at the side of the thumb are free. */
 export const keyOf = (e: KeyboardEvent | MouseEvent) => ('code' in e ? e.code : e.button > 2 ? `Mouse${e.button + 1}` : '');

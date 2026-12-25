@@ -59,6 +59,7 @@ function solidShape(v: number): Box[] {
   if (id === B.LANTERN) return [s & 1 ? px(4, 3, 4, 12, 14, 12) : px(4, 0, 4, 12, 11, 12)];
   if (B.DOORS.has(id)) return [turn(px(0, 0, 0, 16, 16, 3), ((s & 3) + (s & 4 ? 1 : 0)) & 3)];
   if (id === B.MIRROR) return [turn(px(1, 0, 0.5, 15, 16, 3.6), s & 3)];
+  if (id === B.WAYSTONE) return s & 8 ? [px(2, 0, 2, 14, 16, 14)] : [px(0.5, 0, 0.5, 15.5, 2.6, 15.5), px(1.8, 2.6, 1.8, 14.2, 16, 14.2)];
   if (id === B.REPEATER || id === B.COMPARATOR) return [px(0, 0, 0, 16, 2, 16)];
   if ((id === B.PISTON || id === B.STICKY_PISTON) && s & 8) return [aimed(px(0, 0, 0, 16, 16, 12), s & 7)];
   if (id === B.PISTON_HEAD) return [aimed(px(0, 0, 12, 16, 16, 16), s & 7), aimed(px(6, 6, 0, 10, 10, 12), s & 7)];
@@ -162,6 +163,7 @@ function pickShape(v: number): Box[] {
     case B.STILL: return [px(1, 0, 1, 15, 15.4, 15)];
     case B.GLOWCRYSTAL: return [px(3, 0, 3, 13, 13, 13)];
     case B.SNOW_LAYER: return [px(0, 0, 0, 16, 2, 16)];
+    case B.WAYSTONE: return [px(1, 0, 1, 15, 16, 15)];
     default: return solidCache.get(v) ?? solidShape(v);
   }
 }

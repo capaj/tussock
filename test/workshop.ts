@@ -97,7 +97,7 @@ export class Workshop extends Stage {
     let self: Workshop;
     const laid = new Laid();
     const world = {
-      get: at, laidAt: laid.laidAt, cover: laid.cover, loaded: () => true, chunk: (cx: number, cz: number) => land?.chunk(cx, cz), lightAt: () => ({ sky: 15, block: 0 }), biomeAt: (x: number, z: number) => land?.biomeAt(x, z) ?? Biome.Broadleaf, topSolid: (x: number, z: number, trees?: boolean) => land?.topSolid(x, z, trees) ?? floor, edits: new Map(),
+      get: at, known: at, laidAt: laid.laidAt, cover: laid.cover, loaded: () => true, chunk: (cx: number, cz: number) => land?.chunk(cx, cz), lightAt: () => ({ sky: 15, block: 0 }), biomeAt: (x: number, z: number) => land?.biomeAt(x, z) ?? Biome.Broadleaf, topSolid: (x: number, z: number, trees?: boolean) => land?.topSolid(x, z, trees) ?? floor, edits: new Map(),
       set: (x: number, y: number, z: number, v: number) => { const before = at(x, y, z); if (before === v) return false; laid.tear(x, y, z, v); cells.set(`${x},${y},${z}`, v); self.sim.changed(x, y, z, v, before); return true; },
     };
     super(world as unknown as World);

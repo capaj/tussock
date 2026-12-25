@@ -77,7 +77,7 @@ const intact = (b: B.BlockDef) => ((b.kind === 'cube' || b.kind === 'glass' || F
 const VEINS: Record<number, [number, number]> = { [B.COAL_ORE]: [0, 2], [B.THRUM_ORE]: [1, 5], [B.AURORITE_ORE]: [3, 7], [B.LAPIS_ORE]: [2, 5], [B.GLOWCRYSTAL]: [0, 1] };
 const RICH = new Set([B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE]);
 /** How well each block stands up to a blast, as in the original: ores come loose easily, masonry hardly, and nothing moves an anvil. */
-const WITHSTANDS: Record<string, number> = { anvil: 1200, rune_table: 1200, iron_door: 5, iron_trapdoor: 5, hopper: 4.8, lantern: 3.5, kiln: 3.5, forge: 3.5, dispenser: 3.5, dropper: 3.5, watcher: 3, piston: 1.5, sticky_piston: 1.5, piston_head: 1.5 };
+const WITHSTANDS: Record<string, number> = { anvil: 1200, rune_table: 1200, waystone: 1200, iron_door: 5, iron_trapdoor: 5, hopper: 4.8, lantern: 3.5, kiln: 3.5, forge: 3.5, dispenser: 3.5, dropper: 3.5, watcher: 3, piston: 1.5, sticky_piston: 1.5, piston_head: 1.5 };
 const TOUGH = Float32Array.from({ length: 256 }, (_, id) => {
   const b = B.BLOCKS[id];
   if (!b) return 0;
@@ -152,6 +152,8 @@ export abstract class Stage {
   hung(_x: number, _y: number, _z: number) {}
   /** What is on show in a place has changed. */
   exhibited(_x: number, _y: number, _z: number) {}
+  /** There is news of a waystone for some of those who know it, by lower-case names: they have just touched it, it is called something else now, or it is gone. */
+  marked(_at: number, _who: readonly string[]) {}
   /** Puts paper, paint or a floor on a side of a block, or a rug under furniture. */
   clad(x: number, y: number, z: number, side: number, v: number) { this.world.cover(x, y, z, side, v); }
   /** By lower-case name: the day on which somebody last had a proper sleep. Whoever is new here has just had one. */

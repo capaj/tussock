@@ -5,7 +5,7 @@ import type { Game } from './game.ts';
 import { bang, burns, unpacked } from './fireworks.ts';
 import { Inventory, carries, clean, sound, stow, type Slot, type Stack } from './inventory.ts';
 import { EFFECT, type Dose, type EffectKey } from './potions.ts';
-import { needed, rune } from './runes.ts';
+import { earned, needed, rune } from './runes.ts';
 import { LOW_EYE, LYING, Mover, fluidLevel, free, moveBy, sense, thrust, travel } from './physics.ts';
 import type { Mob } from '../entity/mobs.ts';
 import { Steed, type Ride } from '../entity/rides.ts';
@@ -457,6 +457,14 @@ export class Player implements Person {
   }
   /** Gives up whole levels. */
   spend(levels: number) { this.level = Math.max(0, this.level - levels); }
+  /** All the experience there is, in points. */
+  get points() { return earned(this.level) + Math.round(this.bar * needed(this.level)); }
+  /** Gives up so many points of it, and the levels that go with them. */
+  lose(n: number) {
+    let have = Math.round(this.bar * needed(this.level)) - n;
+    while (have < 0 && this.level > 0) have += needed(--this.level);
+    this.bar = Math.max(0, have) / needed(this.level);
+  }
 
   dose({ effect: e, level, ticks }: Dose, share = 1, by = '') {
     if (this.dead) return;

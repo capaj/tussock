@@ -103,7 +103,7 @@ export class Link {
   close() { this.keep(true); this.lost ??= ''; this.ws.close(1000); }
 
   /** The world is built: catch up on everything that happened meanwhile. */
-  attach(game: Game) { this.game = game; for (const [k, t] of this.welcome.signs) game.sim.signs.set(k, t); for (const [k, l] of this.welcome.fires) this.hang(k, l); for (const [k, l] of this.welcome.shown) this.exhibit(k, l); game.world.layOut(this.welcome.laid); const e = this.early; this.early = []; for (const m of e) this.handle(m); }
+  attach(game: Game) { this.game = game; for (const [k, t] of this.welcome.signs) game.sim.signs.set(k, t); for (const [k, name, mine] of this.welcome.stones) game.sim.stones.hear(game.player, k, name, mine); for (const [k, l] of this.welcome.fires) this.hang(k, l); for (const [k, l] of this.welcome.shown) this.exhibit(k, l); game.world.layOut(this.welcome.laid); const e = this.early; this.early = []; for (const m of e) this.handle(m); }
   /** The world is on screen; from here on the player is part of it. */
   arrive() {
     this.send(['here']);
@@ -162,6 +162,8 @@ export class Link {
       case 'slide': g.things.slide(m[1], m[2], m[3], m[4], m[5]); break;
       case 'sign': g.sim.signs.set(pos(m[1], m[2], m[3]), m[4]); break;
       case 'fire': this.hang(pos(m[1], m[2], m[3]), m[4]); break;
+      case 'stone': { const k = pos(m[1], m[2], m[3]); g.sim.stones.hear(p, k, m[4], m[5]); g.marked(k); break; }
+      case 'warp': g.granted(pos(m[1], m[2], m[3])); break;
       case 'laid': if (g.world.cover(m[1], m[2], m[3], m[4], m[5])) raw.touchShadows(); break;
       case 'shown': this.exhibit(pos(m[1], m[2], m[3]), m[4]); break;
       case 'join': this.peers.greet(m[1], m[2], unpack(m[3])); if (m[1] !== this.id) g.ui.chat(null, `${m[2]} joined`); break;
@@ -209,7 +211,7 @@ export class Link {
     const g = this.game!, p = g.player, b = p.body, u = g.use, steed = p.ride instanceof Steed ? p.ride.mob : null;
     return {
       id: this.id, x: b.x, y: b.y - (steed?.sag ?? 0), z: b.z, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked: p.walked % 65536, pace: p.pace, eye: p.eye,
-      swing: u.swing, draw: u.guarding ? 1 : u.drawing ? Math.min(1, u.drawing / 20) : -1, eat: u.eating ? u.eating / 32 : -1, health: p.health, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, gear: p.inv.armor.map((s) => s?.key ?? null),
+      swing: u.swing, draw: u.guarding ? 1 : u.drawing ? Math.min(1, u.drawing / 20) : -1, eat: u.eating ? u.eating / 32 : u.calling ? 0 : -1, health: p.health, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, gear: p.inv.armor.map((s) => s?.key ?? null),
       sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0, gliding: p.gliding, boosting: p.gliding && p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0,
       ride: p.ride?.id ?? 0, turn: p.ride?.yaw ?? 0, push: p.steer?.forward ?? 0, side: p.steer?.strafe ?? 0,
       raft: p.raft?.m.id ?? 0, rx: p.raft ? b.x - p.raft.x : 0, rz: p.raft ? b.z - p.raft.z : 0,

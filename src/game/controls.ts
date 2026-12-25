@@ -12,7 +12,9 @@ export const KEYS: [string, string][] = [
   ['W A S D', 'Walk'], ['Space', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Shift', 'Sneak, never step off an edge. Get out of a boat or cart, get off an animal. On a pegasus in the air: come down'], ['W twice, Ctrl or R', 'Sprint'],
   ['Left mouse', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'], ['Right mouse', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'], ['Middle mouse', 'Pick the block in view'], ['1 to 9, wheel', 'Choose what to hold'],
   ['F', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards. In the satchel: put what is under the pointer into the left hand'],
-  ['E', 'Satchel and crafting'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
+  ['E', 'Satchel and crafting. The list beside it knows every recipe'], ['Recipes', 'With the pointer over something, in any window: R shows how it is made, U what it is good for, A keeps it at hand. Ctrl and F searches the list, Ctrl and O puts it away'],
+  ['In a window', 'Shift and a click sends across. Draw with the right button held to put one into every slot you cross, with the left one to share out what you hold or to gather more of it, with Shift and the left one to send all of them across. The wheel moves them one by one'],
+  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
   ['Elytra', 'Wear them, jump, and press Space once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and the right mouse button pull you along'], ['F1', 'Hide the interface'], ['F2', 'Save a picture'], ['F3', 'Numbers'], ['F5', 'See yourself from behind, from the front'], ['T', 'Write to everybody (with others)'], ['V', 'Voice chat: turn it on, choose the microphone, make somebody louder or mute them (on public servers)'], ['C, X', 'Hold to talk, hold to whisper, once voice chat is on'], ['M, N', 'Mute yourself, turn voice chat off and on'], ['Tab', 'Who is here, how far off and how good their line is. Click somebody to go there (with others)'], ['Esc', 'Close a window, pause'],
 ];
 
@@ -21,6 +23,8 @@ export const TOUCHES: [string, string][] = [
   ['Upper arrow', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Upper arrow twice', 'Fly (creative)'], ['Elytra', 'Wear them, jump, and press the upper arrow once more in the air. Look down to gain speed, up to climb. A tap with a firework rocket in your hand pulls you along'], ['Lower arrow', 'Sneak until the next touch. In the air and in water: down. In a boat, a cart or a saddle: get out'], ['Double arrow', 'Sprint'],
   ['Slots', 'Choose what to hold. Keep a finger on one to drop it'], ['The slot to their left', 'Your left hand. Tap it to swap hands: a torch in it gives light while the right hand digs'], ['Three dots', 'Satchel and crafting'], ['Two heads', 'Who is here. Tap somebody to go there (with others)'], ['Microphone', 'Voice chat. Once it is on, the large one on the right mutes you, or is held to talk (on public servers)'],
   ['In the satchel', 'Tap to take and put. Drag to move. Twice to send across. Keep a finger down for half, or to put one by one'],
+  ['Recipes', 'The magnifier in the satchel, and in every window with slots, opens the list of all things. Tap one to see how it is made, keep a finger on it to see what it is good for'],
+  ['Waystone', 'Tap it once to remember it. From then on, tap any of them to travel to the others, or to give one of your own another name'],
 ];
 
 export const PRESSES: [string, string][] = [
@@ -29,6 +33,8 @@ export const PRESSES: [string, string][] = [
   ['LB and RB', 'Choose what to hold'], ['Cross down', 'Drop one, hold it for more'], ['Cross up', 'See yourself from behind, from the front'], ['Cross right', 'Write to everybody (with others)'], ['Cross left', 'Hold it to talk, or mute yourself, once voice chat is on. That is in the menu (on public servers)'], ['View', 'Who is here. Go there with A, mute somebody with X (with others)'], ['Menu', 'Pause'],
   ['Elytra', 'Wear them, jump, and press A once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and LT pull you along'],
   ['In the satchel', 'Go from slot to slot with the cross or the left stick, and on to the next group with LT and RT. A takes and puts, X does so with half or with one, Y sends across, LB and RB turn the pages, the right stick scrolls, B closes'],
+  ['Recipes', 'The list of all things lies beside the satchel, a few groups on with RT. A shows how something is made, X what it is good for, Y keeps it at hand, B goes back'],
+  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'],
 ];
 
 /** Browsers refuse the pointer for a good second after Esc (BAN), and some count: Brave 159 allows ten requests in two seconds. All in ms. */

@@ -295,6 +295,15 @@ for (const b of BREWS.values()) special[b.key] = () => brewBoxes(b);
 type Look = Partial<ItemBox> & Pick<ItemBox, 'tex'>;
 const plain = (r: number, g: number, b: number, o: Partial<ItemBox> = {}): Look => ({ ...tone('plaster', r, g, b), scale: 1, ...o });
 const glassy = (r: number, g: number, b: number, o: Partial<ItemBox> = {}): Look => ({ ...tone('ice', r, g, b), scale: 1, ...o });
+/** Paper rolled up on a stick, with a ribbon around it and a seal on that. */
+const scroll = (ribbon: Look, seal: Look): ItemBox[] => {
+  const paper = tone('plaster', 0.80, 0.70, 0.49), edge = tone('plaster', 0.62, 0.51, 0.32), tube = (r: number, y0: number, y1: number, look: Look) => [0, 1, 2, 3].map((i) => box([8 - r, y0 - i * 0.01, 8 - r * 0.414], [8 + r, y1 + i * 0.01, 8 + r * 0.414], look, [0, 0.393 + i * 0.785, 0])), a = -0.72, c = Math.cos(a), s = Math.sin(a);
+  return [
+    ...tube(0.75, -1.4, 17.4, wood), ...tube(1.5, -2, -0.7, copper), ...tube(1.5, 16.7, 18, copper), ...tube(3.1, 0.6, 15.4, paper), ...tube(2.3, 0.3, 15.7, edge), ...tube(1.5, 0.1, 15.9, paper),
+    box([8.4, 0.9, 9.6], [12, 15.1, 10.5], paper, [0, 0.55, 0]), ...tube(3.35, 6.4, 9.6, ribbon), box([8.4, 6.4, 9.5], [12.1, 9.6, 10.8], ribbon, [0, 0.55, 0]), box([6.4, 6.4, 10.6], [9.6, 9.6, 12.2], seal, [0, 0, 0.785]),
+  ]
+    .map((b) => ({ ...b, frame: [c, -s, 0, 8 - 8 * c + 8 * s, s, c, 0, 8 - 8 * s - 8 * c, 0, 0, 1, 0] }));
+};
 /** Something round about a middle, as wide and as tall as that. */
 const ball = (x: number, y: number, z: number, w: number, h: number, look: Look): ItemBox[] => ([[1, 0.5, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 1], [0.82, 0.82, 0.42], [0.82, 0.42, 0.82], [0.42, 0.82, 0.82], [0.68, 0.68, 0.68]] as const).map(([a, b, c]) => box([x - a * w, y - b * h, z - c * w], [x + a * w, y + b * h, z + c * w], look));
 const linear = (c: number): V3 => [16, 8, 0].map((s) => Math.max(0.004, (((c >> s) & 255) / 255) ** 2.2)) as V3;
@@ -370,6 +379,15 @@ Object.assign(special, {
   charm: () => { const f = plain(0.86, 0.85, 0.8), t = plain(0.42, 0.4, 0.38); return [box([5, 5.2, 7], [11, 11.2, 8.8], silver, [0, 0, 0.785]), box([5, 5.2, 7], [11, 11.2, 8.8], silver), box([6.3, 6.5, 8.6], [9.7, 9.9, 9.8], { tex: mat('crystal'), color: [0.5, 1.6, 1.2], glow: 7 }, [0, 0, 0.785]), box([7.3, 11.8, 7.4], [8.7, 13.4, 8.4], silver), box([6.7, 12.8, 7.6], [7.5, 16.2, 8.2], leather, [0, 0, 0.6]), box([8.5, 12.8, 7.6], [9.3, 16.2, 8.2], leather, [0, 0, -0.6]), box([4.1, 0.8, 7.7], [5.7, 5.8, 8.1], f, [0, 0, -0.3]), box([10.3, 0.8, 7.7], [11.9, 5.8, 8.1], f, [0, 0, 0.3]), box([3.5, 0, 7.75], [4.6, 1.8, 8.05], t, [0, 0, -0.3]), box([11.4, 0, 7.75], [12.5, 1.8, 8.05], t, [0, 0, 0.3]), box([7.3, 0.6, 7.6], [8.7, 5, 8.2], f), box([7.4, 0, 7.7], [8.6, 1.4, 8.1], t)]; },
   turtle_hood: () => { const g = tone('leather', 0.11, 0.22, 0.045), l = tone('leather', 0.22, 0.38, 0.09); return [...armorBoxes(0, g).slice(0, 5), box([4, 13, 4], [12, 14.6, 12], g), box([5.6, 14.2, 5.6], [10.4, 15.6, 10.4], l), box([4.4, 10, 12.6], [7.4, 12.8, 13.7], l), box([8.6, 10, 12.6], [11.6, 12.8, 13.7], l), box([12.6, 9.6, 4.6], [13.7, 12.8, 7.6], l), box([12.6, 9.6, 8.6], [13.7, 12.8, 11.6], l), box([2.6, 8.4, 12.4], [13.4, 9.6, 14.6], g)]; },
   crown: () => { const m: Look = { tex: mat('metal'), color: [0.62, 0.6, 0.78] }, b = tone('plaster', 0.8, 0.74, 0.6), gem: Look = { tex: mat('crystal'), color: [0.7, 1.2, 1.9], glow: 7 }; return [box([3, 5, 12], [13, 8.6, 13.2], m), box([3, 5, 2.8], [13, 8.6, 4], m), box([2.8, 5, 3], [4, 8.6, 13], m), box([12, 5, 3], [13.2, 8.6, 13], m), ...[[2.9, 12], [12, 12], [2.9, 2.9], [12, 2.9], [12.1, 7.4], [2.7, 7.4], [7.4, 2.7]].flatMap(([x, z]) => [box([x!, 8.4, z!], [x! + 1.2, 11.6, z! + 1.2], m), box([x! + 0.2, 11.4, z! + 0.2], [x! + 1, 13, z! + 1], b)]), box([6.9, 8.4, 12.1], [9.1, 12.8, 13.1], m), box([7.4, 12.6, 12.2], [8.6, 14.8, 13], b), box([6.7, 5.7, 12.8], [9.3, 8.3, 13.8], gem, [0, 0, 0.785]), box([4.4, 6.2, 13], [5.6, 7.4, 13.5], gem), box([10.4, 6.2, 13], [11.6, 7.4, 13.5], gem), box([13, 6.2, 5.4], [13.5, 7.4, 6.6], gem), box([13, 6.2, 9.4], [13.5, 7.4, 10.6], gem)]; },
+  // a dark pebble with the light of a waystone in it
+  warp_stone: () => {
+    const ring = (w: number, z0: number, z1: number, look: Look) => [0, 1, 2, 3, 4, 5].map((i) => box([8 - w, 8 - w * 0.268, z0 - i * 0.01], [8 + w, 8 + w * 0.268, z1 + i * 0.01], look, [0, 0, i * 0.5236])), s = tone('slate', 0.105, 0.105, 0.14), d = tone('slate', 0.055, 0.055, 0.08), c: Look = { tex: mat('crystal'), glow: 7 };
+    return [
+      ...ring(5.9, 6.5, 9.5, s), ...ring(5.1, 5.8, 10.2, s), ...ring(3.7, 9.8, 10.6, tone('metal', 0.80, 0.52, 0.14)), ...ring(3.1, 9.8, 10.8, d), box([6.6, 6.2, 10], [9.4, 9.8, 11.8], c, [0, 0, 0.785]), box([7.1, 5.7, 10], [8.9, 10.3, 11.5], c),
+      ...[0, 1, 2, 3].map((i) => { const a = 0.785 + i * 1.571, x = 8 + Math.cos(a) * 4.45, y = 8 + Math.sin(a) * 4.45; return box([x - 0.3, y - 0.75, 9.9], [x + 0.3, y + 0.75, 10.4], c, [0, 0, a]); }),
+    ];
+  },
+  warp_scroll: () => scroll(tone('wool', 0.24, 0.05, 0.42), { tex: mat('crystal'), glow: 7 }), return_scroll: () => scroll(tone('wool', 0.03, 0.22, 0.17), copper),
 } satisfies Record<string, () => ItemBox[]>);
 for (const k of Object.keys(SPECIES) as MobKey[]) special[`egg_${k}`] = () => spawnEgg(k);
 
@@ -437,13 +455,18 @@ function carried(v: number): ItemBox[] {
   const [x, y, z] = other.at, k = y ? 0.5 : 0.56, at: V3 = [8 - 8 * k * (1 + x), 0, 8 - 8 * k * (1 + z)];
   return [...mini(voxelBoxes(v), k, at), ...mini(voxelBoxes(other.v), k, [at[0] + x * 16 * k, at[1] + y * 16 * k, at[2] + z * 16 * k])];
 }
+/** A waystone as a whole at half its size, with the crystal that floats in the real one. */
+special.waystone = () => [
+  ...mini(voxelBoxes(B.WAYSTONE), 0.5, [4, 0, 4]), ...mini(voxelBoxes(B.voxel(B.WAYSTONE, 8)), 0.5, [4, 8, 4]),
+  ...mini([{ from: [6.1, B.EYE.y0 + 1.1, 6.1], to: [9.9, B.EYE.y1 - 1.1, 9.9], tex: mat('crystal'), glow: 7, rot: [0, 0.785, 0] }], 0.5, [4, 0, 4]),
+];
 special.paintbrush = () => brushModel().flatMap((q) => looseParts(q));
 function build(key: string): ItemModel {
   const make = special[key], d = ITEMS.get(key);
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
-  if (make) return { boxes: make(), pose: key === 'glass' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
+  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
   if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool' }; }
   if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }

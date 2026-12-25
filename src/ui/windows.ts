@@ -1,30 +1,41 @@
 import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
-import { SHOWN, hues, pyrotechnics, telling } from '../game/fireworks.ts';
+import { SHOWN, pyrotechnics, telling } from '../game/fireworks.ts';
 import { HOTBAR, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
 import { ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
 import { newSeed } from '../game/player.ts';
 import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
-import { FEE, LIMIT, NAME, RUNE, RUNES, TOMES, edge, engraved, freed, grind, hammer, offers, open, patched, read, runeName, runic, shelves, titled, type Offer, type Work } from '../game/runes.ts';
+import { FEE, LIMIT, NAME, RUNE, RUNES, TOMES, edge, engraved, freed, grind, hammer, offers, open, patched, read, runeName, shelves, titled, type Offer, type Work } from '../game/runes.ts';
 import { BOXES, HEAT, STIR, type BoxKind } from '../game/sim.ts';
 import { SHELVES, WARES } from '../game/joiner.ts';
+import { TABS } from '../game/lookup.ts';
 import { RANKS, TITLE, barter, booked, lacking, priced } from '../game/trades.ts';
-import { DYES } from '../data/palette.ts';
 import * as B from '../world/blocks.ts';
-import { button, glyph, grow, h, icon, nameOf, setIcon, svg } from './dom.ts';
+import { button, glyph, grow, h, icon, nameOf, svg } from './dom.ts';
 import { chosen, dabs, seek } from './joinery.ts';
+import { Lookup } from './lookup.ts';
+import { paint } from './slot.ts';
 
-export type Kind = 'bag' | 'bench' | 'catalog' | 'sign' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | 'voice' | BoxKind;
+export { paint };
+
+export type Kind = 'bag' | 'bench' | 'catalog' | 'sign' | 'waystones' | 'naming' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | 'voice' | BoxKind;
 /** Whatever takes the place of the game for a while and leaves the world visible behind it. */
-export interface Sheet { readonly el: HTMLElement; readonly kind: Kind; readonly loose: Stack[]; fit(): void; owe(s: Stack): number; key(e: KeyboardEvent): boolean; refresh(): boolean; close(): void }
+export interface Sheet {
+  readonly el: HTMLElement; readonly kind: Kind; readonly loose: Stack[]; fit(): void; owe(s: Stack): number; key(e: KeyboardEvent): boolean; refresh(): boolean; close(): void;
+  /** Keys that come before those that close it, even while somebody types. Returns true when one was used. */
+  before?(e: KeyboardEvent, typing: boolean): boolean;
+  /** What lies on top of it at the moment, or the sheet itself. */
+  readonly top?: HTMLElement;
+  /** Puts away what lies on top of it, or only its last page. Returns false when there is nothing. */
+  uncover?(step?: boolean): boolean;
+}
 /** `place`: a slot with a purpose of its own, on an enchanting table, an anvil, a grindstone or in an alembic. */
 type Role = 'store' | 'hot' | 'left' | 'box' | 'craft' | 'made' | 'input' | 'fuel' | 'done' | 'place' | 'armor' | 'shelf' | 'book';
 interface Press { button: number; shiftKey?: boolean }
 interface Cell { el: HTMLElement; list: () => Slot[]; i: number; role: Role; seen: string; recipe?: Recipe }
 
 const ARROW = '<path d="M2 9h17V4l11 8-11 8v-5H2z"/>', FLAME = '<path d="M12 2c1 4 6 6.500 6 12a6 6 0 01-12 0c0-2.500 1.200-4 2.300-5.200.3 1.500 1 2.300 1.700 2.600C9.600 8 10.500 5 12 2z"/>';
-const TABS: [Tab, string][] = [['build', 'Building'], ['home', 'Home'], ['nature', 'Nature'], ['works', 'Machines'], ['gear', 'Gear'], ['food', 'Food'], ['brews', 'Potions'], ['goods', 'Materials'], ['beasts', 'Creatures']];
-const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", voice: 'Voice chat', desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
+const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', waystones: 'Waystones', naming: 'Waystone', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", voice: 'Voice chat', desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
 /** What has to stand there for the window to stay open. */
 const STANDS: Partial<Record<Kind, number>> = { bench: B.WORKBENCH, runes: B.RUNE_TABLE, anvil: B.ANVIL, whetstone: B.WHETSTONE };
 /** How many slots lie side by side. */
@@ -39,28 +50,8 @@ const wears = (key: string) => { const d = item(key); return !!(d.tool ?? d.armo
 const levels = (n: number) => `${n} level${n === 1 ? '' : 's'}`;
 /** What a recipe makes. */
 const made = (r: Recipe): Stack => ({ key: r.out, n: r.count, ...(r.lore ? { lore: r.lore } : {}) });
-/** A dye as the page shows it. */
-const shade = (c: number) => { const [, , ...rgb] = DYES[c]!; return `rgb(${rgb.map((v) => Math.round(255 * Math.min(1, v * 1.25) ** (1 / 2.2))).join(' ')})`; };
 /** A faint picture of what belongs into an empty slot. */
 const ghost = (key: string) => h('span', 'glyph', icon(key));
-
-/** Draws a stack into a slot element. */
-export function paint(el: HTMLElement, s: Slot) {
-  let ic = el.querySelector<HTMLElement>(':scope > .icon');
-  if (!ic) { ic = h('i', 'icon'); el.append(ic); }
-  setIcon(ic, s?.key ?? null);
-  const shines = runic(s);
-  ic.classList.toggle('runed', shines);
-  if (shines) ic.style.setProperty('--at', ic.style.backgroundPosition);
-  el.querySelector(':scope > .n')?.remove();
-  el.querySelector(':scope > .wear')?.remove();
-  el.querySelector(':scope > .hues')?.remove();
-  if (!s) return;
-  if (s.key === 'rocket' || s.key === 'star') { const all = hues(s); if (all.length) el.append(h('div', 'hues', ...all.slice(0, 5).map((c) => { const b = h('b'); b.style.background = shade(c); return b; }))); }
-  if (s.n > 1) el.append(h('span', 'n', String(s.n)));
-  const d = item(s.key), uses = d.tool?.uses ?? d.armor?.uses;
-  if (uses && s.wear) { const left = 1 - s.wear / uses, b = h('b'); b.style.width = `${left * 100}%`; b.style.background = `hsl(${left * 95} 60% 52%)`; el.append(h('div', 'wear', b)); }
-}
 
 /** Which items from the given slots would fill a recipe, or null when something is missing. */
 export function plan(r: Recipe, slots: readonly Slot[]): (string | null)[] | null {
@@ -92,6 +83,12 @@ export class Window implements Sheet {
   private made: Slot[] = [null];
   private kiln: KilnState | null = null;
   private drag: { button: number; over: Cell[] } | null = null;
+  /** The left button is still down after it has taken something or sent it across, and does the same to every slot it comes over. */
+  private sweeps = false;
+  /** How far the wheel has turned towards the next notch, over which slot and when. */
+  private readonly wheel: { by: number; over: Cell | null; at: number } = { by: 0, over: null, at: 0 };
+  /** Everything there is, and how to come by it. */
+  private readonly lookup: Lookup;
   private lastPick: { cell: Cell; at: number } | null = null;
   private hovered: Cell | null = null;
   private x = 0;
@@ -187,11 +184,22 @@ export class Window implements Sheet {
     on('pointerup', (e) => this.leave(e));
     on('pointercancel', (e) => { if (this.finger?.id === e.pointerId) { clearTimeout(this.finger.timer); this.finger = null; this.drag?.over.forEach((c) => c.el.classList.remove('over')); this.drag = null; } });
     this.off.push(() => clearTimeout(this.finger?.timer));
+    this.el.addEventListener('wheel', (e) => this.roll(e), { passive: false });
     this.tip.hidden = true;
+    this.lookup = new Lookup({
+      creative: game.player.creative, full: kind === 'catalog', stock: () => [...game.player.inv.slots, ...this.grid],
+      room: (r) => (!this.crafts ? null : this.holds(r) ? 'yes' : 'bench'), lay: (r, all) => this.fill(r, all), click: () => game.audio.ui('click', 0.3),
+      tell: (s, more) => { if (s) this.describe({ el: this.tip, list: () => [s], i: 0, role: 'book', seen: '' }, more); else this.tip.hidden = true; },
+    }, this.el, panel);
+    panel.append(this.lookup.lens);
+    this.el.insertBefore(this.lookup.el, this.hand);
     this.refresh(true);
   }
 
-  fit() { grow(this.el, this.panel); }
+  fit() { grow(this.el, this.panel); this.lookup.fit(); }
+  before(e: KeyboardEvent, typing: boolean) { const c = this.hovered; return this.lookup.key(e, typing, (c && c.list()[c.i]?.key) ?? null); }
+  get top() { return this.lookup.busy ? this.lookup.el : this.el; }
+  uncover(step = false) { return this.lookup.away(step); }
 
   // ------------------------------------------------------------ fingers
 
@@ -260,7 +268,7 @@ export class Window implements Sheet {
     this.lastTap = twice ? null : { cell: q, at: now };
     if (twice && this.carry && q.role !== 'book' && q.role !== 'shelf') {
       // the first tap took it into the hand
-      if (q.role === 'made') { const s = this.carry; this.carry = null; this.back(s); this.takeMade(true); return; }
+      if (q.role === 'made') { const s = this.carry; this.carry = null; this.back(s); this.takeMade(64); return; }
       const list = q.list();
       if (!list[q.i]) { list[q.i] = this.carry; this.carry = null; this.send(q); this.follow(); return; }
     }
@@ -352,13 +360,14 @@ export class Window implements Sheet {
   }
   private readonly wired = new WeakMap<Element, Cell>();
   private over(c: Cell) {
+    if (this.drag?.button === 2) { this.sow(c); return; }
     if (this.drag && !this.drag.over.includes(c) && this.carry && this.takes(c, this.carry) && (!c.list()[c.i] || same(c.list()[c.i] ?? null, this.carry))) { this.drag.over.push(c); c.el.classList.add('over'); }
   }
   private wire(c: Cell) {
     this.wired.set(c.el, c);
     c.el.dataset.role = c.role;
     c.el.addEventListener('mousedown', (e) => { e.preventDefault(); this.press(c, e); });
-    c.el.addEventListener('mouseenter', (e) => { this.hovered = c; this.x = e.clientX; this.y = e.clientY; this.describe(c); this.follow(); this.over(c); });
+    c.el.addEventListener('mouseenter', (e) => { this.hovered = c; this.x = e.clientX; this.y = e.clientY; this.describe(c); this.follow(); this.over(c); if (this.sweeps) this.sweep(c, e); });
     c.el.addEventListener('mouseleave', () => { if (this.hovered === c) this.hovered = null; this.tip.hidden = true; });
   }
   private block(list: () => Slot[], from: number, n: number, cols: number, role: Role): HTMLElement {
@@ -416,7 +425,7 @@ export class Window implements Sheet {
     const inv = this.game.player.inv.slots, seen = `${this.filter}|${[...inv, ...this.grid].map(mark).join()}`;
     if (seen === this.stockSeen) return;
     this.stockSeen = seen;
-    const stock = [...inv, ...this.grid], rows = RECIPES.filter((r) => !this.filter || matches(item(r.out), this.filter)).map((r) => ({ r, small: r.shapeless ? r.cells.length <= this.wide * this.wide : r.w <= this.wide && r.h <= this.wide, ok: plan(r, stock) !== null }));
+    const stock = [...inv, ...this.grid], rows = RECIPES.filter((r) => !this.filter || matches(item(r.out), this.filter)).map((r) => ({ r, small: this.holds(r), ok: plan(r, stock) !== null }));
     // what can be made now comes first
     rows.sort((a, b) => Number(b.ok && b.small) - Number(a.ok && a.small));
     this.bookEl!.replaceChildren(...rows.map(({ r, small, ok }) => { const list = [made(r)], el = h('div', `slot ${ok && small ? 'yes' : 'no'}`), c: Cell = { el, list: () => list, i: 0, role: 'book', seen: '', recipe: r }; paint(el, list[0]!); this.wire(c); return el; }));
@@ -460,10 +469,11 @@ export class Window implements Sheet {
       this.follow();
       return;
     }
-    if (c.role === 'made') { this.takeMade(!!e.shiftKey); return; }
-    if (e.shiftKey) { if (s) this.send(c); return; }
+    if (c.role === 'made') { this.takeMade(e.shiftKey ? 64 : 0); return; }
+    if (e.shiftKey) { this.sweeps = left; if (s) this.send(c); return; }
     if (!this.carry) {
       if (!s) return;
+      this.sweeps = left;
       this.earn(c);
       if (left || c.role === 'done') { this.carry = s; list[c.i] = null; this.lastPick = { cell: c, at: performance.now() }; } else { const n = Math.ceil(s.n / 2); this.carry = { ...s, n }; s.n -= n; if (!s.n) list[c.i] = null; }
       g.audio.ui('click', 0.3);
@@ -472,21 +482,73 @@ export class Window implements Sheet {
     }
     if (left && this.lastPick && performance.now() - this.lastPick.at < 280 && this.lastPick.cell === c && !s) { this.gather(); this.lastPick = null; return; }
     if (c.role === 'done') { if (s && same(s, this.carry) && this.carry.n + s.n <= item(s.key).stack) { this.earn(c); this.carry.n += s.n; list[c.i] = null; } return; }
+    if (e.button === 2) { this.drag = { button: 2, over: [] }; this.sow(c); return; }
     if (!this.takes(c, this.carry)) return;
     this.drag = { button: e.button, over: [c] };
     c.el.classList.add('over');
   }
+  /** Puts as many as there is room for from the hand into a slot. */
+  private put(c: Cell, n: number) {
+    const held = this.carry!, list = c.list(), s = list[c.i] ?? null, k = Math.min(n, room(s, held), held.n, this.limit(c) - (s?.n ?? 0));
+    if (k <= 0) return false;
+    if (s) s.n += k; else list[c.i] = { ...held, n: k };
+    held.n -= k;
+    return true;
+  }
+  /** The right button lays down one at once, and one more in every slot it comes over, as often as it does. */
+  private sow(c: Cell) {
+    if (!this.carry || !this.takes(c, this.carry) || !this.put(c, 1)) return;
+    if (!this.carry.n) this.carry = null;
+    this.game.audio.ui('click', 0.3);
+    this.follow();
+  }
+  /** The left button collects more of what it has taken, and with Shift it sends across whatever it comes over. */
+  private sweep(c: Cell, { buttons, shiftKey }: MouseEvent) {
+    const held = this.carry, list = c.list(), s = list[c.i] ?? null;
+    if (!(buttons & 1)) { this.sweeps = false; return; } // it was let go outside of the page
+    if (!s || c.role === 'made' || c.role === 'shelf' || c.role === 'book' || (held && !same(s, held))) return;
+    if (shiftKey) this.send(c);
+    else if (held && held.n + s.n <= item(s.key).stack) { this.earn(c); held.n += s.n; list[c.i] = null; this.game.audio.ui('click', 0.3); this.follow(); }
+  }
+  /** The wheel over a slot: down sends one of it across, up fetches one more from there. Lists go on scrolling. */
+  private roll(e: WheelEvent) {
+    const at = (e.target as Element).closest('.slot'), c = at ? this.wired.get(at) : undefined, w = this.wheel, now = performance.now(), d = e.deltaY || e.deltaX, by = e.deltaMode ? d * 40 : d;
+    if (!c || c.role === 'shelf' || c.role === 'book' || e.ctrlKey) return;
+    e.preventDefault();
+    if (w.over !== c || now - w.at > 500 || by * w.by < 0) w.by = 0;
+    w.over = c; w.at = now; w.by += by;
+    // one notch of a wheel is one thing, however far that is in this browser; a touch pad comes in small steps
+    const n = Math.abs(by) >= 50 ? Math.max(1, Math.round(Math.abs(by) / 120)) : Math.floor(Math.abs(w.by) / 50);
+    for (let k = 0; k < n; k++) if (by > 0) this.push(c); else this.pull(c);
+    if (n) w.by = 0;
+  }
+  private push(c: Cell) { if (c.role === 'made') this.takeMade(1); else if (c.list()[c.i]) this.send(c, 1); }
+  private pull(c: Cell) {
+    const s = c.list()[c.i] ?? null;
+    if (!s || c.role === 'made' || c.role === 'done' || room(s, s) <= 0 || s.n >= this.limit(c)) return;
+    const from = this.across(c).find((q) => same(q.list()[q.i] ?? null, s));
+    if (!from) return;
+    const list = from.list(), t = list[from.i]!;
+    this.earn(from);
+    s.n++;
+    if (--t.n <= 0) list[from.i] = null;
+    this.game.audio.ui('click', 0.3);
+  }
+  /** The slots on the other side of one, the last of them first. */
+  private across(c: Cell): Cell[] {
+    const own = (q: Cell) => q.role === 'store' || q.role === 'hot', far = this.cells.filter((q) => q.role === 'box' || q.role === 'place' || q.role === 'input' || q.role === 'fuel' || q.role === 'done');
+    return (!own(c) ? this.cells.filter(own) : far.length ? far : this.cells.filter((q) => own(q) && q.role !== c.role)).reverse();
+  }
   private drop(e: Press) {
     const d = this.drag;
+    if (e.button === 0) this.sweeps = false;
     if (!d || e.button !== d.button) return;
     this.drag = null;
     for (const c of d.over) c.el.classList.remove('over');
     const held = this.carry;
-    if (!held) return;
-    const put = (c: Cell, n: number) => { const list = c.list(), s = list[c.i] ?? null, k = Math.min(n, room(s, held), held.n, this.limit(c) - (s?.n ?? 0)); if (k <= 0) return; if (s) s.n += k; else list[c.i] = { ...held, n: k }; held.n -= k; };
-    if (d.button === 2) for (const c of d.over) put(c, 1);
-    else if (d.over.length > 1) { const each = Math.max(1, Math.floor(held.n / d.over.length)); for (const c of d.over) put(c, each); }
-    else { const c = d.over[0]!, list = c.list(), s = list[c.i] ?? null; if (!s || same(s, held)) put(c, held.n); else if (held.n <= this.limit(c)) { list[c.i] = held; this.carry = s; } }
+    if (!held || d.button === 2) return;
+    if (d.over.length > 1) { const each = Math.max(1, Math.floor(held.n / d.over.length)); for (const c of d.over) this.put(c, each); }
+    else { const c = d.over[0]!, list = c.list(), s = list[c.i] ?? null; if (!s || same(s, held)) this.put(c, held.n); else if (held.n <= this.limit(c)) { list[c.i] = held; this.carry = s; } }
     if (this.carry === held && held.n <= 0) this.carry = null;
     this.game.audio.ui('click', 0.3);
     this.follow();
@@ -498,10 +560,10 @@ export class Window implements Sheet {
     this.follow();
   }
   private readonly bagFirst = [...Array(27).keys()].map((i) => i + HOTBAR).concat([...Array(HOTBAR).keys()]);
-  /** Shift click: moves a stack to the other side. */
-  private send(c: Cell) {
-    const inv = this.game.player.inv, list = c.list(), s = list[c.i]!;
-    let left = s.n;
+  /** Shift click: moves a stack to the other side, or only so many of it. */
+  private send(c: Cell, most = Infinity) {
+    const inv = this.game.player.inv, list = c.list(), s = list[c.i]!, n = Math.min(s.n, most);
+    let left = n;
     const to = (l: Slot[], order?: number[]) => { left = stow(l, { ...s, n: left }, order); };
     const hot = [...Array(HOTBAR).keys()], bag = this.bagFirst.slice(0, 27);
     if (this.kind === 'catalog') left = 0;
@@ -515,18 +577,19 @@ export class Window implements Sheet {
         if (was) was.n += k; else l[q.i] = { ...s, n: k };
         left -= k;
       }
-      if (left === s.n) to(inv.slots, c.role === 'hot' ? bag : hot);
+      if (left === n) to(inv.slots, c.role === 'hot' ? bag : hot);
     } else {
       const worn = item(s.key).armor;
       const box = this.cells.find((q) => q.role === 'box');
       if (box) to(box.list());
       else if (this.kiln && this.smelts(s.key) && room(this.kiln!.slots[0] ?? null, s)) to(this.kiln!.slots, [0]);
       else if (this.kiln && item(s.key).fuel && room(this.kiln!.slots[1] ?? null, s)) to(this.kiln!.slots, [1]);
-      else if (worn && !inv.armor[worn.slot] && this.kind === 'bag') { inv.armor[worn.slot] = s; left = 0; this.game.audio.ui('equip', 0.6); }
-      else if (s.key === 'shield' && !inv.off && this.kind === 'bag') { inv.off = s; left = 0; this.game.audio.ui('equip', 0.6); }
+      else if (worn && !inv.armor[worn.slot] && this.kind === 'bag') { inv.armor[worn.slot] = { ...s }; left = 0; this.game.audio.ui('equip', 0.6); }
+      else if (s.key === 'shield' && !inv.off && this.kind === 'bag') { inv.off = { ...s }; left = 0; this.game.audio.ui('equip', 0.6); }
       else to(inv.slots, c.role === 'hot' ? bag : hot);
     }
-    if (left <= 0) list[c.i] = null; else s.n = left;
+    s.n -= n - left;
+    if (s.n <= 0) list[c.i] = null;
     this.game.audio.ui('click', 0.3);
   }
 
@@ -592,13 +655,14 @@ export class Window implements Sheet {
       else if (rest) this.back({ key: rest, n: 1 });
     });
   }
-  private takeMade(all: boolean) {
+  /** Takes what the grid makes into the hand, or straight into the satchel, up to so many times. */
+  private takeMade(most: number) {
     const g = this.game, out = this.product(), again = () => { const s = this.crafts ? this.product() : null; return s?.n === out?.n && same(s, out); };
     if (!out) return;
     if (this.barred) { g.audio.ui('dry', 0.5); return; }
     let made = 0;
-    if (all) {
-      for (let k = 0; k < 64 && (!k || again()); k++) {
+    if (most) {
+      for (let k = 0; k < most && (!k || again()); k++) {
         const trial = g.player.inv.slots.map((s) => (s ? { ...s } : null));
         if (stow(trial, out, this.bagFirst) > 0) break;
         stow(g.player.inv.slots, out, this.bagFirst);
@@ -614,10 +678,12 @@ export class Window implements Sheet {
     if (made) { g.stats.crafted += made * out.n; if (this.crafts) g.audio.ui('craft', 0.6); }
     this.follow();
   }
+  /** Is the grid large enough for it? */
+  private holds(r: Recipe) { return r.shapeless ? r.cells.length <= this.wide * this.wide : r.w <= this.wide && r.h <= this.wide; }
   /** Lays out a recipe from what is in the satchel. */
   private fill(r: Recipe, all: boolean) {
-    const g = this.game, inv = g.player.inv.slots, fitsGrid = r.shapeless ? r.cells.length <= this.wide * this.wide : r.w <= this.wide && r.h <= this.wide;
-    if (!fitsGrid) { g.ui.say('This needs a workbench'); return; }
+    const g = this.game, inv = g.player.inv.slots;
+    if (!this.holds(r)) { g.ui.say('This needs a workbench'); return; }
     if (this.result() !== r) this.clearGrid();
     for (let k = 0; k < (all ? 64 : 1); k++) {
       const p = plan(r, inv);
@@ -645,11 +711,11 @@ export class Window implements Sheet {
     if (this.carry) this.tip.hidden = true;
     if (!this.tip.hidden) { const r = this.tip.getBoundingClientRect(); this.tip.style.left = `${Math.min(this.x + 16, innerWidth - r.width - 8)}px`; this.tip.style.top = `${Math.max(8, Math.min(this.y + 14, innerHeight - r.height - 8))}px`; }
   }
-  private describe(c: Cell) {
+  private describe(c: Cell, more: readonly string[] = []) {
     const s = c.list()[c.i] ?? null;
     if (!s || this.carry) { this.tip.hidden = true; return; }
-    const d = item(s.key), lines: string[] = [], more = edge(s, null);
-    if (d.tool && sturdy(d.tool)) lines.push(`Damage ${d.tool.damage}${more ? ` + ${more}` : ''}, ${d.tool.rate} blows a second${d.tool.kind === 'blade' || d.tool.kind === 'shears' ? '' : `, digging speed ${d.tool.speed}`}`);
+    const d = item(s.key), lines: string[] = [], sharp = edge(s, null);
+    if (d.tool && sturdy(d.tool)) lines.push(`Damage ${d.tool.damage}${sharp ? ` + ${sharp}` : ''}, ${d.tool.rate} blows a second${d.tool.kind === 'blade' || d.tool.kind === 'shears' ? '' : `, digging speed ${d.tool.speed}`}`);
     if (d.food?.hunger) lines.push(`Restores ${d.food.hunger / 2} food`);
     lines.push(...telling(s));
     if (d.armor?.points) lines.push(`Protection ${d.armor.points}`);
@@ -658,6 +724,7 @@ export class Window implements Sheet {
     if (d.fuel && this.kiln) lines.push(`Burns for ${d.fuel} seconds${this.kind === 'kiln' ? '' : ' in a kiln, half as long here'}`);
     for (const o of d.dose ?? []) lines.push(`${EFFECT[o.effect].what(o.level)}${o.ticks ? `, for ${lasting(o.ticks)}` : ''}`);
     if (d.hint) lines.push(d.hint);
+    lines.push(...more);
     const { runes, name } = read(s), head = h('b', `${runes.size ? 'runic' : ''} ${name ? 'own' : ''}`, titled(s));
     this.tip.replaceChildren(head, ...(name ? [h('p', '', d.name)] : []), ...[...runes].map(([k, l]) => h('p', RUNE[k].curse ? 'rune curse' : 'rune', h('em', '', runeName(k, l)), RUNE[k].what)), ...lines.map((l) => h('p', '', l)));
     if (c.recipe) {
@@ -702,6 +769,7 @@ export class Window implements Sheet {
     }
     if (this.kind === 'runes') this.bid(); else if (this.kind === 'anvil') this.price(); else if (this.kind === 'still') this.foresee();
     else if (this.kind === 'whetstone') { const q = grind(this.grid[0] ?? null, this.grid[1] ?? null); this.tell(q ? (q.xp ? 'Takes the enchantments off and sets some experience free' : 'Two worn ones make a better one') : [...this.grid].some((s) => s && [...read(s).runes.keys()].some((k) => RUNE[k].curse)) ? 'No grindstone takes a curse off' : 'Takes enchantments off, or makes one good thing of two worn ones'); }
+    this.lookup.update(performance.now());
     if (!this.at) return true;
     const [x, y, z] = this.place3(), b = g.player.body, there = this.kind === 'trade' ? this.haggle() : boxed(this.kind) ? g.sim.box(this.kind, this.at) !== null : (g.get(...this.at) & 255) === STANDS[this.kind];
     return there && Math.hypot(b.x - x, b.y + 1 - y, b.z - z) < 7;
@@ -776,6 +844,7 @@ export class Window implements Sheet {
 
   close() {
     for (const f of this.off) f();
+    this.lookup.close();
     if (this.carry && this.kind !== 'catalog') this.back(this.carry);
     this.carry = null;
     this.clearGrid();

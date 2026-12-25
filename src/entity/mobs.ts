@@ -1394,6 +1394,13 @@ export class Mobs {
     }
     this.list = stay;
   }
+  /** They leave this place all at once, for another one. */
+  remove(l: readonly Mob[]) { const gone = new Set(l); this.list = this.list.filter((m) => !gone.has(m)); }
+  /** Somebody comes to a place that may not be there yet. */
+  lay(s: MobSave) {
+    const X = Math.floor(s.x), Z = Math.floor(s.z), k = chunkKey(X >> 5, Z >> 5), l = this.asleep.get(k);
+    if (this.game.world.loaded(X, Z)) this.wake(s); else if (l) l.push(s); else this.asleep.set(k, [s]);
+  }
   /** Puts somebody back into the world. */
   wake(s: MobSave): Mob | null {
     if (!SPECIES[s.kind]) return null;

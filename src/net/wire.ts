@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['21', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['22', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -67,6 +67,8 @@ export type FromClient =
   | ['lay', x: number, y: number, z: number, /** Of the block, or 6 for a rug under furniture. */ side: number, v: number, before: number, /** It came out of their satchel, and what was there before went into it. */ paid: boolean]
   | ['show', x: number, y: number, z: number, /** Which place on it. */ i: number, /** Null takes off what is there. */ s: Item | null]
   | ['sign', x: number, y: number, z: number, text: string]
+  | ['wake' | 'forget' | 'warp', /** A waystone, by its lower half: they have touched it, want it off their list, or want to go there. */ x: number, y: number, z: number]
+  | ['name', /** What a waystone is to be called. */ x: number, y: number, z: number, text: string]
   | ['shift', seq: number, moves: Shift[]]
   | ['shut']
   | ['visit', /** Whom they want to be with. */ id: number]
@@ -78,7 +80,7 @@ export type FromClient =
   | ['pong', n: number]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null }
+export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** The waystones they remember: where, what it is called, and whether they may give it another name. */ stones: [at: number, name: string, mine: boolean][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
@@ -95,6 +97,8 @@ export type FromServer =
   | ['slide', x: number, y: number, z: number, v: number, d: number]
   | ['sign', x: number, y: number, z: number, text: string]
   | ['fire', x: number, y: number, z: number, keys: string[]]
+  | ['stone', x: number, y: number, z: number, /** What a waystone they know is called, null = they do not know it any more, or it is gone. */ name: string | null, /** They may give it another name. */ mine: boolean]
+  | ['warp', /** They may go to this waystone, and are to pay for it. */ x: number, y: number, z: number]
   | ['laid', x: number, y: number, z: number, side: number, v: number]
   | ['shown', x: number, y: number, z: number, slots: Slot[]]
   | ['whisk', x: number, y: number, z: number, yaw: number, flying: boolean, /** Who is there, '' = nobody, it was a pearl. */ who: string]

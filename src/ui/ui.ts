@@ -6,6 +6,7 @@ import type { Game } from '../game/game.ts';
 import { HOTBAR, mark, same, take, type Stack } from '../game/inventory.ts';
 import { GLOW } from '../game/items.ts';
 import { EFFECT, badge, lasting } from '../game/potions.ts';
+import { WARM } from '../game/waystones.ts';
 import { titled } from '../game/runes.ts';
 import { Chat, Tags } from './company.ts';
 import { FULL_AIR } from '../game/player.ts';
@@ -13,13 +14,14 @@ import type { Mob } from '../entity/mobs.ts';
 import { Steed } from '../entity/rides.ts';
 import { button, glyph, h, icon, nameOf, svg } from './dom.ts';
 import { deathMenu, lostMenu, pauseMenu, titleMenu, type Gone, type Host } from './menus.ts';
-import { touchIcon, upright } from './touch.ts';
+import { ownTaps, touchIcon, upright } from './touch.ts';
 import { Dial } from './dial.ts';
 import { Finder } from './finder.ts';
 import { Heading } from './heading.ts';
 import { Looks } from './looks.ts';
 import { Mouths, Parley } from './parley.ts';
 import { Roll } from './roll.ts';
+import { Naming, Stones } from './stones.ts';
 import { Joinery } from './joinery.ts';
 import { Window, paint, type Kind, type Sheet } from './windows.ts';
 import { Writing } from './writing.ts';
@@ -166,42 +168,35 @@ export class Ui {
     this.show(deathMenu(cause, this.game.days, () => { this.show(null); this.game.respawn(); this.controls.capture(); }, () => this.host.quit(), this.host.away !== null));
   }
 
-  open(kind: Kind, at: [number, number, number] | null = null): boolean {
+  /** Something takes the place of the game for a while. Returns false when it cannot do so now. */
+  private lay(make: (shut: () => void) => Sheet): boolean {
     if (this.window || this.menu || this.game.player.dead) return false;
     this.list(false, false);
     this.controls.letGo();
-    this.window = kind === 'joiner' ? new Joinery(this.game, at!, () => this.closeWindow()) : new Window(this.game, kind, at, () => this.closeWindow());
+    this.window = make(() => this.closeWindow());
+    ownTaps(this.window.el);
     this.root.append(this.window.el);
     this.window.fit();
     return true;
   }
+  open(kind: Kind, at: [number, number, number] | null = null): boolean { return this.lay((shut) => (kind === 'joiner' ? new Joinery(this.game, at!, shut) : new Window(this.game, kind, at, shut))); }
   /** Opens a sign to write on. */
-  write(at: [number, number, number]) {
-    if (this.window || this.menu || this.game.player.dead) return;
-    this.list(false, false);
-    this.controls.letGo();
-    this.window = new Writing(this.game, at, () => this.closeWindow());
-    this.root.append(this.window.el);
-  }
+  write(at: [number, number, number]) { this.lay((shut) => new Writing(this.game, at, shut)); }
+  /** All waystones the player remembers, from the one they stand at, or with what carries them there from anywhere. */
+  stones(at: number | null, by: string | null = null) { this.lay((shut) => new Stones(this.game, at, by, (k) => { this.closeWindow(false); this.christen(k); }, shut)); }
+  /** Asks what a waystone is to be called. */
+  christen(k: number) { this.lay((shut) => new Naming(this.game, k, shut)); }
   /** In front of the mirror at this place the player changes what they look like. */
   fit(stage: Fitting, [x, y, z]: [number, number, number]): boolean {
     const { game } = this, b = game.player.body;
-    if (this.window || this.menu || game.player.dead) return false;
-    this.list(false, false);
-    this.controls.letGo();
-    this.window = new Looks(this.host, stage, () => this.closeWindow(), () => (game.get(x, y, z) & 255) === B.MIRROR && Math.hypot(b.x - x - 0.5, b.y + 1 - y, b.z - z - 0.5) < 8);
-    this.root.append(this.window.el);
-    return true;
+    return this.lay((shut) => new Looks(this.host, stage, shut, () => (game.get(x, y, z) & 255) === B.MIRROR && Math.hypot(b.x - x - 0.5, b.y + 1 - y, b.z - z - 0.5) < 8));
   }
   /** V: everything about voice chat, or why there is none. */
   parley() {
     const { voice } = this.host;
     if (this.window || this.menu || this.game.player.dead) return;
     if (!voice) { this.say('You are on your own here. Voice chat works on public servers'); return; }
-    this.list(false, false);
-    this.controls.letGo();
-    this.window = new Parley(voice, this.game.link!.peers, this.host.settings, () => this.host.changed(), () => this.closeWindow());
-    this.root.append(this.window.el);
+    this.lay((shut) => new Parley(voice, this.game.link!.peers, this.host.settings, () => this.host.changed(), shut));
   }
   /** Things in the hand or on the crafting grid of an open window. */
   holding(): Stack[] { return this.window?.loose ?? []; }
@@ -223,14 +218,14 @@ export class Ui {
 
   /** Closes the open window, the line for talking or the list, if there is one. */
   away(): boolean {
-    if (this.talk.open) this.talk.cancel(); else if (this.window) this.closeWindow(); else if (this.roll) this.list(false); else return false;
+    if (this.talk.open) this.talk.cancel(); else if (this.window) { if (!this.window.uncover?.()) this.closeWindow(); } else if (this.roll) this.list(false); else return false;
     return true;
   }
 
   /** What is open, for whoever has to find their way through it without a pointer. The list of people sees to that itself. */
-  get surface(): HTMLElement | null { return this.root.querySelector('.load:not(.out)') ? null : this.talk.open ? this.talk.el : this.window?.el ?? this.menu; }
+  get surface(): HTMLElement | null { return this.root.querySelector('.load:not(.out)') ? null : this.talk.open ? this.talk.el : this.window?.top ?? this.window?.el ?? this.menu; }
   /** One step back: out of a window, or to the page of a menu that was there before. */
-  back() { if (!this.away()) this.menu?.dispatchEvent(new Event('back')); }
+  back() { if (!this.window?.uncover?.(true) && !this.away()) this.menu?.dispatchEvent(new Event('back')); }
   /** The same keys as on a keyboard, for the list of people. */
   pick(code: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'KeyX') { this.roll?.key(code); }
 
@@ -246,6 +241,7 @@ export class Ui {
     }
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range';
     if (this.window) {
+      if (this.window.before?.(e, typing)) { e.preventDefault(); return true; }
       if (e.code === 'Escape' || ((e.code === 'KeyE' || e.code === 'KeyI') && !typing)) { e.preventDefault(); if (!e.repeat) this.closeWindow(); return true; }
       if (!typing && this.window.key(e)) e.preventDefault();
       return true;
@@ -349,7 +345,7 @@ export class Ui {
     this.mouths.update(this.host.voice, link?.peers, now);
     this.roll?.update(now);
     this.hud.classList.toggle('front', this.game.angle === 2);
-    this.hud.classList.toggle('aims', this.game.use.drawing > 0);
+    this.hud.classList.toggle('aims', this.game.use.drawing > 0 || this.game.use.calling > 0);
     if (this.window && !this.window.refresh()) this.closeWindow();
     const p = this.game.player, inv = p.inv;
     for (let i = 0; i < HOTBAR; i++) {
@@ -388,7 +384,7 @@ export class Ui {
       this.bars.health.el.classList.toggle('weak', p.health <= 5);
       this.bars.food.el.classList.toggle('weak', p.food <= 5);
     }
-    const r = this.game.use.busy ? 1 : this.game.use.ready, d = `${(r * 100).toFixed(0)} 100`;
+    const { use } = this.game, r = use.calling ? use.calling / WARM : use.busy ? 1 : use.ready, d = `${(r * 100).toFixed(0)} 100`;
     if (this.arc.getAttribute('stroke-dasharray') !== d) { this.arc.setAttribute('stroke-dasharray', d); this.arc.style.opacity = r >= 1 ? '0' : '1'; }
   }
 }

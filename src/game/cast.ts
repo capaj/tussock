@@ -14,7 +14,7 @@ const FLOAT: ItemBox[] = [{ from: [-1.6, -1.6, -1.6], to: [1.6, 0.2, 1.6], ...to
 const mtx = new THREE.Matrix4();
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 /** What bites, how often, and how much a lucky rod changes about that. */
-const CATCH: [key: string, weight: number, luck: number][] = [['raw_trout', 48, 0], ['raw_char', 24, 0], ['pufferfish', 7, 0], ['reef_fish', 3, 0], ['reed', 3, -0.25], ['twine', 4, -0.25], ['stick', 3, -0.3], ['bowl', 2, -0.3], ['bone', 2, -0.25], ['hide', 2, -0.25], ['vial', 1.5, -0.25], ['book', 0.7, 0.8], ['bow', 0.5, 0.8], ['aurorite', 0.4, 0.8], ['rune_book', 1, 0.8], ['rod', 0.5, 0.8]];
+export const CATCH: readonly [key: string, weight: number, luck: number][] = [['raw_trout', 48, 0], ['raw_char', 24, 0], ['pufferfish', 7, 0], ['reef_fish', 3, 0], ['reed', 3, -0.25], ['twine', 4, -0.25], ['stick', 3, -0.3], ['bowl', 2, -0.3], ['bone', 2, -0.25], ['hide', 2, -0.25], ['vial', 1.5, -0.25], ['book', 0.7, 0.8], ['bow', 0.5, 0.8], ['aurorite', 0.4, 0.8], ['rune_book', 1, 0.8], ['rod', 0.5, 0.8]];
 
 /** A fishing line. Only whoever holds the rod sees the float; what they catch is there for everybody. */
 export class Cast {

@@ -9,7 +9,7 @@ import { BREWS, EFFECT, brewName, type Dose } from './potions.ts';
 
 export { GLOW, WINGS };
 export type Tab = 'build' | 'home' | 'nature' | 'works' | 'gear' | 'food' | 'brews' | 'goods' | 'beasts';
-export interface ToolInfo { kind: ToolKind | 'bow' | 'steel' | 'rod' | 'shield'; tier: number; speed: number; damage: number; /** Attacks per second. */ rate: number; uses: number }
+export interface ToolInfo { kind: ToolKind | 'bow' | 'steel' | 'rod' | 'shield' | 'warp'; tier: number; speed: number; damage: number; /** Attacks per second. */ rate: number; uses: number }
 export interface ItemDef {
   key: string;
   name: string;
@@ -35,7 +35,7 @@ export interface ItemDef {
   also?: string;
 }
 /** Tools made for digging and fighting; the others only wear out by what they are for. */
-export const sturdy = (t: ToolInfo | undefined) => !!t && t.kind !== 'bow' && t.kind !== 'steel' && t.kind !== 'rod' && t.kind !== 'shield';
+export const sturdy = (t: ToolInfo | undefined) => !!t && t.kind !== 'bow' && t.kind !== 'steel' && t.kind !== 'rod' && t.kind !== 'shield' && t.kind !== 'warp';
 
 /** Does somebody hold something of that kind, in whichever hand? */
 export const holds = (who: { readonly holding: string | null; readonly aside: string | null }, what: (key: string) => boolean): boolean => (!!who.holding && what(who.holding)) || (!!who.aside && what(who.aside));
@@ -62,12 +62,13 @@ const HINTS: Record<string, string> = {
   trigger_rail: 'On a signal it throws out riders, lights TNT and holds hoppers shut', rune_table: 'Puts enchantments on tools, weapons, armour and books, for lapis lazuli and experience. Up to 15 bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one, and takes enchantments off for some of their experience', still: 'Brews potions from vials of water',
   aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20', lapis_ore: 'Lies deep below ground, most of it between a height of 16 and 44. Takes a stone pick',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
+  path: 'Use a shovel on turf to tread one', waystone: 'Touch it once and you remember it. From then on any waystone brings you to any other you know. That costs experience, more for a longer way',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
 };
 const ALSO: Record<string, string> = {
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'blast keg explosive bomb dynamite', drive_rail: 'powered golden booster', sensor_rail: 'detector',
   barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'rune table runes enchantment magic', anvil: 'repair rename smith enchanting', whetstone: 'whetstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
-  mirror: 'looking glass skin clothes hair wardrobe avatar character', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', lapis_ore: 'blue', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
+  mirror: 'looking glass skin clothes hair wardrobe avatar character', waystone: 'teleport teleporter warp portal fast travel way stone', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', lapis_ore: 'blue', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
 for (const b of B.BLOCKS) {
   if (HIDDEN.has(b.id) || F.PIECE[b.id]) continue;
@@ -230,6 +231,9 @@ for (const [key, name] of [['trout', 'a Trout'], ['char', 'a Char'], ['reef', 'a
 add('harpoon', 'Harpoon', 'gear', { tool: { kind: 'blade', tier: 3, speed: 1, damage: 9, rate: 1.1, uses: 250 }, hint: 'Use it to throw it, and go and fetch it again', also: 'trident spear' });
 add('harness', 'Harness', 'gear', { stack: 1, hint: 'Put it on a grown lilt, get on and fly', also: 'happy ghast' });
 add('wolf_coat', 'Wolf Armour', 'gear', { stack: 1, hint: 'Put it on your wolf. Shears take it off again' });
+add('warp_stone', 'Warp Stone', 'gear', { tool: { kind: 'warp', tier: 0, speed: 1, damage: 1, rate: 4, uses: 128 }, hint: 'Hold it up for a moment, and it brings you to any waystone you know. That costs experience, more for a longer way', also: 'waystone teleport travel portable' });
+add('warp_scroll', 'Warp Scroll', 'gear', { hint: 'Hold it up for a moment, and it brings you to any waystone you know. It costs no experience, but works only once', also: 'waystone teleport travel' });
+add('return_scroll', 'Return Scroll', 'gear', { hint: 'Hold it up for a moment, and it brings you back to the closest waystone you know. It costs no experience, but works only once', also: 'waystone teleport travel recall home' });
 add('charm', 'Charm of Second Breath', 'gear', { stack: 1, hint: 'Hold it in either hand. It takes a deadly blow for you, once', also: 'totem undying' });
 
 export const ARMOR_NAMES = ['Hood', 'Coat', 'Leggings', 'Boots'] as const;
@@ -400,6 +404,11 @@ shaped('comb_block', 1, ['CC', 'CC'], { C: 'honeycomb' });
 shaped('glass_pane', 16, ['GGG', 'GGG'], { G: 'glass' });
 shaped('iron_bars', 16, ['III', 'III'], { I: 'iron_ingot' });
 shaped('mirror', 1, ['PGP', 'PGP', 'PCP'], { P: '#planks', G: 'glass', C: 'copper_ingot' });
+// from one waystone to another
+shaped('waystone', 1, [' S ', 'SWS', 'OOO'], { S: 'ashlar', W: 'warp_stone', O: 'basalt' });
+shaped('warp_stone', 1, ['CPC', 'PMP', 'CPC'], { C: 'crystal_shard', P: 'flicker_pearl', M: 'penny' });
+shaped('warp_scroll', 3, ['CIC', ' F ', 'PPP'], { C: 'copper_ingot', I: 'ink', F: 'flicker_pearl', P: 'paper' });
+shaped('return_scroll', 3, ['CIC', 'PPP'], { C: 'copper_ingot', I: 'ink', P: 'paper' });
 shaped('joiners_bench', 1, [' I ', 'PPP', 'S S'], { I: 'iron_ingot', P: '#planks', S: 'stick' });
 shaped('paintbrush', 1, ['W', 'C', 'S'], { W: '#wool', C: 'copper_ingot', S: 'stick' });
 shaped('sign', 3, ['PPP', 'PPP', ' S '], { P: '#planks', S: 'stick' });

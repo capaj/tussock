@@ -17,17 +17,18 @@ import { FACES, free, pickBoxes, rayBox, raycast, solidBoxes, solids, type Box, 
 import { Cast } from './cast.ts';
 import { otherHalf } from './furnish.ts';
 import { Housework } from './housework.ts';
-import { FACING, SIDE_OF, heading } from './places.ts';
+import { FACING, SIDE_OF, heading, pos } from './places.ts';
 import { crippled, edge, rune, sweeps, swept } from './runes.ts';
 import { isRail, layRail } from './rails.ts';
 import { hold } from './sim.ts';
+import { HERE, WARM, WARPS, away } from './waystones.ts';
 
 const TILLABLE = new Set([B.TURF, B.DIRT, B.PATH, B.LITTER, B.SNOWTURF]);
 const TRODDEN = new Set([B.TURF, B.DIRT, B.LITTER, B.SNOWTURF]);
 /** Slab id -> the full block two of them make. */
 const WHOLE = new Map(B.SLABS.map((id) => { const k = B.BLOCKS[id]!.key.replace('_slab', ''); return [id, (B.BY_KEY.get(`${k}_planks`) ?? B.BY_KEY.get(k))!.id]; }));
 /** Blocks that answer to a touch; holding the button down does not build against them. */
-const TOUCHY = new Set([B.WORKBENCH, ...B.KILNS, B.CRATE, B.BARREL, B.BED, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, ...[...B.DOORS, ...B.HATCHES, ...B.GATES].filter((id) => !B.LOCKED.has(id)), B.SIGN, B.RUNE_TABLE, B.ANVIL, B.WHETSTONE, B.STILL, B.CAKE, B.POT, B.COMPOSTER, B.MIRROR]);
+const TOUCHY = new Set([B.WORKBENCH, ...B.KILNS, B.CRATE, B.BARREL, B.BED, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, ...[...B.DOORS, ...B.HATCHES, ...B.GATES].filter((id) => !B.LOCKED.has(id)), B.SIGN, B.RUNE_TABLE, B.ANVIL, B.WHETSTONE, B.STILL, B.CAKE, B.POT, B.COMPOSTER, B.MIRROR, B.WAYSTONE]);
 /** The side a direction points to most: +x -x +y -y +z -z. */
 const side = ([x, y, z]: readonly [number, number, number]) => (Math.abs(y) > Math.abs(x) && Math.abs(y) > Math.abs(z) ? (y > 0 ? 2 : 3) : SIDE_OF[heading(x, z)]!);
 /** What a creature eats out of a hand. Keeping the button down gives one after the other. */
@@ -94,6 +95,9 @@ export class Use {
   rest = 100;
   /** Holding up a shield. */
   guarding = 0;
+  /** Ticks for which something is held up that carries the player to a waystone, 0 = nothing is; and whether they still feel the last blow. */
+  calling = 0;
+  private sore = 0;
   /** Ticks spent stroking a dog or a cat, 0 = not at it; which one, until when at least, and whether it went on until this button was let go. */
   petting = 0;
   private friend: Mob | null = null;
@@ -125,7 +129,9 @@ export class Use {
   /** What to press for a jump, and what to sneak and get off, in the words of whatever the player holds. */
   get names(): { jump: string; sneak: string } { return this.gamepad ? { jump: 'the A button', sneak: 'the B button' } : this.touch ? { jump: 'the upper arrow', sneak: 'the lower arrow' } : { jump: 'Space', sneak: 'Shift' }; }
 
-  get busy() { return this.eating > 0 || this.drawing > 0 || this.guarding > 0; }
+  get busy() { return this.eating > 0 || this.drawing > 0 || this.guarding > 0 || this.calling > 0; }
+  /** Whatever they were doing with the button held down comes to nothing. */
+  private drop() { this.eating = this.drawing = this.guarding = this.calling = 0; }
   /** 0..1 readiness of the held weapon. */
   get ready() { const t = this.game.player.inv.main, rate = (t && item(t.key).tool?.rate) || 4; return clamp((this.rest + 0.5) / (20 / rate), 0, 1); }
   get pull() { const f = Math.min(1, this.drawing / DRAW); return (f * f + f * 2) / 3; }
@@ -236,13 +242,15 @@ export class Use {
     if (this.fray) this.fray--;
     if (this.asked && --this.calls < 0) { this.calls = 10; if (g.link) g.link.offer(this.asked, '', 'ask'); else this.asked.listen(p); }
     if (this.blown) this.blown--;
-    if (this.left ? other !== this.inLeft : key !== this.inHand) this.eating = this.drawing = this.guarding = 0;
+    if (this.left ? other !== this.inLeft : key !== this.inHand) this.drop();
+    if (p.hurtTime > this.sore) this.calling = 0;
+    this.sore = p.hurtTime;
     if (key !== this.inHand) { this.inHand = key; this.rest = 0; }
     this.inLeft = other;
     const idle = p.dead || g.travelling;
     this.cast.tick((key === 'rod' || other === 'rod') && !idle);
     if (p.surging && !idle) this.ram();
-    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.eating = this.drawing = this.guarding = this.petting = 0; this.asked = null; return; }
+    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.drop(); this.petting = 0; this.asked = null; return; }
     this.aim();
     if (this.petting) this.stroke();
     if (this.tapped) this.tap();
@@ -261,12 +269,13 @@ export class Use {
     // right button
     if (this.useHeld || this.usePressed) {
       if (this.eating) busy(() => this.chew());
+      else if (this.calling) busy(() => this.call());
       else if (this.guarding) this.guarding++;
       else if (this.drawing) { this.drawing++; if (this.drawing === 2) g.audio.play('draw', p.body.x, p.eyeY, p.body.z, 0.6); }
       else if (this.usePressed || !(this.again || this.stroked)) { this.stroked = false; this.interact(this.usePressed); }
     } else {
       if (this.drawing) busy(() => this.loose());
-      this.eating = this.drawing = this.guarding = 0;
+      this.drop();
       this.fed = null;
       this.stroked = false;
     }
@@ -293,7 +302,8 @@ export class Use {
     else if (called) this.own(called);
     else {
       const busy = this.interact(true);
-      this.eating = this.drawing = this.guarding = 0; // those need a finger that rests
+      if (this.calling) g.ui.say('Keep your finger on the screen until it is ready');
+      this.drop(); // those need a finger that rests
       if (!busy && this.hit) { this.wave(); this.missed = true; }
     }
     this.finger = null;
@@ -440,7 +450,8 @@ export class Use {
     // these mean the thing itself, whatever else it can do
     if (h && fresh && held?.key === 'paintbrush' && this.house.paint(h)) { this.wave(); return true; }
     if (h && fresh && def?.tool?.kind === 'shears' && this.house.strip(h)) { this.wave(); this.wear(1); return true; }
-    if (h && !(p.sneaking && (p.inv.main || p.inv.off)) && this.operate(h, fresh)) { this.wave(); return true; }
+    // whoever sneaks up to a waystone wants to give it another name, unless they build against it
+    if (h && (!(p.sneaking && (p.inv.main || p.inv.off)) || ((h.v & 255) === B.WAYSTONE && def?.voxel === undefined && def?.cover === undefined)) && this.operate(h, fresh)) { this.wave(); return true; }
     if (!held || !def) return false;
     if (held.key === 'bucket' && this.scoop()) { this.wave(); return true; }
     if (held.key === 'vial' && this.dip()) { this.wave(); return true; }
@@ -450,6 +461,7 @@ export class Use {
     if (held.key === 'goat_horn') { if (fresh) this.toot(); return true; }
     if (held.key === 'rod') { if (fresh) { const caught = this.cast.pull(this.way()); this.wave(); if (caught) this.wear(caught); } return true; }
     if (held.key === 'shield') { this.guarding = 1; return true; }
+    if (held.key in WARPS) { if (!fresh) return true; if (g.sim.stones.of(p).length) this.calling = 1; else g.ui.say('You do not remember any waystone yet. Use one first'); return true; }
     if (isRide(held.key) && this.launch(held.key)) { this.wave(); return true; }
     if (h && this.apply(h, held, def, fresh)) { this.wave(); return true; }
     if (!fresh && !def.food && !def.tool) return false;
@@ -533,6 +545,7 @@ export class Use {
         return true;
       }
       case B.SIGN: g.ui.write([x, y, z]); return true;
+      case B.WAYSTONE: g.touchStone(x, s & 8 ? y - 1 : y, z); return true;
       case B.CAMPFIRE: { const q = g.player.inv.held; if (!q || !hangs(q.key)) return false; if (q.key === SKULL && (g.link?.welcome.peaceful ?? g.peaceful)) { g.ui.say('It is far too peaceful here for that'); return true; } if (!g.hang(x, y, z, q.key)) return false; if (!g.player.creative) g.player.inv.spend(); g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.3); return true; }
       case B.BED: g.lieDown(x, y, z, s); return true;
       case B.BEE_NEST: case B.HIVE: { // honeycomb with shears, honey with a vial
@@ -716,6 +729,7 @@ export class Use {
     else if (id === B.WHEAT && face !== 2) return false;
     else if (B.DOORS.has(id)) return this.placeTall(x, y, z, away, id);
     else if (id === B.MIRROR) return this.placeTall(x, y, z, toward, id);
+    else if (id === B.WAYSTONE) { if (!this.placeTall(x, y, z, toward, id)) return false; g.ui.christen(pos(x, y, z)); return true; }
     else if (id === B.BED) return this.placeBed(x, y, z, away);
     if (v < 0) return false;
     if ((b.kind === 'plant' || b.kind === 'model') && !g.sim.supported(x, y, z, v)) return false;
@@ -746,7 +760,7 @@ export class Use {
   /** Something has been put down: that is heard and counted, and one less is left of it. */
   done(x: number, y: number, z: number, id: number) {
     const g = this.game, p = g.player;
-    g.sim.placed(x, y, z, id);
+    g.sim.placed(x, y, z, id, g.link ? undefined : p);
     g.audio.place(B.BLOCKS[id]!.sound, x + 0.5, y + 0.5, z + 0.5);
     if (B.OPAQUE[id]) g.fx.dust(x + 0.5, y + 0.05, z + 0.5, B.voxel(id), 4);
     g.stats.placed++;
@@ -787,6 +801,19 @@ export class Use {
     if (p.creative) return;
     p.inv.spend();
     if (food.leaves) { const s = { key: food.leaves, n: 1 }; if (!p.inv.held) p.inv.held = s; else if (p.inv.add(s)) g.toss(s); }
+  }
+
+  /** Warms up what carries the player to a waystone. Then they choose where to, or go to the closest one at once. */
+  private call() {
+    const g = this.game, p = g.player, b = p.body, key = p.inv.held?.key ?? '', way = WARPS[key], d = p.look();
+    if (!way) { this.calling = 0; return; }
+    if (this.calling % 8 === 1) g.audio.play('blink', b.x, p.eyeY, b.z, 0.12 + (0.2 * this.calling) / WARM);
+    if (this.calling % 3 === 1) g.fx.sparkle(b.x + d[0] * 0.6, p.eyeY - 0.15 + d[1] * 0.6, b.z + d[2] * 0.6, 2, [0.35, 1.25, 1.45]);
+    if (++this.calling <= WARM) return;
+    this.calling = 0;
+    if (!way.near) { g.ui.stones(null, key); return; }
+    const near = g.sim.stones.nearest(p);
+    if (near !== null) { if (away(b, near) > HERE) g.warp(near, key); else g.ui.say('You are at your closest waystone already'); }
   }
 
   /** Where the next arrow comes from: out of the hand that does not hold the bow, or the first ones in the satchel. */

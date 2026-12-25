@@ -138,6 +138,8 @@ export class World {
   loaded(x: number, z: number) {
     return this.chunk(x >> 5, z >> 5) !== undefined;
   }
+  /** What is there, also where nothing is loaded, as long as somebody has ever changed it. */
+  known(x: number, y: number, z: number): number | undefined { return this.loaded(x, z) ? this.get(x, y, z) : this.edits.get(chunkKey(x >> 5, z >> 5))?.get(cidx(x & 31, y, z & 31)); }
 
   set(x: number, y: number, z: number, v: number): boolean {
     if (y < 0 || y >= WORLD_H || !this.loaded(x, z)) return false;

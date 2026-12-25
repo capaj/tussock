@@ -143,6 +143,8 @@ export const sweeps = (s: Slot | undefined): boolean => !!s && sword(item(s.key)
 
 /** Points it takes to get from this level to the next. */
 export const needed = (level: number) => (level < 16 ? 2 * level + 7 : level < 31 ? 5 * level - 38 : 9 * level - 158);
+/** Points it takes to get there from nothing. */
+export const earned = (level: number) => (level < 17 ? level * (level + 6) : level < 32 ? 2.5 * level * level - 40.5 * level + 360 : 4.5 * level * level - 162.5 * level + 2220);
 
 // ------------------------------------------------------------------ enchanting table
 

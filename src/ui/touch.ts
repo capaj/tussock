@@ -2,6 +2,7 @@ import { clamp } from '../core/math.ts';
 import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
 import { item } from '../game/items.ts';
+import { WARPS } from '../game/waystones.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { button, glyph, h, svg } from './dom.ts';
 
@@ -19,6 +20,12 @@ const ICON = {
   more: '<path d="M3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z"/>',
 } as const;
 export const touchIcon = (k: keyof typeof ICON) => svg('0 0 24 24', ICON[k], 'mark');
+/** Whatever has come up under a finger that was resting on the world does not take it for a tap when that finger is lifted, as browsers would. */
+export function ownTaps(el: HTMLElement) {
+  let begun = false;
+  el.addEventListener('pointerdown', () => { begun = true; }, true);
+  el.addEventListener('click', (e) => { if (!begun && e.isTrusted && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true); // neither a controller's nor one made with a key
+}
 
 /** How long a finger has to rest before it digs instead of tapping, and how far it may stray meanwhile. */
 const REST = 300, STRAY = 11;
@@ -172,7 +179,7 @@ export class Pad {
     u.aim();
     if (u.feeds || u.tame) { f.holds = 'use'; u.useHeld = u.usePressed = true; return; }
     u.finger = null;
-    if (held && (held.key === 'bow' || held.key === 'shield' || (off?.key === 'shield' && item(held.key).tool?.kind === 'blade') || (item(held.key).food && p.food < 20 && !p.creative))) { f.holds = 'use'; u.useHeld = u.usePressed = true; return; }
+    if (held && (held.key === 'bow' || held.key === 'shield' || (off?.key === 'shield' && item(held.key).tool?.kind === 'blade') || held.key in WARPS || (item(held.key).food && p.food < 20 && !p.creative))) { f.holds = 'use'; u.useHeld = u.usePressed = true; return; }
     f.holds = 'dig';
     this.point(f);
     u.digHeld = u.digPressed = true;

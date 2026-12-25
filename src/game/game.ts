@@ -2,6 +2,7 @@ import { Vector3, Vector4 } from 'three';
 import { clamp, damp, smoothstep } from '../core/math.ts';
 import { Ride, Steed, perchOf, type RideSave } from '../entity/rides.ts';
 import type { Post } from '../entity/tethers.ts';
+import { Crystals } from '../entity/crystals.ts';
 import { Grimoire } from '../entity/grimoire.ts';
 import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
@@ -37,10 +38,12 @@ import { LYING, ease, fluidLevel, free, type Mover } from './physics.ts';
 import { drawRopes } from './ropes.ts';
 import { runic } from './runes.ts';
 import { Player, noInput, type Input, type Mode, type PlayerSave } from './player.ts';
+import { unX, unY, unZ } from './places.ts';
 import { FACING, hold, pos, wording, type BoxKind, type SimSave } from './sim.ts';
 import { vista } from './spawn.ts';
 import { DAY, Stage, type Breaking, type Person } from './stage.ts';
 import { STROKE, Use } from './use.ts';
+import { WARPS, christened, fare } from './waystones.ts';
 import { MADE, SKIES, wished, type WeatherSave } from './weather.ts';
 
 /** How far in front of the eyes the tip of a fishing rod is, in metres. */
@@ -116,6 +119,8 @@ export class Game extends Stage {
   private readonly parlour: Parlour;
   /** The books above enchanting tables. */
   private readonly grimoire: Grimoire;
+  /** What floats in waystones. */
+  private readonly crystals: Crystals;
   /** Birds and insects, seen and heard. */
   private readonly aviary: Aviary;
   private yawLast = 0;
@@ -151,6 +156,7 @@ export class Game extends Stage {
     this.script = new Script(this);
     this.parlour = new Parlour(this, engine.fx, audio);
     this.grimoire = new Grimoire(this, engine.fx, () => [this.player.body, ...(link ? [...link.peers.all.values()].map((q) => q.body) : [])]);
+    this.crystals = new Crystals(world, engine.fx, (at) => this.sim.stones.knows(this.player, at));
     this.aviary = new Aviary(world, audio);
     this.figure = new Figure(link?.look);
     if (link) { this.mobs = new EchoMobs(this, link); this.things = new EchoThings(this, link); this.rides = new EchoRides(this, link); this.tethers = new EchoTethers(this); this.flock = new EchoFlock(this); }
@@ -165,7 +171,7 @@ export class Game extends Stage {
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc, engine.fx, audio); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
-    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) carry(wanderer, engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
+    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); this.crystals.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) carry(wanderer, engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
     engine.cords.collect.push((f) => { drawRopes(this, f, engine.cords, this.acc, (who) => this.handOf(who)); const { cast } = this.use; if (cast.out && this.embodied) engine.cords.rope(-1, cast.tip, cast.end, cast.slack, LINE); });
     engine.onFrame = (f) => this.onFrame(f);
   }
@@ -191,7 +197,14 @@ export class Game extends Stage {
   private arriving = false;
   /** Somebody may have built where the player left off, or something may be waiting there. */
   private arrive() {
-    const b = this.player.body;
+    const p = this.player, b = p.body, { stones } = this.sim;
+    if (this.gate >= 0) { // now one can tell where there is room in front of the waystone
+      if (!stones.there(this.gate)) return;
+      const at = stones.landing(this.gate, [...(this.link?.peers.all.values() ?? [])].map((q) => q.body));
+      b.put(at.x, at.y, at.z);
+      p.yaw = at.yaw;
+      this.gate = -1;
+    }
     this.arriving = false;
     this.player.safe = 60;
     if (ease(this.get, b, 1.5)) return;
@@ -200,19 +213,21 @@ export class Game extends Stage {
   // ------------------------------------------------------------ going to see somebody
 
   /** On the way to somebody: it gets dark, the body is put down beside them, and it gets light once the land there is on screen. */
-  private trip: { to: [number, number, number]; yaw: number; flying: boolean; who: string; ticks: number } | null = null;
+  private trip: { to: [number, number, number]; yaw: number; flying: boolean; who: string; /** The waystone they go to, and who comes along. */ gate: { k: number; along: readonly Mob[] } | null; ticks: number } | null = null;
+  /** The waystone in front of which the player will stand as soon as the land around it is there, -1 = none. */
+  private gate = -1;
   get travelling() { return this.trip !== null; }
   /** Who is waiting, as soon as the player is over there. The land around may still be missing. */
   get bound(): string | null { return this.trip && this.trip.ticks >= DUSK + HUSH ? this.trip.who : null; }
   /** Asks to be brought to somebody. The server finds a place beside them. */
   visit(id: number) { if (!this.player.dead && !this.trip) this.link?.send(['visit', id]); }
-  whisk(to: [number, number, number], yaw: number, flying: boolean, who: string) {
+  whisk(to: [number, number, number], yaw: number, flying: boolean, who: string, gate: NonNullable<Game['trip']>['gate'] = null) {
     const p = this.player;
     if (p.dead) return;
     this.asleep = 0;
     this.rides.alight(p);
     this.flash();
-    this.trip = { to, yaw, flying, who, ticks: 0 };
+    this.trip = { to, yaw, flying, who, gate, ticks: 0 };
   }
   private travel(t: NonNullable<Game['trip']>) {
     const p = this.player;
@@ -224,6 +239,12 @@ export class Game extends Stage {
     p.flying = t.flying && p.creative;
     p.gliding = false;
     this.arriving = true;
+    this.gate = t.gate?.k ?? -1;
+    if (t.gate && !this.link) {
+      const { k, along } = t.gate, n = this.tethers.part(p, along), left = n && !p.creative ? p.inv.add({ key: 'rope', n }) : 0; // whatever else was on a rope stays behind
+      if (left) this.toss({ key: 'rope', n: left });
+      this.sim.stones.bring(p, along, k);
+    }
     this.engine.post.cut();
   }
   /** The land around is there. */
@@ -233,6 +254,57 @@ export class Game extends Stage {
     this.player.safe = Math.max(this.player.safe, 60);
     this.flash();
   }
+
+  // ------------------------------------------------------------ waystones
+
+  /** The one the player has touched, until they know it, -1 = none. */
+  private waking = -1;
+  /** Which one they want to go to, what carries them there, and what that costs in points of experience. */
+  private due: { k: number; by: string | null; cost: number } | null = null;
+  /** The player touches a waystone. The first time they only get to know it, from then on it takes them to all others they know. */
+  touchStone(x: number, y: number, z: number) {
+    const { stones } = this.sim, p = this.player, k = pos(x, y, z);
+    if (!stones.knows(p, k)) { this.waking = k; if (this.link) this.link.send(['wake', x, y, z]); else stones.wake(p, k); }
+    else if (!p.sneaking) this.ui.stones(k);
+    else if (stones.owns(p, k)) this.ui.christen(k);
+    else this.ui.say('Only its owner can give it another name');
+  }
+  /** Something about a waystone has changed for the player. The one they have just touched lights up. */
+  override marked(k: number) {
+    const { stones } = this.sim, p = this.player, s = stones.all.get(k), x = unX(k) + 0.5, y = unY(k) + 1.5, z = unZ(k) + 0.5;
+    if (k !== this.waking || !s || !stones.knows(p, k)) return;
+    this.waking = -1;
+    this.ui.say(stones.of(p).length > 1 ? `You will remember “${s.name}”. Use it again to travel` : `You will remember “${s.name}”. From any other waystone you can now come back here`);
+    this.sound.play('level', x, y, z, 0.35);
+    this.fx.sparkle(x, y, z, 26, [0.35, 1.25, 1.45]);
+  }
+  /** What a waystone is to be called. */
+  christen(k: number, name: string) { if (!christened(name)) return; if (this.link) this.link.send(['name', unX(k), unY(k), unZ(k), name]); else this.sim.stones.rename(this.player, k, name); }
+  /** Strikes one off the player's list. */
+  forget(k: number) { if (this.link) this.link.send(['forget', unX(k), unY(k), unZ(k)]); else this.sim.stones.forget(this.player, k); }
+  /** What it costs to go there, in points of experience: from another waystone, or with something that carries the player there. */
+  price(k: number, by: string | null = null): number { return this.creative || (by && WARPS[by]?.free) ? 0 : fare(this.player.body, k); }
+  /** The player wants to go to a waystone they know. */
+  warp(k: number, by: string | null = null) {
+    const p = this.player, cost = this.price(k, by);
+    if (p.dead || this.trip || !this.sim.stones.knows(p, k)) return;
+    if (p.points < cost) { this.ui.say(`That costs ${cost} points of experience, and you have ${p.points}`); return; }
+    this.due = { k, by, cost };
+    if (this.link) this.link.send(['warp', unX(k), unY(k), unZ(k)]); else this.granted(k);
+  }
+  /** Nothing keeps them from going: the player pays, and off they go with the animals that are with them. A server brings those itself. */
+  granted(k: number) {
+    const p = this.player, { inv } = p, { stones } = this.sim, due = this.due?.k === k ? this.due : null, by = due?.by;
+    this.due = null;
+    if (p.dead) return;
+    if (due && !p.creative) {
+      p.lose(due.cost);
+      if (by) inv.using(inv.main?.key !== by, () => { if (inv.held?.key !== by) return; if (WARPS[by]!.free) inv.spend(); else this.use.wear(1); });
+    }
+    const to = stones.landing(k), along = this.link ? [] : stones.company(p); // before the player gets off one of them
+    this.whisk([to.x, to.y, to.z], to.yaw, false, stones.all.get(k)?.name ?? 'the waystone', { k, along });
+  }
+
   /** The next picture has nothing to do with the last one. */
   cut() { this.engine.post.cut(); }
   private flash() { const b = this.player.body; this.audio.play('whisk', b.x, b.y + 1, b.z, 0.6); this.fx.sparkle(b.x, b.y + 0.9, b.z, 26, [1.5, 1.15, 0.6]); }
@@ -447,7 +519,7 @@ export class Game extends Stage {
     if (model) { model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
       x, y: chair ? chair.y - HIP + slip.y : y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye: chair ? 1.62 : eye,
       swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, gliding: p.gliding, boosting: p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
-      swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : -1, pets: s.petting > 0,
+      swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : s.calling ? 0 : -1, pets: s.petting > 0,
     }, this.embodied);
     if (!model && this.outside) this.stepBack(dt, x, y + eye, z);
     // whoever flies fast sees a little more to the sides, which makes speed out of what passes by
@@ -493,7 +565,7 @@ export class Game extends Stage {
       h.swing = s.swingsLeft === (i === 1) ? swing : 0;
       h.pace = pace;
       h.walked = walked;
-      h.eat = busy && s.eating ? (s.eating + a) / 32 : -1;
+      h.eat = !busy ? -1 : s.eating ? (s.eating + a) / 32 : s.calling ? 0 : -1; // what carries somebody to a waystone is held up as well, but steady
       h.draw = busy && s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1;
       h.guard = busy && s.guarding > 0;
       h.away = !busy && s.drawing > 0;

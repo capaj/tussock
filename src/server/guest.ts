@@ -9,6 +9,7 @@ import type { BoxKind } from '../game/sim.ts';
 import type { Blow, Person, Steer } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { stranger, type Look } from '../entity/look.ts';
+import type { Mob } from '../entity/mobs.ts';
 import type { FromClient, FromServer, PersonState } from '../net/wire.ts';
 
 /** The wire to one player's computer. */
@@ -61,6 +62,8 @@ export class Guest implements Person {
   /** When they last went to see somebody, and where that takes them, until their computer reports them there. */
   went = -1e9;
   goal: { x: number; y: number; z: number; yaw: number; flying: boolean } | null = null;
+  /** The waystone they are on their way to, and the animals that come along as soon as they are there. */
+  along: { k: number; with: Mob[] } | null = null;
 
   constructor(id: number, name: string, line: Line, creative: boolean, belongings: PlayerSave | null, spawn: readonly [number, number, number, number]) {
     this.id = id; this.name = name; this.line = line; this.creative = creative; this.belongings = belongings;
@@ -92,7 +95,7 @@ export class Guest implements Person {
   dose(d: Dose, share: number, by: string) { if (this.here && !this.dead) this.tell(['dose', d.effect, d.level, d.ticks, share, by]); }
   shove(vx: number, vy: number, vz: number) { this.tell(['shove', vx, vy, vz]); }
   /** Nobody waits for them there: they are simply somewhere else. */
-  whisk(x: number, y: number, z: number) { const s = this.state; this.goal = { x, y, z, yaw: s?.yaw ?? 0, flying: this.flying }; this.tell(['whisk', x, y, z, s?.yaw ?? 0, this.flying, '']); }
+  whisk(x: number, y: number, z: number) { const s = this.state; this.along = null; this.goal = { x, y, z, yaw: s?.yaw ?? 0, flying: this.flying }; this.tell(['whisk', x, y, z, s?.yaw ?? 0, this.flying, '']); }
   /** Their computer has already done so. */
   pay() {}
 
@@ -120,7 +123,7 @@ export class Guest implements Person {
   private count(s: PersonState) {
     const b = this.body;
     this.counted = true;
-    if (this.goal && Math.hypot(s.x - this.goal.x, s.y - this.goal.y, s.z - this.goal.z) < 3) this.goal = null;
+    if (this.goal && Math.hypot(s.x - this.goal.x, s.y - this.goal.y, s.z - this.goal.z) < 4) this.goal = null;
     if (!this.state || Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > 8) b.put(s.x, s.y, s.z); else { b.px = b.x; b.py = b.y; b.pz = b.z; b.x = s.x; b.y = s.y; b.z = s.z; b.vx = b.x - b.px; b.vz = b.z - b.pz; }
     b.h = s.gliding || s.prone || s.surging ? LYING : s.sneaking ? 1.5 : 1.8;
     b.vy = s.vy; b.onGround = s.grounded;

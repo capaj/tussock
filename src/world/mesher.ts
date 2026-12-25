@@ -319,7 +319,7 @@ export function meshChunk(job: MeshJob): MeshResult {
         if (y > yMax) yMax = y;
       } else if (kind === 4) fluids.push(x, y, z);
       else if (kind === 5) glass.push(x, y, z);
-      if (id >= B.JOINERY) { if (B.LIVELY.has(id)) flare(x, y, z, val, B.AT_HOME + val); } else if (id === B.TORCH) flare(x, y, z, val, B.stateOf(val));
+      if (id >= B.JOINERY) { if (B.LIVELY.has(id)) flare(x, y, z, val, B.AT_HOME + val); else if (id === B.WAYSTONE && !(val >> 8 & 8)) emit.push(x, y, z, B.AT_HOME + val); } else if (id === B.TORCH) flare(x, y, z, val, B.stateOf(val));
       else if (B.KILNS.has(id) && B.stateOf(val) & B.KILN_LIT_STATE) emit.push(x, y, z, 16 + (B.stateOf(val) & 3));
       else if (id === B.LANTERN) flare(x, y, z, val, 32);
       else if (id === B.THRUM_TORCH && !(val >> 8 & 8)) flare(x, y, z, val, 64 + (val >> 8));
