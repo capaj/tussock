@@ -138,12 +138,11 @@ const BEYOND = 380;
 export class Downpour {
   private readonly world: World;
   readonly climes: Climes;
-  private readonly roofs = new Uint8Array(MAP * MAP * 2);
-  private readonly roofTex = new THREE.DataTexture(this.roofs, MAP, MAP, THREE.RGFormat, THREE.UnsignedByteType);
+  /** The roofs and the climate, see uLand. They share a texture because phones and many computers allow 16 in a shader, and the lighting needs every one of them. */
+  private readonly maps = new Uint8Array(MAP * MAP * 4);
+  private readonly mapsTex = new THREE.DataTexture(this.maps, MAP, MAP, THREE.RGBAFormat, THREE.UnsignedByteType);
   /** Which chunk each part of the map shows, and in which state. */
   private readonly shows = Array.from({ length: SPAN * SPAN }, () => ({ cx: NaN, cz: NaN, changes: -1 }));
-  private readonly clime = new Uint8Array(MAP * MAP * 2).fill(255);
-  private readonly climeTex = new THREE.DataTexture(this.clime, MAP, MAP, THREE.RGFormat, THREE.UnsignedByteType);
   private readonly known = new Float64Array(MAP * MAP).fill(NaN);
   private readonly around: Int16Array;
   private cursor = 0;
@@ -180,9 +179,12 @@ export class Downpour {
   constructor(world: World, deferred: () => Deferred, post: Post) {
     this.world = world;
     this.climes = new Climes(world.terrain);
-    for (const [t, linear] of [[this.roofTex, false], [this.climeTex, true]] as const) { t.minFilter = t.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.unpackAlignment = 1; t.generateMipmaps = false; t.needsUpdate = true; }
-    G.uRoof.value = this.roofTex;
-    G.uClime.value = this.climeTex;
+    for (let i = 2; i < this.maps.length; i += 4) this.maps[i] = this.maps[i + 1] = 255;
+    const t = this.mapsTex;
+    t.minFilter = t.magFilter = THREE.LinearFilter; // for the climate; roofs are looked up block by block
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+    G.uLand.value = t;
     const near = Array.from({ length: MAP * MAP }, (_, i) => [(i % MAP) - MAP / 2, Math.floor(i / MAP) - MAP / 2] as const).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
     this.around = Int16Array.from(near.flat());
     const f = post.final.u;
@@ -198,7 +200,7 @@ export class Downpour {
 
   /** Looks at one piece of land whose roofs have changed or that has just come into reach. */
   private roofing(eye: THREE.Vector3) {
-    const { world: w, roofs } = this, X = Math.floor(eye.x) >> 5, Z = Math.floor(eye.z) >> 5;
+    const { world: w, maps } = this, X = Math.floor(eye.x) >> 5, Z = Math.floor(eye.z) >> 5;
     let best: [number, number] | null = null, d = Infinity;
     for (let j = -SPAN / 2; j < SPAN / 2; j++) for (let i = -SPAN / 2; i < SPAN / 2; i++) {
       const cx = X + i, cz = Z + j, s = this.shows[(cz & (SPAN - 1)) * SPAN + (cx & (SPAN - 1))]!, c = w.chunk(cx, cz);
@@ -210,11 +212,11 @@ export class Downpour {
     const [cx, cz] = best, c = w.chunk(cx, cz);
     Object.assign(this.shows[(cz & (SPAN - 1)) * SPAN + (cx & (SPAN - 1))]!, { cx, cz, changes: c?.changes ?? 0 });
     for (let z = cz * 32; z < cz * 32 + 32; z++) for (let x = cx * 32; x < cx * 32 + 32; x++) {
-      const at = ((z & (MAP - 1)) * MAP + (x & (MAP - 1))) * 2, y = c ? Math.max(0, roofOf(w, x, z)) : 0, v = c ? w.get(x, y, z) : 0, id = v & 255;
-      roofs[at] = y;
-      roofs[at + 1] = 255 * (B.KIND[id] === 4 ? 0.88 : B.KIND[id] === 2 ? Math.min(1, solidBoxes((a, b, e) => w.get(a, b, e), x, y, z, v).reduce((h, b) => Math.max(h, b[4]), 0)) : 1);
+      const at = ((z & (MAP - 1)) * MAP + (x & (MAP - 1))) * 4, y = c ? Math.max(0, roofOf(w, x, z)) : 0, v = c ? w.get(x, y, z) : 0, id = v & 255;
+      maps[at] = y;
+      maps[at + 1] = 255 * (B.KIND[id] === 4 ? 0.88 : B.KIND[id] === 2 ? Math.min(1, solidBoxes((a, b, e) => w.get(a, b, e), x, y, z, v).reduce((h, b) => Math.max(h, b[4]), 0)) : 1);
     }
-    this.roofTex.needsUpdate = true;
+    this.mapsTex.needsUpdate = true;
   }
   /** Finds out where it snows, and where nothing falls at all. */
   private survey(eye: THREE.Vector3) {
@@ -228,11 +230,11 @@ export class Downpour {
       const wx = (x + 0.5) * CELL, wz = (z + 0.5) * CELL;
       t.sample(wx, wz, this.column);
       const { biome } = this.column;
-      this.clime[at * 2] = clamp(Math.round(this.climes.snowline(Math.floor(wx), Math.floor(wz), biome)), 0, 255);
-      this.clime[at * 2 + 1] = biome === Biome.Dunes || biome === Biome.Canyon ? 0 : 255;
+      this.maps[at * 4 + 2] = clamp(Math.round(this.climes.snowline(Math.floor(wx), Math.floor(wz), biome)), 0, 255);
+      this.maps[at * 4 + 3] = biome === Biome.Dunes || biome === Biome.Canyon ? 0 : 255;
       left--; news = true;
     }
-    if (news) this.climeTex.needsUpdate = true;
+    if (news) this.mapsTex.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ every picture

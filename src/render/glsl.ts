@@ -119,12 +119,12 @@ vec3 windAt(vec2 p) {
 
 /** What the weather leaves on the land. */
 export const WEATHERED = /* glsl */ `
-uniform sampler2D uRoof, uClime; uniform vec4 uGround; // wet, white, rings, how far the roofs are known
-vec2 roofOver(vec2 w) { return texelFetch(uRoof, ivec2(floor(w)) & 255, 0).rg * vec2(255.0, 1.0); } // the highest block that keeps rain off, and how much of it is filled
+uniform sampler2D uLand; uniform vec4 uGround; // the maps of the land, see weather.ts; wet, white, rings, how far the roofs are known
+vec2 roofOver(vec2 w) { return texelFetch(uLand, ivec2(floor(w)) & 255, 0).rg * vec2(255.0, 1.0); } // the highest block that keeps rain off, and how much of it is filled
 // 1 where nothing keeps rain and snow off a point; far away only the light of the sky tells. w: place in the world, d: how far away
 float airy(vec3 w, float occ, float d) { float near = step(roofOver(w.xz).x + 0.35, w.y), far = smoothstep(uGround.w - 26.0, uGround.w, d); return mix(near, smoothstep(0.72, 0.92, occ), far); }
 // x: 0 rain .. 1 snow, y: 0 where nothing ever comes down
-vec2 climeAt(vec3 w) { vec2 c = textureLod(uClime, w.xz / 4096.0, 0.0).rg; return vec2(smoothstep(-2.5, 2.5, w.y - c.x * 255.0 + (vnoise(w.xz * 0.11 + 5.0) - 0.5) * 7.0), c.y); }
+vec2 climeAt(vec3 w) { vec2 c = textureLod(uLand, w.xz / 4096.0, 0.0).ba; return vec2(smoothstep(-2.5, 2.5, w.y - c.x * 255.0 + (vnoise(w.xz * 0.11 + 5.0) - 0.5) * 7.0), c.y); }
 // rings where drops hit, as a slope
 vec2 rings(vec2 p, float much) {
   vec2 s = vec2(0.0);

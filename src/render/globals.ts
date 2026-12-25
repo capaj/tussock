@@ -71,10 +71,11 @@ export const G = {
   uGround: u(new THREE.Vector4(0, 0, 0, 92)),
   /** Lightning: from where, and how bright it is at this moment. */
   uFlash: u(new THREE.Vector4(0, 1, 0, 0)),
-  /** 256 x 256 blocks around the camera: the height of the highest block that keeps rain off, and how much of that block is filled. */
-  uRoof: u<THREE.Texture | null>(null),
-  /** 4 x 4 km around the camera: from which height on it snows, and 0 where nothing ever comes down. */
-  uClime: u<THREE.Texture | null>(null),
+  /**
+   * Two maps in one texture. Red and green, 256 x 256 blocks around the camera: the height of the highest block that keeps rain off, and how much of that block is filled.
+   * Blue and alpha, 4 x 4 km around the camera: from which height on it snows, and 0 where nothing ever comes down.
+   */
+  uLand: u<THREE.Texture | null>(null),
   /** Height of the water surface above a diving camera. */
   uWaterTop: u(64),
   /** 0 under the open sky, 1 deep inside a cave: haze and god rays belong outdoors. */
