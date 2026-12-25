@@ -1,15 +1,8 @@
 import { ITEMS } from '../game/items.ts';
 import type { IconSheet } from '../render/icons.ts';
+import { h, svg } from './h.ts';
 
-type Child = Node | string | null | undefined | false;
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Child[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  for (const k of kids) if (k) e.append(k);
-  return e;
-}
-export const button = (text: string, cls: string, act: () => void): HTMLButtonElement => { const b = h('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; };
-export function svg(view: string, inner: string, cls = ''): SVGSVGElement { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="${view}" class="${cls}" aria-hidden="true">${inner}</svg>`; return t.content.firstChild as SVGSVGElement; }
+export { button, h, svg } from './h.ts';
 
 let sheet: IconSheet | null = null;
 /** Makes the photographed items available to the style sheet. */

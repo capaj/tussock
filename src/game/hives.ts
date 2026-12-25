@@ -63,9 +63,8 @@ export class Hives {
 
   /** A piece of the world has come up: wild nests in it are full of bees the first time. */
   arrive(c: Chunk) {
-    const { blocks } = c;
     for (let o = 0; o < 1024; o++) for (let i = o << 8, end = i + c.maxY; i <= end; i++) {
-      const id = blocks[i]! & 255;
+      const id = c.at(i) & 255;
       if (id !== B.BEE_NEST && id !== B.HIVE) continue;
       const k = pos((c.cx << 5) + (o & 31), i & 255, (c.cz << 5) + (o >> 5));
       if (!this.all.has(k)) this.fresh.push(k);

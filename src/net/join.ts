@@ -2,7 +2,10 @@ import type { Lan } from './wire.ts';
 
 /** Where the player wants to go after the page has started over. */
 export interface Ticket {
+  /** Its address in the network with the port, or where a public one is, see `isPublic`. */
   host: string; name: string; password: string;
+  /** The page with all public servers, if they came through it. Leaving leads back there. */
+  home?: string;
   /** They were in before. If nobody answers now, somebody will later. */
   back?: boolean;
   /** Page loads in a row that came to nothing. Neither the server's absence counts nor somebody who loads the page again themselves. */
@@ -11,6 +14,21 @@ export interface Ticket {
   built?: number;
 }
 const KEY = 'tussock.join', LAST = 'tussock.last', ME = 'tussock.me', OVER = '#over&';
+/** Why somebody did not get in, for the page with all public servers. */
+export const NEWS = 'tussock.news';
+
+/** Public servers have no port, but a place on the site they are all on: example.com/s/name. */
+const PUBLIC = /^([^/\s]+)\/s\/([a-z0-9-]+)$/;
+export const isPublic = (host: string) => PUBLIC.test(host);
+/** Lines through the internet are safe. A site with a port is only tried out on somebody's own computer. */
+const web = (host: string) => (isPublic(host) && !/:\d/.test(host) ? 'https' : 'http');
+/** Where a server waits for players, and where it only shows that it is there. */
+export const lineTo = (host: string) => { const h = host.replace(/^(ws|http)s?:\/\//, ''), at = isPublic(h) ? h : h.replace(/\/.*$/, ''); return `${web(at).replace('http', 'ws')}://${at}/play`; };
+export const doorOf = (host: string) => `${web(host)}://${host}/lan`;
+/** Where the server's own page has to go in: a page that came over a safe line is not allowed to open any other, and public servers know a browser by what it keeps for their site. */
+export const abroad = (host: string) => (isPublic(host) ? !host.startsWith(`${location.host}/`) : location.protocol === 'https:');
+/** Where all public servers are. */
+export const SQUARE = 'https://tussock.capaj.workers.dev/';
 
 /** Good until the player leaves: a page that has to start over, for whatever reason, goes back in. */
 export function book(t: Ticket) { sessionStorage.setItem(KEY, JSON.stringify(t)); try { localStorage.setItem(LAST, t.host); } catch { /* it only saves some typing */ } }
@@ -18,7 +36,8 @@ export function tear() { sessionStorage.removeItem(KEY); }
 /** `q`: what the address asks for, which comes first. */
 export function ticket(q: URLSearchParams): Ticket | null {
   if (location.hash.startsWith(OVER)) {
-    const m = new URLSearchParams(location.hash.slice(OVER.length)), t: Ticket = { host: location.host, name: q.get('name') ?? '', password: m.get('key') ?? '', back: m.has('back'), tries: Number(m.get('tries')) || 0, built: Number(m.get('built')) || 0 };
+    const m = new URLSearchParams(location.hash.slice(OVER.length)), to = q.get('join') ?? '', open = isPublic(to) && !abroad(to);
+    const t: Ticket = { host: open ? to : location.host, name: q.get('name') ?? '', password: m.get('key') ?? '', back: m.has('back'), tries: Number(m.get('tries')) || 0, built: Number(m.get('built')) || 0, ...(open ? { home: '/' } : {}) };
     history.replaceState(null, '', location.pathname); // others may copy the address, and that must not turn them into this player
     return t;
   }
@@ -27,7 +46,7 @@ export function ticket(q: URLSearchParams): Ticket | null {
 }
 
 /** The address that takes a player over to a server's own page. Pages from before there was a # understand the rest; what comes after it no browser passes on. */
-export const over = (t: Ticket) => `http://${t.host}/?${new URLSearchParams({ join: t.host, name: t.name })}${OVER}${new URLSearchParams({ key: t.password, tries: String(t.tries ?? 0), built: String(t.built ?? 0), ...(t.back ? { back: '1' } : {}) })}`;
+export const over = (t: Ticket) => `${web(t.host)}://${PUBLIC.exec(t.host)?.[1]?.concat('/play') ?? t.host}/?${new URLSearchParams({ join: t.host, name: t.name })}${OVER}${new URLSearchParams({ key: t.password, tries: String(t.tries ?? 0), built: String(t.built ?? 0), ...(t.back ? { back: '1' } : {}) })}`;
 /** Starts this page over, which then goes in. Whoever sent it sends the newest one they have. */
 export function start(t: Ticket) { book(t); location.replace(location.pathname); }
 /** Goes in from the server's own page, which is always the version that runs there. */
@@ -50,9 +69,10 @@ export function me(): string {
 }
 export const lastHost = () => { try { return localStorage.getItem(LAST) ?? ''; } catch { return ''; } };
 
-/** "192.168.1.5" or "box:5000" as host and port. */
+/** "192.168.1.5" or "box:5000" as host and port, and the link to a public server as where it is. */
 export function address(text: string, port: number): string | null {
-  const t = text.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+  const all = text.trim().replace(/^[a-z]+:\/\//i, ''), place = /^[^/\s]+\/s\/[a-z0-9-]+/.exec(all)?.[0], t = all.replace(/\/.*$/, '');
+  if (place) return place;
   if (!t || /\s/.test(t)) return null;
   return /:\d+$/.test(t) ? t : `${t}:${port}`;
 }

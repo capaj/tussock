@@ -1,0 +1,30 @@
+import type { MobSave } from '../entity/mobs.ts';
+import { SPECIES } from '../entity/species.ts';
+import type { RealmSave } from '../server/realm.ts';
+import { homesteadAt } from '../world/gen/structures.ts';
+import type { Terrain } from '../world/gen/terrain.ts';
+
+/** People and their guards and cats, which live in one place, and whoever is only there once. */
+const SETTLED = new Set<string>(['settler', 'iron_golem', 'cat', 'pedlar', 'great_angler', 'dragon', 'barrow_king', 'pegasus']);
+/** Nobody would miss it: a wild one like those that come with every piece of land. */
+const wild = (m: MobSave) => !SETTLED.has(m.kind) && !!SPECIES[m.kind] && !SPECIES[m.kind].hostile && !SPECIES[m.kind].boss && !m.owner && !m.tied && !m.saddled && !m.sheared && !m.packs && !m.load && !m.held && !m.stray;
+
+export const sleepers = (s: RealmSave) => (s.mobs.asleep as [number, MobSave[]][]).reduce((n, [, l]) => n + l.length, 0);
+
+/**
+ * The herds of every piece of land that anybody ever saw are kept, and a public server has little room. Once there are more than `most` animals asleep, the
+ * herds go that nobody has seen for longest, and their land is settled anew when somebody comes back. Where people have built, or live, everybody stays.
+ */
+export function thin(s: RealmSave, terrain: Terrain, built: (chunk: number) => boolean, most: number): RealmSave {
+  let n = sleepers(s);
+  if (n <= most) return s;
+  const gone = new Set<number>(), asleep = (s.mobs.asleep as [number, MobSave[]][]).filter(([k, l]) => {
+    if (n <= most * 0.8 || built(k) || !l.every(wild)) return true;
+    const cx = Math.floor(k / 65536) - 32768, cz = (k % 65536) - 32768, h = homesteadAt(terrain, Math.floor(cx / 7), Math.floor(cz / 7));
+    if (h && h.x >> 5 === cx && h.z >> 5 === cz) return true;
+    n -= l.length;
+    gone.add(k);
+    return false;
+  });
+  return { ...s, mobs: { ...s.mobs, chunks: s.mobs.chunks.filter((k) => !gone.has(k)), asleep: asleep as RealmSave['mobs']['asleep'] } };
+}

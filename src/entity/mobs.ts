@@ -1287,12 +1287,14 @@ export class Mobs {
     const near = (m: Mob, far: number) => people.some((p) => Math.abs(m.body.x - p.body.x) < far && Math.abs(m.body.z - p.body.z) < far);
     const awake = this.list.filter((m) => near(m, m.spec.boss ? 300 : 96) || ((m.burning || (m.spec.burns && m.sunlit) || m.wit?.afield) && near(m, 128)));
     for (const m of awake) m.tick();
-    // keep bodies from standing inside each other
-    for (let i = 0; i < awake.length; i++) {
-      const a = awake[i]!;
-      if (a.dead || a.spec.flies) continue;
+    // keep bodies from standing inside each other. Most of them are far apart, which shows without looking at them one by one
+    const all = awake.length, X = new Float64Array(all), Z = new Float64Array(all), W = new Float64Array(all);
+    awake.forEach(({ body: b, dead, spec }, i) => { X[i] = b.x; Z[i] = b.z; W[i] = dead || spec.flies ? NaN : b.w; }); // nothing is close to those
+    for (let i = 0; i < all; i++) {
+      const a = awake[i]!, ax = X[i]!, az = Z[i]!, aw = W[i]!;
+      if (aw !== aw) continue;
       const push = (b: Mover, k: number) => { const dx = a.body.x - b.x, dz = a.body.z - b.z, r = (a.body.w + b.w) * 0.46, d = Math.hypot(dx, dz); if (d > 0.01 && d < r && Math.abs(a.body.y - b.y) < 1.4) { const f = ((r - d) / r) * 0.06, i = a.frozen ? 0 : f; a.body.vx += (dx / d) * i; a.body.vz += (dz / d) * i; b.vx -= (dx / d) * f * k; b.vz -= (dz / d) * f * k; } };
-      for (let j = i + 1; j < awake.length; j++) { const b = awake[j]!; if (!b.dead && !b.spec.flies) push(b.body, b.frozen ? 0 : 1); }
+      for (let j = i + 1; j < all; j++) { const r = (aw + W[j]!) * 0.47; if (Math.abs(ax - X[j]!) < r && Math.abs(az - Z[j]!) < r) { const b = awake[j]!; push(b.body, b.frozen ? 0 : 1); } }
       for (const p of afoot) push(p.body, 0.35);
     }
     this.list = this.list.filter((m) => {

@@ -1,9 +1,9 @@
-import { MATERIALS } from '../data/materials.ts';
 import { hash3 } from '../core/math.ts';
+import { ALBEDO } from './albedo.ts';
 import * as B from './blocks.ts';
 import { rests, type Get } from '../game/physics.ts';
 import { ASIDE, COVERS, UNDER, panels, trims } from './covers.ts';
-import { PAD, PW, floodLight } from './light.ts';
+import { PAD, PW, centre, flood, type Lit } from './light.ts';
 
 /*
  * Vertex layout shared by near chunks and distant terrain, 20 bytes:
@@ -35,7 +35,7 @@ export interface DetailSet {
   span: Uint8Array;
 }
 
-export interface MeshResult {
+export interface MeshResult extends Lit {
   solid: QuadMesh;
   /** Quads before this index see daylight; the rest are cave walls that are only drawn near the player. */
   surfaceQuads: number;
@@ -45,10 +45,6 @@ export interface MeshResult {
   plants: DetailSet;
   /** Positions of flames, embers, nests and mirrors: x, y, z, kind. */
   emitters: Float32Array;
-  /** sky << 4 | warm for the chunk itself, columns of H, and the light of crystals in the same order, two to a byte, where there is any. */
-  light: Uint8Array;
-  cool: Uint8Array | null;
-  H: number;
   yMin: number;
   yMax: number;
 }
@@ -125,19 +121,9 @@ function buildRays(H: number): RaySet {
   return rays;
 }
 
-/** Linear albedo per block, split into the top face and the rest. */
-export const ALBEDO = new Float32Array(256 * 6);
-for (const b of B.BLOCKS) {
-  const top = MATERIALS[b.tex[2]!]!.mean, side = MATERIALS[b.tex[0]!]!.mean;
-  const turf = b.id === B.TURF || b.id === B.TALLGRASS;
-  for (let k = 0; k < 3; k++) {
-    ALBEDO[b.id * 6 + k] = turf ? [0.105, 0.14, 0.045][k]! : top[k]!;
-    ALBEDO[b.id * 6 + 3 + k] = b.id === B.WOOL ? 0.5 : side[k]!;
-    b.mean[k] = turf ? [0.12, 0.18, 0.035][k]! : top[k]!;
-  }
-}
 const LEVEL = Float32Array.from({ length: 16 }, (_, i) => Math.pow(i / 15, 1.6));
 
+/** Light of the padded volume, see light.ts. */
 let sky = new Uint8Array(0), warm = new Uint8Array(0), cool = new Uint8Array(0);
 /** Per corner results: sky, r, g, b, warm, cool. */
 let vals = new Float32Array(6 * 65536);
@@ -257,33 +243,10 @@ export interface MeshJob { blocks: Uint16Array; H: number; cx: number; cz: numbe
 const FLUID_TOP = 14.2 / 16;
 const fluidHeight = (st: number) => (st & 8 ? 1 : st === 0 ? FLUID_TOP : Math.max(0.12, FLUID_TOP * (1 - (st & 7) / 8)));
 
-/** Light of the chunk itself, cut out of its padded volume. */
-function centre(H: number): { light: Uint8Array; cool: Uint8Array | null } {
-  const light = new Uint8Array(32 * 32 * H), blue = new Uint8Array((light.length + 1) >> 1);
-  let any = 0;
-  for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
-    const s = ((z + PAD) * PW + x + PAD) * H, o = (z * 32 + x) * H;
-    for (let y = 0; y < H; y++) {
-      const i = o + y, c = cool[s + y]!;
-      light[i] = (sky[s + y]! << 4) | warm[s + y]!;
-      if (c) { blue[i >> 1]! |= c << ((i & 1) * 4); any = 1; }
-    }
-  }
-  return { light, cool: any ? blue : null };
-}
-/** Only the light, for a server that draws nothing. */
-export function lightChunk(job: Pick<MeshJob, 'blocks' | 'H'>): Pick<MeshResult, 'light' | 'cool' | 'H'> {
-  const N = PW * PW * job.H;
-  if (sky.length < N) { sky = new Uint8Array(N); warm = new Uint8Array(N); cool = new Uint8Array(N); }
-  floodLight(job.blocks, job.H, sky, warm, cool);
-  return { ...centre(job.H), H: job.H };
-}
-
 export function meshChunk(job: MeshJob): MeshResult {
   const { blocks: v, H, climate } = job;
-  const N = PW * PW * H, X0 = job.cx * 32, Z0 = job.cz * 32;
-  if (sky.length < N) { sky = new Uint8Array(N); warm = new Uint8Array(N); cool = new Uint8Array(N); }
-  floodLight(v, H, sky, warm, cool);
+  const X0 = job.cx * 32, Z0 = job.cz * 32;
+  ({ sky, warm, cool } = flood(v, H));
   const ctx: Ctx = { v, H, rays: buildRays(H), X0, Z0 };
   day.n = cave.n = wet.n = 0;
   base += nVals;

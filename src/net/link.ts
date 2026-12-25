@@ -11,11 +11,9 @@ import { BOXES, pos, type BoxKind } from '../game/sim.ts';
 import type { Breaking } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from './echo.ts';
-import { built, me } from './join.ts';
+import { built, lineTo, me } from './join.ts';
 import { Peers, type Peer } from './peers.ts';
 import { AUDIO, DIALECT, EDITS, Eye, FLOCK, FX, Pen, SNAPSHOT, STATE, getEdits, getFlock, getSnapshot, howOf, putPerson, type FromClient, type FromServer, type PersonState, type Shift, type Snapshot, type Welcome } from './wire.ts';
-
-const socketOf = (host: string) => `ws://${host.replace(/^(ws|http)s?:\/\//, '').replace(/\/.*$/, '')}/play`;
 
 /** Why somebody did not get in: nobody answered, the page is not the right version, or the server would not have them. */
 export class Refusal extends Error {
@@ -61,14 +59,14 @@ export class Link {
   }
 
   /** Fails with a `Refusal`. */
-  static open(host: string, name: string, password: string, like: { look: Look; since: number }, step: (text: string) => void): Promise<Link> {
+  static open(host: string, name: string, password: string, like: { look: Look; since: number }, step: (text: string) => void, key = ''): Promise<Link> {
     return new Promise((ok, bad) => {
       let ws: WebSocket;
-      try { ws = new WebSocket(socketOf(host)); } catch { bad(new Refusal(`${host} is not an address`, 'no')); return; }
+      try { ws = new WebSocket(lineTo(host)); } catch { bad(new Refusal(`${host} is not an address`, 'no')); return; }
       ws.binaryType = 'arraybuffer';
       let welcome: Welcome | null = null;
       const fail = (text: string, kind: Refusal['kind'] = 'away') => { clearTimeout(late); ws.onclose = null; ws.close(); bad(new Refusal(text, kind)); }, late = setTimeout(() => fail(`${host} does not answer`), 8000);
-      ws.onopen = () => { step('Knocking at the door'); ws.send(JSON.stringify(['hello', { dialect: DIALECT, name, password, me: me(), built: built(), look: pack(like.look), since: like.since }] satisfies FromClient)); };
+      ws.onopen = () => { step('Knocking at the door'); ws.send(JSON.stringify(['hello', { dialect: DIALECT, name, password, me: me(), built: built(), look: pack(like.look), since: like.since, ...(key ? { key } : {}) }] satisfies FromClient)); };
       ws.onclose = (e) => fail(e.reason || `No server answers at ${host}`);
       ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
         if (typeof e.data === 'string') {
@@ -124,7 +122,7 @@ export class Link {
 
   private receive(data: string | ArrayBuffer) {
     this.heard = performance.now();
-    if (typeof data === 'string') { const m = JSON.parse(data) as FromServer; if (this.game) this.handle(m); else this.early.push(m); return; }
+    if (typeof data === 'string') { const m = JSON.parse(data) as FromServer; if (m[0] === 'ping') this.send(['pong', m[1]]); else if (this.game) this.handle(m); else this.early.push(m); return; }
     const e = new Eye(data), what = e.u8();
     if (what === FLOCK && this.game) { (this.game.flock as EchoFlock).hear(getFlock(e)); return; }
     if (what !== SNAPSHOT) return;

@@ -1,7 +1,7 @@
 import type { Job } from './jobs.ts';
 
-type Send = Job extends infer J ? (J extends Job ? Omit<J, 'id'> : never) : never;
-interface Pending { make: () => { job: Send; transfer: Transferable[] } | null; done: (r: never) => void; priority: () => number }
+export type Send = Job extends infer J ? (J extends Job ? Omit<J, 'id'> : never) : never;
+export interface Pending { make: () => { job: Send; transfer: Transferable[] } | null; done: (r: never) => void; priority: () => number; /** Does nobody need it any more? */ stale: () => boolean }
 
 /** What a worker has to be able to do; browsers and servers each have their own kind. */
 export interface Helper { onmessage: ((e: { data: { id: number; r: never } }) => void) | null; onerror: ((e: { message: string }) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void; terminate(): unknown }
@@ -14,6 +14,8 @@ export class WorkerPool {
   private readonly queue: Pending[] = [];
   private next = 1;
   private readonly depth = 2;
+  /** Room for the blocks of a job, if the one before is always done with it. */
+  readonly volume: Uint16Array | undefined;
 
   constructor(size: number, hire: () => Helper = inBrowser) {
     for (let i = 0; i < size; i++) {
@@ -33,22 +35,27 @@ export class WorkerPool {
   get pending() { return this.queue.length + this.calls.size; }
 
   /** Lower priority values run first; the function is re-evaluated each time work is handed out. */
-  submit<R>(make: Pending['make'], done: (r: R) => void, priority: () => number) {
-    this.queue.push({ make, done: done as (r: never) => void, priority });
+  submit<R>(make: Pending['make'], done: (r: R) => void, priority: () => number, stale: () => boolean = () => false) {
+    this.queue.push({ make, done: done as (r: never) => void, priority, stale });
   }
+  /** Forgets what nobody needs any more, or somebody who is always somewhere else would make the queue longer and longer. */
+  prune() { const left = this.queue.filter((p) => !p.stale()); this.queue.length = 0; for (const p of left) this.queue.push(p); }
 
+  /** The most urgent piece of work. */
+  protected take(): Pending | undefined {
+    let best = 0, bp = Infinity;
+    for (let i = 0; i < this.queue.length; i++) { const p = this.queue[i]!.priority(); if (p < bp) { bp = p; best = i; } }
+    const p = this.queue[best], last = this.queue.pop();
+    if (best < this.queue.length) this.queue[best] = last!;
+    return p;
+  }
   /** Hands out work. Called once per frame with a cap so that building inputs stays cheap. */
   pump(limit = 6) {
     let given = 0;
     while (given < limit && this.queue.length) {
       const slot = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a));
       if (slot.busy >= this.depth) return;
-      let best = 0, bp = Infinity;
-      for (let i = 0; i < this.queue.length; i++) { const p = this.queue[i]!.priority(); if (p < bp) { bp = p; best = i; } }
-      const p = this.queue[best]!;
-      this.queue[best] = this.queue[this.queue.length - 1]!;
-      this.queue.pop();
-      const built = p.make();
+      const p = this.take()!, built = p.make();
       if (!built) continue;
       const id = this.next++;
       this.calls.set(id, p.done);

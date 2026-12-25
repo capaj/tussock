@@ -4,12 +4,12 @@ import type { Fitting } from '../game/fitting.ts';
 import type { Mode } from '../game/player.ts';
 import type { WorldInfo } from '../game/save.ts';
 import type { Settings } from '../game/settings.ts';
-import { button, h } from './dom.ts';
+import { ago, button, choice, h, pick, someLand } from './h.ts';
 import { logo } from './logo.ts';
 import { nearby, togetherSheet } from './company.ts';
 import { Looks, type Wardrobe } from './looks.ts';
 import { canFill, fill } from './touch.ts';
-import type { Ticket } from '../net/join.ts';
+import { doorOf, isPublic, type Ticket } from '../net/join.ts';
 import type { Found } from '../net/wire.ts';
 
 /** What the menus can ask the program to do. */
@@ -35,22 +35,10 @@ export interface Host extends Wardrobe {
   tier(): string;
 }
 
-const ago = (t: number) => { const m = (Date.now() - t) / 60000; return m < 2 ? 'just now' : m < 90 ? `${Math.round(m)} minutes ago` : m < 36 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
 const describe = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.peaceful ? 'Peaceful survival' : 'Survival'}, day ${w.days + 1}, played ${ago(w.played)}`;
-const A = ['Fern', 'Lark', 'Moss', 'Heron', 'Bracken', 'Amber', 'Thistle', 'Rowan', 'Silver', 'Otter', 'Mallow', 'Sorrel', 'Curlew', 'Juniper'], Z = ['hollow', 'moor', 'water', 'fell', 'reach', 'holt', 'combe', 'garth', 'meadow', 'stead', 'ridge', 'mere'];
-const pick = (l: string[]) => l[Math.floor(Math.random() * l.length)]!;
-
 /** Any text works as a seed; plain numbers are taken literally. */
 const seedOf = (text: string) => (text.trim() ? seedFromText(text) : (Math.random() * 4294967296) >>> 0);
 
-export function choice<T extends string>(options: [T, string][], now: T, act: (v: T) => void): HTMLElement {
-  const w = h('div', 'pick');
-  w.setAttribute('role', 'radiogroup');
-  const mark = (v: T) => { for (const b of w.children) { const on = (b as HTMLElement).dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
-  for (const [v, name] of options) { const b = button(name, '', () => { mark(v); act(v); }); b.dataset.v = v; b.setAttribute('role', 'radio'); w.append(b); }
-  mark(now);
-  return w;
-}
 const fingers = () => document.documentElement.classList.contains('touch');
 const row = (label: string, ...kids: Node[]) => h('label', 'row', h('span', '', label), ...kids);
 function slider(label: string, min: number, max: number, step: number, value: number, show: (v: number) => string, act: (v: number) => void): HTMLElement {
@@ -88,7 +76,7 @@ export function helpSheet(back: () => void): HTMLElement {
 export function newWorldSheet(host: Host, back: () => void): HTMLElement {
   const name = h('input', 'text'), seed = h('input', 'text');
   let mode: Mode = 'survival', peaceful = false;
-  name.value = pick(A) + pick(Z);
+  name.value = someLand();
   name.maxLength = 40;
   seed.placeholder = 'Leave empty for a surprise';
   const about = h('p', 'note', ''), night = h('div', 'row', h('span', '', 'Nights'), choice([['wild', 'Dangerous'], ['calm', 'Peaceful']], 'wild', (v) => { peaceful = v === 'calm'; }));
@@ -195,7 +183,7 @@ export interface Gone {
 }
 /** The line is gone. The page may have come from the server too, so nothing is loaded before somebody answers again. Then it goes back in by itself. */
 export function lostMenu({ why, where, shown, again, title }: Gone): HTMLElement {
-  let gone = false, away = false, page = true, alone = 0, busy = false, timer = 0;
+  let gone = false, away = false, page = true, alone = 0, busy = false, timer = 0, knocks = 0;
   const go = () => { if (!gone) { gone = true; again(away, page); } }, back = button('Go back in', 'btn main', go), home = button('To the title', 'btn', title), state = h('p', 'note', 'Waiting for an answer');
   const root = h('div', 'menu dark', h('div', 'panel sheet', h('h2', '', 'You are on your own'), h('p', '', why), state, h('div', 'acts', home, back)));
   back.disabled = home.disabled = true;
@@ -205,7 +193,7 @@ export function lostMenu({ why, where, shown, again, title }: Gone): HTMLElement
     busy = true;
     clearTimeout(timer);
     let server = false;
-    [page, server] = await Promise.all([answers(location.href, { method: 'HEAD' }), answers(`http://${where}/lan`, { mode: 'no-cors' })]);
+    [page, server] = await Promise.all([answers(location.href, { method: 'HEAD' }), answers(doorOf(where), { mode: 'no-cors' })]);
     busy = false;
     if (!root.isConnected) return;
     away ||= !server;
@@ -215,7 +203,7 @@ export function lostMenu({ why, where, shown, again, title }: Gone): HTMLElement
     home.disabled = !page;
     back.disabled = !open;
     state.textContent = !server ? 'Your things are safe on the server. Leave this page open: it goes back in by itself as soon as the server runs again.' : shown ? 'The server is there.' : 'Going back in';
-    if (open && !shown) go(); else timer = window.setTimeout(() => void knock(), 1500);
+    if (open && !shown) go(); else timer = window.setTimeout(() => void knock(), isPublic(where) && ++knocks > 40 ? 15000 : 1500); // out there it costs something, and nobody may be looking any more
   };
   timer = window.setTimeout(() => void knock(), 300);
   // the clocks of pages that nobody looks at run slowly

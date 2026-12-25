@@ -113,9 +113,9 @@ describe('small creatures', () => {
     const { w } = outing(land, 640, 280), { x, y, z } = w.people[0]!.body, l = w.flock.meadow.near(x, y, z, 30, 0);
     expect(l.length).toBeGreaterThan(5);
     for (const [a, b, c] of l) expect(w.id(a, b, c)).toBe(B.FLOWER);
-    const chunk = land.chunk(l[0]![0] >> 5, l[0]![2] >> 5), at = (((((l[0]![2] & 31) << 5) | (l[0]![0] & 31)) << 8) | l[0]![1]), v = chunk.blocks[at]!;
-    chunk.blocks[at] = 0; chunk.version++;
+    const chunk = land.chunk(l[0]![0] >> 5, l[0]![2] >> 5), at = (((((l[0]![2] & 31) << 5) | (l[0]![0] & 31)) << 8) | l[0]![1]), v = chunk.at(at);
+    chunk.put(at, 0);
     expect(w.flock.meadow.near(x, y, z, 30, 200)).toHaveLength(l.length - 1);
-    chunk.blocks[at] = v; chunk.version++;
+    chunk.put(at, v);
   });
 });

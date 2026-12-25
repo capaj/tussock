@@ -1,7 +1,9 @@
 import * as B from './blocks.ts';
 import { ASIDE, UNDER } from './covers.ts';
-import { CS, cidx, type GenResult } from './gen/generate.ts';
+import { Folded } from './fold.ts';
+import { CS, CV, cidx, type GenResult } from './gen/generate.ts';
 import { Terrain, WORLD_H } from './gen/terrain.ts';
+import { sameLight, type Lit } from './light.ts';
 import type { MeshResult } from './mesher.ts';
 import type { WorkerPool } from './pool.ts';
 import { Shades } from './shade.ts';
@@ -15,15 +17,14 @@ export const chunkKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz +
 export class Chunk {
   readonly cx: number;
   readonly cz: number;
-  blocks: Uint16Array;
+  private readonly blocks: Uint16Array;
   biomes: Uint8Array;
   climate: Uint8Array;
   maxY: number;
-  /** sky << 4 | light of fires, columns of lightH, and the light of crystals, two places to a byte, where there is any. */
-  light: Uint8Array | null = null;
-  cool: Uint8Array | null = null;
-  lightH = 0;
-  /** Bumped on every change that affects how the chunk looks. */
+  private light: Lit | null = null;
+  /** Bumped on every change of its blocks, */
+  changes = 1;
+  /** and on every change around here that affects how the chunk looks, or on a server its light. */
   version = 1;
   /** Version of the newest mesh handed to the renderer, 0 = none yet. */
   meshed = 0;
@@ -31,6 +32,8 @@ export class Chunk {
   building = 0;
   urgent = false;
   touched = 0;
+  /** Not before then is its light reckoned again, see `World.patience`. */
+  rests = 0;
   constructor(cx: number, cz: number, g: GenResult) {
     this.cx = cx;
     this.cz = cz;
@@ -39,6 +42,44 @@ export class Chunk {
     this.climate = g.climate;
     this.maxY = g.maxY;
   }
+
+  /** What stands at a place, see `cidx`. */
+  at(i: number): number { return this.blocks[i]!; }
+  put(i: number, v: number) { this.blocks[i] = v; this.changes++; }
+  /** Could anything live in this layer of 16 blocks, see `LIVES`? */
+  lives(_layer: number): boolean { return true; }
+  /** Copies the lowest `H` blocks of a column. */
+  run(column: number, H: number, out: Uint16Array, to: number) { const s = column << 8; out.set(this.blocks.subarray(s, s + H), to); }
+  /** Its light has been reckoned. */
+  shine(l: Lit) { this.light = l; }
+  /** Light at a place: sky << 8 | fire << 4 | crystal. */
+  lit(column: number, y: number): number {
+    const l = this.light;
+    if (!l || y >= l.H) return OPEN;
+    const i = column * l.H + y;
+    return (l.light[i]! << 4) | (l.cool ? (l.cool[i >> 1]! >> ((i & 1) * 4)) & 15 : 0);
+  }
+}
+const OPEN = 0xf00, NONE = new Uint16Array(0);
+let sheet: Uint16Array | null = null;
+
+/** The same in little memory. Nothing of what it is made from is kept, so all of that may be used again. */
+export class SmallChunk extends Chunk {
+  private readonly folded: Folded;
+  private glow: Folded | null = null;
+  /** Per layer: 0 = nobody has looked yet, 1 = nothing lives there, 2 = something might. */
+  private readonly life = new Uint8Array(WORLD_H >> 4);
+  constructor(cx: number, cz: number, g: GenResult) { super(cx, cz, { ...g, blocks: NONE, biomes: g.biomes.slice(), climate: g.climate.slice() }); this.folded = new Folded(g.blocks); }
+  override at(i: number): number { return this.folded.at(i); }
+  override put(i: number, v: number) { this.folded.put(i, v); this.changes++; if (B.LIVES[v & 255]) this.life[(i >> 4) & 15] = 2; }
+  override lives(layer: number): boolean { return (this.life[layer] ||= this.folded.some(layer, (v) => B.LIVES[v & 255] === 1) ? 2 : 1) === 2; }
+  override run(column: number, H: number, out: Uint16Array, to: number) { this.folded.run(column, H, out, to); }
+  override shine({ light, cool, H }: Lit) {
+    const all = (sheet ??= new Uint16Array(CV));
+    for (let c = 0; c < CS * CS; c++) for (let y = 0; y < WORLD_H; y++) { const i = c * H + y; all[(c << 8) | y] = y < H ? (light[i]! << 4) | (cool ? (cool[i >> 1]! >> ((i & 1) * 4)) & 15 : 0) : OPEN; }
+    this.glow = new Folded(all);
+  }
+  override lit(column: number, y: number): number { return this.glow ? this.glow.at((column << 8) | y) : OPEN; }
 }
 
 export type BlockListener = (x: number, y: number, z: number, now: number, before: number) => void;
@@ -66,8 +107,10 @@ export class World {
   focusZ = 0;
   /** On a server: everybody's place instead of the camera's. */
   crowd: readonly { x: number; z: number }[] | null = null;
-  /** A server needs light to reckon with, but no pictures. */
+  /** A server needs light to reckon with, but no pictures, and has the surroundings of many people to keep. */
   dark = false;
+  /** Where time is short: new land comes first, and for so many seconds the light may be out of date after something has changed. */
+  patience = 0;
   private lastKey = -1;
   private last: Chunk | undefined;
 
@@ -90,7 +133,7 @@ export class World {
     if (y >= WORLD_H) return 0;
     if (y < 0) return B.ROOTROCK;
     const c = this.chunk(x >> 5, z >> 5);
-    return c ? c.blocks[cidx(x & 31, y, z & 31)]! : B.STONE;
+    return c ? c.at(cidx(x & 31, y, z & 31)) : B.STONE;
   }
   loaded(x: number, z: number) {
     return this.chunk(x >> 5, z >> 5) !== undefined;
@@ -106,7 +149,7 @@ export class World {
   /** Changes a block that somebody else is answerable for, also where the world is not loaded. */
   apply(x: number, y: number, z: number, v: number): boolean {
     if (y < 0 || y >= WORLD_H) return false;
-    const c = this.chunk(x >> 5, z >> 5), i = cidx(x & 31, y, z & 31), before = c?.blocks[i];
+    const c = this.chunk(x >> 5, z >> 5), i = cidx(x & 31, y, z & 31), before = c?.at(i);
     if (before === v) return false;
     const k = chunkKey(x >> 5, z >> 5), on = this.laid.get(k);
     if (on) { // a block that goes takes along what was on it
@@ -118,9 +161,9 @@ export class World {
     e.set(i, v);
     this.dirtyEdits.add(k);
     if (!c) return true;
-    c.blocks[i] = v;
+    c.put(i, v);
     if (v !== 0 && y > c.maxY) c.maxY = y;
-    this.invalidate(x, z, B.idOf(v) !== B.idOf(before!) || B.lightWarm(v) !== B.lightWarm(before!));
+    if (!this.dark || !sameLight(v, before!)) this.invalidate(x, z, B.idOf(v) !== B.idOf(before!) || B.lightWarm(v) !== B.lightWarm(before!));
     return true;
   }
 
@@ -135,7 +178,7 @@ export class World {
     let m = this.laid.get(k);
     if ((m?.get(i) ?? 0) === v) return false;
     if (!v) m!.delete(i); else { if (!m) this.laid.set(k, (m = new Map())); m.set(i, v); }
-    this.invalidate(x, z, false);
+    if (!this.dark) this.invalidate(x, z, false);
     return true;
   }
   /** All of it, for a save file or somebody who has just come, and back again. */
@@ -171,9 +214,8 @@ export class World {
   /** 0..15 levels of sky and block light at a position; `cool` is what crystals give, `block` the stronger of theirs and that of fires. */
   lightAt(x: number, y: number, z: number): { sky: number; block: number; warm: number; cool: number } {
     const c = this.chunk(x >> 5, z >> 5);
-    if (!c?.light || y >= c.lightH || y < 0) return { sky: 15, block: 0, warm: 0, cool: 0 };
-    const i = (((z & 31) << 5) | (x & 31)) * c.lightH + y, l = c.light[i]!, warm = l & 15, cool = c.cool ? (c.cool[i >> 1]! >> ((i & 1) * 4)) & 15 : 0;
-    return { sky: l >> 4, block: Math.max(warm, cool), warm, cool };
+    const l = c && y >= 0 && y < WORLD_H ? c.lit(((z & 31) << 5) | (x & 31), y) : OPEN, warm = (l >> 4) & 15, cool = l & 15;
+    return { sky: l >> 8, block: Math.max(warm, cool), warm, cool };
   }
 
   biomeAt(x: number, z: number): number {
@@ -186,7 +228,7 @@ export class World {
     const c = this.chunk(x >> 5, z >> 5);
     if (!c) return -1;
     const o = cidx(x & 31, 0, z & 31);
-    for (let y = c.maxY; y >= 0; y--) { const id = c.blocks[o + y]! & 255; if (B.SOLID[id] && (trees || !(B.IS_LEAF[id] || B.TREE_TRUNKS.has(id)))) return y; }
+    for (let y = c.maxY; y >= 0; y--) { const id = c.at(o + y) & 255; if (B.SOLID[id] && (trees || !(B.IS_LEAF[id] || B.TREE_TRUNKS.has(id)))) return y; }
     return -1;
   }
 
@@ -206,14 +248,15 @@ export class World {
       () => ({ job: { type: 'gen', seed: this.seed, cx, cz }, transfer: [] }),
       (g) => {
         this.loading.delete(k);
-        const c = new Chunk(cx, cz, g);
+        const c = this.dark ? new SmallChunk(cx, cz, g) : new Chunk(cx, cz, g);
         const e = this.edits.get(k);
-        if (e) for (const [i, v] of e) { c.blocks[i] = v; const y = i & 255; if (v && y > c.maxY) c.maxY = y; }
+        if (e) for (const [i, v] of e) { c.put(i, v); const y = i & 255; if (v && y > c.maxY) c.maxY = y; }
         this.chunks.set(k, c);
         this.lastKey = -1;
         this.onChunk(c);
       },
       () => this.rank(cx, cz) * 0.5,
+      () => this.rank(cx, cz) > this.far * this.far && this.loading.delete(k),
     );
   }
 
@@ -229,20 +272,21 @@ export class World {
         if (!n) this.request(cx + i, cz + j);
         else { n.touched = now; around.push(n); }
       }
-      if (around.length === 9 && !(c.building && !c.urgent)) this.build(c, around);
+      if (around.length === 9 && !(c.building && !c.urgent) && !(c.meshed && now < c.rests)) this.build(c, around, now);
     }
     return c.meshed > 0;
   }
 
-  private build(c: Chunk, around: Chunk[]) {
+  private build(c: Chunk, around: Chunk[], now: number) {
     c.building = c.version;
-    const urgent = c.urgent, target = c.version;
+    c.rests = now + this.patience;
+    const turn = c.meshed && this.patience ? 1e9 : c.urgent ? -1e9 : 0, target = c.version;
     c.urgent = false;
     this.pool.submit<MeshResult>(
       () => {
         if (!this.chunks.has(chunkKey(c.cx, c.cz)) || c.building !== target) return null;
         c.building = c.version; // pick up edits made while waiting
-        const v = packVolume(around), climate = c.climate.slice();
+        const v = packVolume(around, this.pool.volume), climate = c.climate.slice();
         const version = c.version;
         this.inFlight.set(chunkKey(c.cx, c.cz), version);
         return { job: { type: this.dark ? 'light' : 'mesh', seed: this.seed, cx: c.cx, cz: c.cz, H: v.H, blocks: v.blocks, climate, ...(this.dark ? {} : { laid: this.laidIn(c.cx, c.cz) }) }, transfer: [v.blocks.buffer, climate.buffer] };
@@ -252,15 +296,16 @@ export class World {
         if (this.chunks.get(k) !== c || version < c.meshed) return;
         c.meshed = version;
         if (c.building === version) c.building = 0;
-        c.light = m.light;
-        c.cool = m.cool;
-        c.lightH = m.H;
+        c.shine({ light: m.light, cool: m.cool, H: m.H });
         this.onMesh(c, m);
       },
-      () => (urgent ? -1e9 : 0) + this.rank(c.cx, c.cz),
+      () => turn + this.rank(c.cx, c.cz),
+      () => this.chunks.get(chunkKey(c.cx, c.cz)) !== c,
     );
   }
   private readonly inFlight = new Map<number, number>();
+  /** Land further from everybody than this is not worth raising any more. */
+  private far = Infinity;
 
   /** Drops chunks nobody has asked for recently. */
   evict(now: number, keepRadius: number, drop: (c: Chunk) => void) {
@@ -270,5 +315,6 @@ export class World {
       this.lastKey = -1;
       drop(c);
     }
+    if (this.crowd) { this.far = keepRadius * 1.5; this.pool.prune(); }
   }
 }

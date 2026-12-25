@@ -1,5 +1,5 @@
 import { Rng } from '../core/math.ts';
-import { svg } from './dom.ts';
+import { svg } from './h.ts';
 
 const FONT: Record<string, string[]> = {
   T: ['11111', '00100', '00100', '00100', '00100', '00100'],

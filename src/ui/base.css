@@ -1,0 +1,33 @@
+/* What the game and the page with the public servers have in common. */
+:root {
+  --ink: #12150f; --bone: #ece5d3; --dim: rgba(236, 229, 211, .62); --faint: rgba(236, 229, 211, .14); --hair: rgba(236, 229, 211, .09);
+  --copper: #cf8a50; --moss: #9db165; --brick: #c84a3a; --ochre: #d8a043; --steel: #a9b9c0; --lake: #7fbccb;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", P052, Georgia, serif;
+  --sans: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .8 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.panel { position: relative; background: var(--grain), linear-gradient(#262b20, #1b1f17); border-radius: .9em; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--faint), inset 0 1px 0 rgba(255, 255, 255, .09), 0 1.6em 4em rgba(0, 0, 0, .55); padding: 1.15em 1.3em 1.3em; animation: rise .18s cubic-bezier(.2, .9, .3, 1); }
+@keyframes rise { from { transform: translateY(.7em) scale(.985); opacity: 0; } }
+.panel h2 { margin: 0 0 .65em; font: 500 1.32em/1.2 var(--serif); letter-spacing: .01em; }
+.panel h3 { margin: 0 0 .5em; font: 600 .76em/1.2 var(--sans); color: var(--dim); letter-spacing: .02em; }
+.logo { width: 26em; margin: 0 0 .3em -.3em; overflow: visible; filter: drop-shadow(0 .2em .5em rgba(0, 0, 0, .55)); }
+.logo .blades path { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 3.4s ease-in-out infinite alternate; }
+@keyframes sway { from { transform: skewX(-7deg); } to { transform: skewX(9deg); } }
+.tag { margin: 0 0 2em; font: italic 400 1.16em var(--serif); color: var(--dim); }
+.btn { text-align: left; padding: .72em 1.1em; border-radius: .6em; background: rgba(236, 229, 211, .085); box-shadow: inset 0 0 0 1px var(--faint); font-size: 1.06em; transition: background .12s, transform .12s; }
+.btn:hover { background: rgba(236, 229, 211, .18); transform: translateX(.2em); }
+.btn.main { background: var(--copper); color: #1c1208; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 .4em 1.2em rgba(0, 0, 0, .35); }
+.btn.main:hover { background: #dd9a60; }
+.btn small { display: block; font-weight: 400; font-size: .8em; opacity: .74; }
+.btn:disabled { opacity: .45; cursor: default; }
+.row { display: grid; grid-template-columns: 11em 1fr 3.4em; align-items: center; gap: .9em; min-height: 2.3em; }
+.pick { display: flex; background: rgba(10, 12, 8, .45); border-radius: .5em; padding: .18em; grid-column: 2 / 4; box-shadow: inset 0 0 0 1px var(--hair); }
+.pick button { flex: 1; padding: .36em .3em; border-radius: .38em; color: var(--dim); white-space: nowrap; }
+.pick button:hover { color: var(--bone); }
+.pick button.on { background: rgba(236, 229, 211, .17); color: var(--bone); }
+.text { padding: .55em .8em; border: 0; border-radius: .5em; background: rgba(10, 12, 8, .5); box-shadow: inset 0 0 0 1px var(--faint); grid-column: 2 / 4; }
+.note { color: var(--dim); font-size: .88em; margin: .5em 0 0; }
+.acts { display: flex; gap: .6em; margin-top: 1.2em; }
+.acts .btn { text-align: center; flex: 1; }
+.warnbox { margin: 0 0 1em; padding: .7em .9em; border-radius: .6em; background: rgba(207, 138, 80, .16); box-shadow: inset 0 0 0 1px rgba(207, 138, 80, .4); font-size: .9em; }
+@media (prefers-reduced-motion: reduce) { .logo .blades path { animation: none; } }

@@ -1,7 +1,8 @@
 import type { Peer, Peers } from '../net/peers.ts';
 import type { Engine } from '../render/engine.ts';
 import type { World } from '../world/world.ts';
-import { address, lastHost, look, move, someName } from '../net/join.ts';
+import { SQUARE, abroad, address, lastHost, look, move, someName } from '../net/join.ts';
+import { keyTo } from '../net/keys.ts';
 import { DIALECT, PORT, type Found } from '../net/wire.ts';
 import { clear } from '../game/physics.ts';
 import { button, h } from './dom.ts';
@@ -9,13 +10,17 @@ import { dot } from './heading.ts';
 import { portrait } from './looks.ts';
 import type { Host } from './menus.ts';
 
+const at = (f: Found) => (f.port ? `${f.host}:${f.port}` : f.host), same = (f: Found) => !f.dialect || f.dialect === DIALECT;
+const square = (text: string, to: string) => { const a = h('a', 'square', text); a.href = to; return a; };
+/** Its owner needs no password. */
+const shut = (f: Found) => f.locked && !keyTo(at(f));
 const about = (s: Found) => `${s.mode === 'creative' ? 'Creative' : 'Survival'}, ${s.players} of ${s.max} here${s.locked ? ', password needed' : ''}`;
 
 /** Servers nearby, renewed while the sheet is open, and a field for all others. `change` puts the wardrobe in its place, and `after` that the sheet back again. */
 export function togetherSheet(host: Host, back: () => void, to: Found | undefined, change: (sheet: HTMLElement, after: () => void) => void): HTMLElement {
   const s = host.settings, name = h('input', 'text'), other = h('input', 'text'), secret = h('input', 'text'), list = h('div', 'worlds nearby'), note = h('p', 'note', '');
   name.value = s.name || someName(); name.maxLength = 20; name.placeholder = 'Your name';
-  other.value = to ? `${to.host}:${to.port}` : lastHost(); other.placeholder = `192.168.1.20:${PORT}`; other.spellcheck = false;
+  other.value = to ? at(to) : lastHost(); other.placeholder = `192.168.1.20:${PORT}`; other.spellcheck = false;
   secret.type = 'password'; secret.placeholder = 'Only if the server asks for one';
   name.addEventListener('change', () => { s.name = name.value.trim(); host.changed(); });
   /** `other`: they run another version, so in through their own page. */
@@ -23,37 +28,39 @@ export function togetherSheet(host: Host, back: () => void, to: Found | undefine
     s.name = name.value.trim().slice(0, 20);
     if (!s.name) { note.textContent = 'The others need a name to call you by.'; name.focus(); return; }
     host.changed();
-    (other ? move : host.join)({ host: to, name: s.name, password: secret.value });
+    (other || abroad(to) ? move : host.join)({ host: to, name: s.name, password: secret.value });
   };
   const typed = () => { const a = address(other.value, PORT); if (a) go(a); else { note.textContent = 'Type the address the server shows when it starts.'; other.focus(); } };
   for (const i of [other, secret]) i.addEventListener('keydown', (e) => { if (e.key === 'Enter') typed(); });
   const line = (f: Found) => {
-    const at = `${f.host}:${f.port}`, b = button('', 'what', () => {
-      if (f.locked && !secret.value) { other.value = at; note.textContent = `${f.name} asks for a password.`; secret.focus(); return; }
-      go(at, f.dialect !== DIALECT);
+    const place = at(f), b = button('', 'what', () => {
+      if (shut(f) && !secret.value) { other.value = place; note.textContent = `${f.name} asks for a password.`; secret.focus(); return; }
+      go(place, !same(f));
     });
-    b.append(h('b', '', f.name), h('small', '', f.dialect === DIALECT ? about(f) : `${about(f)}. Other version of the game, opens its own page`), h('small', '', at));
+    b.append(h('b', '', f.name), h('small', '', same(f) ? about(f) : `${about(f)}. Other version of the game, opens its own page`), ...(f.port ? [h('small', '', place)] : []));
     return h('div', 'world', b);
   };
   let seen = '', timer = 0;
   const mine = h('div', 'mine'), picture = () => mine.replaceChildren(portrait(host), button('Change', 'btn', () => { clearTimeout(timer); change(sheet, () => { picture(); void renew(); }); }));
-  const sheet = h('div', 'panel sheet', h('h2', '', 'Play together'), h('label', 'row', h('span', '', 'Your name'), name), h('div', 'row', h('span', '', 'Your look'), mine), h('h3', '', 'In your network'), list,
+  const where = h('h3', '', 'In your network'), all = square('Public servers', SQUARE);
+  const sheet = h('div', 'panel sheet', h('h2', '', 'Play together'), h('label', 'row', h('span', '', 'Your name'), name), h('div', 'row', h('span', '', 'Your look'), mine), where, list, all,
     h('h3', '', 'Somewhere else'), h('label', 'row', h('span', '', 'Address'), other), h('label', 'row', h('span', '', 'Password'), secret), note,
     h('div', 'acts', button('Back', 'btn', back), button('Join', 'btn main', typed)));
   const renew = async () => {
     const l = await look(), key = JSON.stringify(l);
     if (key !== seen) {
       seen = key;
+      if (l?.home) { where.textContent = 'Public servers'; all.textContent = 'All public servers, and a new one of your own'; all.href = l.home; }
       if (!l) list.replaceChildren(h('p', 'note', 'This page cannot look around the network. Type the address below.'));
-      else if (!l.servers.length) list.replaceChildren(h('p', 'note', 'No server yet. Start one with "npm run server" and it appears here.'));
+      else if (!l.servers.length) list.replaceChildren(h('p', 'note', l.home ? 'There is none yet.' : 'No server yet. Start one with "npm run server" and it appears here.'));
       else list.replaceChildren(...l.servers.map(line));
     }
     clearTimeout(timer);
-    timer = window.setTimeout(() => { if (sheet.isConnected) void renew(); }, 1500);
+    timer = window.setTimeout(() => { if (sheet.isConnected) void renew(); }, l?.home ? 15000 : 1500);
   };
   picture();
   list.append(h('p', 'note', 'Looking around'));
-  setTimeout(() => { void renew(); if (to) (to.locked ? secret : name).focus(); }, 0);
+  setTimeout(() => { void renew(); if (to) (shut(to) ? secret : name).focus(); }, 0);
   return sheet;
 }
 /** Under the title: servers that are calling out right now. One click joins, unless something has to be asked first. */
@@ -61,16 +68,16 @@ export function nearby(host: Host, ask: (f: Found) => void): HTMLElement {
   const list = h('div', 'list close');
   let seen = '[]';
   const renew = async () => {
-    const all = (await look())?.servers.slice(0, 4) ?? [], key = JSON.stringify(all);
+    const l = await look(), all = l?.servers.slice(0, l.home ? 3 : 4) ?? [], key = JSON.stringify([all, l?.home]);
     if (key !== seen) {
       seen = key;
-      list.replaceChildren(...(all.length ? [h('h3', '', 'In your network')] : []), ...all.map((f) => {
-        const b = button(`Join ${f.name}`, 'btn', () => { if (f.locked || !host.settings.name) ask(f); else (f.dialect === DIALECT ? host.join : move)({ host: `${f.host}:${f.port}`, name: host.settings.name, password: '' }); });
+      list.replaceChildren(...(all.length ? [h('h3', '', l?.home ? 'Public servers' : 'In your network')] : []), ...all.map((f) => {
+        const b = button(`Join ${f.name}`, 'btn', () => { if (shut(f) || !host.settings.name) ask(f); else (same(f) ? host.join : move)({ host: at(f), name: host.settings.name, password: '' }); });
         b.append(h('small', '', about(f)));
         return b;
-      }));
+      }), l?.home ? square('All public servers', l.home) : '');
     }
-    setTimeout(() => { if (list.isConnected) void renew(); }, 2500);
+    setTimeout(() => { if (list.isConnected) void renew(); }, l?.home ? 15000 : 2500);
   };
   setTimeout(() => void renew(), 0);
   return list;

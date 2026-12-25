@@ -1,5 +1,5 @@
+import { ALBEDO } from './albedo.ts';
 import * as B from './blocks.ts';
-import { ALBEDO } from './mesher.ts';
 
 /*
  * Light for whatever moves. The blocks have theirs baked in, see mesher.ts: how much of the sky a corner sees, and what comes back from the walls around it.

@@ -4,7 +4,40 @@ import { ABSORB, EMIT_COOL, IS_LEAF, OPAQUE, lightWarm } from './blocks.ts';
 export const PAD = 16;
 export const PW = 32 + PAD * 2;
 
-let queue = new Int32Array(1 << 20);
+let queue = new Int32Array(1 << 17);
+/** Where light is reckoned, used over and over again. */
+let sky = new Uint8Array(0), warm = new Uint8Array(0), cool = new Uint8Array(0);
+
+/** Light of a chunk: sky << 4 | fire, columns of `H`, and that of crystals in the same order, two places to a byte, where there is any. */
+export interface Lit { light: Uint8Array; cool: Uint8Array | null; H: number }
+
+/** Lights a padded volume. The answer is good until the next one. */
+export function flood(blocks: Uint16Array, H: number) {
+  const N = PW * PW * H;
+  if (sky.length < N) { sky = new Uint8Array(N); warm = new Uint8Array(N); cool = new Uint8Array(N); }
+  floodLight(blocks, H, sky, warm, cool);
+  return { sky, warm, cool };
+}
+/** Light of the chunk in the middle, cut out of the volume that was lit last. */
+export function centre(H: number, spare?: Pick<Lit, 'light' | 'cool'>): Pick<Lit, 'light' | 'cool'> {
+  const light = spare?.light ?? new Uint8Array(32 * 32 * H), blue = spare?.cool ?? new Uint8Array((light.length + 1) >> 1);
+  if (spare) blue.fill(0);
+  let any = 0;
+  for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
+    const s = ((z + PAD) * PW + x + PAD) * H, o = (z * 32 + x) * H;
+    for (let y = 0; y < H; y++) {
+      const i = o + y, c = cool[s + y]!;
+      light[i] = (sky[s + y]! << 4) | warm[s + y]!;
+      if (c) { blue[i >> 1]! |= c << ((i & 1) * 4); any = 1; }
+    }
+  }
+  return { light, cool: any ? blue : null };
+}
+/** Is it as bright around the one as around the other? */
+export const sameLight = (v: number, w: number) => { const a = v & 255, b = w & 255; return blocks(a) === blocks(b) && ABSORB[a] === ABSORB[b] && EMIT_COOL[a] === EMIT_COOL[b] && lightWarm(v) === lightWarm(w); };
+const blocks = (id: number) => OPAQUE[id] === 1 && !IS_LEAF[id];
+/** Only the light, for a server that draws nothing. Whoever is done with an answer before the next question may say where to put it, with room for the whole height. */
+export function lightChunk({ blocks, H }: { blocks: Uint16Array; H: number }, spare?: Pick<Lit, 'light' | 'cool'>): Lit { flood(blocks, H); return { ...centre(H, spare), H }; }
 
 /**
  * Flood fills sky light and the two block light channels (warm fire, cool crystal) through a padded volume.
@@ -32,7 +65,7 @@ export function floodLight(blocks: Uint16Array, H: number, sky: Uint8Array, warm
       }
       if (l === 15) full = y;
       sky[o + y] = l;
-      if (l === 0 && y < full - 1 && !hasLightBelow(blocks, o, y)) break;
+      if (l === 0 && y < full - 1) y = lampBelow(blocks, o, y) + 1; // in between it is dark
     }
     floor[c] = full;
   }
@@ -54,10 +87,11 @@ export function floodLight(blocks: Uint16Array, H: number, sky: Uint8Array, warm
   if (cq.length) { while (cq.length > queue.length - 8) grow(); queue.set(cq); spread(blocks, H, cool, cq.length); }
 }
 
-/** The column scan may stop early in solid ground, but emitters below still have to be found. */
-function hasLightBelow(blocks: Uint16Array, o: number, y: number) {
-  for (let k = y; k >= 0; k--) { const v = blocks[o + k]!, id = v & 255; if (EMIT_COOL[id] || lightWarm(v)) return true; }
-  return false;
+/** Where the next block that shines is in a column, below this place, or -1. */
+function lampBelow(blocks: Uint16Array, o: number, y: number) {
+  let k = y - 1;
+  while (k >= 0) { const v = blocks[o + k]!, id = v & 255; if (EMIT_COOL[id] || lightWarm(v)) break; k--; }
+  return k;
 }
 
 function grow() {

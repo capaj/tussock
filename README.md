@@ -309,7 +309,7 @@ Pistons move up to twelve blocks, resin blocks take their neighbours along. The 
 
 ## On a phone or tablet
 
-Start the server (see below) and open the address it shows in the browser of the phone. The game notices fingers by itself; a mouse or a finger can take over at any time.
+Open [a public server](https://tussock.capaj.workers.dev) in the browser of the phone, or start your own (see below) and open the address it shows. The game notices fingers by itself; a mouse or a finger can take over at any time.
 
 | Touch | Does |
 | --- | --- |
@@ -332,7 +332,22 @@ Android goes full screen with the first touch. iPhones only allow that from the 
 
 ## Playing together
 
-Up to 32 people in one world, over the local network:
+There are two ways: a public server on the internet, or one of your own in the local network.
+
+### Public servers
+
+[tussock.capaj.workers.dev](https://tussock.capaj.workers.dev) lists the open servers and creates new ones, with nothing to install on either side. A new server has a link; whoever opens it is asked for a name and is in.
+
+- **Creating one:** name, survival or creative, 4, 8 or 16 players, and whether they can hurt each other. The picture shows the real hills the world will start in, *Other hills* rolls new ones. A server is in the list for everybody, or can only be found with its link, and may have a password.
+- **Owner:** the browser that created it. It finds the server under *Your servers*, where it can be renamed, locked or deleted, and needs no password. *Copy the link for owners* makes another browser an owner as well; without such a link nobody can prove any more that the server is theirs.
+- **In the chat** an owner can say `/list`, `/kick name`, `/ban name`, `/pardon name` and `/free name`.
+- **Names** belong to the browser that came with them first, so nobody can take what somebody else has gathered. After a change of computer, `/free name` lets the next one have it.
+- **Sleep:** a server sleeps while nobody is on it, and wakes up with its world as soon as somebody comes. One that nobody has ever been to is gone after two days. After a month without a visit it leaves the list, but not its address.
+- **Limits:** all servers together are awake for 100 hours a day and 20 at a time, and everybody can create 8 a day, not counting those they delete again. That keeps the bill small; the numbers are in `wrangler.jsonc`.
+
+### In the local network
+
+Up to 32 people in one world:
 
 ```sh
 npm run server                                # builds the game and starts a server
@@ -352,10 +367,10 @@ The server prints its addresses. The others open one of them, such as `http://19
 - **Dropping out:** belongings and place are kept under the player's name and reach the server within a quarter of a second. If a computer dies, its player comes back under the same name, from any computer, to the same spot with the same things. If only the connection fails, the page waits and goes back in by itself.
 - **Restarting and updating:** the server may be stopped, updated or crash while people are playing. Their pages wait, and as soon as it runs again at the same address they load the version it has by then and go back in, everybody with their own place and things. Nothing hurts them before they touch a key, the mouse or the screen. Loading the page again leads back in too, only *Leave* ends it. A page older than the server, wherever it came from, fetches the right one first.
 - **Night** passes when at least half of the players are in bed. The world rests while nobody is there.
-- **Trust:** each player's computer moves its own player and looks after health and belongings, and a name is all it takes to be somebody. That suits friends in one house, not the open internet. Connections are not encrypted.
+- **Trust:** each player's computer moves its own player and looks after health and belongings, so somebody with a changed page can cheat. That goes for public servers too: play with strangers only where little is lost, and with friends behind a password or a link that is in no list. In the local network a name is all it takes to be somebody, and connections are not encrypted. On public servers they are.
 - **Firewall:** the server's computer has to let in TCP port 4270, and UDP port 4271 for the list of servers.
 
-With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`).
+With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions.
 
 ## Speed
 
@@ -395,6 +410,16 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 
 The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`).
 
+### The public servers
+
+They run on Cloudflare (`src/cloud`, `wrangler.jsonc`). Each one is a Durable Object: a single thread with 128 MB and a small database of its own, which runs the same world as a server in the local network. Land is therefore raised in small bits between two ticks, kept folded together (`src/world/fold.ts`), and at most 440 pieces of it are awake at a time. The clock there stands still while something is being done, and may fall behind by a second or two. So the ticks go by what the pages report, each of them exactly once in a twentieth of a second (`src/cloud/clockwork.ts`). Another object knows all servers, counts the hours and lets no more of them be awake than the limits allow. The page with the list (`src/site`) and the game lie next to each other on the same site.
+
+| Command | |
+|---|---|
+| `npm run cloud` | the whole site on this computer, for trying things out |
+| `npm run deploy` | puts it online; needs `npx wrangler login` once. Whoever is playing goes back in by themselves |
+| `npx wrangler secret put KEEPER` | a key that opens every server: with `/s/name#owner=key` whoever looks after the site can rename or delete any of them |
+
 ### Fur and ropes
 
 Coats are drawn as shells plus single guard hairs. The movement of long fur is simulated with a small *Neural Deformable Optimizer* after [NeDO](https://github.com/zhojyu/nedo): a neural network that learned to solve the physics step instead of an iterative solver. It is written in Rust (`native/`), compiled to WebAssembly (111 KB with its weights) and takes about a millisecond per step in a worker.
@@ -420,7 +445,8 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 |---|---|
 | `npm run bench -- --q high --size 3840x2160 --vsync` | frame rates in demanding places, needs a running server and Chrome |
 | `npm run shot -- out.png "play=creative&seed=7&time=0.4"` | a screenshot |
-| `node tools/crowd.ts localhost:4270 32 30` | sends simulated players to a server and measures it |
+| `node tools/crowd.ts localhost:4270 32 30` | sends simulated players to a server and measures it; a public one is `example.com/s/name` |
+| `node --expose-gc tools/solobench.ts 8 2400 200` | time and memory that a world with 8 players needs in a single thread, as on a public server |
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
 | `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
 

@@ -27,9 +27,10 @@ export function strata(y: number, fold: number): number {
   return B.REDROCK;
 }
 
-export function generateChunk(t: Terrain, cx: number, cz: number): GenResult {
+/** `spare`: where the blocks go, for whoever is done with those of the chunk before. */
+export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16Array): GenResult {
   const X0 = cx * CS, Z0 = cz * CS;
-  const blocks = new Uint16Array(CV), biomes = new Uint8Array(CS2), climate = new Uint8Array(CS2);
+  const blocks = spare?.fill(0) ?? new Uint16Array(CV), biomes = new Uint8Array(CS2), climate = new Uint8Array(CS2);
   const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M);
   const c = newColumn();
   let maxH = 0, maxCrag = 0;

@@ -13,7 +13,7 @@ import * as B from '../src/world/blocks.ts';
 import { cidx, generateChunk } from '../src/world/gen/generate.ts';
 import { Biome, SEA, Terrain } from '../src/world/gen/terrain.ts';
 import { Rng } from '../src/core/math.ts';
-import { chunkKey, type Chunk, type World } from '../src/world/world.ts';
+import { Chunk, chunkKey, type World } from '../src/world/world.ts';
 import { Laid } from './sandbox.ts';
 
 /** A piece of land by its place, for those who only want to know where it is. */
@@ -53,14 +53,14 @@ export class Land {
   chunk(cx: number, cz: number): Chunk {
     const k = chunkKey(cx, cz);
     let c = this.made.get(k);
-    if (!c) this.made.set(k, (c = { ...generateChunk(this.terrain, cx, cz), cx, cz, version: 0 } as unknown as Chunk));
+    if (!c) this.made.set(k, (c = new Chunk(cx, cz, generateChunk(this.terrain, cx, cz))));
     return c;
   }
-  get(x: number, y: number, z: number): number { return y < 0 || y > 255 ? 0 : this.chunk(x >> 5, z >> 5).blocks[cidx(x & 31, y, z & 31)]!; }
+  get(x: number, y: number, z: number): number { return y < 0 || y > 255 ? 0 : this.chunk(x >> 5, z >> 5).at(cidx(x & 31, y, z & 31)); }
   biomeAt(x: number, z: number): number { return this.chunk(x >> 5, z >> 5).biomes[((z & 31) << 5) | (x & 31)]!; }
   topSolid(x: number, z: number, trees = true): number {
     const c = this.chunk(x >> 5, z >> 5), o = cidx(x & 31, 0, z & 31);
-    for (let y = c.maxY; y > 0; y--) { const id = c.blocks[o + y]! & 255; if (B.SOLID[id] && (trees || (!B.IS_LEAF[id] && !B.TREE_TRUNKS.has(id)))) return y; }
+    for (let y = c.maxY; y > 0; y--) { const id = c.at(o + y) & 255; if (B.SOLID[id] && (trees || (!B.IS_LEAF[id] && !B.TREE_TRUNKS.has(id)))) return y; }
     return 0;
   }
 }

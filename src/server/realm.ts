@@ -83,10 +83,13 @@ class HouseRides extends Rides {
 
 /** The world as the server keeps it: everything that is shared happens here, for up to 32 people. */
 export class Realm extends Stage {
-  readonly name: string;
+  name: string;
   readonly mode: Mode;
   readonly duel: boolean;
-  readonly most: number;
+  most: number;
+  /** Where memory is short: how many pieces of land may be awake, and whether there is no room left for further changes to the world. */
+  land = Infinity;
+  full = false;
   readonly spawn: [number, number, number, number];
   /** Everybody connected, and among them those whose world is on screen. */
   readonly guests = new Map<number, Guest>();
@@ -106,6 +109,8 @@ export class Realm extends Stage {
   /** What everybody looks like who was ever here, and when they chose that, by the clock of their own computer. */
   private readonly looks = new Map<string, { look: Look; since: number }>();
   private asleep = '';
+  /** For how many ticks there was nobody whose world was on screen yet. */
+  private dozed = 0;
   private readonly pen = new Pen();
   private readonly out = new Pen();
   /** Traffic so far, for the curious. */
@@ -366,7 +371,8 @@ export class Realm extends Stage {
     if (!spot(x, y, z)) return true;
     const loaded = this.world.loaded(x, z);
     if (!loaded && !anyway) return false;
-    const near = g.near(x, y, z, 12), v = this.get(x, y, z);
+    const full = own && this.full, near = !full && g.near(x, y, z, 12), v = this.get(x, y, z);
+    if (full) g.hear('This world has no room for further changes');
     if (m[0] === 'break' || m[0] === 'set') {
       if (!whole(m[1], 0, 1e12)) return true;
       g.ack = Math.max(g.ack, m[1]);
@@ -453,7 +459,7 @@ export class Realm extends Stage {
   step(): boolean {
     this.world.pool.pump(8);
     for (const g of this.guests.values()) g.next();
-    if (!this.people.length) { if (this.guests.size) this.flush(); return false; }
+    if (!this.people.length) { if (this.guests.size) { if (this.dozed++ % 5 === 0) this.wake(); this.flush(); } return false; }
     this.tick++;
     this.clock++;
     if (this.clock >= DAY) { this.clock -= DAY; this.days++; }
@@ -474,17 +480,25 @@ export class Realm extends Stage {
     this.report();
     return true;
   }
-  /** Loads the surroundings of everybody and puts away what nobody is near to any more. */
+  /** How far around everybody the land is kept awake: less far where memory is short and people are scattered. */
+  private reach(): number {
+    if (this.land === Infinity) return REACH;
+    const around = (r: number) => { const all = new Set<number>(); for (const { body: b } of this.guests.values()) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) all.add(chunkKey((Math.floor(b.x) >> 5) + i, (Math.floor(b.z) >> 5) + j)); return all.size; };
+    let r = REACH;
+    while (r > 1 && around(r + 1) > this.land) r--; // the light at the rim depends on the land behind it
+    return r;
+  }
+  /** Loads the surroundings of everybody, also of those who are still on the way in, and puts away what nobody is near to any more. */
   private wake() {
-    const w = this.world, now = this.tick / 20, seen = new Set<number>();
-    w.crowd = this.people.map((p) => p.body);
-    for (const p of this.people) {
+    const w = this.world, now = this.tick / 20, seen = new Set<number>(), R = this.reach(), all = [...this.guests.values()];
+    w.crowd = all.map((p) => p.body);
+    for (const p of all) {
       const cx = Math.floor(p.body.x) >> 5, cz = Math.floor(p.body.z) >> 5;
-      for (let j = -REACH; j <= REACH; j++) for (let i = -REACH; i <= REACH; i++) { const k = chunkKey(cx + i, cz + j); if (!seen.has(k)) { seen.add(k); w.ensureMesh(cx + i, cz + j, now); } }
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const k = chunkKey(cx + i, cz + j); if (!seen.has(k)) { seen.add(k); w.ensureMesh(cx + i, cz + j, now); } }
     }
     // a dragon has its summit beneath it, no matter from how far away somebody watches it
     for (const [x, z] of this.mobs.giants.homes()) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) w.ensureMesh((Math.floor(x) >> 5) + i, (Math.floor(z) >> 5) + j, now);
-    if (this.tick % 100 === 1) w.evict(now, 160, (c) => this.mobs.leave(c));
+    if (this.tick % 100 === 1) w.evict(now, (R + 2) * 32, (c) => this.mobs.leave(c));
   }
   private night() {
     let asleep = 0, ready = 0, alive = 0;

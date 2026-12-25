@@ -1,0 +1,37 @@
+// The public servers on Cloudflare: "npm run deploy" puts them online, "npm run cloud" tries them out on this computer.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tussock",
+  "account_id": "fbd16d9252980833034caa69e11aa064",
+  "main": "src/cloud/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    // built by tools/site.mjs: the page with all servers, and the game below it in play/
+    "directory": ".cache/site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/s/*", "/play/lan"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "HOUSES", "class_name": "HouseObject" },
+      { "name": "REGISTER", "class_name": "RegisterObject" }
+    ],
+    // pages and servers have to be of the same version, so nobody goes on with the old one
+    "code_update_strategy": { "mode": "immediate" }
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HouseObject", "RegisterObject"] }],
+  "ratelimits": [
+    { "name": "KNOCKS", "namespace_id": "4270", "simple": { "limit": 30, "period": 60 } },
+    { "name": "WISHES", "namespace_id": "4271", "simple": { "limit": 12, "period": 60 } }
+  ],
+  // What all of it may cost. An hour of one server is about half a cent, once the 868 hours a month are used up that come with the plan.
+  "vars": {
+    "HOURS_A_DAY": "100", // all servers together
+    "AWAKE": "20", // servers that are played on at the same time
+    "A_DAY": "8", // servers somebody may create on one day
+    "TOTAL": "3000"
+  },
+  "observability": { "enabled": true }
+}

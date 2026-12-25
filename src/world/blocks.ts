@@ -884,6 +884,9 @@ for (const b of BLOCKS) {
   IS_LEAF[b.id] = b.leaves ? 1 : 0;
   for (let f = 0; f < 6; f++) FACE_TEX[b.id * 6 + f] = b.tex[f]!;
 }
+/** Whatever grows, spreads, withers or melts by itself when its moment comes, see Sim.live. */
+export const LIVES = new Uint8Array(256);
+for (const id of [TURF, SNOWTURF, WHEAT, BERRYBUSH, TILLED, SAPLING, REED, ICE]) LIVES[id] = 1;
 export const lightWarm = (v: number) => { const g = GLOWS[v & 255]; return g ? g[v >> 8]! : EMIT_WARM[v & 255]!; };
 
 /** Palette index (see render/palette) for whole-cube blocks that recolour a shared material. */

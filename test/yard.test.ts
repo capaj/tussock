@@ -223,7 +223,7 @@ describe('wild nests', () => {
   const visit = () => { const w = new Workshop(10, B.STONE, land); w.person(N[0] + 0.5, 74, N[2] + 5.5); w.flock.meadow.near = () => []; return w; };
   it('are full of bees when somebody comes by for the first time', { timeout: 30_000 }, () => {
     const w = visit();
-    expect(chunk.blocks[cidx(N[0] & 31, N[1], N[2] & 31)]! & 255).toBe(B.BEE_NEST);
+    expect(chunk.at(cidx(N[0] & 31, N[1], N[2] & 31)) & 255).toBe(B.BEE_NEST);
     w.sim.hives.arrive(chunk);
     w.run(5);
     const l = w.sim.hives.all.get(k)!;

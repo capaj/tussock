@@ -1,15 +1,16 @@
-/** Sends a crowd of simulated players to a server and measures it: node tools/crowd.ts [host:port] [people] [seconds] [metres they spread over] */
+/** Sends a crowd of simulated players to a server and measures it: node tools/crowd.ts [host:port or example.com/s/name] [people] [seconds] [metres they spread over] [password] */
 import { WebSocket } from 'ws';
+import { lineTo } from '../src/net/join.ts';
 import { Eye, DIALECT, Pen, SNAPSHOT, STATE, getSnapshot, putPerson, type FromServer, type Welcome } from '../src/net/wire.ts';
 
-const [host = 'localhost:4270', count = '32', seconds = '30', spread = '440'] = process.argv.slice(2);
+const [host = 'localhost:4270', count = '32', seconds = '30', spread = '440', password = ''] = process.argv.slice(2);
 let bytes = 0, reports = 0, late = 0, worst = 0, bad = 0;
 const bots = Array.from({ length: Number(count) }, (_, i) => {
-  const ws = new WebSocket(`ws://${host}/play`), pen = new Pen();
+  const ws = new WebSocket(lineTo(host)), pen = new Pen();
   let w: Welcome | null = null, x = 0, y = 90, z = 0, walked = 0, last = 0, timer: NodeJS.Timeout | undefined, seq = 0;
   const a = i * 2.399, far = ((1 + (i % 8)) / 8) * Number(spread);
   ws.binaryType = 'nodebuffer';
-  ws.on('open', () => ws.send(JSON.stringify(['hello', { dialect: DIALECT, name: `Bot ${i + 1}`, password: '' }])));
+  ws.on('open', () => ws.send(JSON.stringify(['hello', { dialect: DIALECT, name: `Bot ${i + 1}`, password }])));
   ws.on('message', (d: Buffer, binary) => {
     bytes += d.length;
     if (binary) {
@@ -26,6 +27,7 @@ const bots = Array.from({ length: Number(count) }, (_, i) => {
     }
     const m = JSON.parse(d.toString()) as FromServer;
     if (m[0] === 'no') throw new Error(m[1]);
+    if (m[0] === 'ping') { ws.send(JSON.stringify(['pong', m[1]])); return; }
     if (m[0] !== 'welcome') return;
     w = m[1];
     const [sx, sy, sz] = w.spawn;

@@ -11,7 +11,8 @@ import { loadSettings, lookOf, storeSettings, wear } from './game/settings.ts';
 import { vista } from './game/spawn.ts';
 import { Engine, PRESETS } from './render/engine.ts';
 import { G } from './render/globals.ts';
-import { book, built, move, start, tear, ticket, type Ticket } from './net/join.ts';
+import { NEWS, book, built, move, start, tear, ticket, type Ticket } from './net/join.ts';
+import { keyTo } from './net/keys.ts';
 import { Link, type Refusal } from './net/link.ts';
 import { iconSheet, photograph } from './render/icons.ts';
 import { Studio } from './render/studio.ts';
@@ -40,7 +41,7 @@ async function boot() {
   // which world: one on a server, else one just chosen, else the last one played as a backdrop for the title
   const pass = auto ? null : ticket(q), returning = pass?.back ?? false;
   let link: Link | null = null, news = '', over = false;
-  const leave = () => { over = true; tear(); link?.close(); location.replace(location.pathname); };
+  const leave = () => { over = true; tear(); link?.close(); location.replace(pass?.home ?? location.pathname); };
   if (pass) {
     strand = (why, shown = false) => {
       if (over) return;
@@ -55,7 +56,7 @@ async function boot() {
     if (pass.tries > TRIES) { tear(); news = 'The world did not come up on screen several times in a row. A lower picture quality in the settings may help'; }
     else try {
       book(pass);
-      link = await Link.open(pass.host, pass.name, pass.password, { look: lookOf(settings), since: settings.since }, (t) => loading.set(0.04, t));
+      link = await Link.open(pass.host, pass.name, pass.password, { look: lookOf(settings), since: settings.since }, (t) => loading.set(0.04, t), keyTo(pass.host));
       link.onLost = (why) => { pass.tries = 0; strand!(why, link!.shown); }; // no fault of this page
       pass.back = true;
       book(pass);
@@ -64,6 +65,7 @@ async function boot() {
       if (kind === 'version' && pass.tries < TRIES) { over = true; move(pass); return; }
       if (kind === 'away' && returning) { strand(message); return; }
       tear();
+      if (pass.home) { sessionStorage.setItem(NEWS, message); location.replace(pass.host.slice(pass.host.indexOf('/'))); return; } // the page they came from can ask for what was missing
       news = message;
     }
     if (!link) strand = null;

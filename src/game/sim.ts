@@ -255,8 +255,8 @@ export class Sim {
     for (const c of near) {
       const n = Math.ceil((c.maxY + 1) / 16) * 12;
       for (let k = 0; k < n; k++) {
-        const h = (r.next() * 4294967296) >>> 0, x = h & 31, z = (h >>> 5) & 31, y = ((h >>> 10) & 0xffff) % (c.maxY + 1), v = c.blocks[(((z << 5) | x) << 8) | y]!;
-        if (v) this.live((c.cx << 5) + x, y, (c.cz << 5) + z, v, r);
+        const h = (r.next() * 4294967296) >>> 0, x = h & 31, z = (h >>> 5) & 31, y = ((h >>> 10) & 0xffff) % (c.maxY + 1), v = c.lives(y >> 4) ? c.at((((z << 5) | x) << 8) | y) : 0;
+        if (B.LIVES[v & 255]) this.live((c.cx << 5) + x, y, (c.cz << 5) + z, v, r);
       }
     }
   }

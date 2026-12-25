@@ -5,10 +5,11 @@ import { ASIDE, COVERS, coverOf } from '../src/world/covers.ts';
 import { ID, ORDER, PIECE, fresh, pieceOf } from '../src/world/furniture.ts';
 import { CS, cidx, generateChunk, type GenResult } from '../src/world/gen/generate.ts';
 import { BIOME_NAMES, Terrain, WORLD_H, newColumn } from '../src/world/gen/terrain.ts';
-import { PAD, PW, floodLight } from '../src/world/light.ts';
-import { lightChunk, meshChunk } from '../src/world/mesher.ts';
+import { PAD, PW, floodLight, lightChunk } from '../src/world/light.ts';
+import { meshChunk } from '../src/world/mesher.ts';
 import { Shades } from '../src/world/shade.ts';
 import { packVolume } from '../src/world/volume.ts';
+import { Chunk } from '../src/world/world.ts';
 
 const terrain = new Terrain(7), made = new Map<string, GenResult>();
 const chunk = (x: number, z: number) => { const k = `${x},${z}`; let g = made.get(k); if (!g) made.set(k, (g = generateChunk(terrain, x, z))); return g; };
@@ -191,7 +192,7 @@ describe('meshes', () => {
     expect(build(put).solid.quads).toBeGreaterThan(build(ground).solid.quads + 50);
   });
   it('match along the border of two chunks', () => {
-    const mesh = (cx: number, cz: number) => { const n: GenResult[] = []; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n.push(chunk(cx + i, cz + j)); return meshChunk({ ...packVolume(n), cx, cz, climate: n[4]!.climate, seed: 7 }); };
+    const mesh = (cx: number, cz: number) => { const n: GenResult[] = []; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n.push(chunk(cx + i, cz + j)); return meshChunk({ ...packVolume(n.map((g) => new Chunk(0, 0, g))), cx, cz, climate: n[4]!.climate, seed: 7 }); };
     const m = mesh(9, -2);
     expect(m.solid.quads).toBeGreaterThan(1000);
     expect(m.H).toBeLessThanOrEqual(WORLD_H);

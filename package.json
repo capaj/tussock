@@ -11,6 +11,8 @@
     "preview": "vite preview",
     "server": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/start.ts",
     "binary": "vite build --logLevel warn && node tools/binary.mjs",
+    "cloud": "node --disable-warning=ExperimentalWarning tools/site.mjs && wrangler dev",
+    "deploy": "bun check && node --disable-warning=ExperimentalWarning tools/site.mjs && wrangler deploy",
     "typecheck": "bun check",
     "test": "vitest run",
     "wasm": "cd native && cargo build --release --target wasm32-unknown-unknown --target-dir ../.cache/native && cp ../.cache/native/wasm32-unknown-unknown/release/nedo_fur.wasm ../src/render/coat.wasm",
@@ -30,6 +32,7 @@
     "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

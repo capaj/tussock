@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { DIALECT, type FromServer, type Lan } from '../net/wire.ts';
+import type { FromServer, Lan } from '../net/wire.ts';
+import { cut, greeting } from './greeting.ts';
 import type { Guest, Line } from './guest.ts';
 import type { Realm } from './realm.ts';
 
@@ -28,8 +29,6 @@ export function homely(origin: string | undefined, host: string | undefined): bo
   const n = o.hostname;
   return o.host === host || n === 'localhost' || !n.includes('.') && !n.startsWith('[') || /\.(local|lan|home|internal|localhost)$/.test(n) || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)[\d.]+$/.test(n) || /^\[(::1|f[cd]|fe80)/.test(n);
 }
-
-const NAME = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{0,19}$/u;
 
 /** Hands out the game itself and the list of servers, and opens the line for those who want to play. */
 export class Door {
@@ -115,17 +114,12 @@ export class Door {
       const b = Array.isArray(data) ? Buffer.concat(data) : data instanceof ArrayBuffer ? new Uint8Array(data) : data;
       try {
         if (guest) { this.realm.hear(guest, binary ? b : b.toString()); return; }
-        if (binary) return;
-        const m = JSON.parse(b.toString()) as unknown, o = Array.isArray(m) && m[0] === 'hello' ? (m[1] as Record<string, unknown> | null) : null;
+        const o = binary ? null : greeting(b.toString(), this.built);
         if (!o) return;
         clearTimeout(late);
-        const name = typeof o.name === 'string' ? o.name.trim().replace(/\s+/g, ' ') : '';
-        // pages act on the last word by themselves; older ones only show the text
-        if (o.dialect !== DIALECT) { no('This server runs another version of the game. Open its own address in the browser instead', 'version'); return; }
-        if (typeof o.built === 'number' && o.built > 0 && o.built < this.built) { no('This server runs a newer version of the game. Load its page again', 'version'); return; }
-        if (!NAME.test(name)) { no('Please choose a name of up to 20 letters'); return; }
-        if (typeof o.me === 'string') line.me = o.me.slice(0, 64);
-        const come = async () => { const g = await this.realm.admit(name, line, { look: o.look, since: o.since }); if (typeof g === 'string') { if (!gone) no(g); return; } guest = g; if (gone) this.realm.leave(g); };
+        if ('no' in o) { no(o.no, o.what); return; }
+        line.me = o.me;
+        const come = async () => { const g = await this.realm.admit(o.name, line, o.like); if (typeof g === 'string') { if (!gone) no(g); return; } guest = g; if (gone) this.realm.leave(g); };
         if (asked) return;
         asked = true;
         if (this.password && o.password !== this.password) { this.wrong++; setTimeout(() => { this.wrong--; if (!gone) no(o.password ? 'That is not the password' : 'This server asks for a password'); }, Math.min(20, this.wrong) * 500); return; }
@@ -138,5 +132,3 @@ export class Door {
   close() { clearInterval(this.pulse); clearInterval(this.clock); for (const ws of this.wss.clients) ws.close(1001, 'The server has stopped'); this.http.close(); this.http.closeIdleConnections(); }
 }
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return ''; } };
-/** A closing remark may have 123 bytes. */
-const cut = (s: string) => { let t = s; while (Buffer.byteLength(t) > 120) t = t.slice(0, -1); return t; };

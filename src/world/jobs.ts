@@ -1,7 +1,8 @@
 import { generateChunk } from './gen/generate.ts';
 import { Terrain } from './gen/terrain.ts';
+import { lightChunk } from './light.ts';
 import { meshLod } from './lod.ts';
-import { lightChunk, meshChunk, type DetailSet, type QuadMesh } from './mesher.ts';
+import { meshChunk, type DetailSet, type QuadMesh } from './mesher.ts';
 
 export type Job =
   | { type: 'gen'; id: number; seed: number; cx: number; cz: number }

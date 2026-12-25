@@ -23,10 +23,11 @@ export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['19', ...KE
 // ------------------------------------------------------------------ messages
 
 /** What a server tells about itself in the local network. */
-export interface Call { id: string; name: string; port: number; players: number; max: number; mode: Mode; locked: boolean; dialect: string }
+export interface Call { id: string; name: string; port: number; players: number; max: number; mode: Mode; locked: boolean; /** '' = the same as that of whoever handed out the page. */ dialect: string }
+/** A public server has no port, and its host goes on to where it is: example.com/s/name. */
 export interface Found extends Call { host: string }
 /** Answer to GET lan. */
-export interface Lan { servers: Found[] }
+export interface Lan { servers: Found[]; /** These are public servers, and there is a page with all of them. */ home?: string }
 
 /** One change to a container: slot, item, wear, how many more or fewer, and what is written on it. */
 export type Shift = [slot: number, key: string, wear: number, n: number, lore?: string];
@@ -37,7 +38,7 @@ type Triple = [number, number, number];
 type Item = [key: string, n: number, wear: number, lore?: string];
 
 export type FromClient =
-  | ['hello', { dialect: string; name: string; password: string; /** Tells this browser from others, so that it can take its own place again at once. */ me: string; /** How new the page is, 0 = straight from the sources. */ built?: number; /** What they look like, see look.ts, and when they chose that, 0 = never. */ look: number[]; since: number }]
+  | ['hello', { dialect: string; name: string; password: string; /** Tells this browser from others, so that it can take its own place again at once. */ me: string; /** How new the page is, 0 = straight from the sources. */ built?: number; /** What they look like, see look.ts, and when they chose that, 0 = never. */ look: number[]; since: number; /** Whoever has it owns this public server. */ key?: string }]
   | ['here'] // the world is on screen
   | ['look', look: number[], since: number]
   | ['break', seq: number, x: number, y: number, z: number, id: number, how: number]
@@ -72,6 +73,7 @@ export type FromClient =
   | ['fx' | 'audio', name: string, ...unknown[]]
   | ['say', string]
   | ['died', cause: string]
+  | ['pong', n: number]
   | ['keep', PlayerSave];
 
 export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][] }
@@ -100,7 +102,8 @@ export type FromServer =
   | ['leave', id: number]
   | ['say', name: string | null, text: string]
   | ['sleep', asleep: number, needed: number]
-  | ['morning', days: number];
+  | ['morning', days: number]
+  | ['ping', /** Public servers cannot ask the browser itself for a sign of life, so they ask the page. It says this back. */ n: number];
 
 /** Effects and sounds that travel, with the place of x among their arguments. */
 export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0, sweep: 0 };

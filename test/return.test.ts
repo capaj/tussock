@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stranger } from '../src/entity/look.ts';
-import { book, move, over, start, tear, ticket, type Ticket } from '../src/net/join.ts';
+import { abroad, address, book, doorOf, lineTo, move, over, start, tear, ticket, type Ticket } from '../src/net/join.ts';
+import { forget, keep, keyTo, mine } from '../src/net/keys.ts';
 import { Link, Refusal } from '../src/net/link.ts';
 import { DIALECT, type FromServer } from '../src/net/wire.ts';
 import { hire } from '../src/server/hire.ts';
@@ -17,7 +18,7 @@ const store = () => { const m = new Map<string, string>(); return { getItem: (k:
 /** A page at an address; `went` collects where it is sent, `shows` what is left in the address bar. */
 function page(address: string) {
   const u = new URL(address), went: string[] = [], bar = { shows: u.pathname + u.search + u.hash };
-  vi.stubGlobal('location', { host: u.host, hash: u.hash, search: u.search, pathname: u.pathname, href: address, replace: (to: string) => { went.push(to); } });
+  vi.stubGlobal('location', { protocol: u.protocol, host: u.host, hash: u.hash, search: u.search, pathname: u.pathname, href: address, replace: (to: string) => { went.push(to); } });
   vi.stubGlobal('history', { replaceState: (_: unknown, __: string, to: string) => { bar.shows = to; } });
   return { went, bar, q: u.searchParams };
 }
@@ -69,6 +70,46 @@ describe('the way back into a game', () => {
     const plain = page('http://box/'); // port 80 does not show in addresses
     move({ ...fern, host: 'box:80' });
     expect(plain.went).toEqual(['/']);
+  });
+});
+
+describe('the way to a public server', () => {
+  const at = 'example.com/s/moor-abc123', moss: Ticket = { host: at, name: 'Moss', password: 'über #1' };
+  beforeEach(() => { vi.stubGlobal('sessionStorage', store()); vi.stubGlobal('localStorage', store()); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('is the link somebody was sent, whatever else hangs on it', () => {
+    for (const text of [at, `https://${at}`, ` https://${at}/ `, `https://${at}#owner=0123456789`, `https://${at}?from=mail`]) expect(address(text, 4270), text).toBe(at);
+    expect(['box', 'http://192.168.1.20:5000/?join=x', 'two words', ''].map((t) => address(t, 4270))).toEqual(['box:4270', '192.168.1.20:5000', null, null]);
+  });
+  it('is a safe line, except on the computer of whoever tries it out', () => {
+    expect([lineTo(at), doorOf(at)]).toEqual([`wss://${at}/play`, `https://${at}/lan`]);
+    expect([lineTo('127.0.0.1:8799/s/moor'), doorOf('127.0.0.1:8799/s/moor')]).toEqual(['ws://127.0.0.1:8799/s/moor/play', 'http://127.0.0.1:8799/s/moor/lan']);
+    expect([lineTo('box:4270'), lineTo('http://box:4270/?x=1'), doorOf('box:4270')]).toEqual(['ws://box:4270/play', 'ws://box:4270/play', 'http://box:4270/lan']);
+  });
+  it('leads over the page of its own site, and back to all the others', () => {
+    const lan = page('http://192.168.1.20:4270/'), to = over(moss);
+    expect([abroad(at), abroad('box:4270')]).toEqual([true, false]);
+    move(moss);
+    expect(lan.went).toEqual([to]);
+    expect(to.split('#')[0]).toBe('https://example.com/play/?join=example.com%2Fs%2Fmoor-abc123&name=Moss');
+    const there = page(to);
+    expect(ticket(there.q)).toMatchObject({ ...moss, home: '/' });
+    // it goes in there itself, but nowhere else: browsers allow such a page no other line
+    expect([abroad(at), abroad('elsewhere.com/s/moor-abc123'), abroad('box:4270')]).toEqual([false, true, true]);
+    move(moss);
+    expect(there.went).toEqual(['/play/']);
+    expect(ticket(page('https://example.com/play/?join=elsewhere.com/s/moor&name=Moss#over&key=secret').q)).toMatchObject({ host: 'example.com' });
+  });
+  it('shows the key of an owner to nobody but the site it is for', () => {
+    page('https://example.com/play/');
+    keep({ id: 'fell', name: 'Fell', key: 'k0' }); keep({ id: 'moor-abc123', name: 'Moor', key: 'k1' }); keep({ id: 'moor-abc123', name: 'Moorland', key: 'k1' });
+    expect(mine().map((m) => m.name)).toEqual(['Moorland', 'Fell']);
+    expect([at, 'example.com/s/unknown', 'elsewhere.com/s/moor-abc123', 'example.com', 'box:4270'].map(keyTo)).toEqual(['k1', '', '', '', '']);
+    forget('moor-abc123');
+    expect(keyTo(at)).toBe('');
+    localStorage.setItem('tussock.servers', '{half');
+    expect(mine()).toEqual([]);
   });
 });
 

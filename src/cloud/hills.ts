@@ -1,0 +1,95 @@
+import { smoothstep } from '../core/math.ts';
+import { vista } from '../game/spawn.ts';
+import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
+import { Biome, SEA, Terrain, newColumn } from '../world/gen/terrain.ts';
+import { TREE_CELL, TreeKind, growTree, newSite, treeShape, treeSite, type TreeSite } from '../world/gen/trees.ts';
+import { FINE, HIGH, LEVEL, Thing, WIDE, cell, depthOf, written, type ThingId } from './view.ts';
+
+export type Spot = [x: number, y: number, z: number, yaw: number];
+
+/** Where everybody starts who comes into the world of this seed, and what they see from there. */
+export function start(seed: number): { spawn: Spot; view: string } {
+  const t = new Terrain(seed), v = vista(t), spawn: Spot = [v.x + 0.5, v.y, v.z + 0.5, v.yaw];
+  return { spawn, view: written(painted(t, spawn)) };
+}
+
+/** From the feet to the horizon. Single trees stand as far as the second, and with each of their leaves up to the first. */
+const NEAR = 9, FAR = 1700, LEAVES = 130, TREES = 420;
+const CROWN: ThingId[] = [], STEM: ThingId[] = [];
+for (const [k, crown, stem] of [[TreeKind.Oak, Thing.Oak, Thing.Trunk], [TreeKind.Birch, Thing.Birch, Thing.Bark], [TreeKind.Pine, Thing.Pine, Thing.Trunk], [TreeKind.Blossom, Thing.Blossom, Thing.Trunk], [TreeKind.Maple, Thing.Maple, Thing.Trunk], [TreeKind.Bush, Thing.Oak, Thing.Trunk]] as const) { CROWN[k] = crown; STEM[k] = stem; }
+
+/** Paints the real hills, trees and old houses from the back to the front, by the same rules as the distant land in the game. */
+function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
+  const out = new Uint8Array(WIDE * HIGH), c = newColumn(), eye = py + 1.62, sin = Math.sin(yaw), cos = Math.cos(yaw);
+  /** Fills from one place to another, given in blocks of the picture. What is not even half in there stays out. */
+  const fill = (x0: number, x1: number, y0: number, y1: number, v: number) => {
+    const a = Math.max(0, Math.round(x0)), b = Math.min(WIDE, Math.round(x1)), e = Math.min(HIGH, Math.round(y1));
+    for (let y = Math.max(0, Math.round(y0)); y < e; y++) out.fill(v, y * WIDE + a, Math.max(y * WIDE + a, y * WIDE + b));
+  };
+  /** Where something is: how far to the right in the picture, and how far away. */
+  const seen = (x: number, z: number) => { const dx = x - px, dz = z - pz, front = -dx * sin - dz * cos, right = dx * cos - dz * sin; return { at: WIDE / 2 + Math.atan2(right, front) * FINE, away: Math.hypot(dx, dz) }; };
+  const row = (y: number, away: number) => LEVEL + ((y - eye) / away) * FINE;
+
+  // everything that stands on the ground, the farthest last
+  const things: { away: number; paint: () => void }[] = [], half = WIDE / 2 / FINE + 0.12;
+  const i0 = Math.floor((px - TREES) / TREE_CELL), i1 = Math.floor((px + TREES) / TREE_CELL), j0 = Math.floor((pz - TREES) / TREE_CELL), j1 = Math.floor((pz + TREES) / TREE_CELL);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const dx = (i + 0.5) * TREE_CELL - px, dz = (j + 0.5) * TREE_CELL - pz, front = -dx * sin - dz * cos, away = Math.hypot(dx, dz);
+    if (away > TREES || away < 5 || Math.acos(front / away) > half) continue;
+    const s = treeSite(t, i, j, newSite());
+    if (s.ok) { const at = seen(s.x + 0.5, s.z + 0.5); things.push({ away: at.away, paint: () => tree(s, at.away) }); }
+  }
+  for (let j = -2; j <= 1; j++) for (let i = -2; i <= 1; i++) { const s = homesteadAt(t, Math.floor(px / 224 + 0.5) + i, Math.floor(pz / 224 + 0.5) + j); if (s) { const { away } = seen(s.x + s.w / 2, s.z + s.d / 2); if (away < TREES) things.push({ away, paint: () => house(s) }); } }
+  things.sort((a, b) => a.away - b.away);
+
+  function tree(s: TreeSite, away: number) {
+    const shape = treeShape(s.kind, s.seed, s.big), size = FINE / away, d = depthOf(away), leaf = cell(CROWN[s.kind]!, d), stem = cell(STEM[s.kind]!, d);
+    if (away > LEAVES) {
+      const { at } = seen(s.x + 0.5, s.z + 0.5);
+      for (const b of shape.blobs) for (let k = -1; k < 1; k += 0.34) { const w = Math.sqrt(1 - (k + 0.17) ** 2) * b.rx * size; fill(at - w, at + w + 0.2, row(s.y + b.y + k * b.ry, away), row(s.y + b.y + (k + 0.34) * b.ry, away) + 0.2, leaf); }
+      return;
+    }
+    const all: [x: number, y: number, z: number, v: number][] = [];
+    growTree(shape, s.seed, () => 0, (x, y, z) => all.push([x, y, z, y <= shape.trunk && x === Math.round(shape.leanX * (y / (shape.trunk || 1)) ** 2) && z === Math.round(shape.leanZ * (y / (shape.trunk || 1)) ** 2) && s.kind !== TreeKind.Bush ? stem : leaf]));
+    const placed = all.map(([x, y, z, v]) => ({ ...seen(s.x + x + 0.5, s.z + z + 0.5), y: s.y + y, v })).sort((a, b) => b.away - a.away);
+    for (const b of placed) { const w = FINE / b.away / 2, lo = row(b.y, b.away); fill(b.at - w, b.at + w, lo, lo + w * 2, b.v); }
+  }
+  function house(s: Homestead) {
+    const corners = [[0, 0], [s.w, 0], [0, s.d], [s.w, s.d]].map(([x, z]) => seen(s.x + x!, s.z + z!)), away = Math.min(...corners.map((k) => k.away)), l = Math.min(...corners.map((k) => k.at)), r = Math.max(...corners.map((k) => k.at)), size = FINE / away, d = depthOf(away);
+    if (r - l > WIDE) return;
+    const eaves = row(s.y + s.tall, away);
+    fill(l, r, row(s.y - 1, away), eaves, cell(Thing.Wall, d));
+    for (let k = 0; k < 4; k++) fill(l + (k - 0.6) * size, r - (k - 0.6) * size, eaves + k * size, eaves + (k + 1) * size, cell(Thing.Roof, d));
+    for (const f of [0.28, 0.72]) { const x = l + (r - l) * f; fill(x - size / 2, x + size / 2, row(s.y + 1.4, away), row(s.y + 2.6, away), cell(Thing.Pane, d)); }
+  }
+
+  const rings: number[] = [];
+  for (let d = NEAR; d < FAR; d *= d < 60 ? 1.035 : 1.05) rings.push(d);
+  const heights = rings.map(() => new Float32Array(WIDE)), lands = rings.map(() => new Uint8Array(WIDE));
+  rings.forEach((d, i) => {
+    for (let k = 0; k < WIDE; k++) {
+      const a = yaw - (k + 0.5 - WIDE / 2) / FINE, x = Math.floor(px - Math.sin(a) * d) + 0.5, z = Math.floor(pz - Math.cos(a) * d) + 0.5;
+      t.sample(x, z, c);
+      const h = Math.ceil(c.h), before = i ? heights[i - 1]![k]! : h, steep = i ? Math.abs(h - before) / Math.max(1, d - rings[i - 1]!) : 0, snow = t.snowline(x, z, c.temp);
+      let v: ThingId = h < SEA ? Thing.Water : c.biome === Biome.Canyon ? (steep > 0.8 || t.detail.n2(x / 17 + 31, z / 17) < 0.12 ? Thing.Clay : Thing.Grass) : c.biome === Biome.Dunes || c.biome === Biome.Beach || c.biome === Biome.Ocean ? Thing.Sand
+        : h > snow ? (steep > 2.2 ? Thing.Rock : Thing.Snow) : steep > 1.4 ? Thing.Rock : h > snow - 30 ? (t.detail.n2(x / 17 + 31, z / 17) > 0.1 ? Thing.Grass : Thing.Rock)
+        : c.biome === Biome.Snowfield ? Thing.Snow : c.biome === Biome.Taiga ? Thing.Needles : c.biome === Biome.Marsh ? Thing.Marsh : c.biome === Biome.Broadleaf || c.biome === Biome.Birchwood ? Thing.Wood : Thing.Grass;
+      let y = Math.max(h, SEA);
+      if (d > TREES && c.forest > 0.3 && h > SEA && h < snow && ((k * 7 + i * 13) % 10) / 10 < c.forest) {
+        y += 6 + ((k * 5 + i * 3) & 3);
+        v = c.biome === Biome.Taiga || c.biome === Biome.Snowfield ? Thing.Pine : c.biome === Biome.Blossom ? Thing.Blossom : c.biome === Biome.Maple ? Thing.Maple : Thing.Oak;
+      }
+      heights[i]![k] = y; lands[i]![k] = v;
+    }
+  });
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const d = rings[i]!, next = rings[i + 1] ?? d * 1.05, depth = depthOf(d), bare = smoothstep(150, 60, d) > 0;
+    for (let k = 0; k < WIDE; k++) {
+      const y = heights[i]![k]!, v = lands[i]![k]! as ThingId, front = row(y, d), rise = i ? y - heights[i - 1]![k]! : 0;
+      fill(k, k + 1, 0, Math.max(front, row(y, next)), cell(v, depth));
+      if (bare && rise >= 1 && (v === Thing.Grass || v === Thing.Wood || v === Thing.Needles)) fill(k, k + 1, row(y - rise, d), front - 0.3 * (FINE / d), cell(Thing.Earth, depth));
+    }
+    while (things.length && things.at(-1)!.away >= d) things.pop()!.paint();
+  }
+  return out;
+}
