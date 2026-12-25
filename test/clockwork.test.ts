@@ -113,6 +113,23 @@ describe('the clockwork of a public server', () => {
     expect(c.lost).toBe(0);
     expect(w.rests.filter((r) => r < 4).length).toBeLessThan(10); // each leap may cut one short
   });
+  it.each([0, 2300])('keeps its pace while several people talk, each of whom says something fifty times a second (clock leaps every %i ms)', (leaps) => {
+    const { p, w, c } = make({ waiting: 300, crowd: 16, heavy: 12 }, leaps);
+    // passing a voice on takes a moment as well
+    const voices = Array.from({ length: 5 }, (_, i) => Array.from({ length: 1000 }, (_, k) => ({ at: k * 20 + ((i * 7) % 20) + ((k * 5 + i) % 6), f: () => { p.work(0.15); c.heard(null); } }))).flat();
+    p.run(20000, [...chatter(16, 20000, c.heard), ...voices]);
+    expect(w.ticks.length).toBeGreaterThanOrEqual(396);
+    expect(w.ticks.length).toBeLessThanOrEqual(402);
+    expect(Math.max(...gaps(w.ticks))).toBeLessThan(110);
+    expect(w.waiting).toBeLessThan(120);
+    expect(c.lost).toBe(0);
+  });
+  it('does not run faster when nobody but those who talk is heard', () => {
+    const { p, w, c } = make({ crowd: 2 });
+    p.run(10000, Array.from({ length: 1000 }, (_, k) => ({ at: k * 10, f: () => c.heard(null) })));
+    expect(w.ticks.length).toBeGreaterThanOrEqual(199);
+    expect(w.ticks.length).toBeLessThanOrEqual(201);
+  });
   it('does not run faster for somebody whose page does', () => {
     const { p, w, c } = make({ crowd: 3 }), fast = Array.from({ length: 6000 }, (_, k) => ({ at: 500 + k * 1.5, f: () => c.heard(everybody[31]!) }));
     p.run(10000, [...chatter(2, 10000, c.heard), ...fast]);

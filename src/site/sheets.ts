@@ -42,6 +42,7 @@ function submit(form: HTMLFormElement, b: HTMLButtonElement, note: HTMLElement, 
 }
 const go = (text: string) => { const b = h('button', 'btn main', text); b.type = 'submit'; return b; };
 const seats = (now: number, act: (n: number) => void) => choice(SEATS.map((n) => [String(n), `${n} players`]), String(now), (v) => act(Number(v)));
+const voices = (on: boolean, act: (on: boolean) => void) => choice([['on', 'People can talk'], ['off', 'Off']], on ? 'on' : 'off', (v) => act(v === 'on'));
 const finding = (listed: boolean, act: (listed: boolean) => void) => choice([['all', 'Everybody'], ['link', 'Only with the link']], listed ? 'all' : 'link', (v) => act(v === 'all'));
 
 /** A button that puts something on the clipboard and says so. */
@@ -64,7 +65,7 @@ function invitation(id: string, name: string): HTMLElement {
 
 /** Everything a new server needs. Its hills can be seen before there is one. `done`: into the list, or straight into the world. */
 export function create(done: (id: string, enter: boolean) => void) {
-  const w: Omit<Wish, 'name' | 'password' | 'seed'> = { mode: 'survival', peaceful: false, duel: false, most: 8, listed: true };
+  const w: Omit<Wish, 'name' | 'password' | 'seed'> = { mode: 'survival', peaceful: false, duel: false, most: 8, listed: true, voice: true };
   const name = field(someLand(), LONGEST_NAME, 'What it is called'), seed = field('', LONGEST_WORD), password = secret('None, everybody may come in'), note = h('p', 'note'), pane = new Window(), view = h('div', 'view', pane.el), make = go('Create');
   let seen = '', shown = '', timer = 0;
   const look = async () => {
@@ -79,7 +80,7 @@ export function create(done: (id: string, enter: boolean) => void) {
   const nights = group('Nights', choice([['wild', 'Dangerous'], ['calm', 'Peaceful']], 'wild', (v) => { w.peaceful = v === 'calm'; }));
   const form = h('form', '', view,
     row('Name', name), group('World', choice([['survival', 'Survival'], ['creative', 'Creative']], w.mode, (v) => { w.mode = v; nights.hidden = v === 'creative'; })), nights,
-    group('Fighting', choice([['no', 'Only creatures'], ['yes', 'Each other too']], 'no', (v) => { w.duel = v === 'yes'; })), group('Room for', seats(w.most, (n) => { w.most = n; })), group('Who finds it', finding(w.listed, (l) => { w.listed = l; })),
+    group('Fighting', choice([['no', 'Only creatures'], ['yes', 'Each other too']], 'no', (v) => { w.duel = v === 'yes'; })), group('Room for', seats(w.most, (n) => { w.most = n; })), group('Who finds it', finding(w.listed, (l) => { w.listed = l; })), group('Voice chat', voices(w.voice, (v) => { w.voice = v; })),
     row('Password', password), row('Seed', h('div', 'pair', seed, button('Other hills', 'btn', roll))), note, h('div', 'acts', button('Not now', 'btn', () => d.close()), make));
   const d = sheet('Create a server', form);
   submit(form, make, note, 'Creating', async () => {
@@ -116,7 +117,7 @@ export function manage(e: Entry, m: Mine, done: (e: Entry | null) => void) {
     bin.disabled = true; bin.textContent = 'Deleting';
     void ask(`/${e.id}`, 'DELETE', undefined, m.key).then((a) => { if ('error' in a && a.status !== 404) { sure = 0; bin.disabled = false; bin.textContent = 'Delete this server'; say(note, a.error, true); return; } forget(e.id); d.close(); done(null); });
   });
-  const form = h('form', '', invitation(e.id, e.name), row('Name', name), group('Room for', seats(e.most, (n) => { c.most = n; })), group('Who finds it', finding(e.listed, (l) => { c.listed = l; })), row('Password', word), note, h('div', 'acts', button('Close', 'btn', () => d.close()), save),
+  const form = h('form', '', invitation(e.id, e.name), row('Name', name), group('Room for', seats(e.most, (n) => { c.most = n; })), group('Who finds it', finding(e.listed, (l) => { c.listed = l; })), group('Voice chat', voices(e.voice !== false, (v) => { c.voice = v; })), row('Password', word), note, h('div', 'acts', button('Close', 'btn', () => d.close()), save),
     h('hr'), h('p', 'note', 'In the game, /kick and a name in the chat sends somebody away, and /ban keeps them out.'), h('p', 'last', copier('Copy the link for owners', 'link', () => ownerLink(m)), bin));
   const d = sheet(e.name, form);
   submit(form, save, note, 'Saving', async () => {

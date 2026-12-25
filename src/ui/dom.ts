@@ -81,6 +81,8 @@ export const GLYPH = {
   coat: '<path d="M8 4l4 2 4-2 5 3.500-2.200 4.300-1.800-.9V20H7v-9.100l-1.800.9L3 7.500z"/>',
   leggings: '<path d="M6.500 4h11l1 16h-4.700L12 10.500 10.200 20H5.500z"/>',
   boots: '<path d="M5 6h4.600v8.500L11 17v3H3.500v-3L5 15zm9.400 0H19v9l1.500 2v3H13v-3l1.400-2.500z"/>',
+  mic: '<path d="M12 2a3.700 3.700 0 00-3.700 3.700v5.600a3.700 3.700 0 007.400 0V5.700A3.700 3.700 0 0012 2z"/><path d="M5.200 10.300h2v1a4.800 4.800 0 009.600 0v-1h2v1a6.800 6.800 0 01-5.800 6.700v2h3v2H8v-2h3v-2a6.800 6.800 0 01-5.800-6.700z"/><path class="not" d="M4.300 2.600L21.400 19.700l-1.700 1.700L2.600 4.300z"/>',
+  voice: '<path d="M2.600 8.700v6.600h4.200l5.700 4.700V4L6.800 8.700z"/><path class="near" d="M15.300 8.600a4.700 4.700 0 010 6.800" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round"/><path class="far" d="M18.200 5.700a8.800 8.800 0 010 12.600" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round"/><path class="not" d="M4.300 2.600L21.400 19.700l-1.700 1.700L2.600 4.300z"/>',
   left: '<path d="M16 21.500v-3.800l3.900-5-2-1.700-2.900 2.300V4.600h-2v6.900h-1V3h-2v8.500H9V4H7v7.500H6V6.500H4v10l2 5z"/>',
 } as const;
 export const glyph = (k: keyof typeof GLYPH, cls = 'glyph') => svg('0 0 24 24', GLYPH[k], cls);

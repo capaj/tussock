@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['20', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['21', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -72,11 +72,13 @@ export type FromClient =
   | ['visit', /** Whom they want to be with. */ id: number]
   | ['fx' | 'audio', name: string, ...unknown[]]
   | ['say', string]
+  /** They have turned voice chat on and ask for the word that opens the line for it. */
+  | ['voice']
   | ['died', cause: string]
   | ['pong', n: number]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][] }
+export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
@@ -101,6 +103,9 @@ export type FromServer =
   | ['look', id: number, look: number[]]
   | ['leave', id: number]
   | ['say', name: string | null, text: string]
+  /** The word that opens the line for voices, see earshot.ts. */
+  | ['voice', word: string]
+  | ['voices', number[] | null]
   | ['sleep', asleep: number, needed: number]
   | ['morning', days: number]
   | ['ping', /** Public servers cannot ask the browser itself for a sign of life, so they ask the page. It says this back. */ n: number];

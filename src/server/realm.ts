@@ -25,6 +25,7 @@ import { COVERS, UNDER } from '../world/covers.ts';
 import { cidx } from '../world/gen/generate.ts';
 import type { WorkerPool } from '../world/pool.ts';
 import { World, chunkKey } from '../world/world.ts';
+import { Earshot } from './earshot.ts';
 import { Guest, num, proper, slotOf, spot, tidy, triple, voxelOk, whole, type Line } from './guest.ts';
 
 export interface RealmSave {
@@ -33,7 +34,7 @@ export interface RealmSave {
 }
 /** What somebody who knocks says about their looks. */
 export interface Likeness { look?: unknown; since?: unknown }
-export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; most: number }
+export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; most: number; /** Whether people may talk to each other, yes if it is missing. */ voice?: boolean }
 
 const HEAR = 64, REACH = 3; // chunks kept awake around everybody, in each direction
 /** Voices that carry over whole valleys, and effects that are seen from a little farther away. */
@@ -98,6 +99,7 @@ export class Realm extends Stage {
   readonly belongings = new Map<string, PlayerSave>();
   readonly fx: Fx;
   readonly audio: Noises;
+  readonly earshot: Earshot;
   log: (text: string) => void = () => {};
   onLeave: () => void = () => {};
   /** Set while something happens that the people themselves already show each other. */
@@ -125,6 +127,7 @@ export class Realm extends Stage {
     this.rides = new HouseRides(this);
     this.fx = this.relay<Fx>('fx', FX);
     this.audio = this.relay<Noises>('audio', AUDIO);
+    this.earshot = new Earshot(o.voice !== false, () => this.shout(['voices', this.earshot.who]));
     world.dark = true;
     world.onBlock = (x, y, z, now, before) => { this.sim.changed(x, y, z, now, before); this.sets.set(pos(x, y, z), [x, y, z]); };
     world.onTorn = (x, y, z, side, v) => { this.torn(x, y, z, side, v); this.shout(['laid', x, y, z, side, 0], this.doer); };
@@ -175,7 +178,7 @@ export class Realm extends Stage {
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
       id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
-      laid: this.world.laidOut(), shown: [...this.sim.shown],
+      laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
     };
     g.tell(['welcome', w]);
     line.send(putEdits(this.world.edits));
@@ -206,6 +209,7 @@ export class Realm extends Stage {
     if (this.guests.get(g.id) !== g) return;
     this.guests.delete(g.id);
     this.people = this.people.filter((p) => p !== g);
+    this.earshot.leave(g);
     (this.rides as HouseRides).bring(g);
     this.store(g);
     this.rides.alight(g);
@@ -337,6 +341,7 @@ export class Realm extends Stage {
       case 'visit': { const to = this.guests.get(m[1]); if (to && to !== g && g.here && !g.dead && this.tick - g.went >= 10) this.visit(g, to); return; }
       case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
       case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (this.asked(g, text)) return; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
+      case 'voice': g.tell(['voice', this.earshot.word(g)]); return;
       case 'died': { const cause = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').slice(0, 60) : 'something'; this.shout(['say', null, `${g.name} fell. Undone by ${cause}`]); this.log(`${g.name} fell. Undone by ${cause}`); return; }
       case 'keep': { const s = tidy(m[1]); if (s) { g.belongings = s; this.store(g); } return; }
     }
@@ -475,7 +480,7 @@ export class Realm extends Stage {
     if (this.clock >= DAY) { this.clock -= DAY; this.days++; }
     this.skies.tick();
     this.darken();
-    if (this.tick % 20 === 0) { for (const g of this.guests.values()) g.messages = 0; this.shout(['pings', [...this.guests.values()].flatMap((g) => [g.id, g.ping])]); }
+    if (this.tick % 20 === 0) { for (const g of this.guests.values()) g.messages = 0; this.earshot.tick(); this.shout(['pings', [...this.guests.values()].flatMap((g) => [g.id, g.ping])]); }
     if (this.tick % 5 === 1) this.wake();
     for (const g of this.people) while (g.later.length) { const l = g.later[0]!; if (!this.act(g, l.m, this.tick - l.since > 200)) break; g.later.shift(); }
     this.mobs.tick();

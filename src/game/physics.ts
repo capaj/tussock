@@ -231,6 +231,20 @@ export function clear(get: Get, ax: number, ay: number, az: number, bx: number, 
   return l < 1e-4 || !raycast(solids(get), ax, ay, az, dx / l, dy / l, dz / l, l);
 }
 
+/** How much stands in the way of a sound between two points: 1 for every block, and half of that for a door, glass and whatever else does not fill its place. */
+export function between(get: Get, ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+  const all = solids(get), n = Math.ceil(Math.hypot(bx - ax, by - ay, bz - az) * 3);
+  let sum = 0, x = Math.floor(ax), y = Math.floor(ay), z = Math.floor(az);
+  for (let i = 1; i < n; i++) {
+    const k = i / n, cx = Math.floor(ax + (bx - ax) * k), cy = Math.floor(ay + (by - ay) * k), cz = Math.floor(az + (bz - az) * k);
+    if (cx === x && cy === y && cz === z) continue;
+    x = cx; y = cy; z = cz;
+    const v = all(x, y, z);
+    if (v) sum += B.OPAQUE[v & 255] ? 1 : 0.5;
+  }
+  return sum;
+}
+
 // ------------------------------------------------------------------ fluids
 
 const TOP = 14.2 / 16;

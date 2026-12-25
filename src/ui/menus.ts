@@ -12,6 +12,7 @@ import { Looks, type Wardrobe } from './looks.ts';
 import { canFill, fill } from './touch.ts';
 import { doorOf, isPublic, type Ticket } from '../net/join.ts';
 import type { Found } from '../net/wire.ts';
+import type { VoiceChat } from '../voicechat/voicechat.ts';
 
 /** What the menus can ask the program to do. */
 export interface Host extends Wardrobe {
@@ -29,6 +30,10 @@ export interface Host extends Wardrobe {
   join(t: Ticket): void;
   /** Name of the server the player is on. */
   away: string | null;
+  /** Talking to others, null while the player is on their own. */
+  readonly voice: VoiceChat | null;
+  /** Closes the menu and opens what there is to choose about that. */
+  parley(): void;
   /** The world shown behind the title, if it is one of the player's. */
   current: WorldInfo | null;
   /** Set when the browser draws with something slow. */
@@ -63,6 +68,7 @@ export function settingsSheet(host: Host, back: () => void): HTMLElement {
     slider('Effects', 0, 1, 0.02, s.effects, pct, (v) => set('effects', v)),
     slider('Nature', 0, 1, 0.02, s.ambient, pct, (v) => set('ambient', v)),
     slider('Music', 0, 1, 0.02, s.music, pct, (v) => set('music', v)),
+    host.voice && !host.voice.no && slider('Voices', 0, 2, 0.05, s.voices, pct, (v) => set('voices', v)),
     h('div', 'row', h('span', '', 'View sway'), choice([['on', 'On'], ['off', 'Off']], s.bobbing ? 'on' : 'off', (v) => set('bobbing', v === 'on'))),
     fingers() && h('div', 'row', h('span', '', 'Climb blocks'), choice([['on', 'By itself'], ['off', 'With a jump']], s.hop ? 'on' : 'off', (v) => set('hop', v === 'on'))),
     h('div', 'row', h('span', '', 'Up and down'), choice([['off', 'Normal'], ['on', 'Inverted']], s.invert ? 'on' : 'off', (v) => set('invert', v === 'on'))),
@@ -163,7 +169,7 @@ export function pauseMenu(host: Host): HTMLElement {
       // browsers do not take the word of a controller for it
       if (!sticks() || document.fullscreenElement || navigator.userActivation?.isActive) turn(); else { screen.textContent = fingers() ? 'Now tap the screen' : 'Now click with the mouse'; addEventListener('pointerup', turn, { once: true }); }
     });
-    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', button('Back to the world', 'btn main', () => host.resume()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(home))), canFill() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())), host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.')));
+    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', button('Back to the world', 'btn main', () => host.resume()), host.voice && !host.voice.no && button('Voice chat', 'btn', () => host.parley()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(home))), canFill() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())), host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.'), host.voice?.no && h('p', 'note', `${host.voice.no}.`)));
   };
   home();
   return root;
@@ -228,7 +234,7 @@ const TIPS = [
   'Drumlins grow their wool back once they have grazed.', 'A torch keeps night creatures from appearing nearby.', 'Carry a torch in your left hand: it lights the way while the right one digs, and you can put it up without changing tools.', 'Tilled soil dries out unless water is within four blocks.',
   'Craglings throw what they are made of. Keep something solid between you and them.', 'Diamonds glow faintly in the dark. Most of them lie below a height of 20, and only an iron pick gets them out.', 'Below ground the number beside the compass is your height. It turns blue where most of the diamonds are.', 'Iron lies nearly everywhere below ground. Dig a long tunnel rather than a deep hole, and you see more of it.', 'Two springs side by side make a third between them.',
   'Sneak at the edge of a cliff and you will not step off.', 'Puffcaps are only curious. One that notices you comes along for a moment, and then goes its own way.', 'Bone meal turns bare turf into a meadow.', 'Old homesteads still have a crate worth opening.',
-  'The little house on the compass above the slots is where you wake up.', 'In company every dot on the compass is somebody else, in the colour they wear. The list of players takes you to them.', 'A mirror shows you what is coming up from behind. Use it, and you can change how you look.',
+  'The little house on the compass above the slots is where you wake up.', 'In company every dot on the compass is somebody else, in the colour they wear. The list of players takes you to them.', 'On a public server you can talk to whoever is near: press V, or tap the little microphone. The closer you come, the louder you are.', 'Walls swallow a good part of a voice, and a whisper gets no farther than 24 blocks.', 'A mirror shows you what is coming up from behind. Use it, and you can change how you look.',
   'Fifteen bookshelves around an enchanting table, two blocks away and with nothing in between, make its offers as strong as they get.', 'An enchanting table takes lapis lazuli and levels. Smite is for zombies and skeletons, Bane of Arthropods for spiders, Sharpness for everybody.', 'With Loyalty a harpoon comes back by itself. With Riptide it takes you along, as long as you stand in water.', 'An alembic tells what each ingredient turns a brew into.', 'A grindstone takes enchantments off again and gives back some of their experience.', 'Milk ends every effect, good or bad.', 'A flask bursts where it lands. Healing helps a friend as well.', 'An anvil mends a tool with what it is made of, and gives it a name.',
   'Give a wolf bones until hearts rise: then it is your ally for good.', 'An animal of your own stays where it is after a left click, and comes along after another one. On a phone, tap it.', 'Tell a dog or a cat to stay near a sofa, a bed or a rug, and it makes itself comfortable there.', 'Dogs and cats like to be stroked: right click on one, and hold the button for more. A strange cat lets you if you sneak up on it.', 'Wolves hunt at night and leave people alone by day. One that smells a bone in your hand forgets about hunting.', 'A few apples win a wild horse over. Climbing onto it until it stops throwing you off works too.', 'A saddle turns a horse or a pig around: it goes where you look.', 'Tie a rope to a fence and your animals are still there in the morning.', 'A boat on a rope follows a horse along the shore.',
   'Once in a great while a pegasus comes down to graze in a meadow, and after three days it is gone. Only a sky apple wins it over.', 'Under a saddle a pegasus flies where you look. Point it at the ground and it lands.',

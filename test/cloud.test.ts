@@ -11,6 +11,7 @@ import { HIGH, Thing, WIDE, read, written } from '../src/cloud/view.ts';
 import { sleepers, thin } from '../src/cloud/thin.ts';
 import { DIALECT, EDITS, Eye, Pen, SNAPSHOT, STATE, getEdits, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import type { RealmSave } from '../src/server/realm.ts';
+import { FAR, KNOCK, LAST, TALK } from '../src/voicechat/packet.ts';
 import * as B from '../src/world/blocks.ts';
 import { homesteadAt } from '../src/world/gen/structures.ts';
 import { Terrain } from '../src/world/gen/terrain.ts';
@@ -73,8 +74,24 @@ class Page {
   get no() { return this.got('no')[0]?.[1]; }
 }
 
+/** The second line of a page, for voices. */
+class Throat {
+  readonly heard: Uint8Array[] = [];
+  code = 0;
+  private readonly on = new Map<string, ((e: never) => void)[]>();
+  constructor(h: House, word: string) {
+    h.voice({ accept: () => {}, close: (code = 1005) => { this.code ||= code; }, send: (d) => { this.heard.push((d as Uint8Array).slice()); }, addEventListener: (what: string, f: (e: never) => void) => { this.on.set(what, [...(this.on.get(what) ?? []), f]); } });
+    this.raw(word); this.raw(Uint8Array.of(KNOCK).buffer);
+  }
+  raw(data: string | ArrayBuffer) { for (const f of this.on.get('message') ?? []) f({ data } as never); }
+  talk(flags = 0) { this.raw(Uint8Array.of(TALK, flags, 0, 1, 0, 9, 9, 9).buffer); }
+  hang() { for (const f of this.on.get('close') ?? []) f({ code: 1001, reason: '' } as never); }
+  /** Whose voices came. */
+  get voices() { return this.heard.filter((d) => d[0] === TALK).map((d) => d[4]!); }
+}
+
 const QUICK: Pace = { save: 200, soon: 40, last: 250, silent: 60000, loading: 60000, idle: 60000, news: 400, stir: 40 };
-const WISH: Wish = { name: 'Hollow Hill', mode: 'survival', peaceful: true, duel: false, most: 4, listed: true, password: '', seed: '7' };
+const WISH: Wish = { name: 'Hollow Hill', mode: 'survival', peaceful: true, duel: false, most: 4, listed: true, voice: true, password: '', seed: '7' };
 const until = async (what: () => unknown, ms = 12000) => { const end = Date.now() + ms; while (!what()) { if (Date.now() > end) throw new Error(`waited in vain for ${what}`); await new Promise((ok) => setTimeout(ok, 10)); } };
 const names = (h: House) => (h as unknown as { realm: { guests: Map<number, { name: string }> } | null }).realm && [...(h as unknown as { realm: { guests: Map<number, { name: string }> } }).realm.guests.values()].map((g) => g.name);
 
@@ -236,6 +253,67 @@ describe('a public server', () => {
     expect(c.why).toContain('not moved');
   }, 20000);
 
+  /** Somebody who is in the world and has turned voice chat on. */
+  const talker = async (h: House, name: string, o: ConstructorParameters<typeof Page>[2] = {}) => {
+    const p = new Page(h, name, o);
+    await until(() => p.welcome);
+    const [x, y, z] = p.welcome!.spawn;
+    p.stand(x, y, z); p.say(['here']); p.say(['voice']);
+    await until(() => p.got('voice').length);
+    return Object.assign(p, { throat: new Throat(h, p.got('voice')[0]![1]), at: [x, y, z] as const });
+  };
+  it('lets people talk over a second line, to whoever stands near enough', async () => {
+    const { h } = await found(), a = await talker(h, 'Fern'), b = await talker(h, 'Moss'), id = a.welcome!.id;
+    expect([a.welcome!.voices, b.welcome!.voices]).toEqual([[], [id]]);
+    await until(() => a.got('voices').at(-1)?.[1]?.length === 2);
+    a.throat.talk();
+    expect([b.throat.voices, a.throat.voices]).toEqual([[id], []]);
+    expect(b.throat.heard[0]).toEqual(Uint8Array.of(KNOCK)); // that is how a page knows that its line is open
+    const [x, y, z] = b.at;
+    b.stand(x + FAR + 8, y, z); // more than one step at a time is allowed to nobody, but whoever is not believed is put back
+    await until(() => b.last && a.last);
+    const far = new Throat(h, 'some word'); expect(far.code).toBe(4000);
+    // the line goes with whoever leaves
+    a.hang(); await until(() => b.got('voices').at(-1)?.[1]?.length === 1);
+    expect(a.throat.code).toBe(4000);
+    a.throat.talk(LAST); expect(b.throat.voices).toEqual([id]);
+    b.throat.hang(); await until(() => b.got('voices').at(-1)?.[1]?.length === 0);
+    expect(b.code).toBe(0); // and whoever hangs up is still in the world
+  });
+  it('has no voice chat if its owner does not want it, and has it if nobody has ever said anything about it', async () => {
+    const { h, t, key, s, again } = await found({ voice: false }), a = new Page(h, 'Fern');
+    expect(t.news[0]![0].voice).toBe(false);
+    await until(() => a.welcome);
+    expect(a.welcome!.voices).toBe(null);
+    a.say(['voice']); await until(() => a.got('voice').length); expect(a.got('voice')[0]![1]).toBe('');
+    expect(await h.change(key, { voice: true })).toMatchObject({ voice: true });
+    expect(a.got('voices').at(-1)![1]).toEqual([]);
+    const b = await talker(h, 'Moss');
+    expect(b.throat.code).toBe(0);
+    expect(await h.change(key, { voice: false })).toMatchObject({ voice: false });
+    expect([b.throat.code, b.code, b.got('voices').at(-1)![1]]).toEqual([4000, 0, null]);
+    for (const p of [a, b]) p.hang();
+    await until(() => asleep(h));
+    // servers from before there was voice chat say nothing about it
+    const k = new Keep(s), plan = k.plan()!; expect(plan.voice).toBe(false); delete plan.voice; k.note(plan);
+    const c = new Page(again(), 'Lark');
+    await until(() => c.welcome); expect(c.welcome!.voices).toEqual([]);
+    expect(await open.at(-1)!.change(key, { name: 'Hollow' })).toMatchObject({ voice: true });
+    expect([wishes({ name: 'a' }), wishes({ name: 'a', voice: false }), changes({}), changes({ voice: false }), changes({ voice: 'no' })]).toMatchObject([{ voice: true }, { voice: false }, {}, { voice: false }, {}]);
+    expect(changes({ voice: 'no' })).toEqual({});
+  });
+  it('lets whoever sits by the fire and talks stay longer, but not for ever', async () => {
+    const { h } = await found({}, { idle: 1100 }), a = await talker(h, 'Fern'), b = await talker(h, 'Moss'), since = Date.now();
+    const talk = setInterval(() => a.throat.talk(), 50);
+    await until(() => b.code); // who only listens has to go
+    expect(a.code).toBe(0);
+    await until(() => a.code);
+    clearInterval(talk);
+    expect(Date.now() - since).toBeGreaterThan(4 * 1100 - 200);
+    expect(a.why).toContain('not moved');
+  }, 20000);
+  it('does not wake up for a voice', async () => { const { h } = await found(), t = new Throat(h, 'some word'); expect([t.code, asleep(h)]).toEqual([1000, true]); });
+
   it('sends pages of another version to load the right one', async () => {
     const { h } = await found();
     const a = new Page(h, 'Fern', { dialect: 'old' });
@@ -315,7 +393,7 @@ describe('what a public server keeps', () => {
 });
 
 describe('the register of public servers', () => {
-  const HOUR = 3600000, NOW = Date.UTC(2026, 11, 25, 6), entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, name: id, mode: 'survival', peaceful: false, duel: true, locked: false, most: 8, listed: true, players: 0, clock: 0, days: 0, made: NOW, seen: 0, ...more });
+  const HOUR = 3600000, NOW = Date.UTC(2026, 11, 25, 6), entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, name: id, mode: 'survival', peaceful: false, duel: true, locked: false, most: 8, listed: true, voice: true, players: 0, clock: 0, days: 0, made: NOW, seen: 0, ...more });
   const make = (more = {}) => new Register(storage(), { hours: 3, awake: 2, daily: 2, total: 5, ...more });
   /** There is a new one, and it says at once how it is. */
   const rises = (r: Register, e: Entry, awake: boolean) => { r.found(e, `the view from ${e.id}`); r.news(e, awake, NOW); };
@@ -379,7 +457,7 @@ describe('what somebody asks for', () => {
   });
   it('takes nothing on trust', () => {
     expect(wishes(null)).toEqual({ error: expect.any(String) });
-    expect(wishes({ name: 'A', mode: 'god', most: 5000, password: 7, seed: { a: 1 } })).toEqual({ name: 'A', mode: 'survival', peaceful: false, duel: false, most: 8, listed: true, password: '', seed: '' });
+    expect(wishes({ name: 'A', mode: 'god', most: 5000, password: 7, seed: { a: 1 } })).toEqual({ name: 'A', mode: 'survival', peaceful: false, duel: false, most: 8, listed: true, voice: true, password: '', seed: '' });
     expect(changes({ most: 99, listed: 'no', password: 'x' })).toEqual({ password: 'x' });
     expect(changes({ name: '   ' })).toEqual({ error: expect.any(String) });
   });

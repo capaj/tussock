@@ -22,8 +22,8 @@ const PUBLIC = /^([^/\s]+)\/s\/([a-z0-9-]+)$/;
 export const isPublic = (host: string) => PUBLIC.test(host);
 /** Lines through the internet are safe. A site with a port is only tried out on somebody's own computer. */
 const web = (host: string) => (isPublic(host) && !/:\d/.test(host) ? 'https' : 'http');
-/** Where a server waits for players, and where it only shows that it is there. */
-export const lineTo = (host: string) => { const h = host.replace(/^(ws|http)s?:\/\//, ''), at = isPublic(h) ? h : h.replace(/\/.*$/, ''); return `${web(at).replace('http', 'ws')}://${at}/play`; };
+/** Where a server waits for players, or for their voices, and where it only shows that it is there. */
+export const lineTo = (host: string, what: 'play' | 'voice' = 'play') => { const h = host.replace(/^(ws|http)s?:\/\//, ''), at = isPublic(h) ? h : h.replace(/\/.*$/, ''); return `${web(at).replace('http', 'ws')}://${at}/${what}`; };
 export const doorOf = (host: string) => `${web(host)}://${host}/lan`;
 /** Where the server's own page has to go in: a page that came over a safe line is not allowed to open any other, and public servers know a browser by what it keeps for their site. */
 export const abroad = (host: string) => (isPublic(host) ? !host.startsWith(`${location.host}/`) : location.protocol === 'https:');

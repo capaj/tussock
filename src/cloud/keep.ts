@@ -2,8 +2,8 @@ import type { Realm, RealmSave } from '../server/realm.ts';
 import type { Entry } from './api.ts';
 import type { Storage, Value } from './platform.ts';
 
-/** All that is settled about a server. `owner` and `lock` only tell the right key and the right password from wrong ones, see secrets.ts. */
-export interface Plan extends Omit<Entry, 'locked' | 'players'> { seed: number; spawn: [number, number, number, number]; salt: string; owner: string; /** '' = open to everybody. */ lock: string }
+/** All that is settled about a server. `owner` and `lock` only tell the right key and the right password from wrong ones, see secrets.ts. Servers from before there was voice chat say nothing about it, and have it. */
+export interface Plan extends Omit<Entry, 'locked' | 'players' | 'voice'> { voice?: boolean; seed: number; spawn: [number, number, number, number]; salt: string; owner: string; /** '' = open to everybody. */ lock: string }
 type Edits = Map<number, Map<number, number>>;
 
 /** The world without its changed blocks is one long text. It is kept in pieces of this many bytes. */

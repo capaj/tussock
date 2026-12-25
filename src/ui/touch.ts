@@ -2,7 +2,8 @@ import { clamp } from '../core/math.ts';
 import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
 import { item } from '../game/items.ts';
-import { button, h, svg } from './dom.ts';
+import type { VoiceChat } from '../voicechat/voicechat.ts';
+import { button, glyph, h, svg } from './dom.ts';
 
 const ICON = {
   jump: '<path d="M12 2.500l7.500 7.500H15v6.500H9V10H4.500z"/><path d="M5 19h14v2.500H5z"/>',
@@ -26,9 +27,9 @@ const PATIENCE = 9000, LEAVES = 8, STROKES = 5;
 /** Radians a view turns for every pixel a finger moves. */
 const TURN = 0.0046;
 
-type Role = 'stick' | 'look' | 'jump' | 'sneak' | 'sprint';
+type Role = 'stick' | 'look' | 'jump' | 'sneak' | 'sprint' | 'mouth';
 interface Finger { role: Role; x0: number; y0: number; x: number; y: number; at: number; moved: boolean; holds: 'dig' | 'use' | null; brief: boolean }
-interface Acts { look(dx: number, dy: number): void; leap(): void; view(): void; people(): void; talk(): void; menu(): void; touched(): void }
+interface Acts { look(dx: number, dy: number): void; leap(): void; view(): void; people(): void; talk(): void; menu(): void; parley(): void; touched(): void }
 
 /**
  * The buttons on the screen of a phone or tablet: a stick on the left, jump, sneak and sprint on the right, and the
@@ -55,17 +56,22 @@ export class Pad {
   private since = 0;
   private says = '';
   private readonly keys: Record<'jump' | 'sneak' | 'sprint', HTMLElement>;
+  /** To be heard: held down, or a tap that mutes. Only there while voice chat is on. */
+  private readonly mouth = h('div', 'key mouth', glyph('mic', 'glyph mark'));
+  private readonly voice: VoiceChat | null;
   private readonly game: Game;
   private readonly acts: Acts;
 
-  constructor(game: Game, acts: Acts) {
+  constructor(game: Game, acts: Acts, voice: VoiceChat | null = null) {
     this.game = game;
     this.acts = acts;
+    this.voice = voice;
     const key = (k: 'jump' | 'sneak' | 'sprint', label: string) => { const b = h('div', `key ${k}`, touchIcon(k)); b.dataset.role = k; b.setAttribute('role', 'button'); b.setAttribute('aria-label', label); return b; };
     this.keys = { jump: key('jump', 'Jump'), sneak: key('sneak', 'Sneak'), sprint: key('sprint', 'Sprint') };
-    const small = (k: 'view' | 'people' | 'talk' | 'menu', label: string, act: () => void) => { const b = button('', 'key', act); b.append(touchIcon(k)); b.setAttribute('aria-label', label); return b; };
-    const tops = h('div', 'tops', small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Talk', acts.talk), small('menu', 'Pause', acts.menu));
-    this.el = h('div', 'pad', this.stick, this.keys.jump, this.keys.sneak, this.keys.sprint, tops, this.ring, this.bubble);
+    const small = (k: 'view' | 'people' | 'talk' | 'menu' | null, label: string, act: () => void) => { const b = button('', 'key', act); b.append(k ? touchIcon(k) : glyph('mic', 'glyph mark')); b.setAttribute('aria-label', label); return b; };
+    this.mouth.dataset.role = 'mouth'; this.mouth.setAttribute('role', 'button'); this.mouth.setAttribute('aria-label', 'Microphone');
+    const tops = h('div', 'tops', small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Write', acts.talk), voice && !voice.no && small(null, 'Voice chat', acts.parley), small('menu', 'Pause', acts.menu));
+    this.el = h('div', 'pad', this.stick, this.keys.jump, this.keys.sneak, this.keys.sprint, this.mouth, tops, this.ring, this.bubble);
     this.bubble.setAttribute('role', 'menu');
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     this.el.addEventListener('pointermove', (e) => this.move(e));
@@ -89,7 +95,9 @@ export class Pad {
 
   /** Forgets every finger; called when a window opens. */
   reset() {
-    if ([...this.fingers.values()].some((f) => f.brief)) this.sneak = false;
+    const all = [...this.fingers.values()];
+    if (all.some((f) => f.brief)) this.sneak = false;
+    if (all.some((f) => f.role === 'mouth')) this.voice?.hold('talk', false);
     this.fingers.clear();
     this.slot = null;
     this.x = this.y = 0;
@@ -114,6 +122,7 @@ export class Pad {
     this.fingers.set(e.pointerId, f);
     if (role === 'stick') this.push(f);
     else if (role === 'jump') { this.jump = true; this.acts.leap(); }
+    else if (role === 'mouth') { if (this.voice?.push) this.voice.hold('talk', true); else this.voice?.mute(); }
     else if (role === 'sprint') { this.sprint = !this.sprint; this.ran = false; }
     // in the air and in water it leads down for as long as it is held, on the ground it stays down until the next touch
     else if (role === 'sneak') { f.brief = p.flying || !!p.ride || (p.body.wet > 0.4 && !p.body.onGround); this.sneak = f.brief || !this.sneak; }
@@ -140,6 +149,7 @@ export class Pad {
     this.fingers.delete(e.pointerId);
     if (f.role === 'stick') this.x = this.y = 0;
     else if (f.role === 'jump') this.jump = false;
+    else if (f.role === 'mouth') this.voice?.hold('talk', false);
     else if (f.role === 'sneak') { if (f.brief) this.sneak = false; }
     else if (f.holds) { if (f.holds === 'dig') u.digHeld = false; else u.useHeld = false; u.finger = null; }
     else if (f.role === 'look' && really && !f.moved && !u.digHeld && !u.useHeld) { this.point(f); u.tapped = true; }
@@ -214,6 +224,8 @@ export class Pad {
     this.keys.jump.classList.toggle('on', this.jump);
     this.keys.sneak.classList.toggle('on', this.sneak);
     this.keys.sprint.classList.toggle('on', this.sprint);
+    const v = this.voice, cls = `key mouth${v?.on ? '' : ' none'}${v?.live ? ' on' : ''}${v && (v.ill || (!v.push && v.muted)) ? ' muted' : ''}`;
+    if (this.mouth.className !== cls) this.mouth.className = cls;
   }
 }
 

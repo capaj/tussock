@@ -23,6 +23,7 @@ const HELP = `Tussock server
   --no-pvp            players cannot hurt each other
   --password <text>   ask for it at the door
   --max <number>      how many may play, up to ${MOST_PEOPLE}
+  --no-voice          no voice chat, see the README for where it works
   --hidden            do not appear in the list of servers nearby
   --help
 
@@ -34,7 +35,7 @@ const log = (text: string) => console.log(`${time()}  ${text}`);
 
 /** `built` and `worker` say where the game and the worker are when everything is packed into one program. */
 export async function serve(args: string[], built?: Site, worker?: string) {
-  const o = (() => { try { return parseArgs({ args, allowNegative: true, options: { name: { type: 'string' }, world: { type: 'string' }, port: { type: 'string' }, mode: { type: 'string' }, seed: { type: 'string' }, peaceful: { type: 'boolean' }, pvp: { type: 'boolean' }, password: { type: 'string' }, max: { type: 'string' }, hidden: { type: 'boolean' }, help: { type: 'boolean' } } }).values; } catch (e) { return wrong((e as Error).message); } })();
+  const o = (() => { try { return parseArgs({ args, allowNegative: true, options: { name: { type: 'string' }, world: { type: 'string' }, port: { type: 'string' }, mode: { type: 'string' }, seed: { type: 'string' }, peaceful: { type: 'boolean' }, pvp: { type: 'boolean' }, password: { type: 'string' }, max: { type: 'string' }, hidden: { type: 'boolean' }, voice: { type: 'boolean' }, help: { type: 'boolean' } } }).values; } catch (e) { return wrong((e as Error).message); } })();
   if (o.help) { console.log(HELP); return; }
   const port = Number(o.port ?? PORT), max = Number(o.max ?? MOST_PEOPLE), name = (o.name ?? `${hostname().split('.')[0]}'s valley`).trim().slice(0, 40);
   if (!Number.isInteger(port) || port < 1 || port > 65535) wrong('The port has to be a number up to 65535.');
@@ -50,7 +51,7 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   const pool = new WorkerPool(Math.max(1, Math.min(4, availableParallelism() - 2)), () => hire(worker));
   const realm = new Realm(pool, {
     name: o.name ? name : (old?.save.name ?? name), seed: old?.save.seed ?? (o.seed ? seedFromText(o.seed) : randomBytes(4).readUInt32LE()),
-    mode: (o.mode as 'survival' | undefined) ?? old?.save.mode ?? 'survival', peaceful: o.peaceful ?? old?.save.peaceful ?? false, duel: o.pvp ?? true, most: max,
+    mode: (o.mode as 'survival' | undefined) ?? old?.save.mode ?? 'survival', peaceful: o.peaceful ?? old?.save.peaceful ?? false, duel: o.pvp ?? true, most: max, voice: o.voice ?? true,
   }, old?.save.spawn);
   if (old) { for (const [k, m] of old.edits) realm.world.edits.set(k, m); realm.restore(old.save); }
   realm.log = log;

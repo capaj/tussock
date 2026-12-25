@@ -24,8 +24,10 @@ export interface Settings {
   effects: number;
   ambient: number;
   music: number;
+  /** How loud other players are, 1 = as they are. */
+  voices: number;
 }
-export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5 };
+export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5, voices: 1 };
 const KEY = 'tussock.settings';
 
 export function loadSettings(): Settings {

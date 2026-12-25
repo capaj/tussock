@@ -2,7 +2,7 @@
 
 /** A public server, as everybody may see it. What its world looks like is asked for once and never changes: GET /api/servers/:id/view, see view.ts. */
 export interface Entry {
-  id: string; name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; locked: boolean; most: number; listed: boolean;
+  id: string; name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; locked: boolean; most: number; listed: boolean; /** Whether people may talk to each other there. */ voice: boolean;
   players: number; /** Time of day in ticks, and how many days have passed. */ clock: number; days: number;
   /** When it was founded, and when somebody was last there, 0 = never yet. */ made: number; seen: number;
 }
@@ -10,11 +10,11 @@ export interface Entry {
 export interface Listing { servers: Entry[]; /** All of them, also those that do not want to be in the list. */ total: number; playing: number }
 
 /** What somebody wants who founds one. */
-export interface Wish { name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; most: number; listed: boolean; password: string; seed: string }
+export interface Wish { name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; most: number; listed: boolean; voice: boolean; password: string; seed: string }
 /** `key` is what makes them its owner. Nobody else ever gets to see it, and it cannot be found out again. */
 export interface Founded { id: string; key: string }
 /** What its owner may change later. An empty password takes the lock off, and without one everything stays as it is. */
-export interface Change { name?: string; most?: number; listed?: boolean; password?: string }
+export interface Change { name?: string; most?: number; listed?: boolean; voice?: boolean; password?: string }
 export interface Trouble { error: string }
 
 export const SEATS: readonly number[] = [4, 8, 16], LONGEST_NAME = 32, LONGEST_WORD = 64;
@@ -35,13 +35,14 @@ const record = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as
 export function wishes(v: unknown): Wish | Trouble {
   const o = record(v), name = named(o.name);
   if (!name) return { error: 'Your server needs a name' };
-  return { name, mode: o.mode === 'creative' ? 'creative' : 'survival', peaceful: o.peaceful === true, duel: o.duel === true, most: SEATS.includes(o.most as number) ? (o.most as number) : 8, listed: o.listed !== false, password: word(o.password), seed: word(o.seed).trim() };
+  return { name, mode: o.mode === 'creative' ? 'creative' : 'survival', peaceful: o.peaceful === true, duel: o.duel === true, most: SEATS.includes(o.most as number) ? (o.most as number) : 8, listed: o.listed !== false, voice: o.voice !== false, password: word(o.password), seed: word(o.seed).trim() };
 }
 export function changes(v: unknown): Change | Trouble {
   const o = record(v), c: Change = {};
   if (o.name !== undefined) { c.name = named(o.name); if (!c.name) return { error: 'Your server needs a name' }; }
   if (SEATS.includes(o.most as number)) c.most = o.most as number;
   if (typeof o.listed === 'boolean') c.listed = o.listed;
+  if (typeof o.voice === 'boolean') c.voice = o.voice;
   if (typeof o.password === 'string') c.password = word(o.password);
   return c;
 }

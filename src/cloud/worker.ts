@@ -38,8 +38,10 @@ export class HouseObject extends DurableObject<Env> {
   }
   async fetch(r: Request): Promise<Response> {
     if (!this.house && !new Keep(this.ctx.storage).plan()) return refused(NONE);
+    const voice = r.url.endsWith('/voice');
+    if (voice && !this.house) return refused('Nobody is here');
     const h = await this.open(), pair = new WebSocketPair();
-    h.greet(pair[1], from(r));
+    if (voice) h.voice(pair[1]); else h.greet(pair[1], from(r));
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
   }
   async found(id: string, w: Wish): Promise<Founded | Trouble> {
@@ -155,10 +157,11 @@ export default {
       if (first === 's') {
         const [id = '', what] = rest;
         if (what === 'lan') return json({ servers: [] }, 200, OPEN); // whoever knocks only wants to know whether anybody answers
-        if (what === 'play') {
+        if (what === 'play' || what === 'voice') {
           if (r.headers.get('upgrade')?.toLowerCase() !== 'websocket') return trouble('Only the game talks to this address', 426);
           if (!isAddress(id)) return refused(NONE);
-          return (await env.KNOCKS.limit({ key: from(r) })).success ? await house(env, id).fetch(r) : refused(BUSY);
+          // voices are counted on their own, or somebody who talks could not come back into the game so easily
+          return (await env.KNOCKS.limit({ key: what === 'play' ? from(r) : `voice ${from(r)}` })).success ? await house(env, id).fetch(r) : refused(BUSY);
         }
         if (what === undefined || what === '') return await invitation(env, url, id);
       }

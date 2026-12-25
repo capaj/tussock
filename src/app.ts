@@ -19,6 +19,7 @@ import { Studio } from './render/studio.ts';
 import { useCamera, useSheet } from './ui/dom.ts';
 import { Loading, type Host } from './ui/menus.ts';
 import { Ui } from './ui/ui.ts';
+import { VoiceChat } from './voicechat/voicechat.ts';
 import { isSky } from './game/weather.ts';
 import * as B from './world/blocks.ts';
 import { BIOME_NAMES } from './world/gen/terrain.ts';
@@ -41,13 +42,14 @@ async function boot() {
   loading.set(0.04, 'Lighting the lamp');
   // which world: one on a server, else one just chosen, else the last one played as a backdrop for the title
   const pass = auto ? null : ticket(q), returning = pass?.back ?? false;
-  let link: Link | null = null, news = '', over = false;
-  const leave = () => { over = true; tear(); link?.close(); location.replace(pass?.home ?? location.pathname); };
+  let link: Link | null = null, voice: VoiceChat | null = null, news = '', over = false;
+  const leave = () => { over = true; tear(); voice?.stop(); link?.close(); location.replace(pass?.home ?? location.pathname); };
   if (pass) {
     strand = (why, shown = false) => {
       if (over) return;
       over = true;
       if (shown) tear();
+      voice?.stop();
       link?.close();
       loading.clear();
       ui.lost({ why, where: pass.host, shown, title: leave, again: (away, page) => (page ? start : move)({ ...pass, tries: away ? 0 : pass.tries! }) });
@@ -98,7 +100,8 @@ async function boot() {
   useCamera((keys, large) => photograph(engine.renderer, keys, large ? 288 : 128));
 
   const audio = new Sound(), game = new Game(world, engine, audio, ui, link);
-  const controls = new Controls(canvas, game, ui, settings, auto !== null || q.has('free'));
+  voice = link && pass && new VoiceChat(link, pass.host, audio, world, (text) => ui.say(text));
+  const controls = new Controls(canvas, game, ui, settings, auto !== null || q.has('free'), voice);
   // whichever was chosen last counts, here or on another machine they play on
   if (link && link.welcome.since >= settings.since) { settings.look = pack(link.look); settings.since = link.welcome.since; storeSettings(settings); }
   game.dress(link ? link.look : lookOf(settings));
@@ -118,7 +121,7 @@ async function boot() {
   const useSettings = () => {
     game.fov = settings.fov;
     game.bobbing = settings.bobbing;
-    audio.volume = { master: settings.master, effects: settings.effects, ambient: settings.ambient, music: settings.music };
+    audio.volume = { master: settings.master, effects: settings.effects, ambient: settings.ambient, music: settings.music, voices: settings.voices };
     audio.levels();
     ui.resize();
     governor.apply();
@@ -153,14 +156,14 @@ async function boot() {
     canvas.toBlob((blob) => { if (!blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tussock-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); ui.say('Picture saved'); });
   };
   addEventListener('visibilitychange', () => { if (document.hidden) { ui.pause(); void save(); } });
-  addEventListener('pagehide', () => { if (link) link.close(); else void save(); });
+  addEventListener('pagehide', () => { voice?.stop(); if (link) link.close(); else void save(); });
 
   // ------------------------------------------------------------ menus
 
   const reopen = (id: string | null) => { if (id) sessionStorage.setItem(START, id); location.replace(location.pathname); };
   let studio: Studio | null = null, stage: Fitting | null = null;
   const host: Host = {
-    settings, current: info, away: link?.welcome.world ?? null,
+    settings, current: info, away: link?.welcome.world ?? null, voice,
     get stage() { return stage; },
     get studio() { return (studio ??= new Studio(engine.renderer)); },
     get look() { return game.look; },
@@ -172,6 +175,7 @@ async function boot() {
     create: (o) => { void createWorld(o).then((w) => reopen(w.id), () => ui.say('This browser does not let the game store worlds')); },
     remove: async (id) => { await deleteWorld(id); if (id === info?.id) { host.current = info = null; } },
     resume: () => { audio.resume(); ui.resume(); },
+    parley: () => { audio.resume(); ui.resume(); ui.parley(); },
     quit: () => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); },
     tier: () => governor.tier,
   };
@@ -188,14 +192,14 @@ async function boot() {
         settings.auto = 'lowest'; settings.quality = 'auto';
         storeSettings(settings);
       }
-      if (link) { over = true; link.close(); start(pass!); return; }
+      if (link) { over = true; voice?.stop(); link.close(); start(pass!); return; }
       await save();
       reopen(info?.id ?? null);
     };
     void back();
   });
   useSettings();
-  for (const e of ['pointerdown', 'pointerup', 'click', 'keydown', 'controller']) addEventListener(e, () => audio.resume());
+  for (const e of ['pointerdown', 'pointerup', 'click', 'keydown', 'controller']) addEventListener(e, () => { audio.resume(); voice?.wake(); });
 
   // ------------------------------------------------------------ coming and going
 
@@ -234,6 +238,10 @@ async function boot() {
   game.paused = true;
   game.view(0, 0);
   if (!auto && !wanted && !link) title();
+  const voiceNews = (what: 'news' | 'again') => {
+    const { touch, gamepad } = controls, how = gamepad ? 'Open the menu' : touch ? 'Tap the microphone at the top' : what === 'news' ? 'Press V' : 'Press N';
+    return what === 'news' ? `There is voice chat here. ${how} to talk to whoever is near` : `${how} to turn voice chat on again`;
+  };
   /** The world of a server is on screen. */
   const arrived = (t: Ticket) => {
     if (returning) {
@@ -245,6 +253,7 @@ async function boot() {
     }
     t.built = built();
     book(t);
+    void voice?.arrive(returning).then((what) => { if (what) setTimeout(() => ui.chat(null, voiceNews(what)), 2500); });
     // whatever makes a page fall over does so in the first moments
     setTimeout(() => { if (!over) { t.tries = 0; book(t); } }, 20000);
   };
@@ -274,6 +283,7 @@ async function boot() {
     const { here, heaven } = engine.downpour;
     env.rain = here.rain; env.snow = here.snow; env.storm = heaven.closed * heaven.black;
     audio.update(dt, env);
+    voice?.update(game.player.dead);
   };
   ui.factsText = () => {
     const p = game.player.body, r = engine.renderer.info.render, x = Math.floor(p.x), y = Math.floor(p.y), z = Math.floor(p.z), l = world.lightAt(x, y, z), t = engine.timer, h = game.use.hit;
@@ -319,7 +329,7 @@ async function boot() {
   };
   let settledFrames = 0;
   requestAnimationFrame(loop);
-  Object.assign(window, { __t: { engine, world, pool, game, ui, controls, governor, audio, save, settings, get ready() { return !waiting; } } });
+  Object.assign(window, { __t: { engine, world, pool, game, ui, controls, governor, audio, voice, save, settings, get ready() { return !waiting; } } });
 }
 
 boot().then(() => sessionStorage.removeItem('tussock.over'), (e: unknown) => {

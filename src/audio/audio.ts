@@ -42,6 +42,7 @@ export class Sound {
   private muffle!: BiquadFilterNode;
   private effects!: GainNode;
   private ambient!: GainNode;
+  private people!: GainNode;
   private echo!: GainNode;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly rng = new Rng(4711);
@@ -51,8 +52,9 @@ export class Sound {
   private insect = 2;
   private drip = 5;
   private music: Music | null = null;
-  volume = { master: 0.8, effects: 1, ambient: 0.8, music: 0.5 };
-  private at = { x: 0, y: 0, z: 0 };
+  volume = { master: 0.8, effects: 1, ambient: 0.8, music: 0.5, voices: 1 };
+  /** Where the ears are. */
+  at = { x: 0, y: 0, z: 0 };
 
   /** Must be called from a click or key press the first time. */
   resume() {
@@ -72,13 +74,13 @@ export class Sound {
     squeeze.threshold.value = -14; squeeze.ratio.value = 5; squeeze.attack.value = 0.004; squeeze.release.value = 0.18;
     this.effects = c.createGain();
     this.ambient = c.createGain();
+    this.people = c.createGain();
     this.echo = c.createGain();
     const hall = c.createConvolver(), [l, r] = room(2.2, 1.6, 5), ir = c.createBuffer(2, l.length, RATE);
     ir.copyToChannel(l, 0); ir.copyToChannel(r, 1);
     hall.buffer = ir;
     this.echo.gain.value = 0;
-    this.effects.connect(this.muffle);
-    this.effects.connect(this.echo);
+    for (const loud of [this.effects, this.people]) { loud.connect(this.muffle); loud.connect(this.echo); }
     this.ambient.connect(this.muffle);
     this.echo.connect(hall).connect(this.muffle);
     this.muffle.connect(this.master).connect(squeeze).connect(c.destination);
@@ -93,6 +95,7 @@ export class Sound {
     this.master.gain.value = v.master;
     this.effects.gain.value = v.effects;
     this.ambient.gain.value = v.ambient;
+    this.people.gain.value = v.voices;
     this.music!.level(v.music);
   }
   /** Silences everything while the game is paused in the background. */
@@ -121,7 +124,9 @@ export class Sound {
     s.onended = () => { this.playing--; p.disconnect(); };
     s.start(after > 0 ? c.currentTime + after : 0);
   }
-  private get ready() { return this.ctx?.state === 'running'; }
+  get ready() { return this.ctx?.state === 'running'; }
+  /** Where the voices of other players go, see voicechat.ts: under water and in caves they sound like everything else there. Null until there is any sound. */
+  get mouths(): { ctx: AudioContext; to: AudioNode } | null { return this.ctx && { ctx: this.ctx, to: this.people }; }
   private vary() { return this.rng.range(0.92, 1.09); }
 
   /** `rate` is how high it sounds; without it no two are quite alike. `after`: so many seconds from now. */

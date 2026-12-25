@@ -1,5 +1,6 @@
 import { STATE, type FromServer } from '../net/wire.ts';
 import { cut } from '../server/greeting.ts';
+import type { Ear, Earshot, Throat } from '../server/earshot.ts';
 import type { Guest, Line } from '../server/guest.ts';
 import type { Pulse } from './clockwork.ts';
 import type { Socket } from './platform.ts';
@@ -88,4 +89,23 @@ export class Wire implements Line, Pulse {
   end(code: number, why: string) { if (this.over) return; try { this.ws.close(code, cut(why)); } catch { /* it is gone already */ } this.gone(code); }
   refuse(why: string, what?: 'version') { this.tell(what ? ['no', why, what] : ['no', why]); this.end(1000, why); }
   private gone(code: number) { if (this.over) return; this.over = true; for (const w of this.waiting.splice(0)) w.tell(false); this.onOver(code); }
+}
+
+/** The second line of somebody who is inside, which only carries voices. `heard`: whatever comes in moves the clock on, a voice like everything else. */
+export function tube(ws: Socket, earshot: Earshot, heard: () => void) {
+  let ear: Ear | null = null, over = false;
+  const gone = () => { if (over) return; over = true; if (ear) earshot.over(ear); };
+  const line: Throat = {
+    send: (d) => { if (!over) try { ws.send(d); } catch { gone(); } },
+    close: (why) => { if (over) return; try { ws.close(4000, cut(why)); } catch { /* it is gone already */ } gone(); },
+  };
+  ws.binaryType = 'arraybuffer';
+  ws.accept();
+  ear = earshot.meet(line);
+  ws.addEventListener('message', ({ data }) => {
+    if (ear && !over && (typeof data === 'string' ? data.length : data.byteLength) < 1024) try { earshot.hear(ear, typeof data === 'string' ? data : new Uint8Array(data)); } catch (e) { console.error('voice of a player:', e); }
+    heard();
+  });
+  ws.addEventListener('close', gone);
+  ws.addEventListener('error', gone);
 }

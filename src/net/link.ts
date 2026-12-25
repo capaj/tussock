@@ -33,6 +33,9 @@ export class Link {
   /** The server ended it on purpose, for instance by showing the player the door. */
   shown = false;
   onLost: (reason: string) => void = () => {};
+  /** A word for the second line, and who has voice chat on, null = nobody can. See voicechat.ts. */
+  onVoice: (word: string) => void = () => {};
+  onVoices: (who: number[] | null) => void = () => {};
   private readonly ws: WebSocket;
   private game: Game | null = null;
   /** Messages that came in while the world was still being set up. */
@@ -166,6 +169,8 @@ export class Link {
       case 'leave': { const n = this.peers.names.get(m[1]); this.peers.names.delete(m[1]); this.peers.looks.delete(m[1]); if (n) g.ui.chat(null, `${n} left`); break; }
       case 'say': g.ui.chat(m[1], m[2]); break;
       case 'note': g.ui.say(m[1]); break;
+      case 'voice': this.onVoice(m[1]); break;
+      case 'voices': this.onVoices(m[1]); break;
       case 'whisk': if (m[6]) g.whisk([m[1], m[2], m[3]], m[4], m[5], m[6]); else p.whisk(m[1], m[2], m[3]); break;
       case 'pings': this.pings.clear(); for (let i = 0; i + 1 < m[1].length; i += 2) this.pings.set(m[1][i]!, m[1][i + 1]!); break;
       case 'sleep': this.sleepers = [m[1], m[2]]; if (g.asleep) g.ui.say(`${m[1]} of ${m[2]} asleep. Press ${g.use.names.jump} to get up`); break;

@@ -1,0 +1,12 @@
+tussock-voice: Opus for the voice chat of Tussock
+
+This crate only calls the codec. All of the work is done by
+
+    unsafe-libopus 0.2.0, libopus 1.3.1 translated from C to Rust
+    DCNick3, https://github.com/DCNick3/unsafe-libopus
+    Opus: Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell,
+    Mark Borgerding, Erik de Castro Lopo, https://opus-codec.org
+    Licensed under the 3-clause BSD License (see ../../public/opus-license.txt, which goes out with the game)
+
+"npm run wasm" builds src/voicechat/opus.wasm from it. It also contains arrayref by David Roundy (BSD, 2 clauses) and
+num-traits and num-complex by the Rust project developers (MIT or Apache 2.0).

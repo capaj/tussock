@@ -9,7 +9,7 @@ import { Keep, type Plan } from './keep.ts';
 import type { Socket, Storage } from './platform.ts';
 import { alike, digest, locked, random } from './secrets.ts';
 import { sleepers, thin } from './thin.ts';
-import { Wire } from './wire.ts';
+import { Wire, tube } from './wire.ts';
 
 /** Where all houses are known, see register.ts. */
 export interface Town {
@@ -27,7 +27,7 @@ export interface Pace {
   /** Between two saves, and from the moment somebody leaves until the next one. */ save: number; soon: number;
   /** How long a house stays awake with nobody in it. */ last: number;
   /** When a line counts as dead: with a world on the screen, and while that is still being built. */ silent: number; loading: number;
-  /** When somebody who does nothing has to go. */ idle: number;
+  /** When somebody who does nothing has to go. Whoever only talks may stay four times as long. */ idle: number;
   /** Between two reports to the register: regular ones, and those about something new. */ news: number; stir: number;
 }
 export const PACE: Pace = { save: 20000, soon: 1000, last: 25000, silent: 20000, loading: 90000, idle: 15 * 60000, news: 60000, stir: 2000 };
@@ -89,7 +89,7 @@ export class House implements Works {
   async found(id: string, w: Wish): Promise<Founded | Trouble> {
     if (this.plan) return { error: 'There is a server at this address already' };
     const salt = random(), key = random(), seed = w.seed ? seedFromText(w.seed) : crypto.getRandomValues(new Uint32Array(1))[0]!, { spawn, view } = start(seed);
-    const plan: Plan = { id, name: w.name, mode: w.mode, peaceful: w.peaceful, duel: w.duel, most: w.most, listed: w.listed, seed, spawn, clock: 1000, days: 0, made: Date.now(), seen: 0, salt, owner: await digest(salt, key), lock: w.password ? await locked(salt, w.password) : '' };
+    const plan: Plan = { id, name: w.name, mode: w.mode, peaceful: w.peaceful, duel: w.duel, most: w.most, listed: w.listed, voice: w.voice, seed, spawn, clock: 1000, days: 0, made: Date.now(), seen: 0, salt, owner: await digest(salt, key), lock: w.password ? await locked(salt, w.password) : '' };
     this.keep.found(plan);
     this.plan = plan;
     await this.town.found(this.entry(plan), view);
@@ -104,7 +104,8 @@ export class House implements Works {
     if (c.name !== undefined) plan.name = named(c.name) || plan.name;
     if (c.most !== undefined) plan.most = c.most;
     if (c.listed !== undefined) plan.listed = c.listed;
-    if (this.realm) { this.realm.name = plan.name; this.realm.most = plan.most; }
+    if (c.voice !== undefined) plan.voice = c.voice;
+    if (this.realm) { this.realm.name = plan.name; this.realm.most = plan.most; this.realm.earshot.allow(plan.voice !== false); }
     this.keep.note(plan);
     const e = this.entry(plan);
     await this.town.news(e, !!this.realm);
@@ -123,9 +124,9 @@ export class House implements Works {
     if (plan) await this.town.gone(plan.id);
     return null;
   }
-  private entry({ id, name, mode, peaceful, duel, most, listed, clock, days, made, seen, lock }: Plan): Entry {
+  private entry({ id, name, mode, peaceful, duel, most, listed, voice, clock, days, made, seen, lock }: Plan): Entry {
     const r = this.realm;
-    return { id, name, mode, peaceful, duel, most, listed, locked: !!lock, players: r?.guests.size ?? 0, clock: r?.clock ?? clock, days: r?.days ?? days, made, seen };
+    return { id, name, mode, peaceful, duel, most, listed, voice: voice !== false, locked: !!lock, players: r?.guests.size ?? 0, clock: r?.clock ?? clock, days: r?.days ?? days, made, seen };
   }
 
   // ------------------------------------------------------------ at the door
@@ -173,6 +174,8 @@ export class House implements Works {
     this.keep.note(plan);
     this.stir = true;
   }
+  /** Somebody who is inside opens a second line, for voices. Nobody is woken up for that. */
+  voice(ws: Socket) { if (this.realm) tube(ws, this.realm.earshot, () => this.clockwork.heard(null)); else { ws.accept(); ws.close(1000, 'Nobody is here'); } }
   /** Everybody has to go, and nobody's page comes back in by itself. */
   private empty(why: string) { for (const w of [...this.wires]) if (w.guest && this.realm) this.realm.leave(w.guest, why); else w.refuse(why); }
 
@@ -251,7 +254,7 @@ export class House implements Works {
       if (!g) continue;
       w.call(now);
       const s = g.state, where = s ? [s.x, s.y, s.z, s.yaw, s.pitch].join() : '', at = this.still.get(w);
-      if (!at || at.where !== where) this.still.set(w, { where, since: now }); else if (now - at.since > pace.idle) realm.leave(g, 'You have not moved for a while, so your place was given up');
+      if (!at || at.where !== where) this.still.set(w, { where, since: now }); else if (now - Math.max(at.since, Math.min(g.spoke, at.since + 3 * pace.idle)) > pace.idle) realm.leave(g, 'You have not moved for a while, so your place was given up');
     }
     if (this.wires.size) this.alone = now;
     if (now >= this.soon || (this.changed && now - this.saved >= pace.save)) this.save(realm, now);
@@ -282,6 +285,7 @@ export class House implements Works {
     const now = Date.now(), { realm } = this;
     if (!realm || ((this.changed || this.soon < Infinity) && !this.save(realm, now) && this.failed < 30)) return; // tries again in a second
     this.clockwork.stop();
+    realm.earshot.end();
     this.realm = null;
     this.pool.dispose();
     awake.delete(this);
@@ -292,6 +296,6 @@ export class House implements Works {
   async health(key: string) {
     const { realm: r, pool, clockwork: c } = this;
     if (!r || !(await this.owns(key))) return null;
-    return { players: r.guests.size, land: r.world.chunks.size, room: r.land, houses: awake.size, creatures: r.mobs.list.length, asleep: sleepers(r.save()), waiting: pool.pending, ticks: c.ticks, late: Math.round(c.late), lost: Math.round(c.lost), troubles: this.troubles, pings: [...this.wires].map((w) => Math.round(w.ping)) };
+    return { players: r.guests.size, voices: r.earshot.who?.length ?? 0, land: r.world.chunks.size, room: r.land, houses: awake.size, creatures: r.mobs.list.length, asleep: sleepers(r.save()), waiting: pool.pending, ticks: c.ticks, late: Math.round(c.late), lost: Math.round(c.lost), troubles: this.troubles, pings: [...this.wires].map((w) => Math.round(w.ping)) };
   }
 }

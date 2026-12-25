@@ -1,6 +1,8 @@
 import { clamp } from '../core/math.ts';
 import { Pad, fillSoon } from '../ui/touch.ts';
 import type { Ui } from '../ui/ui.ts';
+import { keyOf } from '../voicechat/taste.ts';
+import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { Controller, plugged } from './controller.ts';
 import type { Game } from './game.ts';
 import { HOTBAR } from './inventory.ts';
@@ -11,20 +13,20 @@ export const KEYS: [string, string][] = [
   ['Left mouse', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'], ['Right mouse', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'], ['Middle mouse', 'Pick the block in view'], ['1 to 9, wheel', 'Choose what to hold'],
   ['F', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards. In the satchel: put what is under the pointer into the left hand'],
   ['E', 'Satchel and crafting'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
-  ['Elytra', 'Wear them, jump, and press Space once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and the right mouse button pull you along'], ['F1', 'Hide the interface'], ['F2', 'Save a picture'], ['F3', 'Numbers'], ['F5', 'See yourself from behind, from the front'], ['T', 'Talk (with others)'], ['Tab', 'Who is here, how far off and how good their line is. Click somebody to go there (with others)'], ['Esc', 'Close a window, pause'],
+  ['Elytra', 'Wear them, jump, and press Space once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and the right mouse button pull you along'], ['F1', 'Hide the interface'], ['F2', 'Save a picture'], ['F3', 'Numbers'], ['F5', 'See yourself from behind, from the front'], ['T', 'Write to everybody (with others)'], ['V', 'Voice chat: turn it on, choose the microphone, make somebody louder or mute them (on public servers)'], ['C, X', 'Hold to talk, hold to whisper, once voice chat is on'], ['M, N', 'Mute yourself, turn voice chat off and on'], ['Tab', 'Who is here, how far off and how good their line is. Click somebody to go there (with others)'], ['Esc', 'Close a window, pause'],
 ];
 
 export const TOUCHES: [string, string][] = [
   ['Stick', 'Walk'], ['Drag anywhere', 'Look around'], ['Tap', 'Build, use, open, get in, strike. On an animal: feed, saddle, ride, put on a rope. On your dog or cat: choose whether to stroke it, or to have it stay or follow'], ['Keep a finger down', 'Dig. With a bow: draw. With a shield: hold it up. With food: eat, or feed the animal under the finger. On a dog or a cat: stroke it. On your horse: tell it to stay'],
   ['Upper arrow', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Upper arrow twice', 'Fly (creative)'], ['Elytra', 'Wear them, jump, and press the upper arrow once more in the air. Look down to gain speed, up to climb. A tap with a firework rocket in your hand pulls you along'], ['Lower arrow', 'Sneak until the next touch. In the air and in water: down. In a boat, a cart or a saddle: get out'], ['Double arrow', 'Sprint'],
-  ['Slots', 'Choose what to hold. Keep a finger on one to drop it'], ['The slot to their left', 'Your left hand. Tap it to swap hands: a torch in it gives light while the right hand digs'], ['Three dots', 'Satchel and crafting'], ['Two heads', 'Who is here. Tap somebody to go there (with others)'],
+  ['Slots', 'Choose what to hold. Keep a finger on one to drop it'], ['The slot to their left', 'Your left hand. Tap it to swap hands: a torch in it gives light while the right hand digs'], ['Three dots', 'Satchel and crafting'], ['Two heads', 'Who is here. Tap somebody to go there (with others)'], ['Microphone', 'Voice chat. Once it is on, the large one on the right mutes you, or is held to talk (on public servers)'],
   ['In the satchel', 'Tap to take and put. Drag to move. Twice to send across. Keep a finger down for half, or to put one by one'],
 ];
 
 export const PRESSES: [string, string][] = [
   ['Left stick', 'Walk. Press it to sprint'], ['Right stick', 'Look around. Press it to pick the block in view'], ['RT', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'], ['LT', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'],
   ['A', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['A twice', 'Fly (creative)'], ['B', 'Sneak until you press it again. In the air and in water: down. In a boat, a cart, a saddle or a seat: get out'], ['X', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards'], ['Y', 'Satchel and crafting'],
-  ['LB and RB', 'Choose what to hold'], ['Cross down', 'Drop one, hold it for more'], ['Cross up', 'See yourself from behind, from the front'], ['Cross right', 'Talk (with others)'], ['View', 'Who is here. Go there with A (with others)'], ['Menu', 'Pause'],
+  ['LB and RB', 'Choose what to hold'], ['Cross down', 'Drop one, hold it for more'], ['Cross up', 'See yourself from behind, from the front'], ['Cross right', 'Write to everybody (with others)'], ['Cross left', 'Hold it to talk, or mute yourself, once voice chat is on. That is in the menu (on public servers)'], ['View', 'Who is here. Go there with A, mute somebody with X (with others)'], ['Menu', 'Pause'],
   ['Elytra', 'Wear them, jump, and press A once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and LT pull you along'],
   ['In the satchel', 'Go from slot to slot with the cross or the left stick, and on to the next group with LT and RT. A takes and puts, X does so with half or with one, Y sends across, LB and RB turn the pages, the right stick scrolls, B closes'],
 ];
@@ -51,6 +53,7 @@ export class Controls {
   private readonly settings: Settings;
   /** Without capture, for automated runs: the mouse then steers whenever no window is open. */
   readonly free: boolean;
+  private readonly voice: VoiceChat | null;
   /** Some embedded views never hand over the pointer. It then steers uncaptured, and resting it at the edge keeps turning. Every click tries again. */
   private loose = false;
   /** The pointer belongs to the game now, whether the browser has handed it over yet or not. The mouse steers from the first moment. */
@@ -98,16 +101,18 @@ export class Controls {
   private dropping = 0;
   /** This click only took over. */
   private took = false;
+  /** The key for talking is down on the controller. */
+  private talks = false;
   /** What the keys last meant something for: the world, the list of people, or something that is open. */
   private scene: unknown = null;
 
-  constructor(canvas: HTMLCanvasElement, game: Game, ui: Ui, settings: Settings, free: boolean) {
-    this.canvas = canvas; this.game = game; this.ui = ui; this.settings = settings; this.free = free;
+  constructor(canvas: HTMLCanvasElement, game: Game, ui: Ui, settings: Settings, free: boolean, voice: VoiceChat | null = null) {
+    this.canvas = canvas; this.game = game; this.ui = ui; this.settings = settings; this.free = free; this.voice = voice;
     this.pad = new Pad(game, {
       look: (dx, dy) => { if (this.ui.playing) this.look(dx * (game.use.drawing ? 0.6 : 1), dy * (game.use.drawing ? 0.6 : 1)); },
-      leap: () => this.leap(performance.now()), view: () => { if (this.ui.playing) game.turnView(); }, people: () => ui.list(true), talk: () => ui.speak(), menu: () => ui.pause(),
+      leap: () => this.leap(performance.now()), view: () => { if (this.ui.playing) game.turnView(); }, people: () => ui.list(true), talk: () => ui.speak(), menu: () => ui.pause(), parley: () => ui.parley(),
       touched: () => { if (this.ui.playing) fillSoon(); },
-    });
+    }, voice);
     ui.mount(this.pad.el, () => game.satchel());
     this.pad.bar(ui.bar, ui.aside);
     this.setTouch(matchMedia('(pointer: coarse)').matches);
@@ -118,11 +123,12 @@ export class Controls {
     }, true);
     window.addEventListener('pointermove', (e) => { if (this.gamepad && e.pointerType === 'mouse' && Math.hypot(e.movementX, e.movementY) > 2 && (this.holds || !this.ui.playing) && performance.now() - this.stirred > LAID) this.setGamepad(false); if (this.touch && e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.setTouch(false); }, true);
     window.addEventListener('keydown', (e) => this.press(e));
-    window.addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Escape') { this.escapeAt = 0; this.ask(); } if (e.code === 'Tab') this.ui.tab(false); if (e.code === 'KeyW') this.dash = false; });
-    window.addEventListener('blur', () => { this.release(); this.escapeAt = 0; if (!this.free && !this.touch && (this.ui.playing || this.ui.strolling)) this.ui.pause(); });
+    window.addEventListener('keyup', (e) => { this.speak(e, false); this.down.delete(e.code); if (e.code === 'Escape') { this.escapeAt = 0; this.ask(); } if (e.code === 'Tab') this.ui.tab(false); if (e.code === 'KeyW') this.dash = false; });
+    window.addEventListener('blur', () => { this.voice?.letGo(); this.release(); this.escapeAt = 0; if (!this.free && !this.touch && (this.ui.playing || this.ui.strolling)) this.ui.pause(); });
     window.addEventListener('mousemove', (e) => this.move(e));
     window.addEventListener('mousedown', (e) => this.button(e, true));
     window.addEventListener('mouseup', (e) => this.button(e, false));
+    window.addEventListener('auxclick', (e) => { if (this.speak(e, null)) e.preventDefault(); });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => this.roll(e), { passive: false });
     document.addEventListener('pointerlockchange', () => this.changed());
@@ -235,8 +241,16 @@ export class Controls {
   /** The hands stop whatever they do. */
   private rest() { const u = this.game.use; u.digHeld = u.useHeld = u.digPressed = u.usePressed = false; }
 
+  /** Talking goes on while a window is open, but not while somebody writes. Returns whether this is one of the keys for it. */
+  private speak(e: KeyboardEvent | MouseEvent, down: boolean | null): boolean {
+    const v = this.voice, key = keyOf(e), what = v?.on && key ? (key === v.taste.talk ? 'talk' : key === v.taste.whisper ? 'whisper' : null) : null;
+    if (!v || !what || (down && (!this.ui.inWorld || (e.target instanceof HTMLInputElement && e.target.type !== 'range')))) return false;
+    if (down !== null) v.hold(what, down);
+    return true;
+  }
   private press(e: KeyboardEvent) {
     const c = e.code;
+    if (this.speak(e, true)) { e.preventDefault(); return; }
     if (c === 'Escape') this.escapeAt = performance.now();
     if (c === 'F1' || c === 'F2' || c === 'F3') { e.preventDefault(); if (e.repeat) return; if (c === 'F1') this.ui.bare = !this.ui.bare; else if (c === 'F2') this.onPicture(); else this.ui.numbers = !this.ui.numbers; return; }
     // while a world is open this key must not reload the page
@@ -254,6 +268,9 @@ export class Controls {
     else if (c === 'Space') this.leap(now);
     else if (c === 'KeyE' || c === 'KeyI') g.satchel();
     else if (c === 'KeyT') { e.preventDefault(); this.ui.speak(); }
+    else if (c === 'KeyV') this.ui.parley();
+    else if (c === 'KeyM') this.voice?.mute();
+    else if (c === 'KeyN') this.voice?.toggle();
     else if (c === 'Tab') this.ui.tab(true);
     else if (c === 'KeyF') g.swapHands();
     else if (c === 'KeyQ') g.letGo(e.ctrlKey);
@@ -278,6 +295,7 @@ export class Controls {
     p.pitch = clamp(p.pitch - dy * k * (this.settings.invert ? -1 : 1), -1.5607, 1.5607);
   }
   private button(e: MouseEvent, on: boolean) {
+    if (this.speak(e, on)) { e.preventDefault(); return; } // or the browser turns back to the last page
     if (this.touch) return; // the pad has dealt with it
     const u = this.game.use, took = on && this.took;
     if (on) this.took = false;
@@ -304,12 +322,14 @@ export class Controls {
     c.read(here ? plugged() : [], now); // it may be meant for another window
     if (!c.there) {
       if (here) this.known = false;
+      this.call(false);
       if (!this.gamepad || !here) return;
       if (was) { if (ui.playing) { ui.pause(); ui.say('The controller is gone'); } this.setGamepad(false); }
       else if (now - this.stirred > 2000) this.setGamepad(false); // it went while nobody was looking
       return;
     }
     this.turnPage();
+    this.call(this.gamepad && ui.playing && c.held('Left'));
     if (c.busy) this.stirred = now;
     // browsers show it once a key was pressed on it, by which time a short press is over already
     if (c.woken || !this.known) { this.known = true; window.dispatchEvent(new Event('controller')); if (!this.gamepad) this.setGamepad(true); }
@@ -319,6 +339,13 @@ export class Controls {
       if (ui.strolling) this.choose(now); else this.browse(now);
     }
     this.turnPage();
+  }
+  /** Holds the key for talking, or mutes and unmutes where none has to be held. */
+  private call(on: boolean) {
+    const { voice: v } = this;
+    if (on === this.talks) return;
+    this.talks = on;
+    if (!v?.on) { if (on && v && !v.no) this.ui.say('Voice chat is off. Turn it on in the menu'); } else if (v.push) v.hold('talk', on); else if (on) v.mute();
   }
   /** Something opens or closes: whatever is still down was meant for what was there before. */
   private turnPage() {
@@ -354,6 +381,7 @@ export class Controls {
     const c = this.controller, { ui } = this;
     if (c.hit('B') || c.hit('View') || c.hit('Menu')) ui.back();
     else if (c.hit('A')) ui.pick('Enter');
+    else if (c.hit('X')) ui.pick('KeyX');
     else if (c.again('Up', now)) ui.pick('ArrowUp');
     else if (c.again('Down', now)) ui.pick('ArrowDown');
   }

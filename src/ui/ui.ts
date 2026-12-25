@@ -17,6 +17,7 @@ import { Dial } from './dial.ts';
 import { Finder } from './finder.ts';
 import { Heading } from './heading.ts';
 import { Looks } from './looks.ts';
+import { Mouths, Parley } from './parley.ts';
 import { Roll } from './roll.ts';
 import { Joinery } from './joinery.ts';
 import { Window, paint, type Kind, type Sheet } from './windows.ts';
@@ -74,6 +75,7 @@ export class Ui {
   private readonly says = h('div', 'says');
   private readonly talk = new Chat();
   private readonly tags = new Tags();
+  private readonly mouths = new Mouths();
   /** Everybody who is here. Open only when nothing else is. */
   private roll: Roll | null = null;
   /** Since when Tab is down, 0 = it is not. */
@@ -95,7 +97,7 @@ export class Ui {
     for (let i = 0; i < HOTBAR; i++) { const s = h('div', 'slot'); hot.append(s); this.slots.push(s); this.seen.push('?'); }
     const cross = svg('0 0 24 24', '<circle class="dot" cx="12" cy="12" r="1.7"/><circle class="arc" cx="12" cy="12" r="8" pathLength="100" stroke-dasharray="0 100"/>');
     this.arc = cross.querySelector('.arc')!;
-    this.hud.append(h('div', 'cross', cross), this.feed, this.says, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.brews);
+    this.hud.append(h('div', 'cross', cross), this.feed, this.says, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.brews, this.mouths.el);
     this.hud.hidden = true;
     root.append(this.tags.el, this.hud, this.talk.el, this.facts, this.rate, this.finder.legend, upright());
     this.facts.hidden = true;
@@ -190,6 +192,16 @@ export class Ui {
     this.root.append(this.window.el);
     return true;
   }
+  /** V: everything about voice chat, or why there is none. */
+  parley() {
+    const { voice } = this.host;
+    if (this.window || this.menu || this.game.player.dead) return;
+    if (!voice) { this.say('You are on your own here. Voice chat works on public servers'); return; }
+    this.list(false, false);
+    this.controls.letGo();
+    this.window = new Parley(voice, this.game.link!.peers, this.host.settings, () => this.host.changed(), () => this.closeWindow());
+    this.root.append(this.window.el);
+  }
   /** Things in the hand or on the crafting grid of an open window. */
   holding(): Stack[] { return this.window?.loose ?? []; }
   /** Somebody else was quicker: what was taken from a crate was no longer there. */
@@ -219,16 +231,16 @@ export class Ui {
   /** One step back: out of a window, or to the page of a menu that was there before. */
   back() { if (!this.away()) this.menu?.dispatchEvent(new Event('back')); }
   /** The same keys as on a keyboard, for the list of people. */
-  pick(code: 'ArrowUp' | 'ArrowDown' | 'Enter') { this.roll?.key(code); }
+  pick(code: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'KeyX') { this.roll?.key(code); }
 
   /** Keys while something is open. Returns true when the game should not see them. */
   key(e: KeyboardEvent): boolean {
     if (this.talk.open) { this.talk.key(e); return true; }
     if (this.roll) {
       const { code } = e, out = code === 'Tab' || code === 'Escape' || code === 'KeyE' || code === 'KeyI';
-      if (!out && code !== 'KeyT' && !this.roll.key(code)) return false;
+      if (!out && code !== 'KeyT' && code !== 'KeyV' && !this.roll.key(code)) return false;
       e.preventDefault();
-      if (!e.repeat) { if (out) this.list(false); else if (code === 'KeyT') this.speak(); }
+      if (!e.repeat) { if (out) this.list(false); else if (code === 'KeyT') this.speak(); else if (code === 'KeyV') this.parley(); }
       return true;
     }
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range';
@@ -267,7 +279,7 @@ export class Ui {
   list(on: boolean, capture = true) {
     if (on) {
       if (!this.game.link || !this.playing) return;
-      this.roll = new Roll(this.game, (id) => { this.list(false); this.game.visit(id); }, () => this.list(false));
+      this.roll = new Roll(this.game, this.host.voice, (id) => { this.list(false); this.game.visit(id); }, () => this.list(false));
       this.root.append(this.roll.el);
       this.controls.letGo(true);
     } else if (this.roll) {
@@ -332,7 +344,8 @@ export class Ui {
     this.hud.classList.toggle('off', this.bare || this.window?.kind === 'mirror');
     const { link } = this.game, now = performance.now();
     this.tags.el.hidden = this.talk.el.hidden = this.bare;
-    if (link && !this.bare) this.tags.update(link.peers, this.game.engine, this.game.world, now / 1000);
+    if (link && !this.bare) this.tags.update(link.peers, this.game.engine, this.game.world, now / 1000, this.host.voice);
+    this.mouths.update(this.host.voice, link?.peers, now);
     this.roll?.update(now);
     this.hud.classList.toggle('front', this.game.angle === 2);
     this.hud.classList.toggle('aims', this.game.use.drawing > 0);
@@ -352,7 +365,7 @@ export class Ui {
     this.dial.update(this.game, dt);
     const mob = p.ride instanceof Steed ? p.ride.mob : null, leaps = !!mob && mob.kind === 'horse' && mob.guided;
     const { pos, yaw } = this.game.engine.cam, home = p.home ? { x: p.home[0] + 0.5, y: p.home[1], z: p.home[2] + 0.5 } : { x: p.spawn[0], y: p.spawn[1], z: p.spawn[2] };
-    this.heading.update(link?.peers ?? null, { x: pos.x, y: pos.y - 1.6, z: pos.z }, yaw, home, leaps ? p.charge : 0, p.body.y);
+    this.heading.update(link?.peers ?? null, { x: pos.x, y: pos.y - 1.6, z: pos.z }, yaw, home, leaps ? p.charge : 0, p.body.y, this.host.voice);
     this.giants(pos);
     this.stats.style.visibility = p.creative ? 'hidden' : '';
     this.stats.classList.toggle('riding', !!mob);

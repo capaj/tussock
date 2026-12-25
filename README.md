@@ -52,7 +52,10 @@ npm run dev      # http://localhost:5173
 | E | satchel and crafting |
 | Q | drop one, with Ctrl all |
 | F1, F2, F3, F5 | hide the interface, save a picture, show numbers, see yourself |
-| T | talk (when playing together) |
+| T | write to everybody (when playing together) |
+| V | voice chat: turn it on, choose the microphone, make somebody louder or mute them (on public servers) |
+| C, X | hold to talk, hold to whisper, once voice chat is on |
+| M, N | mute yourself, turn voice chat off and on |
 | Tab | see who is here, with distance and ping, and go to somebody (when playing together) |
 | Esc | pause |
 
@@ -343,7 +346,8 @@ Open [a public server](https://tussock.capaj.workers.dev) in the browser of the 
 | Slots | Choose. Keep a finger on one to drop it |
 | The slot to their left | Your left hand. Tap it to swap hands |
 | Three dots | Satchel and crafting |
-| Top | Change the view, see who is here and go there, talk (both with others), pause |
+| Top | Change the view, see who is here and go there, write, turn on voice chat (all three with others), pause |
+| Microphone on the right | Once voice chat is on: tap it to mute yourself or to be heard again. With *While I hold the button* chosen in the window: hold it to talk |
 
 In the satchel a tap takes and puts, dragging moves, tapping twice sends across, and a resting finger takes half or puts one by one. Single blocks are climbed without a jump; the settings can turn that off.
 
@@ -364,8 +368,8 @@ Connect an Xbox controller to the computer, the phone or the tablet, by Bluetoot
 | X | Swap your hands |
 | Y | Satchel and crafting |
 | LB, RB | Choose what to hold |
-| Cross | Down: drop one, held: more. Up: see yourself. Right: talk (with others) |
-| View | See who is here and go there (with others) |
+| Cross | Down: drop one, held: more. Up: see yourself. Right: write (with others). Left: hold it to talk, or mute yourself, once voice chat is turned on in the menu |
+| View | See who is here, go there with A, mute somebody with X (with others) |
 | Menu | Pause |
 
 In windows the cross or the left stick goes from slot to slot, LT and RT to the next group of them, LB and RB turn the pages and the right stick scrolls. A takes and puts, X does so with half or with one, Y sends across, B closes. *Stick speed* in the settings changes how fast the view turns.
@@ -382,12 +386,27 @@ There are two ways: a public server on the internet, or one of your own in the l
 
 [tussock.capaj.workers.dev](https://tussock.capaj.workers.dev) lists the open servers and creates new ones, with nothing to install on either side. A new server has a link; whoever opens it is asked for a name and is in.
 
-- **Creating one:** name, survival or creative, 4, 8 or 16 players, and whether they can hurt each other. The picture shows the real hills the world will start in, *Other hills* rolls new ones. A server is in the list for everybody, or can only be found with its link, and may have a password.
-- **Owner:** the browser that created it. It finds the server under *Your servers*, where it can be renamed, locked or deleted, and needs no password. *Copy the link for owners* makes another browser an owner as well; without such a link nobody can prove any more that the server is theirs.
+- **Creating one:** name, survival or creative, 4, 8 or 16 players, whether they can hurt each other, and whether they can talk. The picture shows the real hills the world will start in, *Other hills* rolls new ones. A server is in the list for everybody, or can only be found with its link, and may have a password.
+- **Owner:** the browser that created it. It finds the server under *Your servers*, where it can be renamed, locked, silenced or deleted, and needs no password. *Copy the link for owners* makes another browser an owner as well; without such a link nobody can prove any more that the server is theirs.
 - **In the chat** an owner can say `/list`, `/kick name`, `/ban name`, `/pardon name` and `/free name`.
 - **Names** belong to the browser that came with them first, so nobody can take what somebody else has gathered. After a change of computer, `/free name` lets the next one have it.
 - **Sleep:** a server sleeps while nobody is on it, and wakes up with its world as soon as somebody comes. One that nobody has ever been to is gone after two days. After a month without a visit it leaves the list, but not its address.
 - **Limits:** all servers together are awake for 100 hours a day and 20 at a time, and everybody can create 8 a day, not counting those they delete again. That keeps the bill small; the numbers are in `wrangler.jsonc`.
+
+### Voice chat
+
+![Friends around a fire at dusk. A sign beside two of the names shows who is talking](docs/voice.jpg)
+
+On a public server you can talk to whoever is near, and the closer you are, the louder you hear each other. Press V, turn it on and let the browser have the microphone. From then on hold **C** to talk or **X** to whisper. Distances and keys follow the mod Simple Voice Chat as far as browsers allow, and both keys can be changed.
+
+- **Distance:** a voice carries 48 blocks and a whisper 24, fading evenly down to nothing. It comes from where somebody stands, so you can find them by ear. Walls in between swallow a part of it, the high notes first. In caves voices echo, and under water they sound dull.
+- **Without a key:** choose *When I speak* in the same window. You are muted to begin with, M changes that, and a slider says how loud something has to be to count as speech. On a phone or tablet that is the normal way, with a large microphone on the right to tap.
+- **Who is talking** has a sign beside their name, a ring around their dot on the compass, and is named in the bottom left corner. The microphone next to it lights up for as long as others can hear you.
+- **Muting:** the list of players (Tab) and the window have a loudspeaker beside everybody with voice chat on, and in the window you can also make each of them louder or quieter. The game remembers both by name. Whoever shouts into the microphone is turned down by itself.
+- **Nothing unasked:** until you turn it on, nobody asks for a microphone and none of it is loaded. The microphone is let go as soon as you turn it off or leave. The server passes a voice on only to those who stand near enough, and keeps nothing. Whoever hears you could still record you, so say nothing to strangers that you would not say in public.
+- **Owners** can switch it off for their server, when they create it or at any time later.
+
+Browsers only hand out the microphone to pages that came over https or from the same computer. That is why it does not work for guests of a server in the local network; V says so there.
 
 ### In the local network
 
@@ -406,7 +425,7 @@ The server prints its addresses. The others open one of them, such as `http://19
 
 - **Finding each other:** on the compass above the slots, everybody within 60° to either side has a dot in the colour they wear on top, smaller the further off they are. If two wear the same one, the second dot has a hole in it. An arrow at the edge stands for those further round, a small one above or below a dot for those much higher or lower. Sneaking hides you.
 - **Going there:** Tab (or the button with two heads) lists everybody with direction, distance and ping, the time their line takes there and back. Choose somebody and you stand in front of them a moment later. Boats and animals stay behind, ropes come back into the satchel. A tap leaves the list open, holding the key shows it for as long, and the feet can walk on meanwhile.
-- **Options:** `--mode creative`, `--seed`, `--peaceful`, `--no-pvp`, `--password`, `--max`, `--port`, `--world` (a file), `--hidden`. While it runs, it takes `list`, `say`, `kick`, `save` and `stop`.
+- **Options:** `--mode creative`, `--seed`, `--peaceful`, `--no-pvp`, `--password`, `--max`, `--port`, `--world` (a file), `--no-voice`, `--hidden`. While it runs, it takes `list`, `say`, `kick`, `save` and `stop`.
 - **World:** kept in the folder `worlds`, saved every 30 seconds, whenever somebody leaves, and at the end. The save before is kept as `.old` and steps in if the file is damaged.
 - **Dropping out:** belongings and place are kept under the player's name and reach the server within a quarter of a second. If a computer dies, its player comes back under the same name, from any computer, to the same spot with the same things. If only the connection fails, the page waits and goes back in by itself.
 - **Restarting and updating:** the server may be stopped, updated or crash while people are playing. Their pages wait, and as soon as it runs again at the same address they load the version it has by then and go back in, everybody with their own place and things. Nothing hurts them before they touch a key, the mouse or the screen. Loading the page again leads back in too, only *Leave* ends it. A page older than the server, wherever it came from, fetches the right one first.
@@ -414,7 +433,7 @@ The server prints its addresses. The others open one of them, such as `http://19
 - **Trust:** each player's computer moves its own player and looks after health and belongings, so somebody with a changed page can cheat. That goes for public servers too: play with strangers only where little is lost, and with friends behind a password or a link that is in no list. In the local network a name is all it takes to be somebody, and connections are not encrypted. On public servers they are.
 - **Firewall:** the server's computer has to let in TCP port 4270, and UDP port 4271 for the list of servers.
 
-With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions.
+With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions. It makes no difference if all 32 also talk at the same time.
 
 What others do shows about a tenth of a second later in the local network. Over the internet, the time the line takes comes on top. On a poor line everything runs a little further behind instead of stopping all the time; the page works out by itself how much that takes.
 
@@ -467,6 +486,14 @@ They run on Cloudflare (`src/cloud`, `wrangler.jsonc`). Each one is a Durable Ob
 | `npm run deploy` | puts it online; needs `npx wrangler login` once. Whoever is playing goes back in by themselves |
 | `npx wrangler secret put KEEPER` | a key that opens every server: with `/s/name#owner=key` whoever looks after the site can rename or delete any of them |
 
+### Voices
+
+Voices travel over a second WebSocket, so that they and the reports of the game never wait for each other (`src/voicechat`, `src/server/earshot.ts`). 20 ms of speech at a time become a packet of about 80 bytes. The server passes it on the moment it arrives, to everybody within reach who has not muted the speaker. Packing and unpacking is done by Opus, compiled to WebAssembly (`native/voice`), so it sounds the same in every browser. It runs in a worker, and what comes before and after it in the browser's own audio threads, so a slow picture does not make a voice stutter.
+
+A WebSocket loses nothing, but whatever is lost on the way holds up everything behind it. So voices are left out at both ends when a line cannot keep up, instead of coming later and later. At the ears each voice waits just as long as its line needs at the moment, between 40 and 240 ms. One that has fallen behind catches up by shorter pauses, and here and there by a single wave that is left out.
+
+From the microphone to the ears it takes 74 ms on a perfect line, 107 between two people with middling wifi, and 237 between two on phones whose connection stalls every few seconds. The time that microphone and loudspeakers need themselves comes on top. Somebody who talks sends 50 messages a second, which costs about 0.14 cents an hour on Cloudflare.
+
 ### Fur and ropes
 
 Coats are drawn as shells plus single guard hairs. The movement of long fur is simulated with a small *Neural Deformable Optimizer* after [NeDO](https://github.com/zhojyu/nedo): a neural network that learned to solve the physics step instead of an iterative solver. It is written in Rust (`native/`), compiled to WebAssembly (111 KB with its weights) and takes about a millisecond per step in a worker.
@@ -493,6 +520,7 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `npm run bench -- --q high --size 3840x2160 --vsync` | frame rates in demanding places, with `--weather rain` or `thunder` in bad weather, needs a running server and Chrome |
 | `npm run shot -- out.png "play=creative&seed=7&time=0.4"` | a screenshot |
 | `node tools/crowd.ts localhost:4270 32 30` | sends simulated players to a server and measures it; a public one is `example.com/s/name` |
+| `node tools/crowd.ts localhost:4270 16 30 40 '' 5` | the same within 40 metres and with voice chat on, while five of them talk without a break |
 | `node --expose-gc tools/solobench.ts 8 2400 200` | time and memory that a world with 8 players needs in a single thread, as on a public server |
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
 | `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
@@ -503,5 +531,6 @@ The address takes parameters for jumping straight into a throwaway world: `?play
 
 - Photo-scanned textures from [Poly Haven](https://polyhaven.com) (CC0), combined with generated ones by `tools/build_textures.py`
 - NeDO by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen (Apache 2.0, see [native/NOTICE](native/NOTICE))
+- Opus by Xiph.Org, Skype, Octasic and others, translated to Rust by DCNick3 as [unsafe-libopus](https://github.com/DCNick3/unsafe-libopus) (BSD, see [public/opus-license.txt](public/opus-license.txt))
 - AgX tone curve by Troy Sobotka, polynomial fit by Benjamin Wrensch
 - Sky model after Sébastien Hillaire (2020), ambient occlusion after Jorge Jimenez and others (2016)

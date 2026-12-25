@@ -1,14 +1,16 @@
 import type { Peer, Peers } from '../net/peers.ts';
 import type { Engine } from '../render/engine.ts';
+import type { VoiceChat } from '../voicechat/voicechat.ts';
 import type { World } from '../world/world.ts';
 import { SQUARE, abroad, address, lastHost, look, move, someName } from '../net/join.ts';
 import { keyTo } from '../net/keys.ts';
 import { DIALECT, PORT, type Found } from '../net/wire.ts';
 import { clear } from '../game/physics.ts';
-import { button, h } from './dom.ts';
+import { button, glyph, h } from './dom.ts';
 import { dot } from './heading.ts';
 import { portrait } from './looks.ts';
 import type { Host } from './menus.ts';
+import { hears } from './parley.ts';
 
 const at = (f: Found) => (f.port ? `${f.host}:${f.port}` : f.host), same = (f: Found) => !f.dialect || f.dialect === DIALECT;
 const square = (text: string, to: string) => { const a = h('a', 'square', text); a.href = to; return a; };
@@ -87,20 +89,21 @@ export function nearby(host: Host, ask: (f: Found) => void): HTMLElement {
 export class Tags {
   readonly el = h('div', 'tags');
   private readonly all = new Map<Peer, { el: HTMLElement; badge: string; clear: boolean; at: number }>();
-  update(peers: Peers, engine: Engine, world: World, now: number) {
+  update(peers: Peers, engine: Engine, world: World, now: number, voice: VoiceChat | null = null) {
     const cam = engine.cam, { clientWidth: w, clientHeight: ht } = engine.renderer.domElement, t = 1 / Math.tan((cam.fov * Math.PI) / 360);
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
     for (const p of peers.all.values()) {
       let g = this.all.get(p);
       if (!g) { this.all.set(p, (g = { el: h('div'), badge: '', clear: false, at: -1 })); this.el.append(g.el); }
       const badge = peers.badge(p.id);
-      if (badge.join() !== g.badge) { g.badge = badge.join(); g.el.replaceChildren(dot(badge), p.name); }
+      if (badge.join() !== g.badge) { g.badge = badge.join(); g.el.replaceChildren(dot(badge), p.name, glyph('voice')); }
       const x = p.at.x - cam.pos.x, y = p.at.y + (p.body.h < 1 ? 1.15 : p.sneaking ? 1.8 : 2.08) - cam.pos.y, z = p.at.z - cam.pos.z, away = Math.hypot(x, y, z), far = p.sneaking ? 8 : 64;
       const right = x * cy - z * sy, flat = -x * sy - z * cy, front = flat * cp + y * sp, up = y * cp - flat * sp;
       if (now - g.at > 0.2) { g.at = now; g.clear = away < far && clear((a, b, c) => world.get(a, b, c), cam.pos.x, cam.pos.y, cam.pos.z, p.at.x, p.at.y + p.body.h - 0.1, p.at.z); }
       const on = g.clear && front > 0.3 && !p.dead && !p.now.asleep;
       g.el.hidden = !on;
       if (!on) continue;
+      if (voice?.on) hears(g.el, voice, p.id); else if (g.el.className) g.el.className = '';
       const k = Math.min(1, Math.max(0.62, 1.25 - away / 40));
       g.el.style.opacity = String(Math.min(1, (far - away) / (far * 0.25)));
       g.el.style.transform = `translate(${((right / front) * t * ht * 0.5 + w / 2).toFixed(1)}px,${((-up / front) * t * ht * 0.5 + ht / 2).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;

@@ -47,6 +47,8 @@ export class Guest implements Person {
   bed = 0;
   heard = Date.now();
   messages = 0;
+  /** When somebody last heard their voice. */
+  spoke = 0;
   /**
    * Their computer reports twenty times a second, but the network brings nothing for a while and then two at once. Whoever only looked at the
    * latest one would see them stand still and leap in turns. So one report counts for every tick, and the others wait here for the next ones.

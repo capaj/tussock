@@ -4,9 +4,9 @@ import { h } from './dom.ts';
 export type Deed = 'all' | 'half' | 'send';
 
 /** Everything that can be chosen. B closes a window, so the cross in its corner is left out, and so is whoever stands behind the title: a line in the menu says the same. */
-const SPOTS = ':is(button, input, a[href], .slot):not(:disabled, .carry, .cross-out, .figure)';
+const SPOTS = ':is(button, input, select, a[href], .slot):not(:disabled, .carry, .cross-out, .figure)';
 /** Where somebody begins, the best place first. */
-const FIRST = ['.list > .btn.main', '.board .line', '.chat .text', '[data-role=box], [data-role=place], [data-role=input]', '[data-role=store]', '.shelf .slot.on, .shelf .slot', '.choices .chip.on, .choices .chip', '.world .what', SPOTS.replace('input', 'input[type=range]')];
+const FIRST = ['.list > .btn.main', '.voiceless .btn.main', '.board .line', '.chat .text', '[data-role=box], [data-role=place], [data-role=input]', '[data-role=store]', '.shelf .slot.on, .shelf .slot', '.choices .chip.on, .choices .chip', '.world .what', SPOTS.replace('input', 'input[type=range]')];
 /** What belongs together. LT and RT go from one of these to the next. */
 const GROUPS = '.tabs, .pots, .grid, .book, .offers, .pick, .chips, .dabs, .acts, .worlds, .list, .row';
 const writes = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type !== 'range';
@@ -79,6 +79,7 @@ export class Finder {
     if (!this.root || !at) return;
     this.resting = false;
     if (dx && at instanceof HTMLInputElement && at.type === 'range') { if (dx > 0) at.stepUp(); else at.stepDown(); at.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    if (dx && at instanceof HTMLSelectElement) { const to = at.selectedIndex + Math.sign(dx); if (to >= 0 && to < at.length) { at.selectedIndex = to; at.dispatchEvent(new Event('change')); } return; }
     const all = this.spots(), own = this.scroller(at), from = at.getBoundingClientRect();
     this.x = (from.left + from.right) / 2; this.y = (from.top + from.bottom) / 2;
     if (this.hidden(from, own)) { const b = own!.getBoundingClientRect(); this.y = Math.min(b.bottom - 8, Math.max(b.top + 8, this.y)); this.go(this.nearest(all)); return; } // it was scrolled away
@@ -118,6 +119,7 @@ export class Finder {
     if (!e?.isConnected) return;
     this.resting = false;
     if (e.matches('.chat .text')) { if (what === 'all') e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); return; }
+    if (e instanceof HTMLSelectElement) return;
     if (e instanceof HTMLInputElement) { if (what === 'all' && writes(e)) e.focus(); return; }
     const mouse = (type: string, more: MouseEventInit = {}) => e.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: this.x, clientY: this.y, ...more }));
     if (!e.matches('button, a')) { const o = { button: what === 'half' ? 2 : 0, shiftKey: what === 'send' }; mouse('mousedown', o); mouse('mouseup', o); return; }
@@ -146,7 +148,7 @@ export class Finder {
     else if (e?.matches('.joinery .shelf .slot')) out.push(['A', 'Choose'], ['Y', 'Make']);
     else if (e?.matches('.chat .text')) out.push(['A', 'Send']);
     else if (writes(e)) out.push(['A', 'Write']);
-    else if (e?.matches('[type=range]')) out.push(['◀ ▶', 'Change']);
+    else if (e?.matches('[type=range], select')) out.push(['◀ ▶', 'Change']);
     else if (e) out.push(['A', 'Choose']);
     if (root.querySelector('.tabs button')) out.push(['LB RB', 'Pages']);
     if (!root.matches('.dead, .lost') && !root.querySelector('.column')) out.push(['B', root.matches('.menu') ? 'Back' : 'Close']);

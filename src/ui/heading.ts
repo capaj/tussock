@@ -1,5 +1,6 @@
 import { clamp } from '../core/math.ts';
 import type { Peer, Peers } from '../net/peers.ts';
+import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { h, svg } from './dom.ts';
 import { northOf, sizeAt, wayTo, type Spot } from './way.ts';
 
@@ -54,7 +55,7 @@ export class Heading {
   }
 
   /** `leap` runs from 0 to 1, and `feet` is how high they stand. */
-  update(peers: Peers | null, from: Spot, yaw: number, home: Spot, leap = 0, feet = from.y) {
+  update(peers: Peers | null, from: Spot, yaw: number, home: Spot, leap = 0, feet = from.y, voice: VoiceChat | null = null) {
     const turned = `translateX(${((-northOf(yaw) / LONG) * 100).toFixed(3)}%)`, here = new Set<number>();
     if (turned !== this.turned) this.scale.style.transform = this.turned = turned;
     if (leap !== this.drawn) { this.drawn = leap; this.leap.style.width = `${(leap * 100).toFixed(1)}%`; }
@@ -71,7 +72,7 @@ export class Heading {
       const badge = peers!.badge(p.id);
       if (badge.join() !== m.badge) { m.badge = badge.join(); m.el.replaceChildren(dot(badge, m.el)); }
       const w = wayTo(from, yaw, p.at), at = along(w.off);
-      const cls = `mate${Math.abs(w.off) > HALF ? (w.off < 0 ? ' left' : ' right') : ''}${w.rise ? (w.rise > 0 ? ' up' : ' down') : ''}`, size = sizeAt(w.away).toFixed(2), rank = String(Math.max(1, 9999 - Math.round(w.away)));
+      const cls = `mate${Math.abs(w.off) > HALF ? (w.off < 0 ? ' left' : ' right') : ''}${w.rise ? (w.rise > 0 ? ' up' : ' down') : ''}${voice?.speaks(p.id) ? ' speaks' : ''}`, size = sizeAt(w.away).toFixed(2), rank = String(Math.max(1, 9999 - Math.round(w.away)));
       if (at !== m.at) m.el.style.transform = m.at = at;
       if (cls !== m.cls) m.el.className = m.cls = cls;
       if (size !== m.size) m.el.style.setProperty('--s', (m.size = size));

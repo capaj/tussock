@@ -67,15 +67,23 @@ export class Door {
     });
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 262144, perMessageDeflate: false });
     this.http.on('upgrade', (q: IncomingMessage, socket, head) => {
-      if (!homely(q.headers.origin, q.headers.host) || this.wss.clients.size > realm.most + 32) { socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n'); return; }
-      this.wss.handleUpgrade(q, socket, head, (ws) => this.greet(ws));
+      if (!homely(q.headers.origin, q.headers.host) || this.wss.clients.size > realm.most * 2 + 32) { socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n'); return; }
+      this.wss.handleUpgrade(q, socket, head, (ws) => { if (q.url === '/voice') this.voice(ws); else this.greet(ws); });
     });
-    this.pulse = setInterval(() => { for (const ws of this.wss.clients) { if (this.alive.get(ws) === false) { ws.terminate(); continue; } this.alive.set(ws, false); this.call(ws); } }, 4000);
+    this.pulse = setInterval(() => { for (const ws of this.alive.keys()) { if (this.alive.get(ws) === false) { ws.terminate(); continue; } this.alive.set(ws, false); this.call(ws); } }, 4000);
     this.clock = setInterval(() => { for (const ws of this.wss.clients) this.call(ws); }, 1000);
   }
 
   /** Asks for a sign of life, one at a time. Browsers answer by themselves, however busy the game is. */
   private call(ws: WebSocket) { const e = this.echoes.get(ws); if (!e || e.since || ws.readyState !== ws.OPEN) return; e.since = performance.now(); ws.ping(); }
+
+  /** A second line for somebody who is inside already, for voices. Browsers only hand out the microphone to pages from https or from their own computer. */
+  private voice(ws: WebSocket) {
+    const { earshot } = this.realm, ear = earshot.meet({ send: (d) => { if (ws.readyState === ws.OPEN) ws.send(d); }, close: (why) => { ws.close(4000, cut(why)); setTimeout(() => ws.terminate(), 2000); } });
+    ws.on('error', () => ws.terminate());
+    ws.on('close', () => { if (ear) earshot.over(ear); });
+    ws.on('message', (data, binary) => { const b = Array.isArray(data) ? Buffer.concat(data) : data instanceof ArrayBuffer ? new Uint8Array(data) : data; if (ear && b.length < 1024) earshot.hear(ear, binary ? b : b.toString()); });
+  }
 
   private greet(ws: WebSocket) {
     const echo = { since: 0, took: -1 };
