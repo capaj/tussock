@@ -248,13 +248,13 @@ export class Ui {
   // ------------------------------------------------------------ messages
 
   chat(name: string | null, text: string) { this.talk.add(name, text); }
-  /** T: says something to everybody. */
+  /** T: says something to everybody, or asks a creative world for other weather. */
   speak() {
     const { link } = this.game;
     this.list(false, false);
-    if (!link || !this.playing) return;
+    if ((!link && !this.game.creative) || !this.playing) return;
     this.controls.letGo();
-    this.talk.ask((text) => { if (text) link.send(['say', text]); this.controls.capture(); });
+    this.talk.ask((text) => { if (text) { if (link) link.send(['say', text]); else this.game.order(text); } this.controls.capture(); });
   }
   /** Tab: a tap opens the list of everybody here until the next one, holding the key shows it for as long. */
   tab(down: boolean) {

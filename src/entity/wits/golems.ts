@@ -99,7 +99,7 @@ class Snowman extends Hunter {
   private hot = false;
   override pulse() {
     const { m, g } = this, b = m.body;
-    if (this.beat) { const x = Math.floor(b.x), z = Math.floor(b.z), biome = g.world.biomeAt(x, z); this.hot = b.wet > 0.15 || b.hot > 0 || biome === Biome.Dunes || biome === Biome.Canyon; }
+    if (this.beat) { const x = Math.floor(b.x), z = Math.floor(b.z), biome = g.world.biomeAt(x, z); this.hot = b.wet > 0.15 || m.drenched || b.hot > 0 || biome === Biome.Dunes || biome === Biome.Canyon; }
     m.swell += ((this.hot ? 1 : 0) - m.swell) * 0.04;
     if (this.hot && g.tick % 20 === 0) { g.fx.splash(b.x, b.y + 0.4, b.z, 0.15); m.hurt(1, null, null, 0); }
   }

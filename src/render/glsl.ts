@@ -24,6 +24,8 @@ uniform vec3 uLightColor;
 uniform sampler2D uAmbient; // 0 sky up, 1 sky horizon, 2 ground bounce, 3 average
 uniform sampler2D uBlue;
 uniform sampler2D uNoise;
+uniform vec4 uWeather;    // how far the sky has closed, how much comes down, how black it is, how rough the water is
+uniform vec4 uFlash;      // lightning: from where, and how bright
 
 float sq(float x) { return x * x; }
 vec3 sq3(vec3 x) { return x * x; }
@@ -113,6 +115,24 @@ vec3 windAt(vec2 p) {
   g = smoothstep(0.18, 0.95, g);
   return vec3(uWind.xy * (0.18 + g * 0.95) * uWind.z, g);
 }
+`;
+
+/** What the weather leaves on the land. */
+export const WEATHERED = /* glsl */ `
+uniform sampler2D uRoof, uClime; uniform vec4 uGround; // wet, white, rings, how far the roofs are known
+vec2 roofOver(vec2 w) { return texelFetch(uRoof, ivec2(floor(w)) & 255, 0).rg * vec2(255.0, 1.0); } // the highest block that keeps rain off, and how much of it is filled
+// 1 where nothing keeps rain and snow off a point; far away only the light of the sky tells. w: place in the world, d: how far away
+float airy(vec3 w, float occ, float d) { float near = step(roofOver(w.xz).x + 0.35, w.y), far = smoothstep(uGround.w - 26.0, uGround.w, d); return mix(near, smoothstep(0.72, 0.92, occ), far); }
+// x: 0 rain .. 1 snow, y: 0 where nothing ever comes down
+vec2 climeAt(vec3 w) { vec2 c = textureLod(uClime, w.xz / 4096.0, 0.0).rg; return vec2(smoothstep(-2.5, 2.5, w.y - c.x * 255.0 + (vnoise(w.xz * 0.11 + 5.0) - 0.5) * 7.0), c.y); }
+// rings where drops hit, as a slope
+vec2 rings(vec2 p, float much) {
+  vec2 s = vec2(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec2 q = p * (i == 0 ? 1.9 : 3.1) + float(i) * 7.3, c = floor(q), f = fract(q); vec4 h = hash4(hashU(uvec3(ivec3(ivec2(c), i * 57) + 40000))); float t = uTime * (1.3 + 0.8 * h.z) + h.w; vec4 g = hash4(hashU(uvec3(ivec3(ivec2(c), int(floor(t)) * 3 + i) + 90000)));
+    if (g.z > much) continue; vec2 d = f - 0.32 - 0.36 * g.xy; float l = length(d), age = fract(t), x = (l - age * 0.30) * 17.0; s += d / max(l, 1e-3) * sin(x * 2.2) * exp(-x * x) * sq(1.0 - age);
+  }
+  return s; }
 `;
 
 /** Looking around below the surface of a lake. Needs the wave texture. */

@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['19', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['20', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -76,7 +76,7 @@ export type FromClient =
   | ['pong', n: number]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][] }
+export interface Welcome { id: number; world: string; seed: number; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][] }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
@@ -106,7 +106,7 @@ export type FromServer =
   | ['ping', /** Public servers cannot ask the browser itself for a sign of life, so they ask the page. It says this back. */ n: number];
 
 /** Effects and sounds that travel, with the place of x among their arguments. */
-export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0, sweep: 0 };
+export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0, sweep: 0, bolt: 0 };
 export const AUDIO: Record<string, number> = { play: 1, step: 1, hoof: 1, dig: 1, shatter: 1, place: 1, voice: 2 };
 
 // ------------------------------------------------------------------ numbers in bytes
@@ -271,15 +271,15 @@ export function getTether(e: Eye): TetherState {
   return { id, a: end(), b: end() };
 }
 
-export interface Snapshot { tick: number; clock: number; days: number; people: PersonState[]; mobs: MobState[]; drops: DropState[]; falling: FallState[]; shots: ShotState[]; rides: RideState[]; orbs: OrbState[]; tethers: TetherState[] }
+export interface Snapshot { tick: number; clock: number; days: number; sky: [closed: number, black: number]; people: PersonState[]; mobs: MobState[]; drops: DropState[]; falling: FallState[]; shots: ShotState[]; rides: RideState[]; orbs: OrbState[]; tethers: TetherState[] }
 /** How many kinds of records there are in a snapshot. */
 export const GROUPS = 8;
 /** Head of a snapshot; the counted records follow in this order. */
-export function putHead(p: Pen, tick: number, clock: number, days: number, counts: readonly number[]) { p.need(11 + 2 * GROUPS); p.u8(SNAPSHOT); p.u32(tick); p.u16(clock); p.u32(days); for (const n of counts) p.u16(n); }
+export function putHead(p: Pen, tick: number, clock: number, days: number, sky: readonly [closed: number, black: number], counts: readonly number[]) { p.need(13 + 2 * GROUPS); p.u8(SNAPSHOT); p.u32(tick); p.u16(clock); p.u32(days); p.part(sky[0]); p.part(sky[1]); for (const n of counts) p.u16(n); }
 export function getSnapshot(e: Eye): Snapshot {
-  const tick = e.u32(), clock = e.u16(), days = e.u32(), n = Array.from({ length: GROUPS }, () => e.u16());
+  const tick = e.u32(), clock = e.u16(), days = e.u32(), sky: Snapshot['sky'] = [e.part(), e.part()], n = Array.from({ length: GROUPS }, () => e.u16());
   const many = <T>(k: number, one: (e: Eye) => T): T[] => Array.from({ length: k }, () => one(e));
-  return { tick, clock, days, people: many(n[0]!, getPerson), mobs: many(n[1]!, getMob), drops: many(n[2]!, getDrop), falling: many(n[3]!, getFall), shots: many(n[4]!, getShot), rides: many(n[5]!, getRide), orbs: many(n[6]!, getOrb), tethers: many(n[7]!, getTether) };
+  return { tick, clock, days, sky, people: many(n[0]!, getPerson), mobs: many(n[1]!, getMob), drops: many(n[2]!, getDrop), falling: many(n[3]!, getFall), shots: many(n[4]!, getShot), rides: many(n[5]!, getRide), orbs: many(n[6]!, getOrb), tethers: many(n[7]!, getTether) };
 }
 
 /** What a bird or an insect does from now on. Said once; everybody works out the movement from it. */

@@ -180,6 +180,7 @@ export class House implements Works {
   private order(w: Wire, text: string): boolean {
     if (!text.startsWith('["say","/')) return false;
     const [, line] = JSON.parse(text) as [string, string], [, what = '', whom = ''] = /^\/(\S*)\s*(.*?)\s*$/.exec(line) ?? [], say = (t: string) => w.tell(['say', null, t]), there = [...this.wires].find((q) => q.guest?.name.toLowerCase() === whom.toLowerCase());
+    if (what === 'weather') return false; // the world itself looks after that
     if (what === 'list') say([...this.wires].flatMap((q) => (q.guest ? [q.guest.name] : [])).join(', '));
     else if (!whom || !['kick', 'ban', 'pardon', 'free'].includes(what)) say(HELP);
     else if (what === 'pardon') say(this.keep.pardon(whom) ? `${whom} may come back` : `${whom} was never sent away for good`);

@@ -15,6 +15,7 @@ import { FACING, SIDES, pos, unX, unY, unZ } from './places.ts';
 import { stands } from './furnish.ts';
 import { PIECE, ID, type PieceKey } from '../world/furniture.ts';
 import type { Stage } from './stage.ts';
+import { RAIN } from './weather.ts';
 
 export { FACING, pos };
 
@@ -281,10 +282,12 @@ export class Sim {
       case B.SAPLING: if (this.lit(x, y, z) >= 9 && r.chance(0.14)) this.sprout(x, y, z, s, r); return;
       case B.REED: if (g.get(x, y + 1, z) === 0 && r.chance(0.1)) { let h = 1; while ((g.get(x, y - h, z) & 255) === B.REED) h++; if (h < 3) { w.set(x, y + 1, z, B.voxel(B.REED, 1)); w.set(x, y, z, B.voxel(B.REED, (s & 2) | 0)); } } return;
       case B.ICE: if (this.game.world.lightAt(x, y + 1, z).block > 11) w.set(x, y, z, B.WATER); return;
+      case B.SNOW_LAYER: if (this.game.world.lightAt(x, y, z).block > 11) w.set(x, y, z, B.AIR); return;
     }
   }
-  /** Water within four blocks keeps soil dark and crops quick. */
+  /** Water within four blocks keeps soil dark and crops quick, and so does rain. */
   moist(x: number, y: number, z: number): boolean {
+    if (this.game.skies.at(x, y + 1, z) === RAIN) return true;
     for (let dy = 0; dy <= 1; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if ((this.game.get(x + dx, y + dy, z + dz) & 255) === B.WATER) return true;
     return false;
   }

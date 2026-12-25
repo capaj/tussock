@@ -23,6 +23,7 @@ Created in [T3 Code](https://t3.codes).
 | ![A dragon on its ledge in the High Fells](docs/dragon.jpg) | ![Settlers in front of their house](docs/settlers.jpg) |
 | ![A living room with a fire, bookcases and a cat on the sofa](docs/salon.jpg) | ![A cat and two dogs in the seats they like best](docs/lounge.jpg) |
 | ![Gliding over a lake behind a rocket](docs/gliding.jpg) | ![Fireworks over the same lake at night](docs/fireworks.jpg) |
+| ![A thunderstorm over a homestead at night](docs/storm.jpg) | ![Snow falls on a fir wood](docs/snowfall.jpg) |
 
 All pictures are taken in the game at the Ultra setting.
 
@@ -65,10 +66,11 @@ Phones, tablets and Xbox controllers work as well, each with a section of its ow
 - **Creatures:** ninety-one kinds, from the frog to the dragon, see below. None of them ever breaks, takes or places a block.
 - **Animals:** can be fed, bred and led on ropes. Many can be won over, and many ridden, across the land, through the sea, over magma and through the air. Wild birds, bumblebees and butterflies come and go on their own.
 - **Mining:** iron lies nearly everywhere below ground and takes a stone pick. Diamonds glow faintly and take an iron pick. The first ones lie at a height of 36, most of them at 20 and below, where the number beside the compass turns blue. Up to a height of 10 the caves are full of magma. Long tunnels show more than deep holes. A full set of armour takes 24 ingots or diamonds.
+- **Weather:** rain, snow and thunderstorms, see below.
 - **After dark:** skeletons, zombies, spiders and others come out where neither the sky nor a lamp gives light, in caves at any time. Wolves hunt in packs, and craglings throw stones. When the sun rises, zombies and skeletons under the open sky catch fire. Everybody else lives on by day. Wolves just leave people alone then, and at night a bone in the hand holds them off. Puffcaps, the red mushrooms on four feet, mean no harm: one that notices you follows you around for about ten seconds out of curiosity, then it goes somewhere else.
 - **Modes:** survival, creative, and a peaceful option. A day lasts 20 minutes. Worlds are saved in the browser.
 
-Not included: other dimensions (their creatures live in fitting places here), weather, maps, banners, crossbows for players, horse armour, and on purpose anything alive that blows holes into what you have built.
+Not included: other dimensions (their creatures live in fitting places here), maps, banners, crossbows for players, horse armour, and on purpose anything alive that blows holes into what you have built.
 
 ### Your look
 
@@ -247,6 +249,21 @@ In worlds that were explored before these animals existed, they move in when som
 
 Older worlds get hens and nests as well, in land that is visited again.
 
+### Weather
+
+Clouds gather, the light fades, and then it rains for 10 to 20 minutes. Now and then a thunderstorm grows out of it. In a new world the first rain comes after 7 to 33 minutes, and later on it stays dry for up to two and a half hours, as in the original. Over dunes and canyons nothing ever falls. Where the land is white, and high up in the mountains, it snows instead.
+
+| | |
+|---|---|
+| Rain | Puts out burning creatures, people and arrows, and keeps fields wet without a pond. Fish bite sooner. Bees stay at home, butterflies hide, and few birds are about. It hurts lankins, kindlers, ember herons and snowmen, and in it the sun sets fire to nobody |
+| Snow | Covers the land and the trees while it falls, and melts away afterwards. On what you have built it stays, one layer deep, except near a lamp. A shovel clears it away |
+| Thunderstorm | Dark enough for some of the creatures of the night to come out by day. You can sleep through it at any hour, and in the morning the sky is clear |
+| Lightning | Strikes somewhere within 128 blocks about three times a minute, and goes for whoever stands out in the open there. It costs two and a half hearts and sets you on fire for a moment, but under a roof nothing happens to you. A pig it hits becomes a hollow brock, and a sporebrow changes its colour. It never breaks a block and burns nothing down |
+
+Thunder takes its time: count three seconds for every kilometre.
+
+In creative worlds, also on a server, `/weather clear`, `/weather rain` and `/weather thunder` in the chat (**T**) change it for everybody.
+
 ### Wings, fireworks and TNT
 
 ![Gliding over a lake behind a rocket](docs/gliding.jpg)
@@ -288,10 +305,10 @@ Digging ore, smelting, breeding, fishing and fighting give experience. It is spe
 | Blade | Sharpness, Smite against the undead, Bane of Arthropods against spiders and insects, which it slows down as well, Knockback, Fire Aspect, Looting and Sweeping Edge |
 | Axe | Efficiency, Fortune and Silk Touch, and out of a book also Sharpness, Smite or Bane of Arthropods |
 | Bow | Power, Punch, Flame and Infinity |
-| Harpoon | Impaling against whatever lives in water, Loyalty, which brings it back after every throw, and Riptide, with which it pulls you along while you are in water |
+| Harpoon | Impaling against whatever lives in water, Loyalty, which brings it back after every throw, Riptide, with which it pulls you along while you are in water or out in the rain, and Channeling, with which it calls down lightning on whomever it hits in a thunderstorm |
 | All of them | Unbreaking, and Mending and the Curse of Vanishing, which no table offers: such books are found, fished up or bought |
 
-A blade that had time for a full blow cuts a wide arc and also hurts those who stand next to the enemy, but never pets, settlers, pedlars or golems. Channeling is missing, for there are no thunderstorms.
+A blade that had time for a full blow cuts a wide arc and also hurts those who stand next to the enemy, but never pets, settlers, pedlars or golems.
 
 Potions heal, harm, speed up, slow down, let you see in the dark or breathe under water, and so on. A crystal shard makes them stronger, thrum dust makes them last longer, and gunpowder turns them into flasks to throw. Milk ends every effect.
 
@@ -393,7 +410,7 @@ The server prints its addresses. The others open one of them, such as `http://19
 - **World:** kept in the folder `worlds`, saved every 30 seconds, whenever somebody leaves, and at the end. The save before is kept as `.old` and steps in if the file is damaged.
 - **Dropping out:** belongings and place are kept under the player's name and reach the server within a quarter of a second. If a computer dies, its player comes back under the same name, from any computer, to the same spot with the same things. If only the connection fails, the page waits and goes back in by itself.
 - **Restarting and updating:** the server may be stopped, updated or crash while people are playing. Their pages wait, and as soon as it runs again at the same address they load the version it has by then and go back in, everybody with their own place and things. Nothing hurts them before they touch a key, the mouse or the screen. Loading the page again leads back in too, only *Leave* ends it. A page older than the server, wherever it came from, fetches the right one first.
-- **Night** passes when at least half of the players are in bed. The world rests while nobody is there.
+- **Night** passes when at least half of the players are in bed, and so does a thunderstorm. The world rests while nobody is there.
 - **Trust:** each player's computer moves its own player and looks after health and belongings, so somebody with a changed page can cheat. That goes for public servers too: play with strangers only where little is lost, and with friends behind a password or a link that is in no list. In the local network a name is all it takes to be somebody, and connections are not encrypted. On public servers they are.
 - **Firewall:** the server's computer has to let in TCP port 4270, and UDP port 4271 for the list of servers.
 
@@ -426,6 +443,7 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Light** comes from a physical sky, shadow maps in four cascades, bounced light baked per voxel in workers, ambient occlusion, light shafts and torch light that floods through the world. The blue of crystals is kept apart from it and colours whoever stands next to them.
 - **Water** has waves, refraction, reflections, depth colour and caustics.
 - **Clouds** are real volumes: blocky puffs with soft edges that drift with the wind, let the sun through and cast shadows on the land.
+- **Weather:** the server only says how far the sky has closed and where a bolt comes down. Drops, flakes and splashes are worked out on the graphics card and drawn over the finished picture, where the smoothing over time cannot wipe them out. A map of all roofs around the camera keeps houses dry inside, and the same map tells which ground turns dark, gathers puddles or goes white (`src/game/weather.ts`, `src/render/weather.ts`).
 - **Mirrors:** the world is drawn a second time from behind the glass, only what can be seen through its frame, with the same grass, fur, water and light (`src/render/mirrors.ts`). On a Radeon RX 9070 XT that takes 0.6 to 0.8 ms. Two at a time are live at High and Ultra, one below that, and from far away they show plain silver.
 - **People** are put together from boxes like everything that lives here (`src/entity/clothes.ts`). Hair, beards, straw and fleece are the same strands as the animals' coats, and skirts and coats give way to the legs. A look is twelve small numbers, so it travels in one short message.
 - **Furniture** is sawn, planed, turned, bent and upholstered in code (`src/world/joinery.ts`, `src/world/pieces`) and becomes part of the same mesh as the walls around it, with their light. Every piece looks at its neighbours, which is how two sofas become one. People, animals and the things on a shelf take their light from what windows, lamps and walls send to the spot where they are (`src/world/shade.ts`).
@@ -472,14 +490,14 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 
 | Command | |
 |---|---|
-| `npm run bench -- --q high --size 3840x2160 --vsync` | frame rates in demanding places, needs a running server and Chrome |
+| `npm run bench -- --q high --size 3840x2160 --vsync` | frame rates in demanding places, with `--weather rain` or `thunder` in bad weather, needs a running server and Chrome |
 | `npm run shot -- out.png "play=creative&seed=7&time=0.4"` | a screenshot |
 | `node tools/crowd.ts localhost:4270 32 30` | sends simulated players to a server and measures it; a public one is `example.com/s/name` |
 | `node --expose-gc tools/solobench.ts 8 2400 200` | time and memory that a world with 8 players needs in a single thread, as on a public server |
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
 | `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
 
-The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
+The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `weather` (`clear`, `rain` or `thunder`), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
 
 ## Credits
 

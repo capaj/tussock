@@ -194,6 +194,8 @@ export class Mob {
   /** Ticks until a coat is dry, and until it has been shaken out. */
   private soaked = 0;
   private shaking = 0;
+  /** Stands out in the rain. */
+  drenched = false;
   /** Ticks until a wild wolf is hungry again, or a puffcap curious. */
   private sated = 0;
   /** A wolf or a puffcap that came with the night, and leaves with the day unless somebody wins it over or ties it up. */
@@ -504,7 +506,7 @@ export class Mob {
   private groom() {
     const g = this.game, b = this.body;
     this.graze += ((this.sits ? 1 : 0) - this.graze) * 0.24;
-    if (b.wet > 0.25) { this.soaked = 40; this.shaking = 0; } else if (this.soaked && b.onGround && !--this.soaked) this.shaking = 26;
+    if (b.wet > 0.25 || this.drenched) { this.soaked = 40; this.shaking = 0; } else if (this.soaked && b.onGround && !--this.soaked) this.shaking = 26;
     if (this.shaking) { this.shaking--; if (this.shaking % 4 === 0) g.fx.splash(b.x + g.rng.range(-0.3, 0.3), b.y + 0.5, b.z + g.rng.range(-0.3, 0.3), 0.16); if (this.shaking === 22) g.audio.play('shake', b.x, b.y + 0.5, b.z, 0.5); }
     this.swell = Math.min(1, this.shaking / 8, (26 - this.shaking) / 5);
   }
@@ -688,7 +690,8 @@ export class Mob {
     const g = this.game, b = this.body, s = this.spec;
     if (b.hot > 0.05 && g.tick % 10 === 0 && !s.fireproof) this.hurt(4, null, null, 0, { kind: 'fire' });
     if (b.hot > 0.05) this.ignite(160);
-    if (b.wet > 0.2) this.fire = 0;
+    if ((g.tick + this.id) % 10 === 0) this.drenched = g.skies.soaks(b);
+    if (b.wet > 0.2 || this.drenched) this.fire = 0;
     if (s.burns && (g.tick + this.id) % 10 === 0 && !this.wit?.shaded && this.sunlit) this.scorch();
     this.burning = this.fire > 0;
     if (this.fire > 0 && --this.fire % 20 === 0) this.ail(1);
@@ -698,8 +701,8 @@ export class Mob {
     if (b.wet > b.h && (g.get(Math.floor(b.x), f, Math.floor(b.z)) & 255) === B.WATER && g.tick % 40 === 0 && this.kind !== 'cragling') this.hurt(1, null, null, 0);
   }
 
-  /** The sun shines on it: above it there is nothing but air and glass, and there is no water around it. */
-  get sunlit(): boolean { const g = this.game, b = this.body; return g.sunny && b.wet < 0.2 && g.world.lightAt(Math.floor(b.x), Math.floor(b.y + b.h), Math.floor(b.z)).sky >= 15; }
+  /** The sun shines on it: above it there is nothing but air and glass, and there is no water around it and no rain. */
+  get sunlit(): boolean { const g = this.game, b = this.body; return g.sunny && b.wet < 0.2 && !this.drenched && g.world.lightAt(Math.floor(b.x), Math.floor(b.y + b.h), Math.floor(b.z)).sky >= 15; }
   /** The sun sets fire to it, and feeds that fire for as long as it stands there. */
   private scorch() {
     const g = this.game, b = this.body;
@@ -1110,7 +1113,7 @@ export class Mob {
   /** Who struck it a moment ago. */
   get bane(): Person | null { return this.blame && this.blame.until > this.game.tick ? this.blame.by : null; }
   /** Stone does not burn. */
-  ignite(ticks: number) { if (this.kind !== 'cragling' && !this.spec.fireproof && this.body.wet < 0.2 && !this.has('fireproof')) this.fire = Math.max(this.fire, ticks); }
+  ignite(ticks: number) { if (this.kind !== 'cragling' && !this.spec.fireproof && this.body.wet < 0.2 && !this.drenched && !this.has('fireproof')) this.fire = Math.max(this.fire, ticks); }
   /** Fire and venom gnaw at it, without staggering it. */
   private ail(amount: number) {
     if (this.dead) return;

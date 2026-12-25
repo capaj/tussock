@@ -74,7 +74,7 @@ vec3 applyAir(vec3 c, vec3 p, vec3 v, float dist) { vec3 t = airTransmittance(p,
 `;
 
 const SKY_FS = AIR + /* glsl */ `
-in vec2 vUv; out vec4 o; uniform sampler2D uT, uMS; uniform vec3 uSunDir, uMoonDir; uniform vec3 uSunI, uMoonI;
+in vec2 vUv; out vec4 o; uniform sampler2D uT, uMS; uniform vec3 uSunDir, uMoonDir; uniform vec3 uSunI, uMoonI; uniform vec4 uVeil; // how bright a closed sky is overhead, and how far it has closed
 float hg(float c, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 void main() {
   float az = (vUv.x - 0.5) * 2.0 * PI, m = vUv.y * 2.0 - 1.0, e = sign(m) * m * m * 0.5 * PI; vec3 d = vec3(cos(az) * cos(e), sin(e), sin(az) * cos(e));
@@ -88,7 +88,9 @@ void main() {
     S += uMoonI * (texture(uT, tUv(rr, mm)).rgb * (sr * prm + sm * pmm) + texture(uMS, vec2(mm * 0.5 + 0.5, hh)).rgb * (sr + sm));
     vec3 tr = exp(-ext * dt); sum += thr * S * (1.0 - tr) / max(ext, 1e-6); thr *= tr;
   }
-  o = vec4(sum, 1.0);
+  // under a closed sky it is brightest overhead, and three times darker at the horizon
+  vec3 grey = uVeil.rgb * (d.y > 0.0 ? 1.0 + 2.0 * d.y : mix(1.0, 0.6, min(-d.y * 4.0, 1.0))) / 3.0;
+  o = vec4(mix(sum, grey, uVeil.a), 1.0);
 }`;
 
 const AMB_FS = SKY_LOOKUP + /* glsl */ `
@@ -210,6 +212,7 @@ export class Atmosphere {
   /** The row of the cloud panorama that each frame of a cycle starts with, and the frame it is at. */
   private plan: number[] = [];
   private at = 0;
+  private readonly clouds: { value: number };
   thrift = false;
   private beat = 0;
   /** Where the sun was. Once the time of day has leapt, a new panorama is made in a hurry (1) and then shown alone for a while (2). */
@@ -223,6 +226,12 @@ export class Atmosphere {
   private readonly moonI = new THREE.Vector3();
   /** Moonlight that arrives from all over the sky while neither sun nor moon casts shadows. */
   private readonly glow = new THREE.Vector3();
+  /** Sun or moon and the air as they would be without clouds. */
+  private readonly bare = new THREE.Vector3();
+  private readonly air = new THREE.Vector4();
+  private readonly veil = { value: new THREE.Vector4() };
+  /** How closed the sky was when the last panorama was made. */
+  private shut = 0;
 
   constructor(r: THREE.WebGLRenderer, seed: number, panoW = 4096) {
     this.panoW = panoW;
@@ -234,9 +243,9 @@ export class Atmosphere {
     detail.texture.wrapR = THREE.RepeatWrapping;
     const z = { value: 0 }, dp = new Pass('cloud detail', DETAIL_FS, { uZ: z });
     for (let i = 0; i < 64; i++) { z.value = (i + 0.5) / 64; dp.render(r, detail as unknown as THREE.WebGLRenderTarget, i); }
-    const grid = cloudGrid(seed), cover = { value: this.cover };
+    const grid = cloudGrid(seed), cover = (this.clouds = { value: this.cover });
     const vol = { uShape: { value: grid }, uDetail: { value: detail.texture }, uCloudWind: this.u.uCloudWind, uCover: cover, uEye: { value: this.shadeAt } };
-    this.skyPass = new Pass('sky', SKY_FS, { uT: { value: this.tLut.texture }, uMS: { value: this.msLut.texture }, uSunI: { value: this.sunI }, uMoonI: { value: this.moonI } });
+    this.skyPass = new Pass('sky', SKY_FS, { uT: { value: this.tLut.texture }, uMS: { value: this.msLut.texture }, uSunI: { value: this.sunI }, uMoonI: { value: this.moonI }, uVeil: this.veil });
     this.ambPass = new Pass('ambient', AMB_FS, { uCover: cover, uAir: this.u.uAir, uGlow: { value: this.glow } });
     this.panoPass = new Pass('clouds', PANO_FS, { ...vol, uEye: { value: this.eye }, uCloudWind: { value: this.panoWind }, uAir: this.u.uAir, uCycle: { value: 0 } });
     this.shadePass = new Pass('cloud shade', SHADE_FS, vol);
@@ -283,11 +292,24 @@ export class Atmosphere {
       if (m.y < 0.08) { G.uLightDir.value.y = 0.08; G.uLightDir.value.normalize(); }
       G.uLightColor.value.set(0.40 * moon, 0.60 * moon, 1.02 * moon);
     }
+    this.bare.copy(G.uLightColor.value);
     this.glow.set(0.40, 0.60, 1.02).multiplyScalar(0.13 * smoothstep(0.05, -0.03, sun.y) * (1 - moon));
     // haze thickens around sunrise, mist lies in the valleys early in the morning
     const dawn = Math.exp(-(((day - 0.275) / 0.04) ** 2)), dusk = Math.exp(-(((day - 0.735) / 0.04) ** 2));
     const open = 1 - G.uCave.value;
-    this.u.uAir.value.set(3.0e-4 * (1 + 0.5 * dawn + 0.35 * dusk) * open, (1.7e-3 * dawn + 3.5e-4 * dusk + 2.5e-4 * night) * open, 68, open);
+    this.air.set(3.0e-4 * (1 + 0.5 * dawn + 0.35 * dusk) * open, (1.7e-3 * dawn + 3.5e-4 * dusk + 2.5e-4 * night) * open, 68, open);
+    this.u.uAir.value.copy(this.air);
+  }
+
+  /** What clouds, rain and snow make of the light: next to nothing comes straight from the sun, and a grey sky lights everything from above. */
+  private cloak() {
+    const { x: closed, y: falls, z: black } = G.uWeather.value, sun = G.uSunDir.value.y, day = smoothstep(-0.10, 0.45, sun), { bare: c, air } = this, open = air.w, through = 1 - 0.965 * smoothstep(0, 0.85, closed);
+    G.uLightColor.value.copy(c).multiplyScalar(through);
+    // what falls on the ground under a clear sky, and how much of that comes through
+    const E = (c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722) * Math.max(G.uLightDir.value.y, 0.05) + 3.2 * day, k = lerp(0.20, 0.085, black) * lerp(1.9, 1, smoothstep(-0.05, 0.12, sun)), L = (E * k * 9) / (7 * Math.PI) + 0.012;
+    this.veil.value.set(L * 0.95, L * 0.985, L * 1.06, smoothstep(0.05, 0.9, closed));
+    this.u.uAir.value.set(air.x + 3.0e-4 * (1.6 * closed + 3.4 * falls + 2.2 * black) * open, air.y + 3.0e-4 * falls * open, air.z, open * (1 - 0.9 * closed));
+    this.clouds.value = lerp(this.cover, 0.52, smoothstep(0, 0.8, closed));
   }
 
   /** Splits the panorama into bands that take equally long: rays just above the haze cross the most cloud, those overhead the least. */
@@ -301,9 +323,10 @@ export class Atmosphere {
 
   /** eye and origin are world positions. */
   update(r: THREE.WebGLRenderer, dt: number, eye: THREE.Vector3, origin: THREE.Vector3) {
-    this.wind.x -= G.uWind.value.x * dt * 5.5;
-    this.wind.z -= G.uWind.value.y * dt * 5.5;
-    this.panoPass.u.uCover!.value = this.cover;
+    const { x: closed, z: black } = G.uWeather.value, pace = 5.5 * (1 + 0.6 * closed + 1.4 * black);
+    this.cloak();
+    this.wind.x -= G.uWind.value.x * dt * pace;
+    this.wind.z -= G.uWind.value.y * dt * pace;
     if (!this.thrift || !this.ready || this.beat++ % 4 === 0) { this.skyPass.render(r, this.sky); this.ambPass.render(r, this.amb); }
     const shade = () => { this.shadeAt.copy(eye); this.shadeWind.copy(this.wind); this.shadePass.render(r, this.shade); };
     // every panorama is rendered for one fixed place and wind, then shifted into the present while it is shown
@@ -314,12 +337,13 @@ export class Atmosphere {
       shade();
     }
     // after a night's sleep the clouds would go on hanging there in the light of the old hour for seconds
-    if (G.uSunDir.value.dot(this.was) < 0.9995 && this.was.lengthSq() > 0) {
+    if ((G.uSunDir.value.dot(this.was) < 0.9995 || Math.abs(closed - this.shut) > 0.3) && this.was.lengthSq() > 0) {
       this.at = 0;
       this.leap = 1;
       if (!this.thrift) { const q = this.panos[1]!; start(q); this.panoPass.render(r, q.rt); shade(); this.leap = 2; } // takes a weak device more than half a second
     }
     this.was.copy(G.uSunDir.value);
+    this.shut = closed;
     const p = this.panos[2]!;
     if (this.at === 0) { start(p); this.plan = this.schedule(this.leap === 1 ? 30 : this.thrift ? this.panoH / 3 : this.panoH / 8); }
     const row = this.plan[this.at]!, next = this.plan[++this.at] ?? this.panoH;
@@ -356,9 +380,12 @@ vec4 cloudsAt(vec3 d) {
   return mix(textureLod(uCloudA, panoUv(normalize(vec3(p.x + uCloudOfsA.x, 425.0 - uCloudOfsA.y, p.y + uCloudOfsA.z))), 0.0), textureLod(uCloudB, panoUv(normalize(vec3(p.x + uCloudOfsB.x, 425.0 - uCloudOfsB.y, p.y + uCloudOfsB.z))), 0.0), uCloudMix);
 }
 float craters(vec2 p) { float s = 0.0; for (int i = 0; i < 9; i++) { vec4 h = hash4(hashU(uvec3(i, 91, 3))); vec2 c = h.xy * 1.7 - 0.85; float r = 0.08 + 0.26 * h.z * h.z, d = length(p - c) / r; s += smoothstep(1.0, 0.75, d) * 0.16 - smoothstep(0.25, 0.0, abs(d - 0.95)) * 0.10; } return s; }
+// a closed sky is not of one piece: a second, higher sheet of clouds shows where the lower ones leave gaps
+float sheet(vec3 d) { vec2 q = d.xz / (max(d.y, 0.0) + 0.06) * 2.1 + uWind.xy * uTime * 0.012; return (vnoise(q) * 0.5 + vnoise(q * 2.3 + 4.0) * 0.3 + vnoise(q * 5.1 + 9.0) * 0.2 - 0.5) * smoothstep(0.0, 0.18, d.y); }
 vec3 skyView(vec3 d, bool discs) {
-  vec3 c = skyColor(d); vec4 cl = cloudsAt(d);
-  if (discs) {
+  vec3 c = skyColor(d); vec4 cl = cloudsAt(d); float veil = smoothstep(0.05, 0.9, uWeather.x), hidden = 1.0 - smoothstep(0.0, 0.6, uWeather.x);
+  if (veil > 0.0) c *= 1.0 + veil * 0.75 * sheet(d);
+  if (discs && hidden > 0.0) {
     vec3 add = vec3(0.0); float cs = dot(d, uSunDir), R = 0.0125; if (uSunDir.y > -0.02) add += uLightColor * (pow(sat(cs), 1400.0) * 0.55 + pow(sat(cs), 160.0) * 0.05);
     float a = acos(clamp(cs, -1.0, 1.0)); if (a < R) { float mu = sqrt(max(0.0, 1.0 - sq(a / R))); add += vec3(1.0, 0.93, 0.82) * 320.0 * (0.35 + 0.65 * mu) * smoothstep(R, R * 0.94, a) * smoothstep(-0.03, 0.02, uSunDir.y) * vec3(1.0, smoothstep(-0.05, 0.22, uSunDir.y) * 0.6 + 0.4, smoothstep(-0.02, 0.3, uSunDir.y)); }
     float cm = dot(d, uMoonDir), M = 0.019;
@@ -369,8 +396,10 @@ vec3 skyView(vec3 d, bool discs) {
       float band = exp(-sq(dot(q, normalize(vec3(0.5, 0.35, -0.8))) * 3.6)) * vnoise(q.xz * 7.0 + q.y * 3.0) * (0.55 + 0.45 * vnoise(q.zy * 23.0));
       add += (mix(vec3(1.0, 0.82, 0.62), vec3(0.65, 0.8, 1.0), h.z) * s * 0.80 + vec3(0.42, 0.5, 0.78) * band * 0.030) * uNight * smoothstep(0.0, 0.25, d.y);
     }
-    c += add;
+    c += add * hidden;
   }
-  return c * cl.a + cl.rgb;
+  c = c * cl.a + cl.rgb;
+  if (uFlash.w > 0.0) c += uFlash.w * vec3(0.60, 0.70, 1.0) * (0.30 + 2.2 * pow(sat(dot(d, uFlash.xyz) * 0.5 + 0.5), 14.0)) * (0.65 + 0.9 * sheet(d) + 0.35 * cl.a); // lightning lights the clouds from inside
+  return c;
 }
 `;

@@ -303,6 +303,11 @@ export function creak(r: Rng, s: number, a: number, b: number): Wave { const w =
 /** Noise that loops without a seam. */
 export function loop(s: number, r: Rng, make: (a: Wave) => Wave): Wave { const f = 0.6, a = make(noise(s + f, r)), n = Math.round(s * RATE), m = Math.round(f * RATE), out = a.slice(0, n) as Wave; for (let i = 0; i < m; i++) { const k = i / m; out[i] = a[i]! * Math.sqrt(k) + a[n + i]! * Math.sqrt(1 - k); } return out; }
 
+/** Rain on the land. */
+export const rainfall = (r: Rng): Wave => loop(8, r, (a) => { filter(filter(a, 'high', 900, 0.5), 'low', 6800, 0.5); for (let i = 0; i < a.length; i++) { const t = (i / RATE) * TAU; a[i]! *= 0.88 + 0.12 * Math.sin(t / 8) * Math.sin(t / 2.7); } return a; });
+/** Single drops close by, each with a sound of its own. */
+export const droplets = (r: Rng): Wave => loop(6, r, (a) => level(add(a.fill(0), scatter(a.length / RATE - 0.12, 1100, r, () => pluck(filter(noise(0.03, r), 'band', r.range(900, 4200), 2.2), 0.0006, r.range(0.003, 0.009)))), 0.8));
+
 /** One bird's phrase; each seed is a different singer. */
 export function song(seed: number): Wave {
   const r = new Rng(seed), kind = r.int(0, 3), base = r.range(2300, 4300), a = silence(1.9);

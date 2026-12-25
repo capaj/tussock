@@ -22,7 +22,7 @@ describe('what goes over the wire', () => {
   });
   it('brings a full report across', () => {
     const p = new Pen();
-    putHead(p, 1234567, 23999, 12, [2, 40, 1, 1, 2, 2, 1, 2]);
+    putHead(p, 1234567, 23999, 12, [0.5, 1], [2, 40, 1, 1, 2, 2, 1, 2]);
     putPerson(p, person); putPerson(p, { ...person, id: 8, item: null });
     for (let i = 0; i < 40; i++) putMob(p, { ...mob, id: i });
     putDrop(p, drop); putFall(p, { id: 1, x: 1, y: 2, z: 3, v: 9 }); putShot(p, shot); putShot(p, returning); putRide(p, ride); putRide(p, { ...ride, id: 1, kind: 'kiln_cart', lit: true, riders: [0, 0] }); putOrb(p, { id: 3, x: 1, y: 2, z: 3, n: 7 });
@@ -32,6 +32,7 @@ describe('what goes over the wire', () => {
     const s = getSnapshot(e);
     expect(e.left).toBe(0);
     expect(s).toMatchObject({ tick: 1234567, clock: 23999, days: 12 });
+    expect(s.sky[0]).toBeCloseTo(0.5, 2); expect(s.sky[1]).toBe(1);
     expect(s.people.map((q) => [q.id, q.item])).toEqual([[7, 'iron_blade'], [8, null]]);
     expect(s.mobs[39]).toMatchObject({ id: 39, kind: 'cragling', grow: 24000, dye: 5, gone: 3, dead: true, sheared: true, aloft: true, burning: true, saddled: true, sits: false, begs: true, mad: false, laden: true, packed: true, petted: true, waits: true, coat: 6, collar: 7, rider: 32, owner: 255, gift: [10, 250] });
     expect(s.mobs[39]!.life).toBeCloseTo(0.5, 2);

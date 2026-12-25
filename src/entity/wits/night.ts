@@ -164,7 +164,7 @@ class Frozen extends Rotten {
 class Tide extends Rotten {
   override at = 0.5;
   protected override sight = 22;
-  protected override fair(q: Being) { return super.fair(q) && (q.body.wet > 0.4 || this.g.dim > 5 || this.m.body.wet < 0.2 || q === this.m.foe); }
+  protected override fair(q: Being) { return super.fair(q) && (q.body.wet > 0.4 || this.g.murk > 5 || this.m.body.wet < 0.2 || q === this.m.foe); }
   protected override after(foe: Being): number {
     const { m, g } = this, b = m.body, f = foe.body, d = this.dist(foe);
     if (m.coat === 1 && this.clearly && d > 3.5 && d < 18) { // with a harpoon
@@ -452,7 +452,7 @@ class Lankin extends Wit {
   override live(): number {
     const { m, g } = this, b = m.body, r = g.rng;
     if (this.wait) this.wait--;
-    if (b.wet > 0.05 && g.tick % 10 === 0) { m.hurt(1, null, null, 0); this.blink(null); }
+    if ((b.wet > 0.05 || m.drenched) && g.tick % 10 === 0) { m.hurt(1, null, null, 0); this.blink(null); }
     if (g.tick % 12 === 0) g.fx.sparkle(b.x + r.range(-0.4, 0.4), b.y + r.range(0.3, 2.6), b.z + r.range(-0.4, 0.4), 1, [0.5, 0.2, 1.1]);
     if (m.foe && (!m.anger || !this.fair(m.foe))) m.appease();
     const staring = g.tick % 2 ? null : g.people.find((p) => this.fair(p) && this.gazed(p)) ?? null;
@@ -478,7 +478,8 @@ class Lankin extends Wit {
   blink(to: Being | null): boolean {
     const { m, g } = this, b = m.body, c = to?.body ?? b, reach = to ? 5 : 16;
     if (this.wait) return false;
-    const place = this.spot(c, reach, to ? 2 : 0);
+    let place = this.spot(c, reach, to ? 2 : 0);
+    if (m.drenched && !to) for (let i = 0; i < 12 && (!place || g.skies.roof(Math.floor(place[0]), Math.floor(place[2])) < place[1]); i++) place = this.spot(c, reach, 0) ?? place; // it would rather have a roof over its head
     if (!place) return false;
     g.fx.sparkle(b.x, b.y + 1.4, b.z, 16, [0.5, 0.2, 1.3]);
     g.audio.play('blink', b.x, b.y + 1.5, b.z, 0.8);

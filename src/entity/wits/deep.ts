@@ -23,7 +23,7 @@ class Kindler extends Flyer {
   private wait = 30;
   protected rove() {
     const { m, g } = this, b = m.body, r = g.rng;
-    if (b.wet > 0.05 && g.tick % 10 === 0) { m.hurt(1, null, null, 0); g.audio.play('hiss', b.x, b.y + 1, b.z, 0.5); if (m.dead) return; }
+    if ((b.wet > 0.05 || m.drenched) && g.tick % 10 === 0) { m.hurt(1, null, null, 0); g.audio.play('hiss', b.x, b.y + 1, b.z, 0.5); if (m.dead) return; }
     if (g.tick % 7 === 0) g.fx.smoke(b.x + r.range(-0.3, 0.3), b.y + r.range(0.3, 1.7), b.z + r.range(-0.3, 0.3), 1);
     const foe = this.seek(32);
     if (this.wait) this.wait--;
@@ -262,7 +262,7 @@ class Heron extends Wit {
     const { m, g } = this, b = m.body, { warm } = this;
     m.graze += ((warm ? 0 : 1) - m.graze) * 0.06;
     m.swell += ((warm ? 1 : 0) - m.swell) * 0.4;
-    if (b.wet > 0.05 && g.tick % 10 === 0) { m.hurt(1, null, null, 0); g.audio.play('hiss', b.x, b.y + 0.5, b.z, 0.4); }
+    if ((b.wet > 0.05 || m.drenched) && g.tick % 10 === 0) { m.hurt(1, null, null, 0); g.audio.play('hiss', b.x, b.y + 0.5, b.z, 0.4); }
     if (warm && g.tick % 11 === 0 && m.gait > 0.1) g.fx.smoke(b.x, b.y + 0.1, b.z, 1);
   }
   override get pep() { return 1 - 0.55 * this.m.graze; }

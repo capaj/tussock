@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LAMPS } from './globals.ts';
 import { SKY_LOOKUP, SKY_VIEW, type Atmosphere } from './atmosphere.ts';
 import { hdrTarget, Pass, target } from './gfx.ts';
-import { BRDF, DIVE } from './glsl.ts';
+import { BRDF, DIVE, WEATHERED } from './glsl.ts';
 import { SHADOW_GLSL, type Shadows } from './shadows.ts';
 
 /** Depth to position helpers. */
@@ -41,7 +41,7 @@ in vec2 vUv; out vec4 o; uniform sampler2D uTex, uHalf;
 void main() { ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(uTex, 0) - 1; float z = texelFetch(uHalf, p, 0).r, s = 0.0, w = 0.0;
   for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) { ivec2 q = clamp(p + ivec2(x, y), ivec2(0), m); float k = exp(-abs(texelFetch(uHalf, q, 0).r - z) * 7.0 / (0.15 + z * 0.03)); s += texelFetch(uTex, q, 0).r * k; w += k; } o = vec4(s / max(w, 1e-4), 0.0, 0.0, 1.0); }`;
 
-const LIGHT_FS = SKY_LOOKUP + SKY_VIEW + BRDF + SHADOW_GLSL + DEPTH + DIVE + /* glsl */ `
+const LIGHT_FS = SKY_LOOKUP + SKY_VIEW + BRDF + SHADOW_GLSL + DEPTH + DIVE + WEATHERED + /* glsl */ `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uDepth, uAlbedo, uNormal, uIndirect, uAo, uHalf; uniform vec4 uTorch; uniform vec3 uTorchAt; uniform float uContact, uOwl; uniform int uLamps; uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampHue[${LAMPS}];
 float aoAt(vec2 uv, float z) { // depth aware upsample of the half resolution AO
@@ -52,12 +52,33 @@ float contact(vec3 P, vec3 N, float z, float jit, int cls) {
   for (int i = 0; i < n; i++) { float t = (float(i) + jit) / float(n); vec3 q = a + uLightDir * len * t * t; vec4 c = uViewProj * vec4(q + uCam, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5; if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
     float sz = viewZ(textureLod(uDepth, uv, 0.0).r), d = c.w - sz; if (d > 0.004 + z * 0.0015 && d < 0.10 + len * 0.45) { sh = mix(0.0, 1.0, t * t * 0.7); break; } }
   return mix(sh, 1.0, smoothstep(40.0, 70.0, z)); }
+// what rain and snow make of a surface: dark and shining with puddles, or white
+void weathered(inout vec3 alb, inout vec3 N, inout float rough, inout int cls, vec3 w, float occ, float d) {
+  float n = vnoise(w.xz * 2.3), open = airy(w + N * 0.08 + vec3((n - 0.5) * 0.7, 0.0, (vnoise(w.zx * 2.1 + 7.0) - 0.5) * 0.7) * step(0.5, N.y), occ, d); if (open < 0.01) return;
+  vec2 c = climeAt(w); open *= c.y; float white = uGround.y * c.x * open, wet = uGround.x * open * (cls == C_SNOW ? 0.15 : 1.0), up = N.y; bool leafy = cls == C_FOLIAGE, coat = cls == C_FUR;
+  if (white > 0.0 && !coat) {
+    // it begins in patches, and in the end only what is steep looks out
+    float t = mix(1.20, leafy ? 0.62 : 0.42, white), lies = up; if (leafy) { vec2 in2 = w.xz - N.xz * 0.3; lies = max(mix(up, 1.0, 0.55), mix(0.40, 1.04, mix(smoothstep(-0.7, 0.75, w.y - roofOver(in2).x), 0.62, smoothstep(uGround.w - 26.0, uGround.w, d)))); } // on trees it hangs over the edges
+    float k = smoothstep(t, t + 0.20, lies + (vnoise(w.xz * 0.8 + 3.0) * 0.6 + (leafy ? vnoise(vec2(w.x + w.z, w.y) * 3.1) : n) * 0.4 - 0.5) * 0.45);
+    alb = mix(alb, vec3(0.80, 0.85, 0.91), k * (leafy ? 0.86 : 0.96)); rough = mix(rough, 0.85, k); wet *= 1.0 - k; if (k > 0.5 && cls != C_FOLIAGE) { cls = C_SNOW; N = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.5 * k)); }
+  }
+  if (wet < 0.01) return; if (coat) { alb *= mix(1.0, 0.72, wet); return; }
+  if (cls != C_METAL) alb *= mix(1.0, leafy ? 0.86 : up > 0.5 ? 0.60 : 0.76, wet); // water fills the pores
+  rough = mix(rough, min(rough, leafy ? 0.42 : up > 0.5 ? 0.24 : 0.36), wet * 0.9);
+  if (up > 0.9 && !leafy && cls != C_SNOW) {
+    float pool = smoothstep(0.60, 0.70, vnoise(w.xz * 0.27 + 11.0) * 0.62 + vnoise(w.xz * 0.83 + 5.0) * 0.38 + 0.16 * wet * wet - 0.05) * smoothstep(0.35, 0.9, wet); if (pool < 0.01) return;
+    vec2 r = uGround.z > 0.0 ? rings(w.xz, uGround.z) * smoothstep(26.0, 6.0, d) : vec2(0.0);
+    alb *= mix(1.0, 0.62, pool); rough = mix(rough, 0.05, pool); N = normalize(mix(N, vec3(-r.x * 0.30, 1.0, -r.y * 0.30), pool));
+  }
+}
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy); float d = texelFetch(uDepth, px, 0).r; vec3 ray = rayAt(vUv), dir = normalize(ray);
   if (d >= 1.0) { o = vec4(uSubmerged > 0.5 && dir.y < 0.0 ? seaLight(dir) : skyView(dir, true), 1.0); return; }
   float z = viewZ(d); vec3 P = ray * z, V = -dir; float dist = length(P);
-  vec4 A = texelFetch(uAlbedo, px, 0); vec3 N; float rough; int cls; unpackNR(texelFetch(uNormal, px, 0), N, rough, cls); vec3 alb = A.rgb * A.rgb; float occ = A.a; bool view = IS_VIEW(cls); if (cls == C_VIEWMETAL) cls = C_METAL;
+  vec4 A = texelFetch(uAlbedo, px, 0); vec3 N; float rough; int cls; unpackNR(texelFetch(uNormal, px, 0), N, rough, cls); vec3 alb = A.rgb * A.rgb, own = alb; float occ = A.a; bool view = IS_VIEW(cls); if (cls == C_VIEWMETAL) cls = C_METAL;
   bool furry = cls == C_FUR || cls == C_VIEWFUR; float sunk = 0.0; if (furry) { sunk = rough * SUNK; rough = 0.6; }
+  if (uGround.x + uGround.y > 0.004 && !view && !(uSubmerged > 0.5 && P.y + uCam.y < uWaterTop)) weathered(alb, N, rough, cls, P + uCam + uOrigin, occ, dist);
+  bool changed = alb != own;
   vec4 bn = blueNoise(px); float ao = view ? 1.0 : aoAt(vUv, z);
   vec3 L = uLightDir, H = normalize(L + V); float nl = dot(N, L), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), vh = sat(dot(V, H)), fade;
   float soft = cls == C_FOLIAGE ? 1.6 : 1.0, sh = 1.0; bool thin = cls == C_FOLIAGE || furry;
@@ -65,7 +86,8 @@ void main() {
     sh = mix(smoothstep(0.05, 0.4, occ), sh, fade); if (!view && sh > 0.01 && uContact > 0.5 && z < 70.0) sh *= contact(P, N, z, bn.z, cls); }
   sh *= smoothstep(0.0, 0.10, occ); // no sky, no sun: the shadow maps do not reach deep caves
   float cs = cloudShadow(P + uCam); vec3 sun = uLightColor * sh * cs, wp = P + uCam + uOrigin; bool wet = uSubmerged > 0.5 && (view || wp.y < uWaterTop); float under = wet ? max(uWaterTop - wp.y, 0.0) : 0.0; if (wet) sun *= 0.40 + ripples(wp);
-  vec3 col = texelFetch(uIndirect, px, 0).rgb * mix(ao, 1.0, 0.12); float a2 = max(rough * rough, 0.02); vec3 f0 = cls == C_METAL ? alb : vec3(0.04), diff = cls == C_METAL ? vec3(0.0) : alb;
+  vec3 col = texelFetch(uIndirect, px, 0).rgb; if (changed) col = min(col * alb / max(own, vec3(0.004)), max(col, alb * (skyLight(N) * occ + 4.0))); // it has been lit in its own colour
+  col *= mix(ao, 1.0, 0.12); float a2 = max(rough * rough, 0.02); vec3 f0 = cls == C_METAL ? alb : vec3(0.04), diff = cls == C_METAL ? vec3(0.0) : alb;
   if (cls == C_FOLIAGE) {
     // leaves and blades: light wraps around and shines through, warmer and more saturated on the far side
     float wrap = sat((nl + 0.45) / 1.45), back = sat(-nl * 0.6 + 0.4) * pow(sat(dot(dir, L) * 0.5 + 0.5), 3.0); vec3 through = alb * vec3(1.25, 1.18, 0.55) * (0.35 + luma(alb));
@@ -79,6 +101,7 @@ void main() {
   // what the surface mirrors of the sky, hidden where the sky itself is hidden
   vec3 R = reflect(dir, N); float so = sat(occ * 1.7) * ao; vec3 env = rough < 0.3 && cls != C_FOLIAGE ? skyView(normalize(vec3(R.x, abs(R.y) + 0.01, R.z)), false) : skyColor(normalize(vec3(R.x, max(R.y, 0.02), R.z)));
   if (cls == C_METAL) env = mix(env, vec3(luma(env)), 0.55); env = mix(bounceLight() * 0.12, env, smoothstep(-0.25, 0.2, R.y)); col += env * envBRDF(f0, max(rough, 0.05), nv) * so * (cls == C_METAL ? 1.35 : 1.0);
+  if (uFlash.w > 0.0) col += uFlash.w * alb * vec3(0.60, 0.72, 1.0) * (0.25 + 0.75 * sat(dot(N, uFlash.xyz) * 0.6 + 0.4)) * smoothstep(0.05, 0.6, occ) * mix(0.4, 1.0, ao);
   if (uOwl > 0.0) { float d = 0.75 + 0.25 * N.y; col += uOwl * alb * vec3(0.30, 0.36, 0.42) * d * mix(0.4, 1.0, ao) * (1.0 - 0.75 * sat(luma(col) * 1.6)); } // whoever sees in the dark needs no light
   if (uTorch.w > 0.0) { vec3 l = uTorchAt - P; float ld = length(l); l /= ld; float at = sq(sat(1.0 - sq(sq(ld / uTorch.w)))) / (0.9 + ld * ld * 0.55); if (view) at *= 0.15; /* the hand that holds it would burn out */ col += uTorch.rgb * at * (alb * (thin ? sat(dot(N, l) * 0.5 + 0.5) : sat(dot(N, l))) + f0 * 0.6 * pow(sat(dot(N, normalize(l + V))), 24.0)) * mix(0.5, 1.0, ao); }
   for (int i = 0; i < uLamps; i++) { vec3 l = uLampAt[i].xyz - P; float ld = length(l), r = uLampAt[i].w; if (ld > r) continue; l /= ld; float at = sq(sat(1.0 - sq(sq(ld / r)))) / (0.9 + ld * ld * 0.55); if (view) at *= 0.3; col += uLampHue[i] * at * alb * (thin ? sat(dot(N, l) * 0.5 + 0.5) : sat(dot(N, l))) * mix(0.5, 1.0, ao); }

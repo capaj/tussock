@@ -112,7 +112,7 @@ export class Hives {
       const x = unX(k), y = unY(k), z = unZ(k);
       if (!g.world.loaded(x, z) || g.distance(x + 0.5, z + 0.5) > 96) continue;
       for (const q of l) q.left -= 10;
-      const i = g.dim > 3 ? -1 : l.findIndex((q) => q.left <= 0);
+      const i = g.dim > 3 || g.weather.wet ? -1 : l.findIndex((q) => q.left <= 0);
       if (i < 0) continue;
       const v = g.get(x, y, z), [, fx, fz] = entrance(v);
       if (B.SOLID[g.get(x + fx, y, z + fz) & 255]) continue; // walled up

@@ -410,7 +410,7 @@ export class Player implements Person {
       if (this.air <= -20) { this.air = 0; this.hurt(2, 'a lack of air', { through: true }); g.fx.bubbles(b.x, this.eyeY, b.z, 8); }
     } else if (this.air < FULL_AIR) this.air = Math.min(FULL_AIR, this.air + 4);
     if (b.hot > 0.05) { this.hurt(4, 'magma', { kind: 'fire' }); this.burning = Math.round(160 * (1 - 0.15 * Math.max(0, ...this.inv.armor.map((s) => rune(s, 'fireward'))))); }
-    if (b.wet > 0.05) this.burning = 0;
+    if (b.wet > 0.05 || (this.burning > 0 && g.skies.soaks(b))) this.burning = 0;
     if (this.burning > 0 && this.burning-- % 20 === 0) this.hurt(1, 'fire', { through: true, kind: 'fire' });
     if (B.OPAQUE[id] && g.tick % 10 === 0 && !free(g.get, b.x, this.eyeY - 0.1, b.z, 0.2, 0.2)) this.hurt(1, 'a tight spot', { through: true });
     if (g.tick % 10 === 0) for (const [dx, dz] of [[0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]] as const) if ((g.get(Math.floor(b.x + dx), Math.floor(b.y + 0.3), Math.floor(b.z + dz)) & 255) === B.CACTUS) { this.hurt(1, 'a barrel cactus'); break; }

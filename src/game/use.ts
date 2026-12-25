@@ -627,7 +627,7 @@ export class Use {
   /** Riptide: the harpoon stays in the hand, and takes whoever holds it along. */
   private surge(level: number, d: readonly [number, number, number]) {
     const g = this.game, p = g.player, b = p.body;
-    if (p.ride || b.wet <= 0) { g.ui.say('With Riptide on it, it pulls you along, but only while you are in water'); return; }
+    if (p.ride || (b.wet <= 0 && !g.skies.soaks(b))) { g.ui.say('With Riptide on it, it pulls you along, but only while you are in water or out in the rain'); return; }
     this.wave();
     p.surge(level, d);
     g.audio.play('surge', b.x, b.y + 0.5, b.z, 1);

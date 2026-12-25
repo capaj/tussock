@@ -20,7 +20,7 @@ function onlooker() {
   g.mobs = new EchoMobs(g, link); g.things = new EchoThings(g, link); g.rides = new EchoRides(g, link); g.tethers = new EchoTethers(g); g.flock = new EchoFlock(g);
   g.player.body.put(0.5, Y, 20.5);
   inside.game = g;
-  return { g, link, hear: (s: Partial<Snapshot>) => { inside.reserve.put({ tick: g.tick, clock: 0, days: 0, people: [], mobs: [], drops: [], falling: [], shots: [], rides: [], orbs: [], tethers: [], ...s }); }, tick: () => { g.tick++; link.step(); g.rides.tick(); } };
+  return { g, link, hear: (s: Partial<Snapshot>) => { inside.reserve.put({ tick: g.tick, clock: 0, days: 0, sky: [0, 0], people: [], mobs: [], drops: [], falling: [], shots: [], rides: [], orbs: [], tethers: [], ...s }); }, tick: () => { g.tick++; link.step(); g.rides.tick(); } };
 }
 /** What the server says about a creature. */
 const told = (m: Mob, o: Partial<MobState> = {}): MobState => {

@@ -5,7 +5,7 @@ import { VERSIONS, birdsong, buzz } from './birdsong.ts';
 import { drone } from './household.ts';
 import { Music } from './music.ts';
 import { DULL, instrument, lasts, pianoKey, score, type Note } from './records.ts';
-import { EVENTS, RATE, cricket, crumble, filter, frog, hoof, knock, loop, note, owl, put, room, song, touch, type Mouth, type Wave } from './synth.ts';
+import { EVENTS, RATE, cricket, crumble, droplets, filter, frog, hoof, knock, loop, note, owl, put, rainfall, room, song, touch, type Mouth, type Wave } from './synth.ts';
 import { FAR, SOUNDS, speak } from './voices.ts';
 
 export interface Around {
@@ -24,6 +24,10 @@ export interface Around {
   speed: number;
   /** 0..1 how loud the air rushes past open wings. */
   glide: number;
+  /** 0..1 how much rain and snow comes down around here, and how much of a storm there is. */
+  rain: number;
+  snow: number;
+  storm: number;
 }
 
 const VARIANTS = 5;
@@ -255,6 +259,8 @@ export class Sound {
     add(loop(7, r, (a) => shape(filter(filter(a, 'low', 1500, 0.6), 'high', 260, 0.6), (t) => 0.75 + 0.25 * Math.sin(t * 3.7) * Math.sin(t * 5.3)))); // water
     add(loop(9, r, (a) => filter(filter(a, 'low', 130, 1.2), 'low', 180, 0.7))); // the deep
     add(loop(6, r, (a) => shape(filter(filter(a, 'band', 760, 0.5), 'high', 170, 0.6), (t) => 0.82 + 0.18 * Math.sin((t * Math.PI * 2) / 3) * Math.sin((t * Math.PI * 2) / 2 + 1)))); // the air past wings
+    add(rainfall(r)); // on the land
+    add(droplets(r)); // and close by
   }
 
   update(dt: number, s: Around) {
@@ -267,21 +273,27 @@ export class Sound {
     this.quieten(c);
     if ((this.pause -= dt) <= 0 && this.todo.size) { this.pause = 0.12; const [name, make] = this.todo.entries().next().value!; this.todo.delete(name); this.buffer(name, make); }
     const t = performance.now() / 1000, k = (now: number, want: number) => damp(now, want, 1.6, dt), gust = 0.62 + 0.38 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2), high = smoothstep(20, 90, s.height), wood = [Biome.Broadleaf, Biome.Birchwood, Biome.Blossom, Biome.Maple, Biome.Taiga].includes(s.biome as 3) ? 1 : s.biome === Biome.Meadow || s.biome === Biome.Marsh ? 0.45 : 0.08;
-    const [wind, leaves, water, deep, rush] = this.loops as [Loop, Loop, Loop, Loop, Loop];
-    wind.gain.gain.value = k(wind.gain.gain.value, s.open * (0.10 + 0.30 * high) * gust + (s.glide ? 0 : Math.min(0.3, Math.max(0, s.speed - 7) * 0.03)));
+    const [wind, leaves, water, deep, rush, rain, drops] = this.loops as [Loop, Loop, Loop, Loop, Loop, Loop, Loop];
+    wind.gain.gain.value = k(wind.gain.gain.value, s.open * (0.10 + 0.30 * high + 0.06 * s.snow + 0.30 * s.storm) * gust + (s.glide ? 0 : Math.min(0.3, Math.max(0, s.speed - 7) * 0.03)));
     wind.tone.frequency.value = 500 + 900 * gust * (0.5 + high);
-    leaves.gain.gain.value = k(leaves.gain.gain.value, s.open * wood * 0.10 * gust);
+    leaves.gain.gain.value = k(leaves.gain.gain.value, s.open * wood * (0.10 + 0.14 * s.storm) * gust);
     water.gain.gain.value = k(water.gain.gain.value, s.water * (s.submerged ? 0.1 : 0.22));
     deep.gain.gain.value = k(deep.gain.gain.value, (1 - s.open) * 0.55 + (s.submerged ? 0.5 : 0));
+    // under a roof rain sounds duller, but one hears it drumming; deep below there is nothing of it
+    const heard = smoothstep(0.02, 0.5, s.open), out = smoothstep(0.55, 1, s.open), dry = s.submerged ? 0.25 : 1;
+    rain.gain.gain.value = k(rain.gain.gain.value, s.rain * heard * (0.05 + 0.13 * out + 0.05 * s.storm) * dry);
+    rain.tone.frequency.value = k(rain.tone.frequency.value, 900 + 6600 * out);
+    drops.gain.gain.value = k(drops.gain.gain.value, s.rain * heard * (0.24 - 0.10 * out) * dry);
+    drops.tone.frequency.value = k(drops.tone.frequency.value, 1500 + 5500 * out);
     rush.gain.gain.value = damp(rush.gain.gain.value, s.glide * 1.15, 7, dt);
     rush.tone.frequency.value = 700 + 5200 * s.glide;
     this.muffle.frequency.value = damp(this.muffle.frequency.value, s.submerged ? 520 : 20000, 9, dt);
     this.echo.gain.value = damp(this.echo.gain.value, (1 - s.open) * 0.45 + 0.02, 2, dt);
     // voices of the land
-    const r = this.rng, day = 1 - s.night;
+    const r = this.rng, day = 1 - s.night, calm = s.rain + s.snow < 0.35;
     const near = (b: AudioBuffer, vol: number, lo: number, hi: number, up: number) => { const a = r.range(0, 6.28), d = r.range(lo, hi); this.emit(b, s.x + Math.cos(a) * d, s.y + up, s.z + Math.sin(a) * d, vol, r.range(0.95, 1.06), this.ambient, 9); };
-    if ((this.choir -= dt) <= 0) { this.choir = r.range(5, 16) / (0.3 + wood); if (day > 0.6 && s.open > 0.4 && wood > 0.2) { const id = r.int(0, 8) + s.biome * 3; near(this.buffer(`bird:${id}`, () => song(id * 37 + 1)), 0.4, 34, 60, 7); } else if (day < 0.3 && s.open > 0.4 && wood > 0.5 && r.chance(0.12)) near(this.buffer(`owl:${s.biome}`, () => owl(s.biome + 2)), 0.5, 20, 40, 9); }
-    if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2) { const id = r.int(0, 3); near(this.buffer(`cricket:${id}`, () => cricket(id + 9)), 0.5, 5, 16, 0); } if (s.biome === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(this.buffer(`frog:${id}`, () => frog(id + 1)), 0.6, 6, 20, 0); } }
+    if ((this.choir -= dt) <= 0) { this.choir = r.range(5, 16) / (0.3 + wood); if (day > 0.6 && s.open > 0.4 && wood > 0.2 && (calm || r.chance(0.25))) { const id = r.int(0, 8) + s.biome * 3; near(this.buffer(`bird:${id}`, () => song(id * 37 + 1)), 0.4, 34, 60, 7); } else if (day < 0.3 && s.open > 0.4 && wood > 0.5 && r.chance(0.12)) near(this.buffer(`owl:${s.biome}`, () => owl(s.biome + 2)), 0.5, 20, 40, 9); }
+    if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2 && calm) { const id = r.int(0, 3); near(this.buffer(`cricket:${id}`, () => cricket(id + 9)), 0.5, 5, 16, 0); } if (s.biome === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(this.buffer(`frog:${id}`, () => frog(id + 1)), 0.6, 6, 20, 0); } }
     if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged) near(this.buffer(`drip:${r.int(0, 3)}`, () => EVENTS.drip!(new Rng(r.int(1, 99)))), 0.7, 4, 16, 2); }
     this.music!.update(dt, { night: s.night, under: 1 - s.open, other: this.discs.size > 0 });
   }

@@ -62,13 +62,15 @@ void main() { float s = 0.0, w = 0.0; for (int y = 0; y < 12; y++) for (int x = 
   float avg = exp2(s / w), e = 0.205 / pow(avg, 0.72); e = clamp(e, 0.085, mix(mix(1.6, 2.6, uNight), 2.2, uCave)); float p = texelFetch(uPrev, ivec2(0), 0).r; o = vec4(uReset > 0.5 || !(p > 0.0) ? e : mix(p, e, 1.0 - exp(-uDt * (e < p ? 2.6 : 1.1))), avg, 0.0, 1.0); }`;
 
 /** AgX base curve (Troy Sobotka, polynomial fit by Benjamin Wrensch) with a warm, saturated grade on top. */
-const FINAL_FS = /* glsl */ `
-in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uMeter; uniform vec2 uPx; uniform float uSharp, uSubmerged, uHurt, uFade, uExposure, uNight, uCave;
+export const AGX = /* glsl */ `
 vec3 agx(vec3 c) {
   c = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104) * c; c = clamp((log2(max(c, 1e-7)) + 12.47393) / 16.5, 0.0, 1.0);
   vec3 a = c * c, b = a * a; c = 15.5 * b * a - 40.14 * b * c + 31.96 * b - 6.868 * a * c + 0.4298 * a + 0.1191 * c - 0.00232;
   float l = luma(c); c = pow(max(c, 0.0), vec3(1.26, 1.24, 1.22)); l = luma(c); c = l + (c - l) * 1.34;
   return mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c; }
+`;
+const FINAL_FS = AGX + /* glsl */ `
+in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uMeter; uniform vec2 uPx; uniform float uSharp, uSubmerged, uHurt, uFade, uExposure, uNight, uCave;
 void main() {
   vec2 uv = vUv; if (uSubmerged > 0.5) uv += vec2(sin(uv.y * 14.0 + uTime * 1.6), cos(uv.x * 12.0 + uTime * 1.3)) * 0.0016;
   float e = texelFetch(uMeter, ivec2(0), 0).r * uExposure; vec3 c = textureLod(uTex, uv, 0.0).rgb;

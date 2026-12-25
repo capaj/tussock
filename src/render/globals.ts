@@ -65,6 +65,16 @@ export const G = {
   uOwl: u(0),
   /** How close to the camera nothing grows, in metres: 0 for somebody's own eyes, more for a camera that looks at them. */
   uBare: u(0),
+  /** How far the sky has closed, how much comes down, how black it is, all 0..1, and how rough the wind makes the water. */
+  uWeather: u(new THREE.Vector4()),
+  /** How wet and how white with new snow the land is, 0..1, whether drops make rings on it, and within how many metres of the camera the roofs are known. */
+  uGround: u(new THREE.Vector4(0, 0, 0, 92)),
+  /** Lightning: from where, and how bright it is at this moment. */
+  uFlash: u(new THREE.Vector4(0, 1, 0, 0)),
+  /** 256 x 256 blocks around the camera: the height of the highest block that keeps rain off, and how much of that block is filled. */
+  uRoof: u<THREE.Texture | null>(null),
+  /** 4 x 4 km around the camera: from which height on it snows, and 0 where nothing ever comes down. */
+  uClime: u<THREE.Texture | null>(null),
   /** Height of the water surface above a diving camera. */
   uWaterTop: u(64),
   /** 0 under the open sky, 1 deep inside a cave: haze and god rays belong outdoors. */

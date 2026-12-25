@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SKY_LOOKUP, SKY_VIEW, type Atmosphere } from './atmosphere.ts';
 import { DEPTH, type Deferred } from './deferred.ts';
 import { shader } from './gfx.ts';
-import { BRDF, DIVE } from './glsl.ts';
+import { BRDF, DIVE, WEATHERED } from './glsl.ts';
 import { SHADOW_GLSL, type Shadows } from './shadows.ts';
 import { GRID } from '../world/mesher.ts';
 import { SURFACE } from './terrain.ts';
@@ -18,7 +18,7 @@ void main() {
   vEdge = vec2(packed & 31, (packed >> 5) & 31) / 16.0; vPos = w.xyz; vLight = aLight; vExtra = aExtra; vFace = aFace; gl_Position = uViewProj * w;
 }`;
 
-const FS = SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADOW_GLSL + DEPTH + DIVE + /* glsl */ `
+const FS = SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADOW_GLSL + DEPTH + DIVE + WEATHERED + /* glsl */ `
 in vec3 vPos; in vec2 vEdge; in vec4 vLight; in vec4 vExtra; flat in uint vFace; out vec4 o;
 uniform sampler2D uSceneDepth, uSceneNormal, uLit, uVol; uniform float uSteps, uVolOn; uniform vec4 uTorch; uniform vec3 uTorchAt;
 vec2 slope(vec2 p, float dist) { // three scrolling layers of measured looking wave slopes
@@ -66,7 +66,9 @@ void main() {
     vec2 s = slope(wp.xz, dist);
     if (flow != vec2(0.0)) { // two phases of a pattern dragged along the current
       float p0 = fract(uTime * 0.55), p1 = fract(uTime * 0.55 + 0.5); vec2 f = flow * 1.5; vec4 a = texture(uWave, wp.xz * 0.35 - f * p0 * 0.35), b = texture(uWave, wp.xz * 0.35 + 0.37 - f * p1 * 0.35); vec4 m = mix(a, b, abs(p0 * 2.0 - 1.0)); s += (m.rg * 2.0 - 1.0) * 0.7 * length(flow); foam = smoothstep(0.62, 0.95, m.b + length(flow) * 0.12) * 0.55; }
-    float calm = below ? 0.42 : mix(0.25, 0.035, smoothstep(2.0, 150.0, dist)); n = normalize(vec3(-s.x * calm, 1.0, -s.y * calm)); }
+    float calm = (below ? 0.42 : mix(0.25, 0.035, smoothstep(2.0, 150.0, dist))) * (1.0 + uWeather.w); s *= calm;
+    if (uGround.z > 0.0 && !still && dist < 46.0) { vec2 c = climeAt(wp); s -= rings(wp.xz, uGround.z) * airy(wp + vec3(0.0, 0.4, 0.0), sky, dist) * c.y * (1.0 - c.x) * 0.34 * smoothstep(46.0, 10.0, dist); }
+    n = normalize(vec3(-s.x, 1.0, -s.y)); }
   if (below) n = -n; if (dot(n, dir) > -0.02) n = normalize(n - dir * (dot(n, dir) + 0.02)); float nv = sat(-dot(n, dir));
   float sh = shadowAt(vPos, N, bn.yz, 1.0, fade); sh = mix(1.0, sh, fade) * cloudShadow(vPos) * smoothstep(0.02, 0.3, sky); vec3 L = uLightDir;
   if (below && fd != 2) { // a wall of water seen from inside: the room behind it, wavering

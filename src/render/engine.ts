@@ -17,6 +17,7 @@ import { Mirrors } from './mirrors.ts';
 import { FAR, lens, sight, type Sight } from './sight.ts';
 import { Wings } from './wings.ts';
 import { bindFluid, fluidMaterial } from './water.ts';
+import { Downpour } from './weather.ts';
 import { WorldView, frustumPlanes } from './worldview.ts';
 
 export interface View { pos: THREE.Vector3; yaw: number; pitch: number; roll: number; fov: number; /** Where in the picture that is what the camera points at, from -1 on the left to 1 on the right. */ shift: number }
@@ -88,6 +89,7 @@ export class Engine {
   boxes!: BoxRenderer;
   fx!: Effects;
   mirrors!: Mirrors;
+  downpour!: Downpour;
   fluid!: THREE.RawShaderMaterial;
   quality: Quality;
   readonly layers: Layer[] = [];
@@ -152,6 +154,8 @@ export class Engine {
     this.cords = new Cords(world);
     this.wings = new Wings(() => this.deferred);
     this.mirrors = new Mirrors(this.sky, this.shadows, this.wave);
+    this.downpour = new Downpour(world, () => this.deferred, this.post);
+    this.fx.struck = (x, y, z, seed) => this.downpour.strike(x, y, z, seed);
     this.layers.push(this.boxes, this.fur, this.wings, this.cords, this.vegetation, this.fx);
     this.applyQuality();
   }
@@ -171,6 +175,8 @@ export class Engine {
     this.shadows.resize(q.shadowSize);
     this.shadows.turns = q.thrift;
     this.sky.thrift = q.thrift;
+    this.downpour.amount = Math.min(1.2, 0.3 + 0.7 * q.detail);
+    this.downpour.spare = q.thrift;
     this.resize(this.winW, this.winH);
   }
 
@@ -238,6 +244,8 @@ export class Engine {
     G.uCamBase.value.set(Math.floor(c.pos.x) - o.x, 0, Math.floor(c.pos.z) - o.z);
     G.uWind.value.w = now % 3600;
 
+    this.downpour.update(dt, c.pos);
+
     T.begin('sky');
     this.sky.update(r, dt, c.pos, o);
 
@@ -262,8 +270,10 @@ export class Engine {
     if (info.mirrors.length) { T.begin('mirrors'); this.reflect(info); }
     this.draw((what) => T.begin(what));
     T.begin('post');
-    this.post.resolve(r, this.deferred.scene, this.deferred.gbuffer, dt, this.exposure, v.eye, this.mirrors.live);
+    this.post.resolve(r, this.deferred.scene, this.deferred.gbuffer, dt, this.exposure * this.downpour.gloom, v.eye, this.mirrors.live);
     this.post.present(r);
+    T.begin('weather');
+    this.downpour.draw(r, o, this.outW, this.outH);
     T.end();
   }
 

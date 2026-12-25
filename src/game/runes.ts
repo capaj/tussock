@@ -12,7 +12,7 @@ import { GEAR, WINGS, item, mended, type ItemDef } from './items.ts';
  * Enchantments, which this game used to call runes: names, levels, costs and effects are those of the original, the keys are what worlds have
  * written on their things. New ones go to the end, for everything is written in this order.
  */
-export const RUNES = ['deft', 'last', 'bounty', 'gentle', 'keen', 'shove', 'scorch', 'spoils', 'force', 'flame', 'buffet', 'endless', 'ward', 'feather', 'fireward', 'blastward', 'arrowward', 'breath', 'diver', 'stride', 'mend', 'lure', 'luck', 'smite', 'bane', 'sweep', 'vanish', 'loyal', 'impale', 'surge'] as const;
+export const RUNES = ['deft', 'last', 'bounty', 'gentle', 'keen', 'shove', 'scorch', 'spoils', 'force', 'flame', 'buffet', 'endless', 'ward', 'feather', 'fireward', 'blastward', 'arrowward', 'breath', 'diver', 'stride', 'mend', 'lure', 'luck', 'smite', 'bane', 'sweep', 'vanish', 'loyal', 'impale', 'surge', 'channel'] as const;
 export type RuneKey = (typeof RUNES)[number];
 export interface RuneDef {
   name: string;
@@ -69,7 +69,8 @@ export const RUNE: Record<RuneKey, RuneDef> = {
   vanish: { name: 'Curse of Vanishing', most: 1, weight: 1, need: [25, 0, 25], on: uses, what: 'Is gone for good when its owner dies', also: 'curse', found: true, curse: true },
   loyal: { name: 'Loyalty', most: 3, weight: 5, need: [12, 7, 24], on: spear, not: ['surge'], what: 'Comes back after every throw', also: 'return trident' },
   impale: { name: 'Impaling', most: 5, weight: 2, need: [1, 8, 20], on: spear, not: EDGES, what: 'Hits whatever lives in the water much harder', also: 'fish trident damage' },
-  surge: { name: 'Riptide', most: 3, weight: 2, need: [17, 7, 19], on: spear, not: ['loyal'], what: 'Thrown while in water, it pulls you along', also: 'trident swim' },
+  surge: { name: 'Riptide', most: 3, weight: 2, need: [17, 7, 19], on: spear, not: ['loyal'], what: 'Thrown in water or in the rain, it pulls you along', also: 'trident swim' },
+  channel: { name: 'Channeling', most: 1, weight: 1, need: [25, 0, 25], on: spear, not: ['surge'], what: 'In a thunderstorm, lightning strikes whomever it hits', also: 'trident lightning storm' },
 };
 export const isRune = (k: string): k is RuneKey => k in RUNE;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];

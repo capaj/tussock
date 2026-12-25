@@ -237,6 +237,7 @@ const TIPS = [
   'Fish win a cat over, and seeds a parrot.', 'Settlers buy what you have too much of and sell for pennies. Those you have helped ask for less.', 'Four blocks of iron in the shape of a T with a lantern on top begin to move, and so do two blocks of snow with a flower pot.', 'Give a pixie something and it brings you more of the same.', 'On a camel, hold the jump key and let go: it crosses a dozen blocks in a single bound.',
   'Dragons circle the highest summits of the High Fells. They warn whoever comes up there, but only once.', 'A beaten dragon leaves elytra to everybody who fought it. Wear them instead of a coat, jump, and press jump again in the air.', 'With elytra, look down to gain speed and up to climb. A rocket in the hand pulls you along, as often as you light one.', 'Fly with rockets that hold no star. One with a star bursts right beside you.', 'Five gunpowder and four sand make TNT. Light it with a firesteel, and count to four from far away.', 'Nothing breaks when TNT goes off under water.',
   'Three soot skulls over a campfire wake somebody who would have liked to go on sleeping.',
+  'In a thunderstorm you can go to bed at any hour, and the sky is clear when you wake up.', 'Lightning goes for whoever stands out in the open. Any roof will do, even a tree.', 'Fish bite sooner in the rain, and fields need no water.', 'A lankin cannot stand rain. Neither can a snowman.',
 ];
 export class Loading {
   readonly el: HTMLElement;

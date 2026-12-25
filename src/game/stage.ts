@@ -17,6 +17,7 @@ import { ITEMS, hatches, item } from './items.ts';
 import type { Dose } from './potions.ts';
 import { clear, raycast, solids, type Get, type Mover } from './physics.ts';
 import { Sim } from './sim.ts';
+import { Skies, Weather } from './weather.ts';
 
 export const DAY = 24000;
 
@@ -66,7 +67,7 @@ export interface Person {
   grab?(s: Stack): number;
 }
 
-export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist' | 'stars' | 'sweep'>;
+export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist' | 'stars' | 'sweep' | 'bolt'>;
 export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 'place' | 'voice'>;
 
 /** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
@@ -104,8 +105,12 @@ export abstract class Stage {
   /** Time of day: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. */
   clock = 1000;
   days = 0;
-  /** How much the night takes away from sky light, 0..11. */
+  /** How much the night and the clouds take away from sky light, 0..11, and how much of that is the night alone. */
   dim = 0;
+  dusk = 0;
+  readonly weather = new Weather();
+  /** What the weather does down here. */
+  readonly skies: Skies;
   peaceful = false;
   abstract readonly fx: Fx;
   abstract readonly audio: Noises;
@@ -116,6 +121,7 @@ export abstract class Stage {
   constructor(world: World) {
     this.world = world;
     this.get = (x, y, z) => world.get(x, y, z);
+    this.skies = new Skies(this);
     this.sim = new Sim(this);
     this.things = new Things(this);
     this.mobs = new Mobs(this);
@@ -126,11 +132,13 @@ export abstract class Stage {
 
   /** Dark enough to go to bed, and for wolves to go hunting. */
   get isNight() { return this.clock > 12541 && this.clock < 23461; }
-  /** The sun stands above the horizon, from the moment on at which people wake up. */
-  get sunny() { return this.clock >= 60 && this.clock < 11940; }
+  /** The sun stands above the horizon, from the moment on at which people wake up, and no thundercloud hides it. */
+  get sunny() { return this.clock >= 60 && this.clock < 11940 && !this.weather.wild; }
+  /** How dark it is outside for whoever comes out in the dark: under a thundercloud it is dark enough at any time of day. */
+  get murk() { return this.weather.wild ? Math.max(this.dim, 12) : this.dim; }
   /** Fraction of the day as the sky counts it: 0.25 sunrise, 0.5 noon. */
   get day() { return (this.clock / DAY + 0.25) % 1; }
-  protected darken() { this.dim = Math.floor((1 - clamp(Math.cos((this.day - 0.5) * Math.PI * 2) * 2 + 0.5, 0, 1)) * 11.99); }
+  protected darken() { const f = clamp(Math.cos((this.day - 0.5) * Math.PI * 2) * 2 + 0.5, 0, 1), of = (k: number) => Math.floor((1 - k) * 11.99); this.dusk = of(f); this.dim = of(f * this.weather.shade); }
 
   /** The person closest to a spot; the living come first. */
   nearest(at: { x: number; y: number; z: number }): Person {
@@ -268,7 +276,7 @@ export abstract class Stage {
     this.din(x, y, z, 3, by);
   }
   /** May somebody hurt somebody else here? */
-  protected allows(_by: Person | null, _who: Person): boolean { return true; }
+  allows(_by: Person | null, _who: Person): boolean { return true; }
 
   /** What a blow in all directions does to a body, exactly as in the original: how much of it can be seen from the middle decides how much it hurts, and how far it flies. */
   private wave(m: Mover, eye: number, x: number, y: number, z: number, power: number): { harm: number; push: [number, number, number] } | null {

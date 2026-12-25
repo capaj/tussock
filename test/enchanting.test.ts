@@ -19,20 +19,20 @@ describe('enchantments of weapons', () => {
     expect(names('iron_blade')).toEqual(['Bane of Arthropods V', 'Curse of Vanishing', 'Fire Aspect II', 'Knockback II', 'Looting III', 'Mending', 'Sharpness V', 'Smite V', 'Sweeping Edge III', 'Unbreaking III']);
     expect(names('iron_axe')).toEqual(['Bane of Arthropods V', 'Curse of Vanishing', 'Efficiency V', 'Fortune III', 'Mending', 'Sharpness V', 'Silk Touch', 'Smite V', 'Unbreaking III']);
     expect(names('bow')).toEqual(['Curse of Vanishing', 'Flame', 'Infinity', 'Mending', 'Power V', 'Punch II', 'Unbreaking III']);
-    expect(names(HARPOON)).toEqual(['Curse of Vanishing', 'Impaling V', 'Loyalty III', 'Mending', 'Riptide III', 'Unbreaking III']);
+    expect(names(HARPOON)).toEqual(['Channeling', 'Curse of Vanishing', 'Impaling V', 'Loyalty III', 'Mending', 'Riptide III', 'Unbreaking III']);
   });
   it('come from a table where the original has them there, and only from a book where it has not', () => {
     const table = (key: string) => { const got = new Set<string>(); for (let seed = 1; seed < 900; seed++) for (const o of offers(seed * 7919, key, 15)) for (const k of o?.runes.keys() ?? []) got.add(RUNE[k].name); return [...got].sort(); };
     expect(table('iron_blade')).toEqual(['Bane of Arthropods', 'Fire Aspect', 'Knockback', 'Looting', 'Sharpness', 'Smite', 'Sweeping Edge', 'Unbreaking']);
     expect(table('iron_axe')).toEqual(['Efficiency', 'Fortune', 'Silk Touch', 'Unbreaking']);
     expect(table('bow')).toEqual(['Flame', 'Infinity', 'Power', 'Punch', 'Unbreaking']);
-    expect(table(HARPOON)).toEqual(['Impaling', 'Loyalty', 'Riptide', 'Unbreaking']);
+    expect(table(HARPOON)).toEqual(['Channeling', 'Impaling', 'Loyalty', 'Riptide', 'Unbreaking']);
     for (const key of ['shears', 'shield', 'firesteel', WINGS]) expect([key, open(thing(key)), bears(key, 'last')]).toEqual([key, false, true]);
     const sharp = hammer(thing('iron_axe'), tome('keen'), null)!;
     expect(read(sharp.out).runes).toEqual(new Map([['keen', 5]]));
   });
   it('do not mix where the original keeps them apart', () => {
-    const pairs: [string, RuneKey[]][] = [['iron_blade', ['keen', 'smite', 'bane']], [HARPOON, ['loyal', 'surge']], ['book', ['keen', 'smite', 'bane', 'impale']], ['book', ['loyal', 'surge']]];
+    const pairs: [string, RuneKey[]][] = [['iron_blade', ['keen', 'smite', 'bane']], [HARPOON, ['loyal', 'surge']], [HARPOON, ['channel', 'surge']], ['book', ['keen', 'smite', 'bane', 'impale']], ['book', ['loyal', 'surge']]];
     for (const [key, set] of pairs) for (let seed = 1; seed < 400; seed++) for (const o of offers(seed * 104729, key, 15)) expect(set.filter((k) => o?.runes.has(k)).length).toBeLessThan(2);
     expect(hammer(thing('iron_blade', { keen: 1 }), tome('smite'), null)).toBeNull();
     expect(hammer(thing(HARPOON, { loyal: 1 }), tome('surge'), null)).toBeNull();

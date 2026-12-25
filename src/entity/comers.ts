@@ -3,6 +3,7 @@ import { furnish, isPoor, neglect } from '../game/homes.ts';
 import { free } from '../game/physics.ts';
 import { pos } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
+import { RAIN } from '../game/weather.ts';
 import { JOBS } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { CS } from '../world/gen/generate.ts';
@@ -52,6 +53,8 @@ const BOG: Weights = [...NIGHTLY, ['slime', 24]];
 const BANDS: Partial<Record<MobKey, readonly [number, number]>> = { zombie: [1, 3], mummy: [1, 3], draugr: [2, 3], skeleton: [1, 2], rimebones: [1, 2], dustbones: [1, 2], mirebones: [1, 2], sootbones: [1, 3], silverfish: [2, 4], cave_spider: [1, 2], slime: [1, 2], magma_slime: [1, 2], brimstone: [2, 4], brock: [2, 4], kindler: [1, 3], razorback: [3, 4], hollow_brock: [2, 4], limpet: [1, 2] };
 /** How many of them there may be around somebody. */
 const CROWD = 17;
+/** Under a thundercloud it is only dark enough for some of them to come out. */
+const BOLDER = 0.3;
 /** Who swims where: cells of water it needs, how much it likes them cold, mild and warm, how many come at once, and how many there may be around somebody. */
 interface Water { deep: number; at: readonly [cold: number, mild: number, warm: number]; band: readonly [number, number]; most: number }
 const WATERS: Partial<Record<MobKey, Water>> = {
@@ -118,6 +121,7 @@ export class Comers {
     let y = r.int(Math.max(4, Math.floor(Y) - 24), Math.max(6, Math.min(g.world.topSolid(x, z) + 1, Math.floor(Y) + 20)));
     while (y > 3 && !B.SOLID[g.get(x, y - 1, z) & 255]) y--;
     if (Math.abs(y - Y) > 40 || !this.dark(x, y, z, y < 27 ? 7 : 0)) return;
+    if (g.murk > g.dim && g.world.lightAt(x, y, z).sky - g.dim >= 4 && !r.chance(BOLDER)) return;
     const kind = this.whom(x, y, z);
     if (!BOLD.has(kind) && !this.dark(x, y, z)) return;
     for (let i = r.int(...(BANDS[kind] ?? [1, 1])), k = 0; i > 0 && k < 12; k++) if (this.place(kind, k ? x + r.int(-4, 4) : x, y, k ? z + r.int(-4, 4) : z)) i--;
@@ -125,7 +129,8 @@ export class Comers {
   /** Which kind belongs to a dark place. */
   whom(x: number, y: number, z: number): MobKey {
     const g = this.g, r = g.rng, open = g.world.lightAt(x, y, z).sky >= 7 || y > 58, biome = g.world.biomeAt(x, z);
-    const kind = this.pick(open ? (biome === Biome.Marsh ? BOG : NIGHTLY) : y < 27 ? EMBERS : y < 42 ? DEPTHS : HOLLOWS);
+    let kind = this.pick(open ? (biome === Biome.Marsh ? BOG : NIGHTLY) : y < 27 ? EMBERS : y < 42 ? DEPTHS : HOLLOWS);
+    if (kind === 'lankin' && g.skies.over(x, y, z) === RAIN) kind = 'zombie'; // rain burns it
     if (!open) return kind;
     // the dry, the cold and the wet lands have their own
     if (biome === Biome.Birchwood && r.chance(0.14)) return 'gnarl';
@@ -287,7 +292,12 @@ export class Comers {
     const at = this.aside(p, 24, 48);
     if (!at) return;
     const [x, z] = at, y = g.world.topSolid(x, z, false) + 1;
-    if (Math.abs(y - Y) > 20 || !LAIR.has(g.get(x, y - 1, z) & 255) || !free(g.get, x + 0.5, y, z + 0.5, 1.2, 2.6)) return;
+    if (Math.abs(y - Y) <= 20) this.trap(x, y, z);
+  }
+  /** It stands there from now on, and waits. Lightning leaves one behind as well, once in a while. */
+  trap(x: number, y: number, z: number) {
+    const { g } = this;
+    if (!LAIR.has(g.get(x, y - 1, z) & 255) || !free(g.get, x + 0.5, y, z + 0.5, 1.2, 2.6)) return;
     const m = this.m.add('bone_horse', x + 0.5, y, z + 0.5);
     m.stray = true;
     lure(m);
@@ -301,7 +311,7 @@ export class Comers {
     const [x, z] = at, Y = Math.floor(p.body.y), y = this.floor(x, z);
     if (!y || Math.abs(y - Y) > 44) return;
     const l = g.world.lightAt(x, y, z);
-    if (l.block > 0 || l.sky - g.dim >= 4 || !free(g.get, x + 0.5, y, z + 0.5, 0.6, 1.95)) return;
+    if (l.block > 0 || l.sky - g.murk >= 4 || !free(g.get, x + 0.5, y, z + 0.5, 0.6, 1.95)) return;
     const m = this.m.add('tidewalker', x + 0.5, y, z + 0.5, r.chance(0.05));
     if (!m.grow && SEA - y > 4 && r.chance(0.06)) { m.coat = 1; this.seat(m, 'grave_nautilus'); } // one that rides has a harpoon
   }
@@ -409,7 +419,7 @@ export class Comers {
 
   dark(x: number, y: number, z: number, most = 0): boolean {
     const g = this.g, l = g.world.lightAt(x, y, z), under = g.get(x, y - 1, z) & 255, at = g.get(x, y, z) & 255;
-    return l.block <= most && l.sky - g.dim < 4 && B.OPAQUE[under] === 1 && !B.IS_LEAF[under] && !B.SOLID[at] && B.KIND[at] !== 4 && !B.SOLID[g.get(x, y + 1, z) & 255];
+    return l.block <= most && l.sky - g.murk < 4 && B.OPAQUE[under] === 1 && !B.IS_LEAF[under] && !B.SOLID[at] && B.KIND[at] !== 4 && !B.SOLID[g.get(x, y + 1, z) & 255];
   }
 }
 const g64 = (seed: number | undefined) => (seed ?? 0) >>> 0;

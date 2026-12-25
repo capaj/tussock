@@ -161,6 +161,8 @@ export class Effects implements Layer {
   private readonly bursts = new Bursts();
   /** Plays what fireworks sound like from where this screen looks on. */
   loud: ((name: string, x: number, y: number, z: number, vol: number, rate: number, after: number) => void) | null = null;
+  /** Shows lightning, see weather.ts. */
+  struck: ((x: number, y: number, z: number, seed: number) => void) | null = null;
   /** 0..1, scales how much is spawned. */
   amount = 1;
   /** World position of the camera, for ambient life. */
@@ -300,6 +302,13 @@ export class Effects implements Layer {
     for (let i = 0; i < 9 * this.amount; i++) { const d = r.range(0.4, 0.6); this.bit(Sprite.Puff, x, y, z, { vx: r.range(-3, 3), vy: r.range(-2.4, 3), vz: r.range(-3, 3), drag: 0.05, size: r.range(0.3, 0.6), grow: 1.5, life: r.range(1.6, 3.2), a: 0.08, r: d, g: d, b: d * 1.05 }); }
     this.loud?.(many.length > 2 || many.some((s) => s.shape === 1) ? 'largeBurst' : 'starBurst', x, y, z, 1, r.range(0.95, 1.05), 0);
     if (many.some((s) => s.twinkle)) this.loud?.('twinkle', x, y, z, 1, r.range(0.9, 1.05), (many.length * 2 + 14) / 20);
+  }
+  /** Lightning strikes a place. Everybody sees the same bolt. */
+  bolt(x: number, y: number, z: number, seed: number) {
+    const r = this.rng;
+    this.struck?.(x, y, z, seed);
+    for (let i = 0; i < 26 * this.amount; i++) { const a = r.range(0, 6.28), s = r.range(1, 5); this.bit(Sprite.Ember, x, y + 0.1, z, { vx: Math.cos(a) * s, vy: r.range(1, 6), vz: Math.sin(a) * s, grav: 9, drag: 0.3, size: r.range(0.015, 0.04), life: r.range(0.3, 0.9), r: 1.6, g: 1.7, b: 2.4, collide: true }); }
+    for (let i = 0; i < 8 * this.amount; i++) this.bit(Sprite.Puff, x + r.range(-0.4, 0.4), y + 0.2, z + r.range(-0.4, 0.4), { vx: r.range(-0.6, 0.6), vy: r.range(0.3, 1.1), vz: r.range(-0.6, 0.6), drag: 0.3, size: 0.25, grow: 0.5, life: r.range(1, 2.2), a: 0.3, r: 0.6, g: 0.6, b: 0.62 });
   }
   /** What a rocket leaves behind in one tick of its flight. */
   wake(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
@@ -500,6 +509,7 @@ export class Effects implements Layer {
       if (id === B.BLOSSOM_LEAVES || id === B.MAPLE_LEAVES ? r.chance(0.5) : r.chance(0.03)) this.shed(x + r.next(), y - 0.05, z + r.next(), id);
     }
     const x = e.x + r.range(-16, 16), z = e.z + r.range(-16, 16);
+    if (G.uWeather.value.y > 0.1) return; // nothing dances in the rain
     if (this.night > 0.6 && r.chance(0.35)) {
       const y = this.world.topSolid(Math.floor(x), Math.floor(z), false) + r.range(1.2, 2.8), g = this.get(Math.floor(x), Math.floor(y) - 1, Math.floor(z)) & 255;
       if ((g === B.TURF || B.KIND[g] === 3 || g === 0) && this.world.lightAt(Math.floor(x), Math.floor(y), Math.floor(z)).sky > 10 && ![7, 8, 9, 10, 11].includes(this.world.biomeAt(Math.floor(x), Math.floor(z)))) this.bit(Sprite.Firefly, x, y, z, { vx: r.range(-0.4, 0.4), vy: r.range(-0.1, 0.15), vz: r.range(-0.4, 0.4), size: 0.09, life: r.range(3, 6), r: 0.75, g: 1, b: 0.25 });

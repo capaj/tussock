@@ -18,6 +18,7 @@ import { vista } from '../game/spawn.ts';
 import { clamp } from '../core/math.ts';
 import { DAY, Stage, type Fx, type Noises, type Person } from '../game/stage.ts';
 import { priced } from '../game/trades.ts';
+import { MADE, SKIES, wished, type WeatherSave } from '../game/weather.ts';
 import { ABSENT, AUDIO, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS, UNDER } from '../world/covers.ts';
@@ -28,7 +29,7 @@ import { Guest, num, proper, slotOf, spot, tidy, triple, voxelOk, whole, type Li
 
 export interface RealmSave {
   name: string; seed: number; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
-  sim: Omit<SimSave, 'time'>; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; laid?: [number, number[]][]; slept?: [string, number][];
+  sim: Omit<SimSave, 'time'>; weather?: WeatherSave; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; laid?: [number, number[]][]; slept?: [string, number][];
 }
 /** What somebody who knocks says about their looks. */
 export interface Likeness { look?: unknown; since?: unknown }
@@ -139,7 +140,7 @@ export class Realm extends Stage {
   }
   /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
   private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
-    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : name === 'stars' || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
+    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : name === 'stars' || name === 'bolt' || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
     let text = '';
     for (const g of this.people) if (g !== but && Math.abs(g.body.x - x) < far && Math.abs(g.body.z - z) < far) g.line.send((text ||= JSON.stringify([what, name, ...args])));
   }
@@ -173,7 +174,7 @@ export class Realm extends Stage {
     this.guests.set(id, g);
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
       id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
-      clock: this.clock, days: this.days, you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
+      clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
       laid: this.world.laidOut(), shown: [...this.sim.shown],
     };
     g.tell(['welcome', w]);
@@ -335,10 +336,19 @@ export class Realm extends Stage {
       case 'shut': g.view = null; return;
       case 'visit': { const to = this.guests.get(m[1]); if (to && to !== g && g.here && !g.dead && this.tick - g.went >= 10) this.visit(g, to); return; }
       case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
-      case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
+      case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (this.asked(g, text)) return; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
       case 'died': { const cause = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').slice(0, 60) : 'something'; this.shout(['say', null, `${g.name} fell. Undone by ${cause}`]); this.log(`${g.name} fell. Undone by ${cause}`); return; }
       case 'keep': { const s = tidy(m[1]); if (s) { g.belongings = s; this.store(g); } return; }
     }
+  }
+  /** `/weather rain`: only where everybody has everything anyway. */
+  private asked(g: Guest, text: string): boolean {
+    const how = wished(text);
+    if (how === null) return false;
+    if (!this.creative) g.tell(['say', null, 'The weather does as it pleases here. Only creative worlds let you choose']);
+    else if (!how) g.tell(['say', null, `Say /weather ${SKIES.join(', /weather ')}`]);
+    else { this.weather.set(how); this.shout(['say', null, `${g.name} asked for ${MADE[how]}`]); }
+    return true;
   }
   /** A boat or cart within reach. */
   private ride(g: Guest, id: unknown): Ride | undefined { const r = this.rides.list.find((q) => q.id === id); return r && !g.dead && g.near(r.m.x, r.m.y, r.m.z) ? r : undefined; }
@@ -363,7 +373,7 @@ export class Realm extends Stage {
   /** Wolves take sides when people fight. */
   feud(a: Guest, b: Guest) { this.mobs.rally(a, b); this.mobs.rally(b, a); }
   /** Fireworks need the permission of the house as well. */
-  protected override allows(by: Person | null, who: Person) { if (!(by instanceof Guest) || by === who) return true; if (this.duel) this.feud(by, who as Guest); return this.duel; }
+  override allows(by: Person | null, who: Person) { if (!(by instanceof Guest) || by === who) return true; if (this.duel) this.feud(by, who as Guest); return this.duel; }
 
   /** Does something to a block for somebody. Returns false when that place is not loaded yet; `anyway` settles it regardless. */
   private act(g: Guest, m: FromClient, anyway: boolean): boolean {
@@ -463,6 +473,7 @@ export class Realm extends Stage {
     this.tick++;
     this.clock++;
     if (this.clock >= DAY) { this.clock -= DAY; this.days++; }
+    this.skies.tick();
     this.darken();
     if (this.tick % 20 === 0) { for (const g of this.guests.values()) g.messages = 0; this.shout(['pings', [...this.guests.values()].flatMap((g) => [g.id, g.ping])]); }
     if (this.tick % 5 === 1) this.wake();
@@ -508,6 +519,7 @@ export class Realm extends Stage {
     if (ready < needed) return;
     if (this.clock > 200) this.days++;
     this.clock = 60;
+    this.weather.pass();
     for (const g of this.people) { if (g.bed) this.rest(g); g.bed = 0; }
     this.shout(['morning', this.days]);
   }
@@ -560,7 +572,7 @@ export class Realm extends Stage {
       if (g.line.backlog > 1e6) continue; // too slow to keep up; the next report says it all again
       const o = this.out, b = g.body, mine = groups.map((l) => l.filter((r) => Math.abs(r.x - b.x) < r.far && Math.abs(r.z - b.z) < r.far));
       o.at = 0;
-      putHead(o, this.tick, this.clock, this.days, mine.map((l) => l.length));
+      putHead(o, this.tick, this.clock, this.days, [this.weather.closed, this.weather.black], mine.map((l) => l.length));
       for (const l of mine) for (const r of l) o.copy(p, r.from, r.size);
       this.sent += o.at;
       g.line.send(o.done());
@@ -571,11 +583,12 @@ export class Realm extends Stage {
 
   save(): RealmSave {
     for (const g of this.guests.values()) this.store(g);
-    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
+    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, weather: this.weather.save(), spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
   }
   restore(s: RealmSave) {
     this.world.layOut(s.laid ?? []);
     this.clock = s.clock; this.days = s.days;
+    this.weather.restore(s.weather);
     this.sim.restore(s.sim); this.mobs.restore(s.mobs); this.things.restore(s.drops); this.rides.restore(s.rides ?? []); this.tethers.restore(s.ropes ?? []);
     for (const [name, v] of s.people) { const t = tidy(v); if (t) this.belongings.set(name, t); }
     for (const [name, n] of s.numbers ?? []) if (whole(n, 1, NUMBERS)) this.numbers.set(name, n);

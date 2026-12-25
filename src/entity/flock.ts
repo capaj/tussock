@@ -99,7 +99,10 @@ export class Flock {
 
   // ------------------------------------------------------------ who is there
 
-  private isNight() { return this.game.dim > DUSK; }
+  /** Clouds make nobody sleepy. */
+  private isNight() { const { game: g } = this; return (g.weather.closed ? g.dusk : g.dim) > DUSK; }
+  /** Rain comes down on the land around there. Nothing small flies then, and few birds do. */
+  private pours(x: number, y: number, z: number) { return this.game.skies.over(x, y, z) !== 0; }
   private gather(who: Person) {
     const g = this.game, r = g.rng, { x, y, z } = who.body, X = Math.floor(x), Z = Math.floor(z);
     for (const [dx, dz] of [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]] as const) if (!g.world.loaded(X + dx, Z + dz)) return;
@@ -110,14 +113,14 @@ export class Flock {
       const { r: far } = RANGE[guild];
       let n = 0;
       for (const f of this.list) if (f.wild.guild === guild && !f.leaving && Math.abs(f.x - x) < far && Math.abs(f.z - z) < far) n++;
-      const want = this.room(guild, biome, x, y, z, night);
+      const want = Math.floor(this.room(guild, biome, x, y, z, night) * (guild === 'fowl' || !this.pours(x, y, z) ? 1 : guild === 'song' || guild === 'large' ? 0.5 : 0));
       for (let tries = first ? 14 : 1; tries > 0 && n < want; tries--) {
         const all = WILDS.filter((k) => { const w = wild(k); return w.guild === guild && !w.likes.pass && (w.home[biome] ?? 0) > 0 && (w.awake === 'night') === night; });
         if (!all.length) break;
         n += this.bring(this.pick(all, (k) => wild(k).home[biome]!), who, first);
       }
     }
-    if (!night && r.chance(first ? 0.25 : 1 / 300) && (wild('goose').home[biome] ?? 0) > 0) this.flyover(who);
+    if (!night && !this.pours(x, y, z) && r.chance(first ? 0.25 : 1 / 300) && (wild('goose').home[biome] ?? 0) > 0) this.flyover(who);
   }
   private room(guild: Guild, biome: number, x: number, y: number, z: number, night: boolean): number {
     if (guild === 'song') return night ? 0 : SONGBIRDS[biome]!;
@@ -348,7 +351,7 @@ export class Flock {
     if (p.act === Act.Feed && f.then?.meal) { const m = f.then.meal; if (m.taken < 0 && --m.s.n <= 0) g.things.gone(m); f.then = null; }
     if (f.then) { const to = f.then; f.then = null; this.arrive(f, to); return; }
     if (f.band.lead?.gone || f.band.lead?.dead) f.band.lead = f;
-    if ((k.awake === 'night') !== this.isNight() && f.kind !== 'snowowl') { this.leave(f, s); return; }
+    if (((k.awake === 'night') !== this.isNight() && f.kind !== 'snowowl') || (tiny(k) && this.pours(s.x, s.y, s.z))) { this.leave(f, s); return; }
     if (f.parent) { this.trail(f, s); return; }
     if (tiny(k)) { this.flutter(f, s); return; }
     if (k.likes.sweep) { this.sweep(f, s); return; }

@@ -1,12 +1,12 @@
 // Measures frame rates in a few demanding places. Needs a running server (npm run dev or npm run preview).
-//   node tools/bench.mjs [--q low,medium,high,ultra,auto] [--size 1920x1080] [--seconds 2.5] [--vsync] [--adapt] [--only herd,lake]
+//   node tools/bench.mjs [--q low,medium,high,ultra,auto] [--size 1920x1080] [--seconds 2.5] [--vsync] [--adapt] [--only herd,lake] [--weather clear|rain|thunder]
 // Tiers run one after the other because they share the graphics card. Without --vsync the frame limiter is off,
 // which shows how much room there is; a card at its limit then queues frames, so judge the lows with --vsync.
 // The automatic resolution is off unless --adapt is given. ANGLE=gl-egl picks another graphics device.
 import { open } from './drive.mjs';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
-const tiers = opt('q', 'medium,high').split(','), [w, h] = opt('size', '1920x1080').split('x').map(Number), seconds = +opt('seconds', 2.5), adapt = args.includes('--adapt'), vsync = args.includes('--vsync'), only = opt('only', '').split(',');
+const tiers = opt('q', 'medium,high').split(','), [w, h] = opt('size', '1920x1080').split('x').map(Number), seconds = +opt('seconds', 2.5), adapt = args.includes('--adapt'), vsync = args.includes('--vsync'), only = opt('only', '').split(','), weather = opt('weather', 'clear');
 
 // each scene places the player and may return a function that keeps them moving
 const SCENES = {
@@ -53,7 +53,7 @@ const measure = `async (name, code, seconds) => {
 }`;
 
 for (const q of tiers) {
-  const g = await open(`play=survival&seed=7&time=0.45&q=${q}`, { w, h, vsync });
+  const g = await open(`play=survival&seed=7&time=0.45&q=${q}&weather=${weather}`, { w, h, vsync });
   if (!g.ready) { console.log(`${q}: the game did not start`); await g.close(); continue; }
   if (!adapt) await g.page.evaluate(() => { window.__t.governor.tick = () => {}; });
   const device = await g.page.evaluate(() => window.__t.engine.gpuName);

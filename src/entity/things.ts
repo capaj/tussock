@@ -5,6 +5,7 @@ import type { Harm, Person, Stage } from '../game/stage.ts';
 import { item } from '../game/items.ts';
 import { BREWS, EFFECT, type Brew, type Dose } from '../game/potions.ts';
 import { edge, rune, runic } from '../game/runes.ts';
+import { RAIN } from '../game/weather.ts';
 import { Mover, free, moveBy, rayBox, raycast, sense, solids } from '../game/physics.ts';
 import { SIDES } from '../game/places.ts';
 import * as B from '../world/blocks.ts';
@@ -349,6 +350,7 @@ export class Things {
             if (hit && a.dose) q.dose(a.dose, 1, a.by);
           } else this.wound(q, a, hurt, from);
           g.audio.play(noise, X, Y, Z, 0.7);
+          if (rune(a.back, 'channel')) g.skies.channel(q, a.by instanceof Mob ? null : a.by);
           if (a.loyal) { a.x = X; a.y = Y; a.z = Z; a.vx *= -0.01; a.vy *= -0.1; a.vz *= -0.01; if (this.turnsBack(a)) return true; }
           if (a.keep && a.back) this.drop(X, Y, Z, a.back, [-d[0] * 0.08, 0.12, -d[2] * 0.08], 6);
           this.spatter(a, X, Y, Z, d);
@@ -370,6 +372,7 @@ export class Things {
         a.x += a.vx; a.y += a.vy; a.z += a.vz;
       }
       const wet = (g.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255) === B.WATER, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : wet ? 0.6 : down ? 0.99 : 1;
+      if (a.fire && a.age % 5 === 0 && g.skies.at(a.x, a.y, a.z) === RAIN) delete a.fire;
       if (wet) { delete a.fire; if (a.age % 2 === 0) g.fx.bubbles(a.x, a.y, a.z, 1); if (a.kind === 'ember' || a.kind === 'fireball') { g.audio.play('hiss', a.x, a.y, a.z, 0.4); return false; } }
       a.vx *= k; a.vy = a.vy * k - down; a.vz *= k;
       if (a.after) this.turn(a, a.after);

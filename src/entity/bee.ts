@@ -94,7 +94,7 @@ export class Bee {
       if (this.fly(to.x + Math.cos(a) * 1.35, host.eyeY - 0.25 + Math.sin(g.tick * 0.07 + m.seed * 9) * 0.3, to.z + Math.sin(a) * 1.35, CRUISE * 1.15) < 1.6) this.best = Infinity; // never quite there, but nothing is in its way
       return false;
     }
-    if (m.laden || this.away > PATIENCE || g.dim > 3) {
+    if (m.laden || this.away > PATIENCE || g.dim > 3 || g.weather.wet) {
       this.flower = null;
       if (this.homeward()) return false;
     } else if (this.forage()) return this.hop > 0;

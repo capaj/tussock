@@ -30,7 +30,7 @@ export class Sandbox {
   constructor(floor = 10) {
     this.floor = floor;
     const game = {
-      get: this.get, tick: 0, dim: 0, rng: new Rng(5), fx: nothing, audio: nothing, people: [{ body: { x: 0, y: floor + 1, z: 0 } }], creative: false, day: 0.5, hung: () => {}, mobs: { list: [] }, rides: { list: [], over: () => null, of: () => null, byId: () => undefined },
+      get: this.get, tick: 0, dim: 0, skies: { at: () => 0 }, rng: new Rng(5), fx: nothing, audio: nothing, people: [{ body: { x: 0, y: floor + 1, z: 0 } }], creative: false, day: 0.5, hung: () => {}, mobs: { list: [] }, rides: { list: [], over: () => null, of: () => null, byId: () => undefined },
       world: { get: this.get, set: this.set, laidAt: this.laid.laidAt, cover: this.laid.cover, loaded: () => true, edits: new Map(), chunk: () => undefined, lightAt: () => ({ sky: 15, block: 0 }) },
       things: { drops: [], shed: () => {}, drop: (_x: number, _y: number, _z: number, s: Stack) => { this.dropped.push(s); }, fall: (x: number, y: number, z: number, v: number) => { this.fell.push([x, y, z, v]); } },
       breakBlock: (x: number, y: number, z: number) => this.set(x, y, z, B.AIR),

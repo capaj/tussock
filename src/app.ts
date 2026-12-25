@@ -19,6 +19,7 @@ import { Studio } from './render/studio.ts';
 import { useCamera, useSheet } from './ui/dom.ts';
 import { Loading, type Host } from './ui/menus.ts';
 import { Ui } from './ui/ui.ts';
+import { isSky } from './game/weather.ts';
 import * as B from './world/blocks.ts';
 import { BIOME_NAMES } from './world/gen/terrain.ts';
 import { WorkerPool } from './world/pool.ts';
@@ -109,6 +110,8 @@ async function boot() {
     if (x !== null || z !== null || y !== null) { b.put(x ?? b.x, y ?? 200, z ?? b.z); if (y !== null) game.settle(); }
     game.player.yaw = n('yaw') ?? game.player.yaw;
     game.player.pitch = n('pitch') ?? game.player.pitch;
+    const sky = q.get('weather');
+    if (isSky(sky)) game.weather.set(sky, true);
     if (q.has('time')) game.clock = (((n('time')! - 0.25 + 1) % 1) * 24000) | 0;
   }
 
@@ -249,7 +252,7 @@ async function boot() {
 
   // ------------------------------------------------------------ facts and surroundings
 
-  const env = { x: 0, y: 0, z: 0, yaw: 0, biome: 2, open: 1, night: 0, water: 0, submerged: false, height: 0, speed: 0, glide: 0 };
+  const env = { x: 0, y: 0, z: 0, yaw: 0, biome: 2, open: 1, night: 0, water: 0, submerged: false, height: 0, speed: 0, glide: 0, rain: 0, snow: 0, storm: 0 };
   let scanned = 0, wet = 0, sky = 1;
   const listen = (dt: number, now: number) => {
     const c = engine.cam.pos, x = Math.floor(c.x), y = Math.floor(c.y), z = Math.floor(c.z);
@@ -268,6 +271,8 @@ async function boot() {
     env.height = c.y - 64;
     env.speed = Math.hypot(game.player.body.vx, game.player.body.vy, game.player.body.vz) * 20;
     env.glide = game.player.rush;
+    const { here, heaven } = engine.downpour;
+    env.rain = here.rain; env.snow = here.snow; env.storm = heaven.closed * heaven.black;
     audio.update(dt, env);
   };
   ui.factsText = () => {
@@ -278,7 +283,7 @@ async function boot() {
       `graphics ${t.total.toFixed(1)} ms   ${[...t.ms].map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ')}`,
       `${r.calls} draws  ${(r.triangles / 1e6).toFixed(2)} M triangles  ${engine.view.visible.length}/${engine.view.active.length} tiles  ${pool.pending} jobs`,
       `at ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}   ${BIOME_NAMES[world.biomeAt(x, z)]}   seed ${world.seed}`,
-      `light ${l.sky} sky ${l.block} block   day ${game.days + 1}, ${String(Math.floor(game.day * 24)).padStart(2, '0')}:${String(Math.floor((game.day * 1440) % 60)).padStart(2, '0')}   ${game.mobs.list.length} creatures`,
+      `light ${l.sky} sky ${l.block} block   day ${game.days + 1}, ${String(Math.floor(game.day * 24)).padStart(2, '0')}:${String(Math.floor((game.day * 1440) % 60)).padStart(2, '0')}   ${game.mobs.list.length} creatures   ${game.weather.wild ? 'thunderstorm' : game.weather.wet ? 'rain' : game.weather.closed > 0 ? 'clouds' : 'clear'}`,
       link ? `${link.welcome.world}: ${link.crowd} here   ping ${(link.pings.get(link.id) ?? -1) < 0 ? 'not known yet' : `${link.pings.get(link.id)} ms`}` : '',
       h ? `facing ${B.BLOCKS[h.v & 255]!.name} (${h.x} ${h.y} ${h.z})` : '',
     ].filter(Boolean).join('\n');

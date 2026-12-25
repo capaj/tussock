@@ -40,6 +40,7 @@ import { FACING, hold, pos, wording, type BoxKind, type SimSave } from './sim.ts
 import { vista } from './spawn.ts';
 import { DAY, Stage, type Breaking, type Person } from './stage.ts';
 import { STROKE, Use } from './use.ts';
+import { MADE, SKIES, wished, type WeatherSave } from './weather.ts';
 
 /** How far in front of the eyes the tip of a fishing rod is, in metres. */
 const REACH = 1.8;
@@ -58,6 +59,7 @@ export interface GameSave {
   spawn: [number, number, number, number];
   player: PlayerSave;
   sim: Omit<SimSave, 'time'>;
+  weather?: WeatherSave;
   mobs: ReturnType<Mobs['save']>;
   drops: DropSave[];
   rides?: RideSave[];
@@ -157,6 +159,8 @@ export class Game extends Stage {
     engine.view.onDrop = (c) => this.mobs.leave(c);
     // fireworks are heard from far off, muffled and only after they have been seen
     engine.fx.loud = (name, x, y, z, vol, rate, after) => { const c = engine.cam.pos, far = Math.hypot(x - c.x, y - c.y, z - c.z); audio.play(far > 16 ? `${name}Far` : name, x, y, z, vol, rate, after + (far > 10 ? far / 40 : 0)); };
+    // and thunder rolls in long after the light
+    engine.downpour.thunder = (x, y, z, away, struck) => this.rolls(x, y, z, away, struck);
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc, engine.fx, audio); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
@@ -176,7 +180,7 @@ export class Game extends Stage {
     p.name = w.people.find(([id]) => id === w.id)?.[1] ?? '';
     p.mode = w.mode;
     this.peaceful = w.peaceful;
-    this.clock = w.clock; this.days = w.days;
+    this.follow(w.clock, w.days, w.sky);
     p.spawn = [x, y, z];
     this.facing = yaw;
     if (w.you) { p.restore(w.you); this.arriving = true; }
@@ -232,8 +236,23 @@ export class Game extends Stage {
   cut() { this.engine.post.cut(); }
   private flash() { const b = this.player.body; this.audio.play('whisk', b.x, b.y + 1, b.z, 0.6); this.fx.sparkle(b.x, b.y + 0.9, b.z, 26, [1.5, 1.15, 0.6]); }
 
-  /** What time it is according to the server. */
-  follow(clock: number, days: number) { this.clock = clock; this.days = days; }
+  /** `/weather rain` in a world that nobody else is in. */
+  order(text: string) {
+    const how = wished(text);
+    if (how === null) this.ui.chat(null, 'Nobody is there to hear that');
+    else if (!how) this.ui.chat(null, `Say /weather ${SKIES.join(', /weather ')}`);
+    else { this.weather.set(how); this.ui.chat(null, `You asked for ${MADE[how]}`); }
+  }
+  /** The thunder that belongs to a bolt, or to a light behind the clouds. */
+  private rolls(x: number, y: number, z: number, away: number, struck: boolean) {
+    const { sound } = this, after = away / 340, dull = 1 - 0.65 * G.uCave.value, { pos: c } = this.engine.cam, k = Math.min(1, 60 / Math.max(1, away));
+    if (struck && away < 110) { sound.play('thunder', x, y + 12, z, dull, undefined, after); this.shake(x, z); }
+    if (struck) sound.play('thunderFar', c.x + (x - c.x) * k, c.y + 20, c.z + (z - c.z) * k, dull * clamp(1.05 - away / 520, 0.4, 0.95), undefined, after + 0.25);
+    else sound.play('thunderFar', x, y, z, dull * clamp(0.62 - away / 5500, 0.12, 0.6), this.rng.range(0.78, 0.98), after);
+  }
+
+  /** What time it is according to the server, and what the sky looks like. */
+  follow(clock: number, days: number, [closed, black]: Welcome['sky']) { this.clock = clock; this.days = days; this.weather.follow(closed, black); }
 
   /** Puts a new player on a spot worth waking up on. */
   begin(mode: Mode, peaceful: boolean) {
@@ -276,6 +295,7 @@ export class Game extends Stage {
   private advance(held: boolean) {
     this.tick++;
     const p = this.player, { link } = this;
+    if (!link) this.skies.tick();
     this.darken();
     link?.step(held);
     if (this.unsettled) return;
@@ -333,6 +353,8 @@ export class Game extends Stage {
     this.parlour.shine(now, this.engine.cam.pos);
     this.engine.fx.shine(this.engine.cam.pos);
     this.engine.sky.setTime(this.moment ?? this.day);
+    const { heaven } = this.engine.downpour, shown = !this.camera; // behind the title the sun shines
+    heaven.closed = shown ? this.weather.closed : 0; heaven.black = shown ? this.weather.black : 0;
     this.engine.render(this.still && !this.camera ? 0 : dt, now);
   }
 
@@ -729,7 +751,7 @@ export class Game extends Stage {
   lieDown(x: number, y: number, z: number, s: number) {
     const p = this.player, [fx, fz] = FACING[s & 3]!, foot: [number, number] = s & 4 ? [x - fx, z - fz] : [x, z];
     p.home = [foot[0], y, foot[1]];
-    if (!this.isNight) { this.ui.say('You will wake up here. Sleep comes after sunset'); return; }
+    if (!this.isNight && !this.weather.wild) { this.ui.say('You will wake up here. Sleep comes after sunset, or in a thunderstorm'); return; }
     if (this.mobs.list.some((m) => (m.spec.hostile || m.prowls || (m.mad && m.foe === p)) && !m.dead && Math.hypot(m.body.x - x, m.body.z - z) < 8 && Math.abs(m.body.y - y) < 5)) { this.ui.say('Something is prowling too close to sleep'); return; }
     this.asleep = 1;
     p.gliding = false;
@@ -743,6 +765,7 @@ export class Game extends Stage {
     if (this.asleep < 64) { this.clock++; return; }
     if (this.clock > 200) this.days++;
     this.clock = 60;
+    this.weather.pass();
     this.rest(p);
     this.wake();
   }
@@ -792,7 +815,7 @@ export class Game extends Stage {
 
   save(): GameSave {
     const p = this.player;
-    return { clock: this.clock, days: this.days, mode: p.mode, peaceful: this.peaceful, spawn: [...p.spawn, this.facing], player: p.save(this.ui.holding()), sim: this.sim.save(), mobs: this.mobs.save(), drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), laid: this.world.laidOut(), slept: [...this.slept], stats: this.stats };
+    return { clock: this.clock, days: this.days, mode: p.mode, peaceful: this.peaceful, spawn: [...p.spawn, this.facing], player: p.save(this.ui.holding()), sim: this.sim.save(), weather: this.weather.save(), mobs: this.mobs.save(), drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), laid: this.world.laidOut(), slept: [...this.slept], stats: this.stats };
   }
   restore(s: GameSave) {
     const p = this.player;
@@ -802,6 +825,7 @@ export class Game extends Stage {
     this.facing = s.spawn[3];
     p.restore(s.player);
     this.world.layOut(s.laid ?? []);
+    this.weather.restore(s.weather);
     this.sim.restore(s.sim);
     this.mobs.restore(s.mobs);
     this.things.restore(s.drops);

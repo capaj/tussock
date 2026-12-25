@@ -8,6 +8,7 @@ import type { Game } from './game.ts';
 import type { Stack } from './inventory.ts';
 import { Mover, fluidLevel, moveBy } from './physics.ts';
 import { draw, engraved, rune } from './runes.ts';
+import { RAIN } from './weather.ts';
 
 const FLOAT: ItemBox[] = [{ from: [-1.6, -1.6, -1.6], to: [1.6, 0.2, 1.6], ...tone('plaster', 0.85, 0.8, 0.7) }, { from: [-1.6, 0.2, -1.6], to: [1.6, 1.8, 1.6], ...tone('plaster', 0.7, 0.05, 0.03) }, { from: [-0.4, 1.8, -0.4], to: [0.4, 4, 0.4], ...tone('plaster', 0.7, 0.05, 0.03) }];
 const mtx = new THREE.Matrix4();
@@ -77,7 +78,8 @@ export class Cast {
       m.vx *= 0.75; m.vz *= 0.75;
       m.vy = m.vy * 0.7 + (deep - 0.14) * 0.14;
       if (this.bite > 0) { m.vy -= 0.025; if (--this.bite === 0) this.wait = this.patience(120, 480); }
-      else if (--this.wait <= 0) { this.bite = r.int(18, 30); m.vy -= 0.12; g.fx.splash(m.x, m.y + deep, m.z, 0.55); g.fx.bubbles(m.x, m.y, m.z, 6); g.audio.play('plop', m.x, m.y, m.z, 1); }
+      else if ((this.wait -= g.rng.chance(0.25) && g.skies.at(m.x, m.y + 1, m.z) === RAIN ? 2 : 1) <= 0) { // fish bite sooner in the rain
+        this.bite = r.int(18, 30); m.vy -= 0.12; g.fx.splash(m.x, m.y + deep, m.z, 0.55); g.fx.bubbles(m.x, m.y, m.z, 6); g.audio.play('plop', m.x, m.y, m.z, 1); }
       else if (this.wait < 40 && this.wait % 5 === 0) { const w = this.wait * 0.07, t = this.wait * 0.9; g.fx.bubbles(m.x + Math.sin(t) * w, m.y + deep - 0.1, m.z + Math.cos(t) * w, 2); } // it circles closer
     } else { m.vy -= 0.035; m.vx *= 0.97; m.vz *= 0.97; if (m.onGround) m.vx = m.vz = 0; }
     moveBy(g.get, m, m.vx, m.vy, m.vz);

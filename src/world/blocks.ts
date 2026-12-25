@@ -886,7 +886,7 @@ for (const b of BLOCKS) {
 }
 /** Whatever grows, spreads, withers or melts by itself when its moment comes, see Sim.live. */
 export const LIVES = new Uint8Array(256);
-for (const id of [TURF, SNOWTURF, WHEAT, BERRYBUSH, TILLED, SAPLING, REED, ICE]) LIVES[id] = 1;
+for (const id of [TURF, SNOWTURF, WHEAT, BERRYBUSH, TILLED, SAPLING, REED, ICE, SNOW_LAYER]) LIVES[id] = 1;
 export const lightWarm = (v: number) => { const g = GLOWS[v & 255]; return g ? g[v >> 8]! : EMIT_WARM[v & 255]!; };
 
 /** Palette index (see render/palette) for whole-cube blocks that recolour a shared material. */

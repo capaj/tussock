@@ -15,7 +15,7 @@ import { World } from './world/world.ts';
 
 /**
  * Inspection view for the tools in /tools: puts the camera anywhere without starting a game.
- * Parameters: q seed x y|h z yaw pitch time lineup dist gap turn hold swing draw eat crack icons
+ * Parameters: q seed x y|h z yaw pitch time lineup dist gap turn hold swing draw eat crack icons rain storm
  * and for what has wings: open beat flap flaps legs; for what carries somebody: rider
  */
 const q = new URLSearchParams(location.search);
@@ -36,6 +36,7 @@ engine.cam.yaw = num('yaw', 0);
 engine.cam.pitch = num('pitch', 0);
 engine.cam.fov = num('fov', 72);
 engine.sky.setTime(num('time', 0.4));
+if (q.has('rain')) engine.downpour.heaven = { closed: num('rain', 1), black: num('storm', 0) };
 const shown: object[] = [], carried: object[] = [], worn: Worn[] = [], riders: Wanderer[] = [], seat = new THREE.Vector3();
 if (q.has('lineup')) {
   const each = (now: number, f: (k: BodyKey, body: Body, m: Motion, root: THREE.Matrix4, light: PartLight, i: number) => void) => {

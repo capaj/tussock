@@ -1,4 +1,4 @@
-import type { Rng } from '../core/math.ts';
+import { clamp, type Rng } from '../core/math.ts';
 import { HOUSEHOLD } from './household.ts';
 import { CONTACT, EVENTS, RATE, add, bubble, click, creak, curve, filter, level, noise, pluck, ring, scatter, silence, swell, throat, thump, tone, voice, zing, type Mouth, type Wave } from './synth.ts';
 
@@ -20,6 +20,15 @@ interface Call {
   gap?: number;
   attack?: number;
   loud: number;
+}
+/** Thunder from afar: deep noise that swells and dies down again and again, each time less. */
+function rumble(s: number, r: Rng, freq: number, sharp: number): Wave {
+  // nothing in it is higher than a few hundred hertz, so it is worked out with an eighth of the samples, and nobody notices a pause in the picture
+  const N = 8, low = noise(s / N, r), to = (top: number, fall: number, least: number) => (t: number) => N * (top * Math.exp(-t * N * fall) + least), a = silence(s), lumps = Array.from({ length: 6 }, (_, i) => [i ? r.range(0.05, 0.62) * s : 0.02 + 0.18 * (1 - sharp), r.range(0.25, 0.9), r.range(0.5, 1) * (1 - (0.1 * i))] as const);
+  filter(filter(low, 'low', to(freq, 0.55, 46), 0.8), 'low', to(freq * 1.5, 0.4, 70), 0.7);
+  for (let i = 0; i < low.length; i++) { const t = (i * N) / RATE; let k = 0; for (const [at, wide, loud] of lumps) if (t > at) { const u = (t - at) / wide; k += loud * Math.min(1, u * (3 + 12 * sharp)) * Math.exp(-u); } low[i]! *= k * clamp((s - t) * 1.6, 0, 1); }
+  for (let i = 0; i < a.length; i++) { const j = i >> 3, x = low[j] ?? 0; a[i] = x + ((low[j + 1] ?? 0) - x) * ((i & 7) / N); }
+  return level(a, 1);
 }
 type Beast = (what: Mouth, r: Rng) => Wave;
 const TAU = Math.PI * 2, hump = (d: number) => (u: number) => 1 + d * Math.sin(Math.PI * u), slide = (a: number, b: number) => (u: number) => a + (b - a) * u;
@@ -220,6 +229,15 @@ const MORE: Record<string, (r: Rng) => Wave> = {
   flop: (r) => { const a = silence(0.3); add(a, pluck(filter(noise(0.16, r), 'low', 1700, 1), 0.002, 0.022), 1); add(a, bubble(r, 420, 0.09), 0.5, 0.01); add(a, thump(150, 0.016), 0.6); return level(a, 0.45); },
   snowHit: (r) => { const a = silence(0.35); add(a, CONTACT.snow(r, 1), 1); add(a, pluck(filter(noise(0.16, r), 'low', 900), 0.001, 0.025), 1); return level(a, 0.5); },
   spat: (r) => { const a = silence(0.4); add(a, curve(filter(noise(0.16, r), 'band', (t) => 2600 - 9000 * t, 1.1), [[0, 0], [0.02, 1], [0.16, 0]]), 1); add(a, bubble(r, 600, 0.09), 0.7, 0.05); return level(a, 0.5); },
+  // one sharp crack, torn into several, and what is left of it among the hills
+  thunder: (r) => {
+    const s = 4.4, a = silence(s + 0.2);
+    add(a, curve(filter(noise(0.5, r), 'high', 700, 0.6), [[0, 0], [0.002, 1], [0.03, 0.45], [0.09, 0.8], [0.2, 0.25], [0.5, 0]]), 0.75);
+    const claps = [0, 1].map(() => curve(filter(noise(0.9, r), 'low', (t) => 3400 * Math.exp(-t * 6) + 160, 0.8), [[0, 0], [0.004, 1], [0.12, 0.45], [0.9, 0]]));
+    for (let i = 0; i < 7; i++) { const u = r.next(); add(a, claps[i & 1]!, (0.9 - 0.55 * u) * (i & 2 ? -1 : 1), 0.02 + 0.85 * u * u); }
+    return level(add(a, rumble(s, r, 420, 0.7), 0.9, 0.05), 0.98);
+  },
+  thunderFar: (r) => level(rumble(6.5, r, 190, 0.25), 0.9),
   gust: (r) => level(curve(filter(noise(0.8, r), 'band', (t) => 380 + 1700 * Math.exp(-t * 5), 1.2), [[0, 0], [0.03, 1], [0.3, 0.5], [0.8, 0]]), 0.62),
   knock: (r) => { const a = silence(0.35); add(a, CONTACT.wood(r, 1), 1.1); add(a, ring(0.2, [[260, 0.7, 0.03], [610, 0.4, 0.02]], r), 0.8); return level(a, 0.62); },
   saved: (r) => { const a = silence(2.6); add(a, pluck(filter(noise(1.2, r), 'band', (t) => 5200 * Math.exp(-t * 2) + 500, 1), 0.01, 0.3), 0.7); [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => add(a, ring(1.8, [[f, 0.5, 0.4], [f * 2.76, 0.18, 0.16], [f * 5.4, 0.06, 0.06]], r), 0.6, 0.04 * i)); add(a, thump(60, 0.12), 0.9); return level(a, 0.62); },
@@ -256,4 +274,4 @@ const MORE: Record<string, (r: Rng) => Wave> = {
 };
 export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE, ...HOUSEHOLD };
 /** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7 };
+export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, thunder: 70, thunderFar: 90, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7 };

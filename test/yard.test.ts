@@ -116,6 +116,19 @@ describe('honeybees', () => {
     until(w, () => bees().length === 0, 2500);
     expect([l.length, bees().length]).toEqual([3, 0]);
   });
+  it('stay in while it rains, and come home when it begins', () => {
+    const { w, k, lodge, bees } = garden(), l = w.sim.hives.all.get(k)!;
+    w.weather.set('rain', true);
+    lodge(ROOMY);
+    w.live(200);
+    expect([l.length, bees().length]).toEqual([3, 0]);
+    w.weather.set('clear', true);
+    w.live(200);
+    expect(bees().length).toBeGreaterThan(0);
+    w.weather.set('rain', true);
+    until(w, () => bees().length === 0, 2500);
+    expect([l.length, bees().length]).toEqual([3, 0]);
+  });
   it('sting whoever takes the honey, once, and do not live long after that', () => {
     const { w, p, lodge, bees } = garden();
     lodge(3);
