@@ -1,6 +1,7 @@
-import { angleDelta, clamp, damp, lerp, smoothstep, TAU } from '../core/math.ts';
+import { angleDelta, clamp, lerp, smoothstep, TAU } from '../core/math.ts';
 import type { Stance } from '../entity/figure.ts';
 import type { Look } from '../entity/look.ts';
+import { Sitter, VIEWS } from '../entity/sitter.ts';
 import type { View } from '../render/engine.ts';
 import type { PartLight } from '../render/fur.ts';
 import { G } from '../render/globals.ts';
@@ -10,21 +11,12 @@ import { clear, free } from './physics.ts';
 
 /** Where a picture is taken from, and which way. */
 export interface Eye { x: number; y: number; z: number; yaw: number; pitch: number; fov: number }
-/** What it is about: all of somebody, or their head. */
-export type Part = 'whole' | 'head';
-
-/** For each part, in metres: the height in the middle of the picture, how much has to fit in from there upwards and to the sides, how much higher the camera stands, and from how far away it looks best. */
-const VIEWS: Record<Part, { y: number; up: number; wide: number; over: number; far: number }> = { whole: { y: 0.95, up: 1.15, wide: 0.62, over: 0.30, far: 4.0 }, head: { y: 1.60, up: 0.47, wide: 0.43, over: 0.05, far: 2.2 } };
-/** How far they turn aside from the camera by themselves, and to show what they carry on their back. */
-const ASIDE = -0.36, BACK = 2.75;
-/** Seconds they show their back for. */
-const GLANCE = 2.3;
 
 /**
  * Somebody stands for their picture while they choose what to look like: in the country behind the title, or where the player is, in
  * front of a mirror. Finds a place, and moves the camera and the person.
  */
-export class Fitting {
+export class Fitting extends Sitter {
   /** Where their feet are, null as long as there is no place for them. */
   spot: { x: number; y: number; z: number } | null = null;
   /** The camera of the title sees that place. */
@@ -39,7 +31,6 @@ export class Fitting {
   /** Between which shares of the width the picture is not covered by anything. */
   private room: [number, number] = [0, 1];
   private sought = '';
-  private part: Part = 'whole';
   /** 0 as far away as the title .. 1 right in front of them. */
   private near = 0;
   /** What the lens is set to: see VIEWS. */
@@ -49,40 +40,19 @@ export class Fitting {
   private reach = 9;
   /** The mirror in front of them, which should not stand in the picture. */
   private glass: [number, number] | null = null;
-  /** Radians somebody turned them by, how fast they go on turning, and whether they come round to the front again. */
-  private turned = 0;
-  private spin = 0;
-  private front = true;
-  private held = false;
-  private shown = 0;
-  private until = 0;
-  private head = 0;
-  private hello = -99;
-  private now = 0;
   private pitch = 0;
 
-  constructor(game: Game, title: Fitting['title'] = null) { this.game = game; this.title = title; }
+  constructor(game: Game, title: Fitting['title'] = null) { super(); this.game = game; this.title = title; }
 
   // ------------------------------------------------------------ what the interface asks for
 
-  /** Puts this on them. */
   wear(look: Look) { this.game.dress(look); }
-  /** Looks at another part of them, from the front. */
-  show(part: Part) { if (part !== this.part) { this.part = part; this.front = true; } }
-  /** They turn round for a moment, because something on their back has changed. */
-  glance() { this.until = this.now + GLANCE; this.front = true; }
-  /** Somebody takes hold of them, turns them by so many radians, and lets go again. */
-  hold(on: boolean) { this.held = on; if (on) { this.spin = 0; this.turned += this.shown; this.shown = this.until = 0; this.front = false; } }
-  turn(by: number, dt: number) { this.turned += by; this.spin = lerp(this.spin, by / Math.max(dt, 0.004), 0.5); }
-  /** They raise a hand. */
-  greet() { this.hello = this.now; }
-  /** What part of the width is free, from 0 to 1. */
   clear(from: number, to: number) {
     const [a] = this.room;
     this.room = [clamp(from, 0, 0.85), clamp(to, 0.15, 1)];
     if (this.glass && Math.abs(this.room[0] - a) > 0.05) this.face(this.toGlass);
   }
-  /** Begins or ends the choosing. Whoever stood in front of a mirror is themselves again afterwards. */
+  /** Whoever stood in front of a mirror is themselves again afterwards. */
   begin(on: boolean) {
     if (!this.title) { if (!on && this.game.model === this) { this.game.model = null; this.game.engine.post.cut(); } return; }
     this.open = on;
@@ -181,15 +151,11 @@ export class Fitting {
 
   /** Points the camera. */
   shoot(cam: View, now: number, dt: number) {
-    this.now = now;
+    this.move(now, dt);
     if (this.title) this.settle();
     const home = this.title?.(now, this.spot && this.seen ? 1 : 0) ?? null, s = this.spot, l = this.lens, v = VIEWS[this.part], k = 1 - Math.exp(-5.5 * dt), aspect = this.game.engine.outW / this.game.engine.outH;
     if (home && this.seen) home.pitch += this.tip;
     this.near = !this.title ? 1 : this.seen ? clamp(this.near + (this.open ? dt / 1.15 : -dt / 0.95), 0, 1) : this.open ? 1 : 0;
-    // they come round to the front by themselves, unless somebody holds them
-    if (!this.held) { this.turned += this.spin * dt; this.spin *= Math.exp(-3.2 * dt); }
-    if (this.front) { this.spin = 0; this.turned = damp(this.turned, Math.round(this.turned / TAU) * TAU, 5, dt); }
-    this.shown = damp(this.shown, now < this.until ? BACK : 0, 5, dt);
     const up = Math.max(v.up, v.wide / Math.max((this.room[1] - this.room[0]) * aspect, 0.15));
     for (const [key, to] of [['y', v.y], ['up', up], ['over', v.over], ['far', (v.far * up) / v.up], ['mid', this.mid], ['back', 1]] as const) l[key] += (to - l[key]) * k;
     if (!s) { if (home) { cam.pos.set(home.x, home.y, home.z); cam.yaw = home.yaw; cam.pitch = home.pitch; cam.fov = home.fov; cam.roll = cam.shift = 0; } return; }
@@ -212,14 +178,7 @@ export class Fitting {
   /** In front of a mirror there is some light from all sides, so that colours can be told apart in the dark: a fire and a crystal together are nearly white. */
   fill(l: PartLight) { if (!this.title) { l.warm = Math.max(l.warm, 0.43); l.cool = Math.max(l.cool, 0.41); } }
   /** Where their trunk points, as in Figure. */
-  get body() { return this.side + ASIDE + this.turned + this.shown; }
-  /** How they stand there: at ease, with an eye on the camera. */
-  stance(dt: number): Stance {
-    const s = this.spot!, { body, now } = this, off = angleDelta(body, this.side), t = now - this.hello;
-    this.head = damp(this.head, Math.abs(off) < 1.75 ? clamp(off, -0.8, 0.8) : 0, 7, dt);
-    return {
-      x: s.x, y: s.y, z: s.z, dx: 0, dz: 0, vy: 0, yaw: body + this.head - Math.PI, pitch: this.pitch * 0.8, walked: 0, pace: 0, eye: 1.62, swimming: false, sitting: false, flying: false, astride: false, row: 0, climbing: false, grounded: true,
-      swing: 0, draw: -1, eat: -1, item: null, aside: null, dead: false, fall: 0, greet: smoothstep(0, 0.35, t) * (1 - smoothstep(1.9, 2.5, t)),
-    };
-  }
+  get body() { return this.side + this.away; }
+  /** How they stand there. */
+  stance(dt: number): Stance { const s = this.spot!; return this.stand(s.x, s.y, s.z, this.side, this.pitch, dt); }
 }

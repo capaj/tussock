@@ -15,8 +15,8 @@ async function bitmap(url: string, size?: number): Promise<ImageBitmap> {
 }
 
 interface Stack { files: string[]; /** Colours, not numbers. */ colour: boolean; repeat: boolean; }
-/** Loads pictures of one size into texture arrays, uploading each layer as soon as it is decoded. */
-async function stacks(r: THREE.WebGLRenderer, size: number, lists: readonly Stack[], progress: (f: number) => void): Promise<WebGLTexture[]> {
+/** Loads pictures of one size into texture arrays, uploading each layer as soon as it is decoded. `from`: where they are. */
+async function stacks(r: THREE.WebGLRenderer, size: number, lists: readonly Stack[], progress: (f: number) => void, from = base()): Promise<WebGLTexture[]> {
   const gl = r.getContext() as WebGL2RenderingContext, levels = Math.log2(size) + 1, aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   r.resetState();
   const made = lists.map(({ files, colour, repeat }) => {
@@ -34,7 +34,7 @@ async function stacks(r: THREE.WebGLRenderer, size: number, lists: readonly Stac
   let done = 0;
   const run = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
-      const b = await bitmap(base() + j[0], size);
+      const b = await bitmap(from + j[0], size);
       r.resetState();
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -53,10 +53,14 @@ async function stacks(r: THREE.WebGLRenderer, size: number, lists: readonly Stac
   return made;
 }
 
+/** Loads some materials: one array for the colours and one for the shapes of the surfaces. */
+export const loadSurfaces = (r: THREE.WebGLRenderer, size: number, names: readonly string[], progress: (f: number) => void, from?: string) =>
+  stacks(r, size, [{ files: names.map((n) => `${n}.a.avif`), colour: true, repeat: true }, { files: names.map((n) => `${n}.n.avif`), colour: false, repeat: true }], progress, from);
+
 let current: WebGLTexture[] = [];
-/** Loads the material library, one array for the colours and one for the shapes of the surfaces. */
+/** Loads the whole library of materials. */
 export async function loadMaterials(r: THREE.WebGLRenderer, size: number, progress: (f: number) => void) {
-  const made = await stacks(r, size, [{ files: MATERIALS.map((m) => `${m.name}.a.avif`), colour: true, repeat: true }, { files: MATERIALS.map((m) => `${m.name}.n.avif`), colour: false, repeat: true }], progress);
+  const made = await loadSurfaces(r, size, MATERIALS.map((m) => m.name), progress);
   G.uMatA.value = new THREE.ExternalTexture(made[0]!);
   G.uMatN.value = new THREE.ExternalTexture(made[1]!);
   for (const t of current) r.getContext().deleteTexture(t); // replaced by another resolution
@@ -84,11 +88,14 @@ export async function loadShared() {
   };
   const [blue, water] = await Promise.all([tex('bluenoise.png', THREE.NearestFilter, false), tex('water.png', THREE.LinearFilter, true)]);
   G.uBlue.value = blue;
-  // the lattice behind the smooth noise of the shaders
+  layNoise();
+  return { water };
+}
+/** The lattice behind the smooth noise of the shaders. */
+export function layNoise() {
   const noise = new THREE.DataTexture(LATTICE, 256, 256, THREE.RedFormat, THREE.UnsignedByteType);
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
   noise.magFilter = noise.minFilter = THREE.LinearFilter;
   noise.needsUpdate = true;
   G.uNoise.value = noise;
-  return { water };
 }

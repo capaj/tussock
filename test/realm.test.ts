@@ -760,6 +760,14 @@ describe('the server world', () => {
     expect(two.g.look.top).not.toBe(1);
     expect({ ...two.g.look, top: 0 }).toEqual({ ...bram, top: 0 }); // and otherwise look as their own computer says
   });
+  it('lets those who never chose come as their own computer has shown them, as long as nobody else wears that', () => {
+    const big = new Realm(r.world.pool, { ...options, most: 32 }), come = (name: string, look: Look) => new Someone(big, name, { look: pack(look), since: 0 }).g.look;
+    expect(come('One', bram)).toEqual(bram);
+    expect(come('Two', odile)).toEqual(odile);
+    const third = come('Three', bram);
+    expect([bram.top, odile.top]).not.toContain(third.top);
+    expect({ ...third, top: bram.top }).toEqual(bram);
+  });
   it('never runs out of numbers, however many have been here', () => {
     const big = new Realm(r.world.pool, { ...options, most: 32 });
     for (let i = 0; i < 600; i++) { const s = new Someone(big, `Guest ${i}`); expect(s.g.id).toBeGreaterThan(0); expect(s.g.id).toBeLessThanOrEqual(250); if (i > 20) big.leave([...big.guests.values()][0]!); }

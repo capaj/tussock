@@ -1,4 +1,5 @@
 import './style.css';
+import './looks.css';
 import type { Controls } from '../game/controls.ts';
 import type { Fitting } from '../game/fitting.ts';
 import type { Game } from '../game/game.ts';

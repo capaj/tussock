@@ -1,0 +1,29 @@
+/* choosing what to look like: the panel on the left, the rest of the picture belongs to whoever stands there */
+.fit { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; animation: veil .2s; }
+.fit.held { cursor: grabbing; }
+.looks { position: absolute; left: 1.7em; top: 50%; translate: 0 -50%; box-sizing: border-box; width: 32em; height: min(52.4em, calc(100% - 3em)); display: flex; flex-direction: column; cursor: default; padding-right: .7em; }
+.looks .tabs { margin-right: .6em; } .looks .tabs button { flex: 1; padding-inline: .3em; }
+.looks .acts { margin: .9em .6em 0 0; } .looks .acts .btn { padding-block: .62em; white-space: nowrap; }
+.choices { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.15em; padding: .22em .45em .22em .22em; margin-left: -.22em; scrollbar-width: thin; scrollbar-color: rgba(236, 229, 211, .25) transparent; }
+.choices section[hidden] { display: none; }
+.chips { display: grid; gap: .5em; grid-template-columns: repeat(4, 1fr); }
+.choices[data-k=people] .chips { grid-template-columns: repeat(3, 1fr); }
+.chip { position: relative; overflow: hidden; border-radius: .55em; background: radial-gradient(circle at 50% 38%, #76836a, #394231 78%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); transition: box-shadow .12s, filter .12s; }
+.chip canvas { display: block; width: 100%; aspect-ratio: 1; opacity: 0; transition: opacity .25s; }
+.bodies canvas { aspect-ratio: 2 / 3; }
+.chip.taken canvas { opacity: 1; }
+.chip span { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.3em .2em .26em; background: linear-gradient(transparent, rgba(12, 15, 9, .78)); font-size: .82em; line-height: 1.2; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+.chip:hover { filter: brightness(1.12); }
+.chip.on { box-shadow: 0 0 0 .17em var(--copper); }
+.dabs { display: flex; flex-wrap: wrap; gap: .5em; padding: .1em; }
+.dab { width: 1.7em; height: 1.7em; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), inset 0 .12em .2em rgba(255, 255, 255, .3), inset 0 -.25em .5em rgba(0, 0, 0, .22); transition: scale .12s; }
+.dab:hover { scale: 1.1; }
+.dab.on { box-shadow: 0 0 0 .14em #20251a, 0 0 0 .3em var(--copper), inset 0 .12em .2em rgba(255, 255, 255, .3); }
+.grab { position: absolute; left: 33.7em; right: 0; bottom: 1.5em; text-align: center; font: italic 1.04em var(--serif); text-shadow: 0 1px 3px #000, 0 0 10px rgba(0, 0, 0, .7); pointer-events: none; transition: opacity .4s; }
+.grab.out { opacity: 0; }
+.touch .looks { left: max(.6em, var(--sl)); width: 39em; height: calc(100% - 1em); padding: .6em .4em .7em .9em; }
+.touch .looks h2 { display: none; } .touch .looks .tabs { margin: 0 .5em .55em 0; } .touch .looks .tabs button { padding: .55em .85em; }
+.touch .looks .acts { margin: .55em .5em 0 0; }
+.touch .chips { grid-template-columns: repeat(5, 1fr); } .touch .choices[data-k=people] .chips { grid-template-columns: repeat(4, 1fr); }
+.touch .dabs { gap: .55em; } .touch .dab { width: 2.6em; height: 2.6em; }
+.touch .grab { left: 39.6em; bottom: calc(var(--sb) + .5em); }

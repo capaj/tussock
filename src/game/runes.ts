@@ -1,10 +1,13 @@
 import { Rng } from '../core/math.ts';
+import { HARPOON } from '../data/gear.ts';
 import * as B from '../world/blocks.ts';
 import { ID, PIECE, read as looks } from '../world/furniture.ts';
 import type { Species } from '../entity/species.ts';
 import { decent } from './fireworks.ts';
 import type { Slot, Stack } from './inventory.ts';
 import { GEAR, WINGS, item, mended, type ItemDef } from './items.ts';
+
+export { HARPOON };
 
 // ------------------------------------------------------------------ the enchantments
 
@@ -34,8 +37,6 @@ export interface RuneDef {
   /** Nobody wants it, and no grindstone takes it off. */
   curse?: boolean;
 }
-/** The one weapon that flies, and what is written on it is all its own. */
-export const HARPOON = 'harpoon';
 const uses = (d: ItemDef) => !!(d.tool ?? d.armor), kind = (...k: string[]) => (d: ItemDef) => !!d.tool && k.includes(d.tool.kind), digs = kind('pick', 'axe', 'shovel', 'hoe'), axe = kind('axe'), worn = (...at: number[]) => (d: ItemDef) => !!d.armor && d.key !== WINGS && (!at.length || at.includes(d.armor.slot));
 const spear = (d: ItemDef) => d.key === HARPOON, sword = (d: ItemDef) => kind('blade')(d) && !spear(d);
 const WARDS = ['ward', 'fireward', 'blastward', 'arrowward'] as const, EDGES = ['keen', 'smite', 'bane', 'impale'] as const;

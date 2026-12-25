@@ -1,0 +1,23 @@
+/* choosing what to look like, over the whole window. The panel is the one from the game (../ui/looks.css) and grows with the window as it does there */
+.wardrobe { --sl: env(safe-area-inset-left, 0px); --sb: env(safe-area-inset-bottom, 0px); position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; box-sizing: border-box; margin: 0; padding: 0; overflow: hidden; font-size: clamp(11px, min(1.744vh, 1.271vw), 33px); line-height: 1.4; background: radial-gradient(60% 75% at 68% 42%, #7d8a70, #39422f 82%); animation: veil .2s; }
+.touch .wardrobe { font-size: clamp(11px, min(3.375vh, 1.6875vw), 21.5px); }
+.wardrobe::backdrop { background: none; animation: none; }
+.wardrobe .backdrop { position: absolute; inset: 0; overflow: hidden; }
+.wardrobe .backdrop img { position: absolute; left: 0; top: 0; width: 1600px; max-width: none; transform-origin: 0 0; opacity: 0; transition: opacity .35s; }
+.wardrobe .backdrop .there { opacity: 1; }
+/* they have to fit in here, and what is below belongs to the hint. The picture goes on down there: from close up only their head and shoulders fit */
+.wardrobe .podium { --rim: 2.6em; position: absolute; left: 33.7em; right: 0; top: 0; bottom: var(--rim); pointer-events: none; }
+.wardrobe .podium canvas { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + var(--rim)); }
+.touch .wardrobe .podium { --rim: calc(var(--sb) + 1.6em); left: 39.6em; }
+.wardrobe .fit { animation: none; }
+
+/* held upright: they stand above, and the choices are below */
+@media (orientation: portrait) and (max-width: 64rem) {
+  .wardrobe, .touch .wardrobe { --low: 54dvh; font-size: clamp(14px, 4.1vw, 24px); }
+  .wardrobe .podium, .touch .wardrobe .podium { --rim: 3em; left: 0; bottom: calc(var(--low) + 1.8em); }
+  .wardrobe .looks, .touch .wardrobe .looks { left: 0; top: auto; bottom: 0; translate: none; width: 100%; height: var(--low); padding: .7em .5em calc(var(--sb) + .8em) .9em; border-radius: 1.1em 1.1em 0 0; }
+  .wardrobe .looks h2 { display: none; }
+  .wardrobe .looks .tabs button, .touch .wardrobe .looks .tabs button { padding: .6em .2em; }
+  .wardrobe .choices[data-k] .chips { grid-template-columns: repeat(4, 1fr); }
+  .wardrobe .grab, .touch .wardrobe .grab { left: 0; bottom: calc(var(--low) + .35em); }
+}

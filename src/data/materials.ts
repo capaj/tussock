@@ -23,3 +23,5 @@ export function mat(name: string): number {
   if (i === undefined) throw new Error(`unknown material ${name}`);
   return i;
 }
+/** A texture, and the multiplier that brings it to a wanted average colour. */
+export const tone = (tex: string, r: number, g: number, b: number): { tex: number; color: [number, number, number] } => { const m = MATERIALS[mat(tex)]!.mean; return { tex: mat(tex), color: [r / m[0]!, g / m[1]!, b / m[2]!] }; };

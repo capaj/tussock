@@ -1,4 +1,4 @@
-import { MATERIALS, mat } from '../data/materials.ts';
+import { mat, tone } from '../data/materials.ts';
 import { PALETTE } from '../data/palette.ts';
 import { ITEMS } from '../game/items.ts';
 import { BREWS, EFFECT, type Brew } from '../game/potions.ts';
@@ -10,6 +10,7 @@ import { PIECE } from '../world/furniture.ts';
 import { brushModel, sampleOf } from '../world/samples.ts';
 import { moved, placed, type Frame, type ModelBox } from '../world/shapes.ts';
 
+export { tone };
 export type V3 = [number, number, number];
 /** One box of an item, in sixteenths of a block. */
 export interface ItemBox {
@@ -39,8 +40,6 @@ export interface ItemBox {
 export type Pose = 'block' | 'flat' | 'tool' | 'plant' | 'lamp';
 export interface ItemModel { boxes: ItemBox[]; pose: Pose }
 
-/** Multiplier that brings a texture to a wanted average colour. */
-export const tone = (tex: string, r: number, g: number, b: number): Pick<ItemBox, 'tex' | 'color'> => { const m = MATERIALS[mat(tex)]!.mean; return { tex: mat(tex), color: [r / m[0]!, g / m[1]!, b / m[2]!] }; };
 const box = (from: V3, to: V3, look: Partial<ItemBox> & Pick<ItemBox, 'tex'>, rot?: V3): ItemBox => ({ from, to, scale: 2, ...look, ...(rot ? { rot } : {}) });
 const wood = { tex: mat('pine_planks') }, pale = { tex: mat('birch_planks') }, iron = { tex: mat('metal'), color: [1.85, 1.86, 1.92] as V3 }, copper = { tex: mat('metal'), color: [2.7, 1.16, 0.6] as V3 };
 const leather = tone('leather', 0.17, 0.08, 0.035), cream = tone('plaster', 0.8, 0.7, 0.5);

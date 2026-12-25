@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { angleDelta, damp } from '../core/math.ts';
 import { lightOn } from '../entity/body.ts';
 import { Figure, type Stance } from '../entity/figure.ts';
+import { carry } from '../entity/grip.ts';
 import { CLOTHS, stranger, type Look } from '../entity/look.ts';
 import { HIP, seatAt, type Cell } from '../game/furnish.ts';
 import { GLOW } from '../game/items.ts';
@@ -145,5 +146,5 @@ export class Peers {
       for (const f of flames) if (f.w > 0) brands.push(f);
     });
   }
-  carry(boxes: BoxRenderer, fur: FurRenderer) { for (const p of this.all.values()) if (p.at.away < FAR && !p.now.asleep) p.figure.wanderer.carry(boxes, fur, p.light, false); }
+  carry(boxes: BoxRenderer, fur: FurRenderer) { for (const p of this.all.values()) if (p.at.away < FAR && !p.now.asleep) carry(p.figure.wanderer, boxes, fur, p.light, false); }
 }

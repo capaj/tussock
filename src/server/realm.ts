@@ -194,13 +194,13 @@ export class Realm extends Stage {
   }
   /**
    * What somebody looks like in here: whatever they chose last, on whichever computer that was. Whoever never chose keeps the first look they
-   * came with, in a jumper of a colour that nobody here wears yet, if there is any left.
+   * came with. If somebody here already wears a jumper of that colour, theirs gets another one that nobody wears yet, as long as there is any.
    */
   private dress(name: string, id: number, like: Likeness): { look: Look; since: number } {
     const kept = this.looks.get(name), since = whole(like.since, 1, EVER) ? like.since : 0;
     if (kept && kept.since >= since) return kept;
     const look = unpack(like.look, stranger(id - 1)), own = (id - 1) % COLOURS, worn = new Set([...this.guests.values()].map((g) => g.look.top)), made = { look, since };
-    if (!since) look.top = worn.has(own) ? CLOTHS.findIndex((_, i) => i < COLOURS && !worn.has(i)) : own;
+    if (!since && worn.has(look.top)) look.top = worn.has(own) ? CLOTHS.findIndex((_, i) => i < COLOURS && !worn.has(i)) : own;
     if (look.top < 0) look.top = own;
     this.looks.set(name, made);
     return made;

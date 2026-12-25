@@ -1,14 +1,11 @@
 import * as THREE from 'three';
-import type { BoxRenderer } from '../render/boxes.ts';
+import { GLOW, HARPOON } from '../data/gear.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
 import type { Movers } from '../render/movers.ts';
-import { GLOW } from '../game/items.ts';
-import { HARPOON } from '../game/runes.ts';
-import { COVER, shrink } from '../render/hand.ts';
 import type { Perch } from './rides.ts';
-import { arrowBoxes, bowBoxes, itemModel, type ItemBox } from '../render/models.ts';
-import { place, poseBones, type Set } from './body.ts';
+import { place, poseBones } from './bones.ts';
 import { ARM_L, ARM_R, BONES, CLOAK, FAN, FLAP_L, FLAP_R, HAND, HAND_L, HEAD, HIPS, LEG_L, LEG_R, PLAIT_L, PLAIT_R, RIBS, SKIRT, TAIL, TRAIN, WING, dressed, frameOf, giveWay, spanned, type Outfit } from './clothes.ts';
+import type { Set } from './flesh.ts';
 import { AVATARS, same, type Look } from './look.ts';
 
 /** What the person playing is doing, as far as it shows from outside. */
@@ -83,7 +80,7 @@ const CHEST = 1.05, HOVERS = 0.32, CRAWLS = 0.16;
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Does it pull along whoever holds it? */
-const pulls = (key: string | null | undefined) => key === 'rocket' || key === HARPOON;
+export const pulls = (key: string | null | undefined) => key === 'rocket' || key === HARPOON;
 /** How far an arm comes up for what the hand holds: lamps are carried high. */
 const lift = (key: string | null | undefined) => (key ? (key in GLOW ? -1.02 : -0.30) : 0);
 
@@ -172,7 +169,7 @@ function hang(a: Act, set: Set, ease: Ease, lean: number, legR: number, legL: nu
 
 // ------------------------------------------------------------------ drawing
 
-const root = new THREE.Matrix4(), mtx = new THREE.Matrix4(), t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), UPRIGHT = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)), DOWN = new THREE.Matrix4().makeRotationX(Math.PI);
+const root = new THREE.Matrix4(), mtx = new THREE.Matrix4(), t = new THREE.Matrix4(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
 
 /** Seconds between two chances to blink, and for how long the eyes stay closed. */
 const BLINK = 2.7, SHUT = 0.13;
@@ -191,12 +188,11 @@ export class Wanderer {
   /** The top of the left shoulder, and where the body points: 0 = towards +z. */
   readonly shoulder = new THREE.Vector3();
   heading = 0;
-  private readonly bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
+  readonly bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
   private readonly wardrobe = new Map<string, Outfit>();
   private worn: Outfit;
-  private act: Act | null = null;
-  private bow: ItemBox[] = bowBoxes(0);
-  private bowAt = 0;
+  /** What they were doing when they were last posed. */
+  act: Act | null = null;
   private wears: Look;
   /** Sets the coats of different people apart, and makes them blink at different times. */
   private readonly seed = (0.31 + count++ * 0.38196601125) % 1;
@@ -233,7 +229,7 @@ export class Wanderer {
   }
 
   /** The numbers of the bones in the picture, see movers.ts. */
-  private parts(movers: Movers) { return movers.of(this, this.bones, this.worn.used, 1.8); }
+  parts(movers: Movers) { return movers.of(this, this.bones, this.worn.used, 1.8); }
 
   draw(fur: FurRenderer, gear: readonly (string | null)[], light: PartLight, hurt: number, hidden: boolean) {
     const { pieces, from } = this.dress(gear.map((k) => k ?? '').join()), unseen = hidden && !fur.mirrored, far = unseen || this.hand.distanceToSquared(fur.eye) > FINE * FINE, no = unseen ? null : this.parts(fur.movers), shut = !!this.act && (this.act.shut ?? eyelids(this.act.time, this.seed));
@@ -242,39 +238,4 @@ export class Wanderer {
       if (p.tag !== 'lid' || (shut && !far)) fur.add(place(p, this.bones), p.tag === 'hem' ? giveWay(p, this.ease.along[p.bone - SKIRT]!, this.ease.aside) : p.tag === 'web' ? spanned(p, this.ease.web) : p.skin, light, (this.seed + i * 0.13715) % 1, hurt, 1, 1, hidden, i >= from, no?.[p.bone]);
     }
   }
-
-  /** What the hands hold. */
-  carry(boxes: BoxRenderer, fur: FurRenderer, light: PartLight, hidden: boolean) {
-    const a = this.act;
-    for (const f of this.flames) f.w = 0;
-    const pets = (a?.pets ?? 0) > 0.4;
-    if (a?.item && !(pets && !a.usesLeft)) this.bear(a, a.item, false, boxes, fur, light, hidden);
-    if (a?.aside && !(pets && a.usesLeft)) this.bear(a, a.aside, true, boxes, fur, light, hidden);
-  }
-  /** One of them. The left hand holds everything the way a mirror would show the right one. */
-  private bear(a: Act, key: string, left: boolean, boxes: BoxRenderer, fur: FurRenderer, light: PartLight, hidden: boolean) {
-    const m = itemModel(key), hand = this.bones[left ? HAND_L : HAND]!, part = hidden && !boxes.mirrored ? 0 : this.parts(boxes.movers)[left ? ARM_L : ARM_R]!, look = { hidden, flash: (left ? a.runedLeft : a.runed) ? -1 : 0, part }, side = left ? -1 : 1, uses = !!a.usesLeft === left;
-    const at = (x: number, y: number, z: number, rx: number, ry: number, rz: number, k: number) => t.compose(v.set(x * side, y, z), q.setFromEuler(e.set(rx, ry * side, rz * side, 'XYZ')), s.set(k, k, k));
-    if (key === 'bow') {
-      const d = uses ? Math.max(0, a.draw) : 0, k = 0.78;
-      if (Math.abs(this.bowAt - d) > 0.02) { this.bowAt = d; this.bow = bowBoxes(d); }
-      mtx.multiplyMatrices(hand, UPRIGHT).multiply(at(0, 0, 0, 0, 0, 0, k)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
-      boxes.add(mtx, this.bow, light, look);
-      if (uses && a.draw >= 0) { mtx.multiplyMatrices(hand, t.makeTranslation(0, ((2.7 + 6 * d) / 16) * k, 0)).multiply(DOWN).multiply(at(0, 0, 0, 0, 0, 0, 0.72)).multiply(t.makeTranslation(-0.5, 0, -0.5)); boxes.add(mtx, ARROW, light, look); }
-      return;
-    }
-    mtx.copy(hand);
-    if (pulls(key)) mtx.multiply(at(0, 0.005, 0.01, 1.22 + 1.75 * a.pulled * a.tipped, (-Math.PI / 2) * side, 0, key === HARPOON ? 0.80 : 0.62)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // points to where it pulls
-    else if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // blades point forward in both
-    else if (key === 'shield') mtx.multiply(uses && a.draw >= 0 ? at(0.02, -0.05, 0.10, Math.PI / 2, 0, 0, 0.72) : at(-0.07, 0.04, 0.02, 0.26, -Math.PI / 2, 0, 0.72)).multiply(t.makeTranslation(-0.5, -0.5, -0.35)); // held up in front, or hanging outside the arm
-    else if (m.pose === 'block') mtx.multiply(at(0, -0.035, 0.175, 0.28, 0.6, 0, 0.27)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
-    else if (m.pose === 'lamp') mtx.multiply(at(0, 0.02, 0.145, 1.0, 0.4, 0, 0.42)).multiply(t.makeTranslation(-0.5, -0.36, -0.5));
-    else if (m.pose === 'plant') mtx.multiply(at(0, 0.01, 0.065, key in GLOW ? 1.10 : 0.85, 0, 0, 0.62)).multiply(t.makeTranslation(-0.5, -0.22, -0.5));
-    else mtx.multiply(at(0, -0.02, 0.135, 0.3, 0.9, 0, 0.36)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
-    boxes.add(mtx, m.boxes, light, look);
-    if (key === 'torch') { v.set(0.5, 0.66, 0.5).applyMatrix4(mtx); this.flames[left ? 1 : 0].set(v.x, v.y, v.z, 0.17 * mtx.getMaxScaleOnAxis()); }
-    const cover = COVER[key];
-    if (cover) { const k = mtx.getMaxScaleOnAxis(); mtx.multiply(t.makeTranslation(0.5, 0.985, 0.5)).scale(s.set(1 / k, 1 / k, 1 / k)); fur.add(mtx, shrink(cover, k), light, 0.4, 0, 1, 1, hidden, false, part); }
-  }
 }
-const ARROW = arrowBoxes();

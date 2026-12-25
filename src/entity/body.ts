@@ -18,10 +18,12 @@ import { BANDIT_BODIES, BANDIT_LOOKS } from './bodies/bandits.ts';
 import { FOLK_BODIES, FOLK_LOOKS } from './bodies/folk.ts';
 import { GIANT_BODIES } from './bodies/giants.ts';
 import { GOLEM_BODIES, GOLEM_LOOKS } from './bodies/golems.ts';
+import { MOST, place, poseBones } from './bones.ts';
 import { wear, type Worn } from './collar.ts';
-import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, trot, type Band, type Body, type Bone, type Motion, type Piece, type Set, type V3 } from './flesh.ts';
+import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, trot, type Band, type Body, type Motion, type Piece, type V3 } from './flesh.ts';
 
 export * from './flesh.ts';
+export { place, poseBones };
 export { HORSE_COATS } from './bodies/steeds.ts';
 
 // ------------------------------------------------------------------ species
@@ -233,25 +235,9 @@ const COLLAR: Partial<Record<BodyKey, { bone: number; at: V3 }>> = { drumlin: { 
 
 // ------------------------------------------------------------------ drawing
 
-/** Bones in one body. */
-const MOST = 56;
-
-const pool = Array.from({ length: MOST }, () => new THREE.Matrix4()), local = new THREE.Matrix4(), euler = new THREE.Euler(), quat = new THREE.Quaternion(), vec = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-const rot = new Float32Array(MOST * 6);
+const pool = Array.from({ length: MOST }, () => new THREE.Matrix4()), euler = new THREE.Euler(), vec = new THREE.Vector3();
 const COATS: Partial<Record<number, Skin>>[] = [];
 
-/** Works out where every bone of a skeleton is. root places the feet in the world, facing +z. */
-export function poseBones(bones: Bone[], root: THREE.Matrix4, out: THREE.Matrix4[], pose: (set: Set) => void) {
-  rot.fill(0);
-  pose((b, rx, ry, rz, dx = 0, dy = 0, dz = 0) => { const o = b * 6; rot[o] = rx; rot[o + 1] = ry; rot[o + 2] = rz; rot[o + 3] = dx; rot[o + 4] = dy; rot[o + 5] = dz; });
-  bones.forEach((b, i) => {
-    const o = i * 6;
-    vec.set(b.at[0] + rot[o + 3]!, b.at[1] + rot[o + 4]!, b.at[2] + rot[o + 5]!);
-    euler.set(rot[o]!, rot[o + 1]!, rot[o + 2]!, 'YXZ');
-    local.compose(vec, quat.setFromEuler(euler), one);
-    out[i]!.multiplyMatrices(b.parent < 0 ? root : out[b.parent]!, local);
-  });
-}
 /** How far a spot on the back of a creature has moved since it stood still, seen from the creature itself, and how far its trunk is tilted: nose down, and over to its right. */
 export interface Sway { x: number; y: number; z: number; tip: number; roll: number }
 const still = new THREE.Matrix4(), spine = [new THREE.Matrix4(), new THREE.Matrix4()];
@@ -262,13 +248,6 @@ export function swayOf(body: Body, m: Motion, y: number, z: number): Sway {
   const { x: tip, z: roll } = euler, to = vec.set(-at[0], y - at[1], z - at[2]).applyMatrix4(spine[1]!);
   return { x: to.x, y: to.y - y, z: to.z - z, tip, roll };
 }
-/** Where a piece ends up in the world. The matrix is reused by the next call. */
-export function place(p: Piece, bones: THREE.Matrix4[]): THREE.Matrix4 {
-  vec.set(...p.at);
-  euler.set(p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.tilt?.[2] ?? 0, 'XYZ');
-  return local.compose(vec, quat.setFromEuler(euler), one).premultiply(bones[p.bone]!);
-}
-
 /** Which bones anything hangs on, the trunk first. */
 export const usedBones = (...on: readonly (readonly { bone: number }[])[]): readonly number[] => [...new Set(on.flat().map((p) => p.bone))].sort((a, b) => a - b);
 
@@ -279,14 +258,14 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
   body.pieces.forEach((p, i) => {
     const { tag } = p;
     if ((tag === 'saddle' && !m.saddled) || (tag === 'tame' && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut)) return;
-    place(p, pool);
+    const at = place(p, pool);
     let skin = p.skin;
     if (tag === 'rug') { let of = RUGS.get(p); if (!of) RUGS.set(p, (of = [])); skin = of[m.dye] ??= woven(p.skin, dye(m.dye) ?? [0.6, 0.6, 0.6]); }
     if (p.tag === 'coat' && (m.sheared || m.dye >= 0)) {
       const key = (m.sheared ? 100 : 0) + m.dye + 1, cache = (COATS[key] ??= {});
       skin = cache[i + p.bone * 64] ??= makeCoat(p.skin, m.sheared, m.dye >= 0 ? dye(m.dye) : null);
     }
-    fur.add(local, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone]);
+    fur.add(at, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone]);
   });
 }
 const RUGS = new WeakMap<Piece, Skin[]>();

@@ -1,3 +1,4 @@
+import { GLOW, WINGS } from '../data/gear.ts';
 import * as B from '../world/blocks.ts';
 import type { ToolKind } from '../world/blocks.ts';
 import { COVERINGS, COVERS } from '../world/covers.ts';
@@ -6,6 +7,7 @@ import { SPECIES, type MobKey } from '../entity/species.ts';
 import { SPARK, isDye, rocket, starred } from './fireworks.ts';
 import { BREWS, EFFECT, brewName, type Dose } from './potions.ts';
 
+export { GLOW, WINGS };
 export type Tab = 'build' | 'home' | 'nature' | 'works' | 'gear' | 'food' | 'brews' | 'goods' | 'beasts';
 export interface ToolInfo { kind: ToolKind | 'bow' | 'steel' | 'rod' | 'shield'; tier: number; speed: number; damage: number; /** Attacks per second. */ rate: number; uses: number }
 export interface ItemDef {
@@ -35,8 +37,6 @@ export interface ItemDef {
 /** Tools made for digging and fighting; the others only wear out by what they are for. */
 export const sturdy = (t: ToolInfo | undefined) => !!t && t.kind !== 'bow' && t.kind !== 'steel' && t.kind !== 'rod' && t.kind !== 'shield';
 
-/** What gives light while somebody carries it, and how much, 0..1. */
-export const GLOW: Readonly<Record<string, number>> = { torch: 1, lantern: 1, magma_bucket: 1, glowcrystal: 0.6, dragon_heart: 1, ember_rod: 0.5 };
 /** Does somebody hold something of that kind, in whichever hand? */
 export const holds = (who: { readonly holding: string | null; readonly aside: string | null }, what: (key: string) => boolean): boolean => (!!who.holding && what(who.holding)) || (!!who.aside && what(who.aside));
 
@@ -241,8 +241,6 @@ const armor = (key: string, name: string, points: readonly number[], uses: numbe
 armor('hide', 'Hide', [1, 3, 2, 1], 5);
 for (const g of GEAR) if (g.armor) armor(g.key, g.name, g.armor.points, g.armor.uses);
 add('turtle_hood', 'Turtle Hood', 'gear', { armor: { slot: 0, points: 2, uses: 275 }, hint: 'Ten more seconds of air under water' });
-/** Worn instead of a coat. They keep off nothing, but they carry. */
-export const WINGS = 'elytra';
 add(WINGS, 'Elytra', 'gear', { armor: { slot: 1, points: 0, uses: 432 }, hint: 'Wear it instead of a coat. Jump, and press jump again in the air to glide. Look down to gain speed and up to climb, and a rocket pulls you along', also: 'wings glider fly flying' });
 add('crown', 'Barrow Crown', 'gear', { armor: { slot: 0, points: 3, uses: 600 }, hint: 'Swift, strong and safe from fire for as long as you wear it', also: 'nether star beacon' });
 

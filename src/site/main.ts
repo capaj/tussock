@@ -1,6 +1,6 @@
 import './style.css';
 import type { Entry, Listing } from '../cloud/api.ts';
-import { loadSettings, storeSettings } from '../game/settings.ts';
+import { loadSettings } from '../game/settings.ts';
 import { NEWS, book, someName } from '../net/join.ts';
 import { forget, keep, mine, own } from '../net/keys.ts';
 import { ago, button, h } from '../ui/h.ts';
@@ -8,12 +8,13 @@ import { logo } from '../ui/logo.ts';
 import { ask, handed, linkTo, viewOf } from './desk.ts';
 import { copier, create, field, introduce, manage } from './sheets.ts';
 import { Window } from './window.ts';
+import { call, hang, named, resume, self, settings } from './you.ts';
 
 // The page with the public servers: all that are open, those of whoever looks at it, and a way to a new one. /s/name is the same page, opened at one of them.
 
 /** Between two looks at the list, in ms. */
 const PACE = 15000;
-const settings = loadSettings(), invited = /^\/s\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1] ?? '';
+const invited = /^\/s\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1] ?? '';
 const HOW = (e: Entry) => `${e.mode === 'creative' ? 'Creative' : e.peaceful ? 'Peaceful survival' : 'Survival'}, day ${e.days + 1}${e.duel ? ', players can hurt each other' : ''}${e.locked ? ', password needed' : ''}`;
 const HERE = (e: Entry) => (e.players ? `${e.players} of ${e.most} here` : e.seen ? `Nobody here, last visit ${ago(e.seen)}` : 'Nobody has been here yet');
 const full = (e: Entry) => e.players >= e.most;
@@ -25,11 +26,10 @@ function enter(e: { id: string }, password = '') {
   book({ host: `${location.host}/s/${e.id}`, name: settings.name, password, home: '/' });
   location.assign('/play/');
 }
-const call = (name: string) => { settings.name = name.trim().slice(0, 20); storeSettings(settings); for (const i of document.querySelectorAll<HTMLInputElement>('.name')) if (i !== document.activeElement) i.value = settings.name; };
 function join(e: Entry) {
   const locked = e.locked && !own(e.id);
   if (settings.name && !locked) enter(e);
-  else introduce(e, settings.name, locked, (name, password) => { call(name); enter(e, password); });
+  else { const who = named(settings.name || someName()); introduce(e, self('Your name', who), who, locked, (name, password) => { call(name); enter(e, password); }); }
 }
 const change = (e: Entry) => { const m = own(e.id); if (m) manage(e, m, (now) => { if (!now && e.id === invited) location.assign('/'); else void renew(); }); };
 
@@ -82,7 +82,6 @@ function lay(box: HTMLElement, entries: Entry[]) {
 // ------------------------------------------------------------------ the page
 
 const found = () => create((id, go) => { if (go) join({ id, locked: false } as Entry); else void renew(); });
-const you = (name = settings.name) => { const i = field(name, 20, 'Your name'); i.classList.add('name'); i.addEventListener('change', () => call(i.value)); return i; };
 
 /** The first thing one sees: people around a fire. */
 function welcome(): HTMLElement {
@@ -122,11 +121,11 @@ class Invitation {
     this.pane.show(this.view, e.clock, e.players);
   }
   private open(e: Entry) {
-    const name = you(settings.name || someName()), password = field('', 64, 'Whoever invited you knows it'), news = sessionStorage.getItem(NEWS), mineToo = own(e.id), form = h('form');
+    const name = named(settings.name || someName()), password = field('', 64, 'Whoever invited you knows it'), news = sessionStorage.getItem(NEWS), mineToo = own(e.id), form = h('form');
     sessionStorage.removeItem(NEWS);
     password.type = 'password';
     if (news) form.append(h('p', 'warnbox', /[.!?]$/.test(news) ? news : `${news}.`));
-    form.append(h('label', 'field', h('span', '', 'Your name'), name));
+    form.append(self('Your name', name));
     if (e.locked && !mineToo) form.append(h('label', 'field', h('span', '', 'Password'), password));
     form.append(h('div', 'acts', this.go, mineToo ? button('Settings', 'btn dark', () => change(this.e!)) : null, copier('Copy link', 'btn dark', () => linkTo(e.id))));
     form.addEventListener('submit', (ev) => { ev.preventDefault(); call(name.value); if (!settings.name) { name.focus(); return; } enter(e, password.value); });
@@ -146,7 +145,7 @@ class Invitation {
 
 if (invited && handed(invited)) { /* they were given the key as well */ }
 const yours = h('div', 'places'), yourPart = h('section', 'part', h('header', '', h('h2', '', 'Your servers')), yours), lost = h('div', 'blank'), open = h('div', 'places'), count = h('span', 'count'), blank = h('div', 'blank', h('p', '', 'Looking for open servers'));
-const invitation = invited ? new Invitation() : null, me = h('label', 'me', 'You play as', you());
+const invitation = invited ? new Invitation() : null, me = self('You play as');
 yourPart.hidden = lost.hidden = true;
 document.body.prepend(invitation?.el ?? welcome(), h('main', 'wide', yourPart, lost, h('section', 'part', h('header', '', h('h2', '', invited ? 'Other open servers' : 'Open servers'), count, invited ? null : me), blank, open)),
   h('footer', 'end', h('div', 'wide', h('p', '', 'A server sleeps while nobody is on it, and its world waits. One that nobody visits for a month leaves this list, but its link still works.'), h('p', '', 'Surface scans by Poly Haven (CC0).'))));
@@ -182,8 +181,11 @@ async function renew() {
   if (!document.hidden) timer = window.setTimeout(() => void renew(), all ? PACE : 4000);
 }
 void renew();
+resume();
+// the servers come first, and the picture of whoever looks at them when there is time for it
+('requestIdleCallback' in window ? requestIdleCallback : (f: () => void) => setTimeout(f, 400))(hang);
 const back = () => { if (document.hidden) clearTimeout(timer); else if (Date.now() - last > 3000) void renew(); };
 document.addEventListener('visibilitychange', back);
 addEventListener('online', back);
 // coming back from the game, the browser may show the page as it was left
-window.addEventListener('pageshow', (e) => { if (e.persisted) { for (const d of document.querySelectorAll('dialog')) d.close(); Object.assign(settings, loadSettings()); call(settings.name); last = 0; back(); } });
+window.addEventListener('pageshow', (e) => { if (e.persisted) { for (const d of document.querySelectorAll('dialog')) d.close(); Object.assign(settings, loadSettings()); call(settings.name); hang(); last = 0; back(); } });

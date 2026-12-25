@@ -81,9 +81,11 @@ Not included: other dimensions (their creatures live in fitting places here), ma
 
 *Your look* on the title screen, or a click on the person standing there, lets you choose before you play. Start from one of twelve people, six women and six men, or let *Surprise me* decide, and change what you like: skin, eyes, eleven kinds of hair in thirteen colours, beards, seven kinds of clothes from dungarees to a dress or a long coat in sixteen colours, hats, scarf, cloak, glasses, freckles and so on. Drag to turn around. Armour goes on top.
 
+On the page with the [public servers](#public-servers) you can do the same before you join anybody: press the small picture next to your name.
+
 In the game a **mirror** does the same. It is made at the workbench from six planks, two sheets of glass and a bar of copper, stands two blocks tall, and opens the choice with a right click or a tap. It also really reflects: you, your torch, the clouds, and whatever comes up from behind.
 
-Everybody you play with sees your look, and a change at once. The server keeps it with your belongings. What you chose last counts, on whichever computer that was. People who never chose get one of the twelve, in a colour nobody else is wearing as long as there is one left.
+Everybody you play with sees your look, and a change at once. The server keeps it with your belongings. What you chose last counts, on whichever computer that was. People who never chose come as one of the twelve. If somebody there already wears their colour they get another one, as long as there is one left.
 
 ### Both hands
 
@@ -384,7 +386,9 @@ There are two ways: a public server on the internet, or one of your own in the l
 
 ### Public servers
 
-[tussock.capaj.workers.dev](https://tussock.capaj.workers.dev) lists the open servers and creates new ones, with nothing to install on either side. A new server has a link; whoever opens it is asked for a name and is in.
+[tussock.capaj.workers.dev](https://tussock.capaj.workers.dev) lists the open servers and creates new ones, with nothing to install on either side. A new server has a link; whoever opens it says what they are called, picks a look if they like, and is in.
+
+![Choosing what to look like before joining, on a deck at a lake](docs/wardrobe.jpg)
 
 - **Creating one:** name, survival or creative, 4, 8 or 16 players, whether they can hurt each other, and whether they can talk. The picture shows the real hills the world will start in, *Other hills* rolls new ones. A server is in the list for everybody, or can only be found with its link, and may have a password.
 - **Owner:** the browser that created it. It finds the server under *Your servers*, where it can be renamed, locked, silenced or deleted, and needs no password. *Copy the link for owners* makes another browser an owner as well; without such a link nobody can prove any more that the server is theirs.
@@ -480,6 +484,8 @@ The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `s
 
 They run on Cloudflare (`src/cloud`, `wrangler.jsonc`). Each one is a Durable Object: a single thread with 128 MB and a small database of its own, which runs the same world as a server in the local network. Land is therefore raised in small bits between two ticks, kept folded together (`src/world/fold.ts`), and at most 440 pieces of it are awake at a time. The clock there stands still while something is being done, and may fall behind by a second or two. So the ticks go by what the pages report, each of them exactly once in a twentieth of a second (`src/cloud/clockwork.ts`). Another object knows all servers, counts the hours and lets no more of them be awake than the limits allow. The page with the list (`src/site`) and the game lie next to each other on the same site.
 
+That page draws people with the same boxes, strands and cloth as the game, but has no world to put them in. That way it takes 170 KB to load, and only when somebody opens the choice of looks or has no picture of themselves yet. Behind them is a photograph of the game that moves along with the lens (`src/site/podium.ts`, `tools/stage.mjs`); only they and their shadow are really there.
+
 | Command | |
 |---|---|
 | `npm run cloud` | the whole site on this computer, for trying things out |
@@ -524,6 +530,7 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `node --expose-gc tools/solobench.ts 8 2400 200` | time and memory that a world with 8 players needs in a single thread, as on a public server |
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
 | `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
+| `node tools/stage.mjs` | photographs the deck at the lake anew, on which people stand while they choose a look on the page with the public servers; needs the same |
 
 The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `weather` (`clear`, `rain` or `thunder`), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
 

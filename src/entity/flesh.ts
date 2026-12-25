@@ -1,6 +1,5 @@
-import { mat } from '../data/materials.ts';
+import { mat, tone } from '../data/materials.ts';
 import type { Skin } from '../render/fur.ts';
-import { tone } from '../render/models.ts';
 import type { Card } from '../render/wings.ts';
 import { lerp } from '../core/math.ts';
 import type { Spread } from './pinions.ts';

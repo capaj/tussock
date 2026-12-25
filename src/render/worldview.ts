@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { LodResult } from '../world/lod.ts';
 import { GRID, MARGIN, type DetailSet, type MeshResult, type QuadMesh } from '../world/mesher.ts';
 import { chunkKey, type Chunk, type World } from '../world/world.ts';
+import { boxInside, frustumPlanes, inMirror, inSight, type Watched } from './planes.ts';
 import { disposeQuads, quadGeometry, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
+
+export { boxInside, frustumPlanes, inMirror, inSight };
 
 export interface Tile {
   level: number;
@@ -29,9 +32,6 @@ const LEVELS = 5; // 0 = real chunks, 1..4 = distant terrain with 2, 4, 8 and 16
 const spanOf = (level: number) => 32 << level;
 
 export interface Bounds { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }
-
-/** What is looked at: a picture, and what the mirrors in it show. */
-export interface Watched { planes: Float64Array; mirrors: readonly { planes: Float64Array }[] }
 
 /** Decides which terrain is on screen, from real chunks at the feet to coarse tiles on the horizon. */
 export class WorldView {
@@ -245,25 +245,5 @@ export class WorldView {
   dispose() { for (const m of this.tiles) for (const t of m.values()) this.clear(t); }
 }
 
-/** Six inward facing planes (a, b, c, d) from a view-projection matrix. */
-export function frustumPlanes(m: THREE.Matrix4, out: Float64Array = new Float64Array(24)): Float64Array {
-  const e = m.elements;
-  for (let i = 0; i < 3; i++) for (let s = 0; s < 2; s++) {
-    const k = (i * 2 + s) * 4, g = s ? -1 : 1;
-    for (let c = 0; c < 4; c++) out[k + c] = e[c * 4 + 3]! + g * e[c * 4 + i]!;
-  }
-  return out;
-}
-/** Is a box in the picture, or in what a mirror in the picture shows? */
-export function inSight(f: Watched, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean { return boxInside(f.planes, x0, y0, z0, x1, y1, z1) || inMirror(f, x0, y0, z0, x1, y1, z1); }
-/** Does a mirror in the picture show it? */
-export function inMirror(f: Watched, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
-  for (const m of f.mirrors) if (boxInside(m.planes, x0, y0, z0, x1, y1, z1)) return true;
-  return false;
-}
-/** The same for a whole tile. */
+/** Is a whole tile in the picture, or in a mirror there? */
 export const tileInSight = (f: Watched & { origin: THREE.Vector3 }, t: Tile) => inSight(f, t.x - 1 - f.origin.x, t.yMin - 1 - f.origin.y, t.z - 1 - f.origin.z, t.x + t.span + 1 - f.origin.x, t.yMax + 1 - f.origin.y, t.z + t.span + 1 - f.origin.z);
-export function boxInside(p: Float64Array, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
-  for (let k = 0; k < 24; k += 4) if (p[k]! * (p[k]! > 0 ? x1 : x0) + p[k + 1]! * (p[k + 1]! > 0 ? y1 : y0) + p[k + 2]! * (p[k + 2]! > 0 ? z1 : z0) + p[k + 3]! < 0) return false;
-  return true;
-}

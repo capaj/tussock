@@ -1,7 +1,7 @@
 import { AVATARS, BEARDS, CLOTHS, EYES, FRAMES, HAIRS, HATS, SKINS, TINTS, TWEEDS, WEARS, bit, pack, same, surprise, type Extra, type Look } from '../entity/look.ts';
-import type { Fitting, Part } from '../game/fitting.ts';
+import type { Part, Sitter } from '../entity/sitter.ts';
 import type { Shot, Studio } from '../render/studio.ts';
-import { button, h } from './dom.ts';
+import { button, h } from './h.ts';
 import type { Sheet } from './windows.ts';
 
 /** Where a look comes from and goes to. */
@@ -51,7 +51,7 @@ export class Looks implements Sheet {
   readonly kind = 'mirror';
   readonly loose = [];
   private readonly from: Wardrobe;
-  private readonly stage: Fitting;
+  private readonly stage: Sitter;
   private readonly there: () => boolean;
   private now: Look;
   private readonly first: Look;
@@ -69,7 +69,7 @@ export class Looks implements Sheet {
   private over = false;
 
   /** `there`: whether the mirror is still where it was, and the player in front of it. */
-  constructor(from: Wardrobe, stage: Fitting, done: () => void, there: () => boolean = () => true) {
+  constructor(from: Wardrobe, stage: Sitter, done: () => void, there: () => boolean = () => true) {
     this.from = from; this.stage = stage; this.there = there;
     this.now = this.first = from.look;
     for (const [k, name] of TABS) { const b = button(name, '', () => this.open(k)); b.dataset.k = k; b.setAttribute('role', 'tab'); this.tabs.append(b); }
@@ -97,6 +97,9 @@ export class Looks implements Sheet {
     if (!same(this.now, this.first)) this.from.dress(this.now);
     this.stage.begin(false);
   }
+
+  /** Takes all pictures once more, because the materials look different now. */
+  again() { for (const c of this.chips) c.asked = ''; }
 
   /** Tells the stage how much of the picture is left to it. */
   private measure() { const r = this.panel.getBoundingClientRect(); if (r.width) this.stage.clear(r.right / innerWidth, 1); }
@@ -232,9 +235,13 @@ export class Looks implements Sheet {
   }
 }
 
-/** A small picture of somebody, for a line in a menu. */
+/** Pixels along the edge of a small picture. */
+const SMALL = 144;
+/** A small picture of somebody. */
+export const likeness = ({ studio, look }: Pick<Wardrobe, 'studio' | 'look'>): Promise<ImageData> => studio.warm().then(() => studio.take({ look, ...HEAD }, SMALL, SMALL));
+/** The same, for a line in a menu. */
 export function portrait(from: Wardrobe): HTMLCanvasElement {
-  const c = h('canvas', 'portrait'), { studio, look } = from;
-  void studio.warm().then(() => studio.take({ look, ...HEAD }, 144, 144)).then((d) => { c.width = c.height = 144; c.getContext('2d')!.putImageData(d, 0, 0); }, () => {});
+  const c = h('canvas', 'portrait');
+  void likeness(from).then((d) => { c.width = c.height = SMALL; c.getContext('2d')!.putImageData(d, 0, 0); }, () => {});
   return c;
 }

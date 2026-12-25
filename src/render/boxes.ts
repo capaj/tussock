@@ -6,9 +6,9 @@ import { shader, target } from './gfx.ts';
 import { G } from './globals.ts';
 import type { ItemBox } from './models.ts';
 import type { Movers } from './movers.ts';
+import { inMirror, inSight } from './planes.ts';
 import type { CascadeView } from './shadows.ts';
 import { SHADOW_VP, SHINE, SURFACE } from './terrain.ts';
-import { inMirror, inSight } from './worldview.ts';
 
 const FLOATS = 40, ATTRS = ['aR0', 'aR1', 'aR2', 'aHalf', 'aUv', 'aTex', 'aColor', 'aAmb', 'aBounce', 'aForm'] as const;
 

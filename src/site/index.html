@@ -17,8 +17,8 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <style>html{background:#10130d}</style>
     <script>
-      // Right after an update it may take a minute until every new file is everywhere.
-      addEventListener('error', (e) => { if (e.target.tagName === 'SCRIPT' || e.target.rel === 'stylesheet') setTimeout(() => location.reload(), 3000); }, true);
+      // Right after an update it may take a minute until every new file is everywhere. Once the page stands, somebody may be typing: what is missing then can wait.
+      addEventListener('error', (e) => { if ((e.target.tagName === 'SCRIPT' || e.target.rel === 'stylesheet') && !document.querySelector('main')) setTimeout(() => location.reload(), 3000); }, true);
     </script>
   </head>
   <body>

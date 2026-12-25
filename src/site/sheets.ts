@@ -1,6 +1,5 @@
 import { LONGEST_NAME, LONGEST_WORD, SEATS, type Change, type Entry, type Founded, type Wish } from '../cloud/api.ts';
 import { seedFromText } from '../core/math.ts';
-import { someName } from '../net/join.ts';
 import { forget, keep, type Mine } from '../net/keys.ts';
 import { button, choice, h, someLand } from '../ui/h.ts';
 import { ask, know, linkTo, ownerLink } from './desk.ts';
@@ -10,7 +9,7 @@ const touch = matchMedia('(pointer: coarse)').matches;
 /** Morning, as it is in every new world. */
 const DAWN = 1000;
 
-function sheet(title: string, ...kids: Node[]): HTMLDialogElement {
+export function sheet(title: string, ...kids: Node[]): HTMLDialogElement {
   const head = h('h2', '', title), d = h('dialog', 'panel sheet', head, ...kids);
   head.tabIndex = -1; head.autofocus = true; // on a phone the keyboard would cover half of it at once
   d.setAttribute('aria-label', title);
@@ -133,12 +132,12 @@ export function manage(e: Entry, m: Mine, done: (e: Entry | null) => void) {
   });
 }
 
-/** What still has to be known before somebody can go in. */
-export function introduce(e: Entry, name: string, locked: boolean, enter: (name: string, password: string) => void) {
-  const who = field(name || someName(), 20, 'Your name'), password = secret('Whoever invited you knows it'), form = h('form', '', row('Your name', who), h('p', 'note'), h('div', 'acts', button('Not now', 'btn', () => d.close()), go('Join')));
+/** What still has to be known before somebody can go in. `you`: what they look like and are called, see you.ts, and the field for the latter. */
+export function introduce(e: Entry, you: HTMLElement, who: HTMLInputElement, locked: boolean, enter: (name: string, password: string) => void) {
+  const password = secret('Whoever invited you knows it'), form = h('form', '', you, h('p', 'note'), h('div', 'acts', button('Not now', 'btn', () => d.close()), go('Join')));
   password.autocomplete = 'off';
-  if (locked) form.firstElementChild!.after(row('Password', password));
+  if (locked) you.after(h('label', 'field', h('span', '', 'Password'), password));
   form.addEventListener('submit', (ev) => { ev.preventDefault(); const n = who.value.trim(); if (!n) { say(form.querySelector('.note')!, 'The others need a name to call you by.', true); who.focus(); return; } enter(n, password.value); });
   const d = sheet(`Join ${e.name}`, form);
-  if (!touch) (name && locked ? password : who).focus();
+  if (!touch) (locked && 'known' in who.dataset ? password : who).focus();
 }

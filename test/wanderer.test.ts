@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { carry } from '../src/entity/grip.ts';
 import { Wanderer, still as standing, type Act } from '../src/entity/wanderer.ts';
 import { ARMOR_KEYS, ITEMS } from '../src/game/items.ts';
 import type { BoxRenderer } from '../src/render/boxes.ts';
@@ -50,7 +51,7 @@ describe('the player seen from outside', () => {
       const side = left ? 1 : -1, bear = (act: Partial<Act>) => {
         const { w } = draw({ ...(left ? { item: 'iron_blade', aside: 'shield' } : { item: 'shield' }), ...act }), found: THREE.Matrix4[] = [];
         const boxes = { movers: new Movers(), add: (m: THREE.Matrix4, b: ItemBox[]) => { if (b === itemModel('shield').boxes) found.push(m.clone()); } } as unknown as BoxRenderer;
-        w.carry(boxes, { movers: new Movers() } as unknown as FurRenderer, light, false);
+        carry(w, boxes, { movers: new Movers() } as unknown as FurRenderer, light, false);
         expect(found.length).toBe(1);
         const along = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).transformDirection(found[0]!);
         return { at: new THREE.Vector3(0.5, 0.5, 0.5).applyMatrix4(found[0]!), up: along(0, 1, 0), face: along(0, 0, 1) };
@@ -61,7 +62,7 @@ describe('the player seen from outside', () => {
     }
   });
   it('bends down to a pet and strokes it with an empty hand', () => {
-    const holds = (act: Partial<Act>) => { const { w } = draw({ item: 'iron_blade', aside: 'torch', headPitch: 0.7, ...act }); let n = 0; w.carry({ movers: new Movers(), add: () => { n++; } } as unknown as BoxRenderer, { movers: new Movers() } as unknown as FurRenderer, light, false); return { w, n }; };
+    const holds = (act: Partial<Act>) => { const { w } = draw({ item: 'iron_blade', aside: 'torch', headPitch: 0.7, ...act }); let n = 0; carry(w, { movers: new Movers(), add: () => { n++; } } as unknown as BoxRenderer, { movers: new Movers() } as unknown as FurRenderer, light, false); return { w, n }; };
     for (const left of [true, false]) {
       const rest = holds({}), at = holds({ pets: 1, usesLeft: left }), later = holds({ pets: 1, usesLeft: left, time: 0.22 }), hand = (q: typeof at) => (left ? q.w.left : q.w.hand);
       expect(rest.n - at.n, `${left}`).toBe(1);
@@ -90,7 +91,7 @@ describe('the player seen from outside', () => {
     for (const key of SORTS) for (const pose of poses) {
       const { w } = draw({ ...pose, [side]: key, usesLeft: side === 'aside', swingsLeft: side === 'aside' }), seen: THREE.Matrix4[] = [], away = (v: THREE.Vector3) => { expect(v.distanceTo(side === 'item' ? w.hand : w.left), key).toBeLessThan(0.75); };
       const movers = new Movers(), boxes = { movers, add: (m: THREE.Matrix4, b: ItemBox[]) => { if (b.length) seen.push(m.clone()); } } as unknown as BoxRenderer, fur = { movers, add: (m: THREE.Matrix4) => { expect(finite(m), key).toBe(true); away(new THREE.Vector3().setFromMatrixPosition(m)); } } as unknown as FurRenderer;
-      w.carry(boxes, fur, light, false);
+      carry(w, boxes, fur, light, false);
       expect(seen.length, key).toBeGreaterThan(0);
       for (const m of seen) { expect(finite(m), key).toBe(true); away(new THREE.Vector3(0.5, 0.4, 0.5).applyMatrix4(m)); }
     }

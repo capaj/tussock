@@ -11,6 +11,7 @@ import { Mobs, costs, filled, type Extra, type Mob } from '../entity/mobs.ts';
 import { SPECIES } from '../entity/species.ts';
 import { lightOn } from '../entity/body.ts';
 import { Figure } from '../entity/figure.ts';
+import { carry } from '../entity/grip.ts';
 import type { Look } from '../entity/look.ts';
 import type { Sound } from '../audio/audio.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../net/echo.ts';
@@ -164,7 +165,7 @@ export class Game extends Stage {
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc, engine.fx, audio); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
-    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) wanderer.carry(engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
+    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) carry(wanderer, engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
     engine.cords.collect.push((f) => { drawRopes(this, f, engine.cords, this.acc, (who) => this.handOf(who)); const { cast } = this.use; if (cast.out && this.embodied) engine.cords.rope(-1, cast.tip, cast.end, cast.slack, LINE); });
     engine.onFrame = (f) => this.onFrame(f);
   }

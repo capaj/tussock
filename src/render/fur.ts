@@ -7,9 +7,9 @@ import type { FrameInfo, Layer } from './engine.ts';
 import { shader, type Uniforms } from './gfx.ts';
 import { G } from './globals.ts';
 import type { Movers } from './movers.ts';
+import { boxInside } from './planes.ts';
 import type { CascadeView } from './shadows.ts';
 import { SHADOW_VP, SURFACE } from './terrain.ts';
-import { boxInside } from './worldview.ts';
 
 /** Look of one box of a creature. Lengths in metres, colours linear. */
 export interface Skin {
@@ -69,10 +69,9 @@ ${VIEW_GLSL}
 #define EYE vec3(0.0)
 #define FACE(n) viewToWorld(n)
 #else
-#ifdef STUDIO // a portrait: its own camera, and no wind
+#ifdef STUDIO // a portrait: its own camera
 uniform mat4 uStudio; uniform vec3 uStudioEye;
 #define EYE uStudioEye
-#define windAt(p) vec3(0.0)
 #else
 #define EYE uCam
 #endif
@@ -141,7 +140,7 @@ const FUR_OUT = /* glsl */ `
 #define FURCLASS C_FUR
 #endif
 #ifdef STUDIO
-layout(location = 0) out vec4 o; vec3 oLight;
+layout(location = 0) out vec4 o; vec3 oLight; uniform float uDeep; // 1 = in full colours, as in the world. Small pictures are paler, which makes them easier to tell apart
 #else
 layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;
 #endif
@@ -150,8 +149,8 @@ void put(vec3 c, vec3 n, float ao, vec3 amb, vec3 bounce, float hurt, float roug
 #ifdef STUDIO // the same lamps as for the pictures of things, see boxes.ts, and one from behind that lifts dark hair off the background
   const vec3 V = vec3(0.0, 0.0, 1.0), L = vec3(-0.424, 0.613, 0.667); bool metal = cls == C_METAL, fur = cls == C_FUR; vec3 H = normalize(L + V), f0 = metal ? c : vec3(0.04), sky = mix(vec3(0.34, 0.32, 0.30), vec3(0.86, 0.95, 1.12), n.y * 0.5 + 0.5);
   float nl = dot(n, L), nh = sat(dot(n, H)), nv = sat(n.z), a = max(rough * rough, 0.05), d = nh * nh * (a * a - 1.0) + 1.0, rim = pow(1.0 - nv, 3.0) * sat(0.45 + 0.8 * n.y + 0.5 * n.x); nl = fur ? sat(nl * 0.65 + 0.35) : sat(nl * 0.9 + 0.1);
-  vec3 lit = (metal ? vec3(0.0) : c) * (vec3(2.9, 2.72, 2.45) * nl * mix(0.45, 1.0, ao) + sky * 0.85 * ao) + f0 * (vec3(2.4) * min(a * a / (d * d) * 0.25, 9.0) * nl + (metal ? mix(vec3(0.10), vec3(1.02, 1.05, 1.12), smoothstep(-0.45, 0.85, n.y - n.x * 0.3)) : sky * 0.5)) + (c * 1.6 + 0.045) * vec3(1.0, 0.93, 0.80) * rim * ao;
-  lit *= 0.86; lit = lit / (1.0 + luma(lit) * 0.36); lit = mix(vec3(luma(lit)), lit, 1.12); o = vec4(pow(sat(lit), vec3(1.0 / 2.15)), 1.0);
+  vec3 lit = (metal ? vec3(0.0) : c) * (vec3(2.9, 2.72, 2.45) * nl * mix(0.45, 1.0, ao) + sky * 0.85 * ao) + f0 * (vec3(2.4) * min(a * a / (d * d) * 0.25, fur ? 0.5 : 9.0) * nl + (metal ? mix(vec3(0.10), vec3(1.02, 1.05, 1.12), smoothstep(-0.45, 0.85, n.y - n.x * 0.3)) : sky * (fur ? 0.2 : 0.5))) + (c * 1.6 + 0.045) * vec3(1.0, 0.93, 0.80) * rim * ao;
+  lit *= 0.86; lit = lit / (1.0 + luma(lit) * 0.36); lit = mix(vec3(luma(lit)), lit, mix(1.12, 0.94, uDeep)); o = vec4(pow(sat(lit), vec3(mix(1.0 / 2.15, 1.0 / 1.85, uDeep))), 1.0);
 #else
   oAlbedo = vec4(sqrt(sat(c)), sat(amb.x * ao)); oNormal = packNR(n, rough, cls); oLight = indirect(n, amb.x, bounce, amb.y, amb.z) * c * ao;
 #ifdef VIEW
@@ -355,8 +354,10 @@ export class FurRenderer implements Layer {
   collect: (f: FrameInfo) => void = () => {};
   private frame!: FrameInfo;
   readonly movers: Movers;
+  /** Where only some of the materials are at hand (see swatches.ts): the layer of each one in their textures. */
+  layers: readonly number[] | null = null;
 
-  /** For portraits (see studio.ts) `studio` brings a camera of its own, and nothing moves. */
+  /** For portraits (see studio.ts) `studio` brings a camera and a wind of its own. */
   constructor(detail: number, coats: Coats | null, movers: Movers, studio: (Uniforms & { uPix: { value: number } }) | null = null) {
     this.coats = coats;
     this.movers = movers;
@@ -380,13 +381,16 @@ export class FurRenderer implements Layer {
     this.coils = batches('fleece, close', detail > 0.8 ? COILS.bends : 8, 7600 * some);
     this.solids = new Parts().mesh(boxGeometry(1), paint('creature boxes', SOLID_VS, SOLID_FS, { uInflate: { value: 0 } }), this.gbuffer);
     const view = (m: THREE.RawShaderMaterial) => { m.defines = { VIEW: 1 }; return m; }, vp = { uViewProjScale: VIEW_PROJ, uHairEnd: { value: 99 } };
-    this.held = new Parts().mesh(boxGeometry(31), view(shader('held fur', SHELL_VS, SHELL_FS, { uShells: { value: 30 }, ...vp })), this.gbuffer);
-    const cuff = view(shader('held hairs', HAIR_VS, HAIR_FS, { ...vp }, { side: THREE.DoubleSide }));
-    cuff.defines!.BENDS = 10;
-    this.heldHairs = new Parts().mesh(hairGeometry(1400, 10), cuff, this.gbuffer);
-    const lawn = view(shader('held lawn', HAIR_VS, HAIR_FS, { ...vp }, { side: THREE.DoubleSide }));
-    lawn.defines!.LAWN = 1;
-    this.heldLawn = new Parts().mesh(hairGeometry(44 * 44), lawn, this.gbuffer);
+    this.held = new Parts(); this.heldHairs = new Parts(); this.heldLawn = new Parts();
+    if (!studio) { // nobody holds anything in a portrait
+      this.held.mesh(boxGeometry(31), view(shader('held fur', SHELL_VS, SHELL_FS, { uShells: { value: 30 }, ...vp })), this.gbuffer);
+      const cuff = view(shader('held hairs', HAIR_VS, HAIR_FS, { ...vp }, { side: THREE.DoubleSide }));
+      cuff.defines!.BENDS = 10;
+      this.heldHairs.mesh(hairGeometry(1400, 10), cuff, this.gbuffer);
+      const lawn = view(shader('held lawn', HAIR_VS, HAIR_FS, { ...vp }, { side: THREE.DoubleSide }));
+      lawn.defines!.LAWN = 1;
+      this.heldLawn.mesh(hairGeometry(44 * 44), lawn, this.gbuffer);
+    }
     const sm = shader('creature shadow', SOLID_VS, 'void main() {}', { uInflate: { value: CAST }, uShadowVP: SHADOW_VP }, { colorWrite: false, side: THREE.DoubleSide });
     sm.defines = { SHADOW: 1 };
     this.casters = new Parts().mesh(boxGeometry(1), sm, this.shadowScene);
@@ -436,7 +440,7 @@ export class FurRenderer implements Layer {
     d.set(s.tip, i + 24); d[i + 27] = seed;
     if (s.fur > 0) d.set(s.second, i + 28); else if (s.cut) d.set(s.cut, i + 28); else d[i + 28] = d[i + 29] = d[i + 30] = 0;
     d[i + 31] = s.rough;
-    if (s.fur > 0) { d.set(s.comb, i + 32); d[i + 35] = coat; } else { d[i + 32] = s.thin ? -1 : s.clear ?? 0; d[i + 35] = s.layer; }
+    if (s.fur > 0) { d.set(s.comb, i + 32); d[i + 35] = coat; } else { d[i + 32] = s.thin ? -1 : s.clear ?? 0; d[i + 35] = this.layers?.[s.layer] ?? s.layer; }
     d[i + 36] = l.sky; d[i + 37] = l.warm; d[i + 38] = l.cool; d[i + 39] = hurt;
     d[i + 40] = l.r; d[i + 41] = l.g; d[i + 42] = l.b; d[i + 43] = s.glow * glow;
   }

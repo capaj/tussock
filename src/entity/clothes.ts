@@ -1,8 +1,7 @@
-import { mat } from '../data/materials.ts';
-import { WINGS } from '../game/items.ts';
+import { WINGS } from '../data/gear.ts';
+import { mat, tone } from '../data/materials.ts';
 import type { Skin } from '../render/fur.ts';
-import { tone } from '../render/models.ts';
-import { Builder, bare, both, coat, forged, type Bone, type Piece, type V3 } from './body.ts';
+import { Builder, bare, both, coat, forged, type Bone, type Piece, type V3 } from './flesh.ts';
 import { BEARDS, CLOTHS, EYES, HAIRS, HATS, SKINS, TINTS, TWEEDS, WEARS, has, type Look } from './look.ts';
 
 /**
