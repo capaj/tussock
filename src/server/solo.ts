@@ -8,7 +8,7 @@ const volume = new Uint16Array(PW * PW * WORLD_H), blocks = new Uint16Array(CV),
 
 /** Raises and lights the land itself, piece by piece, where a server has a single thread. It has to keep its pieces small, see `SmallChunk`. */
 export class Solo extends WorkerPool {
-  override readonly volume = volume;
+  override room() { return volume; }
   private terrain: Terrain | null = null;
   constructor() { super(0); }
   /** Whoever runs the server says when there is time for a piece, see `work`. */

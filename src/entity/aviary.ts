@@ -86,7 +86,7 @@ export class Aviary {
     const b = v.of, k = b.wild, p = b.doing(now), s = b.at(now, S), small = tiny(k), bug = k.style === 'hum' || k.style === 'flutter', dist = Math.hypot(s.x - f.eye.x, s.y - f.eye.y, s.z - f.eye.z), time = now / 20;
     if (dt > 0) v.grow = Math.min(1, v.grow + dt * (small ? 1.6 : 4));
     this.hear(v, p, s, now, dist);
-    if (dist > k.far) return;
+    if (dist > k.far * fur.plenty) return;
     const c = critter(b.model), size = k.scale * (0.95 + 0.1 * b.seed) * v.grow, tall = c.tall * size;
     // on a flower: exactly where its head sways at this moment
     let held = 0;

@@ -15,13 +15,13 @@ export const KEYS: [string, string][] = [
   ['E', 'Satchel and crafting. The list beside it knows every recipe'], ['Recipes', 'With the pointer over something, in any window: R shows how it is made, U what it is good for, A keeps it at hand. Ctrl and F searches the list, Ctrl and O puts it away'],
   ['In a window', 'Shift and a click sends across. Draw with the right button held to put one into every slot you cross, with the left one to share out what you hold or to gather more of it, with Shift and the left one to send all of them across. The wheel moves them one by one'],
   ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
-  ['Elytra', 'Wear them, jump, and press Space once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and the right mouse button pull you along'], ['F1', 'Hide the interface'], ['F2', 'Save a picture'], ['F3', 'Numbers'], ['F5', 'See yourself from behind, from the front'], ['T', 'Write to everybody (with others)'], ['V', 'Voice chat: turn it on, choose the microphone, make somebody louder or mute them (on public servers)'], ['C, X', 'Hold to talk, hold to whisper, once voice chat is on'], ['M, N', 'Mute yourself, turn voice chat off and on'], ['Tab', 'Who is here, how far off and how good their line is. Click somebody to go there (with others)'], ['Esc', 'Close a window, pause'],
+  ['Elytra', 'Wear them, jump, and press Space once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and the right mouse button pull you along'], ['F1', 'Hide the interface'], ['F2', 'Save a picture'], ['F3', 'Numbers'], ['F5', 'See yourself from behind, from the front'], ['T', 'Write to everybody (with others)'], ['V', 'Voice chat: turn it on, choose the microphone, make somebody louder or mute them (when playing together)'], ['C, X', 'Hold to talk, hold to whisper, once voice chat is on'], ['M, N', 'Mute yourself, turn voice chat off and on'], ['Tab', 'Who is here, how far off and how good their line is. Click somebody to go there (with others)'], ['Esc', 'Close a window, pause'],
 ];
 
 export const TOUCHES: [string, string][] = [
   ['Stick', 'Walk'], ['Drag anywhere', 'Look around'], ['Tap', 'Build, use, open, get in, strike. On an animal: feed, saddle, ride, put on a rope. On your dog or cat: choose whether to stroke it, or to have it stay or follow'], ['Keep a finger down', 'Dig. With a bow: draw. With a shield: hold it up. With food: eat, or feed the animal under the finger. On a dog or a cat: stroke it. On your horse: tell it to stay'],
   ['Upper arrow', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Upper arrow twice', 'Fly (creative)'], ['Elytra', 'Wear them, jump, and press the upper arrow once more in the air. Look down to gain speed, up to climb. A tap with a firework rocket in your hand pulls you along'], ['Lower arrow', 'Sneak until the next touch. In the air and in water: down. In a boat, a cart or a saddle: get out'], ['Double arrow', 'Sprint'],
-  ['Slots', 'Choose what to hold. Keep a finger on one to drop it'], ['The slot to their left', 'Your left hand. Tap it to swap hands: a torch in it gives light while the right hand digs'], ['Three dots', 'Satchel and crafting'], ['Two heads', 'Who is here. Tap somebody to go there (with others)'], ['Microphone', 'Voice chat. Once it is on, the large one on the right mutes you, or is held to talk (on public servers)'],
+  ['Slots', 'Choose what to hold. Keep a finger on one to drop it'], ['The slot to their left', 'Your left hand. Tap it to swap hands: a torch in it gives light while the right hand digs'], ['Three dots', 'Satchel and crafting'], ['Two heads', 'Who is here. Tap somebody to go there (with others)'], ['Microphone', 'Voice chat. Once it is on, the large one on the right mutes you, or is held to talk (when playing together)'],
   ['In the satchel', 'Tap to take and put. Drag to move. Twice to send across. Keep a finger down for half, or to put one by one'],
   ['Recipes', 'The magnifier in the satchel, and in every window with slots, opens the list of all things. Tap one to see how it is made, keep a finger on it to see what it is good for'],
   ['Waystone', 'Tap it once to remember it. From then on, tap any of them to travel to the others, or to give one of your own another name'],
@@ -30,12 +30,26 @@ export const TOUCHES: [string, string][] = [
 export const PRESSES: [string, string][] = [
   ['Left stick', 'Walk. Press it to sprint'], ['Right stick', 'Look around. Press it to pick the block in view'], ['RT', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'], ['LT', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'],
   ['A', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['A twice', 'Fly (creative)'], ['B', 'Sneak until you press it again. In the air and in water: down. In a boat, a cart, a saddle or a seat: get out'], ['X', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards'], ['Y', 'Satchel and crafting'],
-  ['LB and RB', 'Choose what to hold'], ['Cross down', 'Drop one, hold it for more'], ['Cross up', 'See yourself from behind, from the front'], ['Cross right', 'Write to everybody (with others)'], ['Cross left', 'Hold it to talk, or mute yourself, once voice chat is on. That is in the menu (on public servers)'], ['View', 'Who is here. Go there with A, mute somebody with X (with others)'], ['Menu', 'Pause'],
+  ['LB and RB', 'Choose what to hold'], ['Cross down', 'Drop one, hold it for more'], ['Cross up', 'See yourself from behind, from the front'], ['Cross right', 'Write to everybody (with others)'], ['Cross left', 'Hold it to talk, or mute yourself, once voice chat is on. That is in the menu (when playing together)'], ['View', 'Who is here. Go there with A, mute somebody with X (with others)'], ['Menu', 'Pause'],
   ['Elytra', 'Wear them, jump, and press A once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and LT pull you along'],
   ['In the satchel', 'Go from slot to slot with the cross or the left stick, and on to the next group with LT and RT. A takes and puts, X does so with half or with one, Y sends across, LB and RB turn the pages, the right stick scrolls, B closes'],
   ['Recipes', 'The list of all things lies beside the satchel, a few groups on with RT. A shows how something is made, X what it is good for, Y keeps it at hand, B goes back'],
   ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'],
 ];
+
+/** With a headset on. For those who play with the left hand the two change places. */
+const HANDS: [string, string][] = [
+  ['Left stick', 'Walk. Press it, or push it all the way, to sprint'], ['Right stick', 'To the side: turn. Press it to sneak, and again to stop'], ['Right trigger', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'],
+  ['Left trigger', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'],
+  ['A', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['A twice', 'Fly (creative)'], ['B', 'Hold it for a ring of other things to do. Lean towards one with your hand, or push a stick there, and let go'], ['X', 'Swap your hands. In the left one a torch gives light, a shield guards'], ['Y', 'Satchel and crafting'],
+  ['Grips', 'Choose what to hold'], ['Your arms', 'Strike a creature with what is in your hand, and you hit it. Crouch down to sneak, hop to jump'], ['Your wrist', 'Look at the back of the left one: it shows what you carry, how you are, and the way home'],
+  ['Meta button', 'Hold it to begin anew where you stand: which way is ahead, and how tall you are'], ['In a window', 'Point with the right hand. The trigger clicks and draws like the left mouse button, A like the right mouse button. Hold the left grip to send things across. The right stick scrolls, or moves what is in a slot across one by one. B closes'],
+  ['Recipes', 'In the list beside the satchel the trigger shows how something is made, A what it is good for. The star keeps it at hand'],
+  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'],
+];
+const ACROSS: Record<string, string> = { left: 'right', right: 'left', Left: 'Right', Right: 'Left', A: 'X', X: 'A', B: 'Y', Y: 'B' };
+/** For those who dig with their left hand the two controllers have changed places. */
+export const hands = (lefty: boolean): [string, string][] => (lefty ? HANDS.map((l) => l.map((t) => t.replace(/\b([Ll]eft|[Rr]ight|[ABXY])\b(?! mouse)/g, (w) => ACROSS[w]!)) as [string, string]) : HANDS);
 
 /** Browsers refuse the pointer for a good second after Esc (BAN), and some count: Brave 159 allows ten requests in two seconds. All in ms. */
 const BAN = 1300, SPAN = 2200, MOST = 8;
@@ -130,7 +144,7 @@ export class Controls {
     window.addEventListener('pointermove', (e) => { if (this.gamepad && e.pointerType === 'mouse' && Math.hypot(e.movementX, e.movementY) > 2 && (this.holds || !this.ui.playing) && performance.now() - this.stirred > LAID) this.setGamepad(false); if (this.touch && e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.setTouch(false); }, true);
     window.addEventListener('keydown', (e) => this.press(e));
     window.addEventListener('keyup', (e) => { this.speak(e, false); this.down.delete(e.code); if (e.code === 'Escape') { this.escapeAt = 0; this.ask(); } if (e.code === 'Tab') this.ui.tab(false); if (e.code === 'KeyW') this.dash = false; });
-    window.addEventListener('blur', () => { this.voice?.letGo(); this.release(); this.escapeAt = 0; if (!this.free && !this.touch && (this.ui.playing || this.ui.strolling)) this.ui.pause(); });
+    window.addEventListener('blur', () => { this.voice?.letGo(); this.release(); this.escapeAt = 0; if (!this.free && !this.touch && !this.worn && (this.ui.playing || this.ui.strolling)) this.ui.pause(); });
     window.addEventListener('mousemove', (e) => this.move(e));
     window.addEventListener('mousedown', (e) => this.button(e, true));
     window.addEventListener('mouseup', (e) => this.button(e, false));
@@ -170,6 +184,8 @@ export class Controls {
     this.ui.resize();
     if (on) { if (!this.ui.playing) this.controller.spend(); this.ui.goOn(); } else { this.ui.finder.leave(); if (this.ui.playing && !this.touch) this.capture(); }
   }
+  /** Whoever wears a headset has neither mouse nor keyboard, and the browser thinks that nobody looks at the page. */
+  private get worn() { return this.game.wearer !== null; }
   private get holds() { return document.pointerLockElement === this.canvas; }
   private get leaving() { return this.leftAt > 0 && performance.now() - this.leftAt < 1000; }
   private escaping(now: number) { return this.escapeAt > 0 && now - this.escapeAt < 1500; }
@@ -177,7 +193,7 @@ export class Controls {
 
   capture() {
     document.documentElement.classList.add('playing'); // hides it at once; the interface keeps this true to what is open
-    if (this.free) return;
+    if (this.free || this.worn) return;
     this.wanted = true;
     this.refused = 0;
     this.until = performance.now() + PATIENCE;
@@ -284,7 +300,7 @@ export class Controls {
     else if (/^Digit[1-9]$/.test(c)) p.inv.selected = Number(c[5]) - 1;
   }
   /** Jumping twice quickly takes off, and lands. */
-  private leap(now: number) {
+  leap(now: number) {
     const p = this.game.player;
     if (p.creative && now - this.jumpAt < 280) { p.flying = !p.flying; if (p.flying) p.body.vy = 0; this.jumpAt = 0; } else { this.jumpAt = now; this.game.input.leap = true; }
   }
@@ -324,6 +340,7 @@ export class Controls {
 
   /** What it is up to. Called for every picture, even while the game rests and is drawn less often: a short press must not get lost. */
   sense(now: number) {
+    if (this.game.wearer) { this.game.wearer.sense(now); return; }
     const c = this.controller, was = c.there, { ui } = this, here = this.touch ? !document.hidden : document.hasFocus();
     c.read(here ? plugged() : [], now); // it may be meant for another window
     if (!c.there) {
@@ -433,6 +450,7 @@ export class Controls {
   poll() {
     const d = this.down, i = this.game.input, { playing, strolling } = this.ui, on = playing || strolling, k = (...c: string[]) => on && c.some((x) => d.has(x)), now = performance.now(), dt = Math.min(0.1, (now - this.polled) / 1000);
     this.polled = now;
+    if (this.game.wearer) { i.forward = i.strafe = 0; i.jump = i.sneak = i.sprint = false; i.hop = this.settings.hop; this.game.wearer.lead(i, dt, now); return; }
     this.reach(now);
     if (this.loose && playing && (this.edgeX || this.edgeY)) this.look(this.edgeX * dt * 2.6, this.edgeY * dt * 1.3);
     i.forward = Number(k('KeyW', 'ArrowUp')) - Number(k('KeyS', 'ArrowDown'));

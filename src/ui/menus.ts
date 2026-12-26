@@ -1,11 +1,12 @@
 import { seedFromText } from '../core/math.ts';
 import { plugged } from '../game/controller.ts';
-import { KEYS, PRESSES, TOUCHES } from '../game/controls.ts';
+import { KEYS, PRESSES, TOUCHES, hands } from '../game/controls.ts';
+import type { Door } from '../game/door.ts';
 import type { Fitting } from '../game/fitting.ts';
 import type { Mode } from '../game/player.ts';
 import type { WorldInfo } from '../game/save.ts';
 import type { Settings } from '../game/settings.ts';
-import { ago, button, choice, h, pick, someLand } from './h.ts';
+import { ago, bounds, button, choice, h, headset, hide, pick, someLand } from './h.ts';
 import { logo } from './logo.ts';
 import { nearby, togetherSheet } from './company.ts';
 import { Looks, type Wardrobe } from './looks.ts';
@@ -34,6 +35,10 @@ export interface Host extends Wardrobe {
   readonly voice: VoiceChat | null;
   /** Closes the menu and opens what there is to choose about that. */
   parley(): void;
+  /** The way into the world with a headset on. */
+  readonly door: Door | null;
+  /** Over to the same page with https, and to where they are now. */
+  cross(): void;
   /** The world shown behind the title, if it is one of the player's. */
   current: WorldInfo | null;
   /** Set when the browser draws with something slow. */
@@ -58,28 +63,37 @@ export function settingsSheet(host: Host, back: () => void): HTMLElement {
   const s = host.settings, set = <K extends keyof Settings>(k: K, v: Settings[K]) => { s[k] = v; host.changed(); }, pct = (v: number) => `${Math.round(v * 100)}%`;
   const note = h('p', 'note', ''), tell = () => { note.textContent = s.quality === 'auto' ? `Automatic picks what keeps the game fluid. Right now: ${host.tier()}` : 'Resolution still adapts a little to keep the game fluid'; };
   tell();
+  const worn = headset(), flat = !worn, two = (label: string, k: 'smooth' | 'points' | 'lefty' | 'blinkers' | 'swings' | 'hop', yes: string, no: string) => h('div', 'row', h('span', '', label), choice([['on', yes], ['off', no]], s[k] ? 'on' : 'off', (v) => set(k, v === 'on')));
+  /** What only matters to somebody who stands in the middle of it. */
+  const inside = () => [
+    two('Turn with the stick', 'smooth', 'Smoothly', 'In steps'), slider('Turning speed', 0.2, 3, 0.05, s.stick, pct, (v) => set('stick', v)), two('Walk where', 'points', 'Your hand points', 'You look'), two('Climb blocks', 'hop', 'By itself', 'With a jump'),
+    two('Dig with', 'lefty', 'The left hand', 'The right hand'), two('A swing of the arm', 'swings', 'Strikes', 'Does nothing'), two('Dark edges while you move', 'blinkers', 'On', 'Off'),
+    slider(worn ? 'Interface size' : 'Interface size in VR', 0.7, 1.5, 0.05, s.large, pct, (v) => set('large', v)),
+  ];
   const sheet = h('div', 'panel sheet', h('h2', '', 'Settings'),
-    h('div', 'row', h('span', '', 'Picture'), choice([['auto', 'Auto'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], s.quality, (v) => { set('quality', v); setTimeout(tell, 60); })), note,
-    slider('Field of view', 55, 105, 1, s.fov, (v) => `${v}°`, (v) => set('fov', v)),
-    slider(fingers() ? 'Turning speed' : 'Mouse speed', 0.2, 3, 0.05, s.sensitivity, pct, (v) => set('sensitivity', v)),
-    (sticks() || plugged().some(Boolean)) && slider('Stick speed', 0.2, 3, 0.05, s.stick, pct, (v) => set('stick', v)),
-    slider('Interface size', 0.7, 1.5, 0.05, s.scale, pct, (v) => set('scale', v)),
+    ...(worn || host.door?.here ? inside() : []),
+    flat && h('div', 'row', h('span', '', 'Picture'), choice([['auto', 'Auto'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], s.quality, (v) => { set('quality', v); setTimeout(tell, 60); })), flat && note,
+    flat && slider('Field of view', 55, 105, 1, s.fov, (v) => `${v}°`, (v) => set('fov', v)),
+    flat && slider(fingers() ? 'Turning speed' : 'Mouse speed', 0.2, 3, 0.05, s.sensitivity, pct, (v) => set('sensitivity', v)),
+    flat && (sticks() || plugged().some(Boolean)) && slider('Stick speed', 0.2, 3, 0.05, s.stick, pct, (v) => set('stick', v)),
+    flat && slider('Interface size', 0.7, 1.5, 0.05, s.scale, pct, (v) => set('scale', v)),
     slider('Volume', 0, 1, 0.02, s.master, pct, (v) => set('master', v)),
     slider('Effects', 0, 1, 0.02, s.effects, pct, (v) => set('effects', v)),
     slider('Nature', 0, 1, 0.02, s.ambient, pct, (v) => set('ambient', v)),
     slider('Music', 0, 1, 0.02, s.music, pct, (v) => set('music', v)),
     host.voice && !host.voice.no && slider('Voices', 0, 2, 0.05, s.voices, pct, (v) => set('voices', v)),
-    h('div', 'row', h('span', '', 'View sway'), choice([['on', 'On'], ['off', 'Off']], s.bobbing ? 'on' : 'off', (v) => set('bobbing', v === 'on'))),
+    flat && h('div', 'row', h('span', '', 'View sway'), choice([['on', 'On'], ['off', 'Off']], s.bobbing ? 'on' : 'off', (v) => set('bobbing', v === 'on'))),
     fingers() && h('div', 'row', h('span', '', 'Climb blocks'), choice([['on', 'By itself'], ['off', 'With a jump']], s.hop ? 'on' : 'off', (v) => set('hop', v === 'on'))),
-    h('div', 'row', h('span', '', 'Up and down'), choice([['off', 'Normal'], ['on', 'Inverted']], s.invert ? 'on' : 'off', (v) => set('invert', v === 'on'))),
-    h('div', 'row', h('span', '', 'Frame rate'), choice([['off', 'Hidden'], ['on', 'Shown']], s.fps ? 'on' : 'off', (v) => set('fps', v === 'on'))),
+    flat && h('div', 'row', h('span', '', 'Up and down'), choice([['off', 'Normal'], ['on', 'Inverted']], s.invert ? 'on' : 'off', (v) => set('invert', v === 'on'))),
+    flat && h('div', 'row', h('span', '', 'Frame rate'), choice([['off', 'Hidden'], ['on', 'Shown']], s.fps ? 'on' : 'off', (v) => set('fps', v === 'on'))),
     h('div', 'acts', button('Done', 'btn main', back)));
   return sheet;
 }
-export function helpSheet(back: () => void): HTMLElement {
+/** `worn`: also for somebody who is about to put on a headset. */
+export function helpSheet(host: Host, back: () => void, worn = headset()): HTMLElement {
   const k = h('div', 'keys');
-  for (const [a, b] of sticks() ? PRESSES : fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
-  return h('div', 'panel sheet', h('h2', '', 'Controls'), k, h('p', 'note', 'Punch a tree for logs, turn them into planks, build a workbench. Stone needs a pick. Be under a roof with a light before it gets dark.'), h('div', 'acts', button('Done', 'btn main', back)));
+  for (const [a, b] of worn ? hands(host.settings.lefty) : sticks() ? PRESSES : fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
+  return h('div', 'panel sheet help', h('h2', '', 'Controls'), worn && !headset() && h('p', 'note', 'Begin a world or join one, then choose “Play in VR”. In there this is what your hands do:'), k, h('p', 'note', 'Punch a tree for logs, turn them into planks, build a workbench. Stone needs a pick. Be under a roof with a light before it gets dark.'), h('div', 'acts', button('Done', 'btn main', back)));
 }
 export function newWorldSheet(host: Host, back: () => void): HTMLElement {
   const name = h('input', 'text'), seed = h('input', 'text');
@@ -137,9 +151,9 @@ export function titleMenu(host: Host, news = ''): HTMLElement {
     if (!root.isConnected) return;
     requestAnimationFrame(follow);
     if (!stage || !column.isConnected) return;
-    stage.clear(column.getBoundingClientRect().right / innerWidth, 1);
-    const f = stage.frame;
-    figure.hidden = !f;
+    stage.clear(column.getBoundingClientRect().right / bounds().w, 1);
+    const f = headset() ? null : stage.frame; // whoever wears one points at the panel in front of them
+    hide(figure, !f);
     if (f) (['left', 'top', 'width', 'height'] as const).forEach((k, i) => { figure.style[k] = `${(f[i]! * 100).toFixed(2)}%`; });
   };
   requestAnimationFrame(follow);
@@ -148,13 +162,30 @@ export function titleMenu(host: Host, news = ''): HTMLElement {
     const c = host.current, out: HTMLElement[] = [];
     if (host.warning) out.push(h('div', 'warnbox', host.warning));
     if (news) out.push(h('div', 'warnbox', news));
+    if (host.door?.no) out.push(...detour(host.door, host));
     if (c) { const b = button(`Continue in ${c.name}`, 'btn main', () => host.play(c.id)); b.append(h('small', '', describe(c))); out.push(b, button('Your worlds', 'btn', worlds)); }
-    out.push(button('New world', c ? 'btn' : 'btn main', fresh), button('Play together', 'btn', () => together()), button('Your look', 'btn', () => change()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(home))), nearby(host, together));
+    out.push(button('New world', c ? 'btn' : 'btn main', fresh), button('Play together', 'btn', () => together()), button('Your look', 'btn', () => change()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(host, home, headset() || !!host.door?.here))), nearby(host, together));
     return out;
   };
   const foot = h('div', 'foot', 'Surface scans by Poly Haven (CC0)');
   home();
   return root;
+}
+/** The way into the world with a headset on, or out of it again. */
+function gateway(door: Door): HTMLButtonElement {
+  const b = button('', 'btn', () => void (door.state === 'on' ? door.leave() : door.enter()));
+  const tell = () => { const { state, share } = door; b.classList.toggle('main', door.here && state !== 'on'); b.hidden = state === 'shut'; b.disabled = state === 'warm'; b.textContent = state === 'on' ? 'Leave VR' : state === 'warm' ? `Getting ready for VR, ${Math.round(share * 100)} %` : 'Play in VR'; if (state === 'open' && door.last) b.append(h('small', '', door.last)); };
+  door.onChange = tell;
+  tell();
+  void door.look();
+  return b;
+}
+/** On a headset, but at an address from which browsers show no VR: says so, and leads to the one that is good for it. */
+function detour(door: Door, host: Host): HTMLElement[] {
+  const b = button('Open the page for VR', 'btn main', () => host.cross()), note = h('p', 'note'), tell = () => { b.hidden = !door.aside; note.textContent = `${door.no}.`; };
+  door.onChange = tell;
+  tell();
+  return [b, note];
 }
 export function pauseMenu(host: Host): HTMLElement {
   /** One page back. */
@@ -169,7 +200,10 @@ export function pauseMenu(host: Host): HTMLElement {
       // browsers do not take the word of a controller for it
       if (!sticks() || document.fullscreenElement || navigator.userActivation?.isActive) turn(); else { screen.textContent = fingers() ? 'Now tap the screen' : 'Now click with the mouse'; addEventListener('pointerup', turn, { once: true }); }
     });
-    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', button('Back to the world', 'btn main', () => host.resume()), host.voice && !host.voice.no && button('Voice chat', 'btn', () => host.parley()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(home))), canFill() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())), host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.'), host.voice?.no && h('p', 'note', `${host.voice.no}.`)));
+    // whoever reads this in the browser of a headset has come for that
+    const { door } = host, vr = door && !door.no && gateway(door), first = !!door?.here && !headset(), [aside, why] = door?.no ? detour(door, host) : [], main = (first && vr) || door?.aside;
+    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', aside, first && vr, button('Back to the world', main ? 'btn' : 'btn main', () => host.resume()), !first && vr, host.voice && !host.voice.no && button('Voice chat', 'btn', () => host.parley()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(host, home, first || headset()))), canFill() && !headset() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())),
+      host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.'), why, host.voice?.no && !door?.aside && h('p', 'note', `${host.voice.no}.`)));
   };
   home();
   return root;
@@ -181,9 +215,9 @@ async function toggleFull() {
   await (navigator as { keyboard?: { lock(k: string[]): Promise<void> } }).keyboard?.lock(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyN', 'KeyT']).catch(() => {});
 }
 export function deathMenu(cause: string, days: number, back: () => void, quit: () => void, away = false): HTMLElement {
-  const again = button('Get up again', 'btn main', back), root = h('div', 'menu dead', h('div', '', h('h1', '', 'You fell'), h('p', '', `Undone by ${cause} on day ${days + 1}. Your things lie where you fell.`), h('div', 'list', again, button(away ? 'Leave' : 'Save and quit', 'btn', quit))));
-  again.disabled = true;
-  setTimeout(() => { again.disabled = false; }, 700); // no accidental click in the heat of the moment
+  const again = button('Get up again', 'btn main', back), out = button(away ? 'Leave' : 'Save and quit', 'btn', quit), root = h('div', 'menu dead', h('div', '', h('h1', '', 'You fell'), h('p', '', `Undone by ${cause} on day ${days + 1}. Your things lie where you fell.`), h('div', 'list', again, out)));
+  again.disabled = out.disabled = true;
+  setTimeout(() => { again.disabled = out.disabled = false; }, headset() ? 1500 : 700); // no accidental click in the heat of the moment, and in a headset it opens right where the hand has just been fighting
   return root;
 }
 
@@ -236,7 +270,7 @@ const TIPS = [
   'Sneak at the edge of a cliff and you will not step off.', 'Puffcaps are only curious. One that notices you comes along for a moment, and then goes its own way.', 'Bone meal turns bare turf into a meadow.', 'Old homesteads still have a crate worth opening.',
   'Point at anything in your satchel and press R: that shows how it is made. U shows what it is good for.', 'The list beside the satchel knows every recipe, and it understands the names things have in other games.', 'Hold the right mouse button and draw over the slots: each of them gets one of what you hold.', 'Turn the wheel over a slot, and what is in it goes across one by one.',
   'An old waystone wakes when you touch it. From the second one on, you can travel between them.', 'Whatever you lead on a rope comes along when you travel by waystone. So does the horse under you.', 'A return scroll takes three sheets of paper, two bars of copper and some ink, and brings you back to the closest waystone.',
-  'The little house on the compass above the slots is where you wake up.', 'In company every dot on the compass is somebody else, in the colour they wear. The list of players takes you to them.', 'On a public server you can talk to whoever is near: press V, or tap the little microphone. The closer you come, the louder you are.', 'Walls swallow a good part of a voice, and a whisper gets no farther than 24 blocks.', 'A mirror shows you what is coming up from behind. Use it, and you can change how you look.',
+  'The little house on the compass above the slots is where you wake up.', 'In company every dot on the compass is somebody else, in the colour they wear. The list of players takes you to them.', 'When you play together you can talk to whoever is near: press V, or tap the little microphone. The closer you come, the louder you are.', 'Walls swallow a good part of a voice, and a whisper gets no farther than 24 blocks.', 'A mirror shows you what is coming up from behind. Use it, and you can change how you look.',
   'Fifteen bookshelves around an enchanting table, two blocks away and with nothing in between, make its offers as strong as they get.', 'An enchanting table takes lapis lazuli and levels. Smite is for zombies and skeletons, Bane of Arthropods for spiders, Sharpness for everybody.', 'With Loyalty a harpoon comes back by itself. With Riptide it takes you along, as long as you stand in water.', 'An alembic tells what each ingredient turns a brew into.', 'A grindstone takes enchantments off again and gives back some of their experience.', 'Milk ends every effect, good or bad.', 'A flask bursts where it lands. Healing helps a friend as well.', 'An anvil mends a tool with what it is made of, and gives it a name.',
   'Give a wolf bones until hearts rise: then it is your ally for good.', 'An animal of your own stays where it is after a left click, and comes along after another one. On a phone, tap it.', 'Tell a dog or a cat to stay near a sofa, a bed or a rug, and it makes itself comfortable there.', 'Dogs and cats like to be stroked: right click on one, and hold the button for more. A strange cat lets you if you sneak up on it.', 'Wolves hunt at night and leave people alone by day. One that smells a bone in your hand forgets about hunting.', 'A few apples win a wild horse over. Climbing onto it until it stops throwing you off works too.', 'A saddle turns a horse or a pig around: it goes where you look.', 'Tie a rope to a fence and your animals are still there in the morning.', 'A boat on a rope follows a horse along the shore.',
   'Once in a great while a pegasus comes down to graze in a meadow, and after three days it is gone. Only a sky apple wins it over.', 'Under a saddle a pegasus flies where you look. Point it at the ground and it lands.',

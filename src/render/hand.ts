@@ -32,7 +32,7 @@ export interface HandState {
 }
 
 /** What the player sees of themselves: a forearm along +y with the fist at the origin, in sixteenths, and the fleece at its cuff. */
-interface Limb { boxes: ItemBox[]; cuff: Skin | null }
+export interface Limb { boxes: ItemBox[]; cuff: Skin | null }
 /** Sewn from the same cloth as the body others see, see clothes.ts. A fist that grips a handle has its thumb and the tips of its fingers on the side of the palm, -z. */
 export function limbOf(l: Look, grips = false): Limb {
   const wear = WEARS[l.wear]!, top = CLOTHS[l.top]!.rgb, trim = CLOTHS[l.trim]!.rgb, light = SKINS[l.skin]!, slim = l.frame === 1 ? 0.86 : 1, gloves = has(l, 'Gloves'), boxes: ItemBox[] = [];
@@ -55,7 +55,7 @@ export function limbOf(l: Look, grips = false): Limb {
   return { boxes, cuff: wear === 'Traveller' ? { half: [0.080 * slim, 0.022, 0.077 * slim], round: 0.016, fur: 0.030, density: 420, wool: 0.75, clump: 0.6, root: [0.42, 0.37, 0.28], tip: [0.86, 0.80, 0.68], second: [0.8, 0.8, 0.8], pattern: 0, comb: [0, 0.1, 0], rough: 0.7, layer: -1, glow: 0 } : null };
 }
 /** The same limb as a mirror shows it. */
-const mirrored = ({ boxes, cuff }: Limb): Limb => ({ cuff, boxes: boxes.map((b) => ({ ...b, from: [-b.to[0], b.from[1], b.from[2]], to: [-b.from[0], b.to[1], b.to[2]], ...(b.rot ? { rot: [b.rot[0], -b.rot[1], -b.rot[2]] } : {}) })) });
+export const mirrored = ({ boxes, cuff }: Limb): Limb => ({ cuff, boxes: boxes.map((b) => ({ ...b, from: [-b.to[0], b.from[1], b.from[2]], to: [-b.from[0], b.to[1], b.to[2]], ...(b.rot ? { rot: [b.rot[0], -b.rot[1], -b.rot[2]] } : {}) })) });
 /** Turf keeps its grass when it is carried around. Lengths are in blocks. */
 const lawn = (root: [number, number, number], tip: [number, number, number], fur: number, density: number): Skin => ({ half: [0.505, 0.02, 0.505], round: 0.02, fur, density, wool: 0, clump: 0.35, root, tip, second: tip, pattern: 0, comb: [0.12, 0, 0.1], rough: 0.8, layer: -1, glow: 0 });
 export const COVER: Record<string, Skin> = { turf: lawn([0.016, 0.042, 0.003], [0.095, 0.185, 0.014], 0.185, 40), snowturf: lawn([0.6, 0.66, 0.75], [0.86, 0.88, 0.92], 0.05, 34) };

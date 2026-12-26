@@ -3,7 +3,7 @@ import type { LodResult } from '../world/lod.ts';
 import { GRID, MARGIN, type DetailSet, type MeshResult, type QuadMesh } from '../world/mesher.ts';
 import { chunkKey, type Chunk, type World } from '../world/world.ts';
 import { boxInside, frustumPlanes, inMirror, inSight, type Watched } from './planes.ts';
-import { disposeQuads, quadGeometry, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
+import { disposeQuads, quadGeometry, SHADOW_VP, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
 
 export { boxInside, frustumPlanes, inMirror, inSight };
 
@@ -52,6 +52,9 @@ export class WorldView {
   /** Radius of full detail chunks and of all terrain. */
   near = 160;
   far = 1700;
+  /** For a headset: caves are only drawn where they are quite near, and never into the shadow maps, because the sun hardly ever finds them. */
+  spare = false;
+  private readonly beam = new Float64Array(24);
   onTile: (t: Tile) => void = () => {};
   /** A chunk was put away. */
   onDrop: (c: Chunk) => void = () => {};
@@ -87,12 +90,14 @@ export class WorldView {
       const g = quadGeometry(this.gl, solid);
       t.solid = this.mesh(g, this.mats[t.level]!, this.solidScene, t.level);
       t.shadow = this.mesh(g, this.shadowMats[t.level]!, this.shadowScene, 0);
+      let whole = 0;
+      t.shadow.onBeforeRender = () => { whole = g.drawRange.count; if (this.spare) g.drawRange.count = Math.min(whole, t.surfaceQuads * 6); };
+      t.shadow.onAfterRender = () => { g.drawRange.count = whole; };
     }
     if (fluid.quads && this.fluidMat) {
-      const m = this.fluidMat as THREE.RawShaderMaterial;
-      t.fluid = this.mesh(quadGeometry(this.gl, fluid), m, this.fluidScene, 0);
+      t.fluid = this.mesh(quadGeometry(this.gl, fluid), this.fluidMat, this.fluidScene, 0);
       const scale = t.level ? (1 << t.level) / 128 : 1 / GRID;
-      t.fluid.onBeforeRender = () => { m.uniforms.uScale!.value = scale; m.uniformsNeedUpdate = true; };
+      t.fluid.onBeforeRender = (_r, _s, _c, _g, m) => { (m as THREE.RawShaderMaterial).uniforms.uScale!.value = scale; (m as THREE.RawShaderMaterial).uniformsNeedUpdate = true; }; // for a headset another one is in use, see eyes.ts
     }
     t.quads = solid.quads;
   }
@@ -216,7 +221,7 @@ export class WorldView {
       e(t.solid);
       e(t.fluid);
       if (t.solid && t.level === 0) {
-        const near = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - 32), Math.max(t.z - eye.z, 0, eye.z - t.z - 32)) < (underground ? 90 : 42);
+        const near = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - 32), Math.max(t.z - eye.z, 0, eye.z - t.z - 32)) < (this.spare ? (underground ? 40 : 24) : underground ? 90 : 42);
         t.solid.geometry.setDrawRange(0, (near ? t.quads : t.surfaceQuads) * 6);
       }
     }
@@ -226,8 +231,10 @@ export class WorldView {
   shadowTiles(center: THREE.Vector3, radius: number, dir: THREE.Vector3, origin: THREE.Vector3, minLevel: number, maxLevel: number): number {
     let n = 0;
     for (const o of this.shadowScene.children) o.visible = false;
+    if (this.spare) { frustumPlanes(SHADOW_VP.value, this.beam); this.beam.fill(0, 16, 19); this.beam[19] = 1; } // whatever is nearer to the sun than the map casts a shadow on it as well
     for (const t of this.active) {
       if (!t.shadow || t.level < minLevel || t.level > maxLevel) continue;
+      if (this.spare && !boxInside(this.beam, t.x - 1 - origin.x, t.yMin - 1, t.z - 1 - origin.z, t.x + t.span + 1 - origin.x, t.yMax + 1, t.z + t.span + 1 - origin.z)) continue;
       // distance from the box centre to the light axis, compared with its bounding radius
       const cx = t.x + t.span / 2 - origin.x - center.x, cy = (t.yMin + t.yMax) / 2 - origin.y - center.y, cz = t.z + t.span / 2 - origin.z - center.z;
       const along = cx * dir.x + cy * dir.y + cz * dir.z, d2 = cx * cx + cy * cy + cz * cz - along * along, reach = radius * 1.42 + Math.hypot(t.span * 0.71, (t.yMax - t.yMin) / 2);

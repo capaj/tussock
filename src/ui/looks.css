@@ -1,6 +1,6 @@
 /* choosing what to look like: the panel on the left, the rest of the picture belongs to whoever stands there */
 .fit { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; animation: veil .2s; }
-.fit.held { cursor: grabbing; }
+.fit.gripped { cursor: grabbing; }
 .looks { position: absolute; left: 1.7em; top: 50%; translate: 0 -50%; box-sizing: border-box; width: 32em; height: min(52.4em, calc(100% - 3em)); display: flex; flex-direction: column; cursor: default; padding-right: .7em; }
 .looks .tabs { margin-right: .6em; } .looks .tabs button { flex: 1; padding-inline: .3em; }
 .looks .acts { margin: .9em .6em 0 0; } .looks .acts .btn { padding-block: .62em; white-space: nowrap; }
@@ -21,6 +21,9 @@
 .dab.on { box-shadow: 0 0 0 .14em #20251a, 0 0 0 .3em var(--copper), inset 0 .12em .2em rgba(255, 255, 255, .3); }
 .grab { position: absolute; left: 33.7em; right: 0; bottom: 1.5em; text-align: center; font: italic 1.04em var(--serif); text-shadow: 0 1px 3px #000, 0 0 10px rgba(0, 0, 0, .7); pointer-events: none; transition: opacity .4s; }
 .grab.out { opacity: 0; }
+/* in a headset the window opens beside whoever stands there. The pictures are painted after everything else, and would cover their names */
+.worn .looks { left: 50%; top: calc(50% - 1em); translate: -50% -50%; height: min(52.4em, calc(100% - 5em)); } .worn .grab { left: 0; bottom: .9em; }
+.worn .chip span { position: static; display: block; padding: .3em .2em .4em; background: none; }
 .touch .looks { left: max(.6em, var(--sl)); width: 39em; height: calc(100% - 1em); padding: .6em .4em .7em .9em; }
 .touch .looks h2 { display: none; } .touch .looks .tabs { margin: 0 .5em .55em 0; } .touch .looks .tabs button { padding: .55em .85em; }
 .touch .looks .acts { margin: .55em .5em 0 0; }

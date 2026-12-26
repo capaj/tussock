@@ -6,7 +6,7 @@ import { runic } from '../game/runes.ts';
 import { h, setIcon } from './dom.ts';
 
 /** A dye as the page shows it. */
-const shade = (c: number) => { const [, , ...rgb] = DYES[c]!; return `rgb(${rgb.map((v) => Math.round(255 * Math.min(1, v * 1.25) ** (1 / 2.2))).join(' ')})`; };
+export const shade = (c: number) => { const [, , ...rgb] = DYES[c]!; return `rgb(${rgb.map((v) => Math.round(255 * Math.min(1, v * 1.25) ** (1 / 2.2))).join(' ')})`; };
 
 /** Draws a stack into a slot element. */
 export function paint(el: HTMLElement, s: Slot) {

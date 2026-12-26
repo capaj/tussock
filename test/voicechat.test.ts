@@ -10,6 +10,7 @@ import { Codec } from '../src/voicechat/opus.ts';
 import { FAR, FRAME, GOT, HEAD, HUSH, KNOCK, LAST, LONGEST, NEAR, PIECE, RATE, TALK, WHISPER, ahead, carries, got, two } from '../src/voicechat/packet.ts';
 import { Resampler } from '../src/voicechat/rate.ts';
 import { PLAIN, free, keyOf, loadTaste, nameOf, setWays, storeTaste, waysOf } from '../src/voicechat/taste.ts';
+import { VoiceChat } from '../src/voicechat/voicechat.ts';
 import * as B from '../src/world/blocks.ts';
 
 /** Something like a voice: a low note with overtones, `loud` at its highest. */
@@ -331,6 +332,25 @@ describe('voice chat as somebody likes it', () => {
     expect(['KeyW', 'KeyE', 'KeyV', 'Space', 'ShiftLeft', 'Digit3', 'Escape', 'F5', ''].some(free)).toBe(false);
     expect(['KeyC', 'CapsLock', 'Mouse5', 'Numpad0', 'Digit0'].map(nameOf)).toEqual(['C', 'Caps Lock', 'Mouse 5', 'Num 0', '0']);
     expect([keyOf({ button: 0 } as MouseEvent), keyOf({ button: 3 } as MouseEvent), keyOf({ code: 'KeyC' } as KeyboardEvent)]).toEqual(['', 'Mouse4', 'KeyC']);
+  });
+});
+
+describe('voice chat with a headset on', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('is only turned on when the browser need not ask for the microphone: that question would throw the player out of the world', async () => {
+    const p = { state: 'prompt', onchange: () => {} }, resume = vi.fn(), said: string[] = [];
+    for (const [name, v] of Object.entries({ localStorage: { getItem: () => null, setItem: () => {} }, navigator: { mediaDevices: {}, permissions: { query: async () => p } }, isSecureContext: true, AudioWorkletNode: class {}, location: { host: 'example.com' } })) vi.stubGlobal(name, v);
+    const v = new VoiceChat({ welcome: { voices: [] } } as never, 'example.com/s/moor', { resume, mouths: null } as never, {} as never, (t) => { said.push(t); });
+    v.worn = true;
+    expect(await v.arrive(false)).toBe('news');
+    expect([v.no, v.barred]).toEqual([null, true]);
+    v.start(); expect(resume).not.toHaveBeenCalled();
+    p.state = 'granted'; p.onchange(); // they have allowed it in the settings
+    expect(v.barred).toBe(false);
+    v.start(); expect(resume).toHaveBeenCalledOnce();
+    expect(said).toEqual(['There is no sound here, and so no voices either']); // as far as it gets without any
+    p.state = 'prompt'; p.onchange(); v.worn = false;
+    expect(v.barred).toBe(false); // on a screen it may ask
   });
 });
 

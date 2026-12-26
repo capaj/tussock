@@ -12,6 +12,7 @@ import { Vegetation } from './detail.ts';
 import { Effects } from './effects.ts';
 import { Coats } from './coats.ts';
 import { Cords } from './cords.ts';
+import type { Eyes } from './eyes.ts';
 import { FurRenderer } from './fur.ts';
 import { Mirrors } from './mirrors.ts';
 import { FAR, lens, sight, type Sight } from './sight.ts';
@@ -59,6 +60,8 @@ export interface Quality {
   mirrors: readonly [number, number, number];
   /** For weak chips: near shadows take turns, small plants cast none far away, the sky refreshes at leisure. */
   thrift: boolean;
+  /** For a headset, whose chip is that of a phone and has to draw everything twice: whatever is small is made of less and ends sooner. */
+  worn?: boolean;
 }
 
 export const PRESETS: Record<'lowest' | 'low' | 'medium' | 'high' | 'ultra', Quality> = {
@@ -68,6 +71,17 @@ export const PRESETS: Record<'lowest' | 'low' | 'medium' | 'high' | 'ultra', Qua
   high: { scale: 1, textures: 1024, shadowSize: 2048, near: 144, far: 1700, ao: 3, contact: 9, taps: 12, vol: 12, detail: 1, parallax: true, reflections: 28, out: 1, most: [3.7, 8.3], mirrors: [2, 1, 22], thrift: false },
   ultra: { scale: 1, textures: 1024, shadowSize: 3072, near: 176, far: 2200, ao: 4, contact: 14, taps: 18, vol: 18, detail: 1.35, parallax: true, reflections: 40, out: 1, most: [8.3, 14.8], mirrors: [2, 1, 28], thrift: false },
 };
+
+/**
+ * What a headset can do that has the chip of a phone and 14 milliseconds for two pictures, see eyes.ts. It counts triangles rather than points: about a million and a bit in all
+ * of a picture.
+ */
+export const WORN: Quality = { ...PRESETS.lowest, shadowSize: 1024, near: 44, far: 480, detail: 0.1, mirrors: [0, 0.5, 1], worn: true };
+/** The same with a graphics card of a big computer behind it. */
+export const WIRED: Quality = { ...WORN, shadowSize: 2048, near: 96, far: 1000, detail: 0.3 };
+
+/** For pictures that are not shaken. */
+const CALM = [0, 0] as const;
 
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
@@ -103,6 +117,8 @@ export class Engine {
   exposure = 0.25;
   /** The picture on the screen. */
   private readonly seen = sight();
+  /** Draws for a headset instead of the window as long as somebody wears one. */
+  eyes: Eyes | null = null;
   /** Where the light that the player carries is seen from outside, and with w = 0, that it is where the shaders are told anyway. */
   readonly lamp = new THREE.Vector4();
   private readonly prevRel = new THREE.Matrix4();
@@ -146,9 +162,9 @@ export class Engine {
     this.view = new WorldView(world, this.gl);
     this.fluid = fluidMaterial(this.sky, this.shadows, this.wave, this.deferred.q.taps);
     this.view.fluidMat = this.fluid;
-    this.vegetation = new Vegetation(this.quality.detail, this.quality.thrift);
+    this.vegetation = new Vegetation(this.quality.detail, this.quality.thrift, this.quality.worn);
     this.coats = new Coats();
-    this.fur = new FurRenderer(this.quality.detail, this.coats, this.post.movers);
+    this.fur = this.coated();
     this.boxes = new BoxRenderer(this.post.movers);
     this.fx = new Effects(world, this.boxes, () => this.deferred);
     this.cords = new Cords(world);
@@ -159,6 +175,9 @@ export class Engine {
     this.layers.push(this.boxes, this.fur, this.wings, this.cords, this.vegetation, this.fx);
     this.applyQuality();
   }
+
+  /** Creatures and their coats, as this quality wants them. */
+  private coated() { return new FurRenderer(this.quality.detail, this.coats, this.post.movers, null, this.quality.worn); }
 
   applyQuality() {
     const q = this.quality;
@@ -174,6 +193,7 @@ export class Engine {
     for (const m of this.view.materials) m.uniforms.uQuality!.value = q.parallax ? 1 : 0;
     this.shadows.resize(q.shadowSize);
     this.shadows.turns = q.thrift;
+    this.view.spare = !!q.worn;
     this.sky.thrift = q.thrift;
     this.downpour.amount = Math.min(1.2, 0.3 + 0.7 * q.detail);
     this.downpour.spare = q.thrift;
@@ -185,9 +205,9 @@ export class Engine {
     const old = this.quality;
     this.quality = { ...q };
     if (!this.view) return;
-    if (old.detail !== q.detail) {
-      this.vegetation.build(q.detail, q.thrift);
-      const fur = new FurRenderer(q.detail, this.coats, this.post.movers);
+    if (old.detail !== q.detail || old.worn !== q.worn) {
+      this.vegetation.build(q.detail, q.thrift, q.worn);
+      const fur = this.coated();
       fur.collect = this.fur.collect;
       this.layers[this.layers.indexOf(this.fur)] = fur;
       this.fur.dispose();
@@ -215,13 +235,14 @@ export class Engine {
     const r = this.renderer, T = this.timer, c = this.cam, v = this.seen;
     r.info.reset();
     T.poll();
+    if (this.eyes) { this.eyes.render(dt, now); return; }
     const s = this.share, w = Math.max(16, Math.round(this.outW * s)), h = Math.max(16, Math.round(this.outH * s));
     this.deferred.resize(w, h);
     this.post.resize(this.outW, this.outH);
 
     // camera
-    const o = this.origin.set(Math.floor(c.pos.x / 32) * 32, 0, Math.floor(c.pos.z / 32) * 32);
-    const rel = new THREE.Vector3().subVectors(c.pos, o), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+    this.settle();
+    const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
     const f = this.look.set(-Math.sin(c.yaw) * cp, sp, -Math.cos(c.yaw) * cp), right = this.right.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw)), up = this.up.crossVectors(right, f);
     if (c.roll) { right.applyAxisAngle(f, c.roll); up.applyAxisAngle(f, c.roll); }
     const ty = Math.tan((c.fov * Math.PI) / 360), phases = Math.min(64, Math.ceil(8 / (s * s))), k = (G.uFrame.value % phases) + 1, tremble = [halton(k, 2) - 0.5, halton(k, 3) - 0.5] as const;
@@ -236,9 +257,26 @@ export class Engine {
     if (move.length() > 24) this.post.cut();
     lens(v, false, this.prevRel);
     this.prevPos.copy(c.pos);
+    const info = this.prepare(dt, now, v, tremble);
+
+    if (info.mirrors.length) { T.begin('mirrors'); this.reflect(info); }
+    this.draw((what) => T.begin(what));
+    T.begin('post');
+    this.post.resolve(r, this.deferred.scene, this.deferred.gbuffer, dt, this.exposure * this.downpour.gloom, v.eye, this.mirrors.live);
+    this.post.present(r);
+    T.begin('weather');
+    this.downpour.draw(r, this.origin, this.outW, this.outH);
+    T.end();
+  }
+
+  /** The renderer reckons from an origin near the camera, which moves along in leaps. */
+  settle() { const { x, z } = this.cam.pos; this.origin.set(Math.floor(x / 32) * 32, 0, Math.floor(z / 32) * 32); }
+
+  /** Whatever is the same for all pictures of a moment: the sky, what there is to be drawn in this view, and the shadows. */
+  prepare(dt: number, now: number, v: Sight, tremble: readonly [number, number] = CALM): FrameInfo {
+    const r = this.renderer, T = this.timer, c = this.cam, o = this.origin, f = this.look, m = (v: number, n: number) => ((v % n) + n) % n;
     G.uTime.value = now % 3600;
     G.uFrame.value = (G.uFrame.value + 1) % 65536;
-    const m = (v: number, n: number) => ((v % n) + n) % n;
     G.uOrigin.value.set(m(o.x, 4096), 0, m(o.z, 4096));
     G.uCamCell.value.set(m(Math.floor(c.pos.x), 1024), 0, m(Math.floor(c.pos.z), 1024));
     G.uCamBase.value.set(Math.floor(c.pos.x) - o.x, 0, Math.floor(c.pos.z) - o.z);
@@ -252,7 +290,7 @@ export class Engine {
     this.view.update(c.pos, now, 18000);
     const info: FrameInfo = { dt, now, eye: c.pos, origin: o, look: f, planes: v.planes, view: this.view, renderer: r, mirrors: [] };
     this.cull(info);
-    this.mirrors.look(this.view, c.pos, o, G.uClearViewProj.value, w, h, tremble);
+    this.mirrors.look(this.view, c.pos, o, G.uClearViewProj.value, v.w, v.h, tremble);
     info.mirrors = this.mirrors.live.map((p) => p.sight);
     this.post.movers.begin(c.pos);
     for (const l of this.layers) l.begin?.(info);
@@ -261,24 +299,16 @@ export class Engine {
     this.post.movers.end();
 
     T.begin('shadows');
-    this.shadows.update(r, rel, f, o, (cv) => {
+    this.shadows.update(r, new THREE.Vector3().subVectors(c.pos, o), f, o, (cv) => {
       const lod = cv.index === 3 ? [0, 4] : [0, 1];
       if (this.view.shadowTiles(cv.center, cv.radius, cv.dir, o, lod[0]!, lod[1]!)) r.render(this.view.shadowScene, this.camera);
       for (const l of this.layers) { const sc = l.shadow?.(cv, info); if (sc) r.render(sc, this.camera); }
     });
-
-    if (info.mirrors.length) { T.begin('mirrors'); this.reflect(info); }
-    this.draw((what) => T.begin(what));
-    T.begin('post');
-    this.post.resolve(r, this.deferred.scene, this.deferred.gbuffer, dt, this.exposure * this.downpour.gloom, v.eye, this.mirrors.live);
-    this.post.present(r);
-    T.begin('weather');
-    this.downpour.draw(r, o, this.outW, this.outH);
-    T.end();
+    return info;
   }
 
-  /** Tells all shaders from where the picture is taken. */
-  private aim(s: Sight) {
+  /** Tells all shaders from where the picture is taken. `finer`: how many of its pixels make one of the finished picture. */
+  aim(s: Sight, finer = this.seen.h / this.outH) {
     const o = this.origin, rel = G.uCam.value.subVectors(s.eye, o), there = new THREE.Matrix4().makeTranslation(-rel.x, -rel.y, -rel.z);
     lens(s, true, G.uViewProj.value).multiply(there);
     lens(s, false, G.uClearViewProj.value).multiply(there);
@@ -289,7 +319,7 @@ export class Engine {
     G.uRayR.value.copy(s.right).multiplyScalar(s.half.x);
     G.uRayU.value.copy(s.up).multiplyScalar(s.half.y);
     G.uNF.value.set(s.near, FAR, 1 / s.near, 1 / FAR);
-    G.uPix.value = ((2 * s.half.y) / s.h) * (this.seen.h / this.outH);
+    G.uPix.value = ((2 * s.half.y) / s.h) * finer;
     this.deferred.proj.set(1 / s.half.x, 1 / s.half.y);
     frustumPlanes(G.uClearViewProj.value, s.planes);
   }

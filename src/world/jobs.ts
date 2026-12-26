@@ -14,12 +14,12 @@ const quadBuffers = (m: QuadMesh) => [m.pos.buffer, m.face.buffer, m.light.buffe
 const detailBuffers = (d: DetailSet) => [d.data.buffer, d.tiles.buffer, d.span.buffer];
 const lightBuffers = (r: { light: Uint8Array; cool: Uint8Array | null }) => (r.cool ? [r.light.buffer, r.cool.buffer] : [r.light.buffer]);
 
-/** Does one piece of work; also returns which buffers may be handed over instead of copied. */
-export function work(j: Job): { r: unknown; transfer: ArrayBufferLike[] } {
+/** Does one piece of work; also returns which buffers may be handed over instead of copied, and the room that the blocks were in, for the next ones. */
+export function work(j: Job): { r: unknown; transfer: ArrayBufferLike[]; room?: Uint16Array } {
   if (!terrain || terrain.seed !== j.seed >>> 0) terrain = new Terrain(j.seed);
   if (j.type === 'gen') { const r = generateChunk(terrain, j.cx, j.cz); return { r, transfer: [r.blocks.buffer, r.biomes.buffer, r.climate.buffer] }; }
-  if (j.type === 'light') { const r = lightChunk(j); return { r, transfer: lightBuffers(r) }; }
-  if (j.type === 'mesh') { const r = meshChunk(j); return { r, transfer: [...quadBuffers(r.solid), ...quadBuffers(r.fluid), ...detailBuffers(r.grass), ...detailBuffers(r.leaves), ...detailBuffers(r.plants), r.emitters.buffer, ...lightBuffers(r)] }; }
+  if (j.type === 'light') { const r = lightChunk(j); return { r, room: j.blocks, transfer: [j.blocks.buffer, ...lightBuffers(r)] }; }
+  if (j.type === 'mesh') { const r = meshChunk(j); return { r, room: j.blocks, transfer: [j.blocks.buffer, ...quadBuffers(r.solid), ...quadBuffers(r.fluid), ...detailBuffers(r.grass), ...detailBuffers(r.leaves), ...detailBuffers(r.plants), r.emitters.buffer, ...lightBuffers(r)] }; }
   const { x, z, size } = j as Extract<Job, { type: 'lod' }>, r = meshLod(terrain, x, z, size);
   return { r, transfer: [...quadBuffers(r.solid), ...quadBuffers(r.fluid)] };
 }

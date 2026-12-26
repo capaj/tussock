@@ -109,7 +109,7 @@ const KINDS: Kind[] = [
 ];
 const SPLASHES = 700;
 
-interface Bolt { x: number; y: number; z: number; age: number; bright: number; mesh: THREE.Mesh | null; away: THREE.Vector3 }
+interface Bolt { x: number; y: number; z: number; age: number; bright: number; mesh: THREE.Mesh | null; look: THREE.Material | null; away: THREE.Vector3 }
 /** For how long a bolt can be seen, in seconds, and how bright it is meanwhile: it strikes twice through the same air. */
 const LASTS = 0.62, glare = (t: number) => (t >= LASTS ? 0 : Math.max(Math.exp(-t / 0.075), t > 0.13 ? 0.85 * Math.exp(-(t - 0.13) / 0.12) : 0) * (1 - t / LASTS));
 
@@ -289,11 +289,11 @@ export class Downpour {
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('aAlong', new THREE.BufferAttribute(along, 3)); g.setAttribute('aShape', new THREE.BufferAttribute(form, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
-    const mesh = new THREE.Mesh(g, this.spark());
+    const look = this.spark(), mesh = new THREE.Mesh(g, look); // in a headset the mesh wears another one meanwhile
     mesh.frustumCulled = false;
     this.sky.add(mesh);
     const away = Math.hypot(x - this.was.x, y - this.was.y, z - this.was.z);
-    this.bolts.push({ x, y, z, age: 0, bright: clamp(1.15 - away / 420, 0.4, 1), mesh, away: new THREE.Vector3(x - this.was.x, 130, z - this.was.z).normalize() });
+    this.bolts.push({ x, y, z, age: 0, bright: clamp(1.15 - away / 420, 0.4, 1), mesh, look, away: new THREE.Vector3(x - this.was.x, 130, z - this.was.z).normalize() });
     this.thunder?.(x, y, z, away, true);
   }
   /** Far off it lightens behind the clouds, on every screen for itself. */
@@ -301,14 +301,14 @@ export class Downpour {
     if (black > 0.6 && closed > 0.6 && (this.next -= dt) < 0) {
       const r = this.rng, a = r.range(0, 6.283), far = r.range(BEYOND, 2600);
       this.next = r.range(5, 17);
-      this.bolts.push({ x: 0, y: 0, z: 0, age: 0, bright: lerp(0.5, 0.16, far / 2600), mesh: null, away: new THREE.Vector3(Math.cos(a), r.range(0.10, 0.45), Math.sin(a)).normalize() });
+      this.bolts.push({ x: 0, y: 0, z: 0, age: 0, bright: lerp(0.5, 0.16, far / 2600), mesh: null, look: null, away: new THREE.Vector3(Math.cos(a), r.range(0.10, 0.45), Math.sin(a)).normalize() });
       this.thunder?.(eye.x + Math.cos(a) * 60, eye.y + 30, eye.z + Math.sin(a) * 60, far, false);
     }
     const F = G.uFlash.value, light = lerp(1.25, 0.26, G.uNight.value) * this.mild;
     F.w = 0;
     for (const b of this.bolts) { b.age += dt; const k = glare(b.age) * b.bright * light; if (k > F.w) F.set(b.away.x, b.away.y, b.away.z, k); }
     F.w *= 1 - 0.95 * G.uCave.value;
-    for (let i = this.bolts.length - 1; i >= 0; i--) { const { age, mesh } = this.bolts[i]!; if (age < LASTS) continue; if (mesh) { this.sky.remove(mesh); mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); } this.bolts.splice(i, 1); }
+    for (let i = this.bolts.length - 1; i >= 0; i--) { const { age, mesh, look } = this.bolts[i]!; if (age < LASTS) continue; if (mesh) { this.sky.remove(mesh); mesh.geometry.dispose(); look?.dispose(); } this.bolts.splice(i, 1); }
   }
 
   /** On top of the finished picture. */
@@ -317,8 +317,13 @@ export class Downpour {
     r.setRenderTarget(null);
     // while the clouds gather there is time to get everything ready, and the first drop and the first bolt hold up nothing
     if (!this.ready) { if (G.uWeather.value.x < 0.02) return; this.ready = true; const aside = r.extensions.has('KHR_parallel_shader_compile'); for (const s of [this.scene, this.sky]) if (aside) void r.compileAsync(s, this.camera); else r.compile(s, this.camera); }
+    for (const s of this.show(origin)) r.render(s, this.camera);
+  }
+  /** All that may ever be seen of it. */
+  get scenes(): readonly THREE.Scene[] { return [this.sky, this.scene]; }
+  /** What of that there is to see at this moment. */
+  show(origin: THREE.Vector3): THREE.Scene[] {
     for (const { mesh, age, bright, x, y, z } of this.bolts) if (mesh) { const { uAt, uGlow } = (mesh.material as THREE.RawShaderMaterial).uniforms; (uAt!.value as THREE.Vector3).set(x - origin.x, y, z - origin.z); uGlow!.value = Math.min(1.3, glare(age) * (0.7 + bright)); }
-    if (this.bolts.some((b) => b.mesh) && G.uSubmerged.value < 0.5) r.render(this.sky, this.camera);
-    if (this.falls.some((f) => f.mesh.visible)) r.render(this.scene, this.camera);
+    return [...(this.bolts.some((b) => b.mesh) && G.uSubmerged.value < 0.5 ? [this.sky] : []), ...(this.falls.some((f) => f.mesh.visible) ? [this.scene] : [])];
   }
 }

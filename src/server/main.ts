@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { availableParallelism, hostname } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { seedFromText } from '../core/math.ts';
@@ -9,6 +9,7 @@ import { WorkerPool } from '../world/pool.ts';
 import { hire } from './hire.ts';
 import { Ears, addresses } from './lan.ts';
 import { Realm } from './realm.ts';
+import { kept } from './seal.ts';
 import { Store, readWorld } from './store.ts';
 import { Door, ageOf, siteOf, type Site } from './web.ts';
 
@@ -60,11 +61,11 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   const id = randomBytes(9).toString('base64url'), call = (): Call => ({ id, name: realm.name, port, players: realm.guests.size, max, mode: realm.mode, locked: !!o.password, dialect: DIALECT });
   const ears = new Ears(o.hidden ? null : call, (e) => log(`Servers cannot find each other here (${e}). Joining by address still works`));
   const here = (host: string): Found => ({ ...call(), host });
-  const door = new Door(realm, site, o.password ?? '', (host) => ({ servers: [here(host), ...ears.list().filter((f) => f.id !== id)] }), await ageOf(site));
+  const door = new Door(realm, site, o.password ?? '', (host) => ({ servers: [here(host), ...ears.list().filter((f) => f.id !== id)] }), await ageOf(site), await kept(join(dirname(path), 'https.pem'), ['localhost', hostname(), '127.0.0.1', ...addresses().map((a) => a.address)], log));
   await door.listen(port).catch((e: NodeJS.ErrnoException) => wrong(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Is a server already running? Otherwise choose another with --port.` : e.message));
 
   const at = addresses().map((a) => `http://${a.address}:${port}`);
-  console.log(`\n  ${realm.name}\n  ${realm.mode}${realm.peaceful ? ', peaceful' : ''}${realm.duel ? '' : ', players cannot hurt each other'}, day ${realm.days + 1}, up to ${max} players${o.password ? ', with password' : ''}\n\n  You:     http://localhost:${port}\n${at.length ? `  Others:  ${at.join('\n           ')}\n` : ''}\n  The world is kept in ${path}\n  Type "help" for commands, "stop" or Ctrl+C to end.\n`);
+  console.log(`\n  ${realm.name}\n  ${realm.mode}${realm.peaceful ? ', peaceful' : ''}${realm.duel ? '' : ', players cannot hurt each other'}, day ${realm.days + 1}, up to ${max} players${o.password ? ', with password' : ''}\n\n  You:     http://localhost:${port}\n${at.length ? `  Others:  ${at.join('\n           ')}\n\n  With https:// instead they are good for VR headsets and voice chat. Browsers do not know this server and warn once: choose Advanced, and go on.\n` : ''}\n  The world is kept in ${path}\n  Type "help" for commands, "stop" or Ctrl+C to end.\n`);
 
   // ------------------------------------------------------------ running
 

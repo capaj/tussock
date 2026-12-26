@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FAR, SOUNDS, TONGUES } from '../src/audio/voices.ts';
+import { FAR } from '../src/audio/audio.ts';
+import { SOUNDS, TONGUES } from '../src/audio/voices.ts';
 import { BODIES, LOOKS, poseBones, place, STILL, type BodyKey, type Motion } from '../src/entity/body.ts';
 import { MISSILES } from '../src/entity/missiles.ts';
 import { SPECIES, type MobKey } from '../src/entity/species.ts';

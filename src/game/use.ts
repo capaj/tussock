@@ -22,6 +22,7 @@ import { crippled, edge, rune, sweeps, swept } from './runes.ts';
 import { isRail, layRail } from './rails.ts';
 import { hold } from './sim.ts';
 import { HERE, WARM, WARPS, away } from './waystones.ts';
+import type { Names } from './wearer.ts';
 
 const TILLABLE = new Set([B.TURF, B.DIRT, B.PATH, B.LITTER, B.SNOWTURF]);
 const TRODDEN = new Set([B.TURF, B.DIRT, B.LITTER, B.SNOWTURF]);
@@ -52,6 +53,9 @@ const spared = (q: Mob | Peer) => q instanceof Mob && (q.owner !== null || !!q.r
 const SWEEP = 3, ASIDE = 1, ABOVE = 0.25;
 /** What it does to run into somebody behind a harpoon. */
 const RAM = 8;
+
+/** Begins there and goes that way. */
+interface Line { readonly x: number; readonly y: number; readonly z: number; readonly d: readonly [number, number, number] }
 
 /** What the player's hands do: digging, building, fighting, eating, shooting. */
 export class Use {
@@ -117,6 +121,8 @@ export class Use {
   private fray = 0;
   /** The button that gave an order is still down: it does not dig as well. */
   private told = false;
+  /** Whoever the arm of somebody with a headset on has just met. */
+  private lashed: Mob | Peer | null = null;
   readonly cast: Cast;
   /** Furniture, paint and paper. */
   readonly house: Housework;
@@ -126,8 +132,8 @@ export class Use {
 
   constructor(game: Game) { this.game = game; this.cast = new Cast(game); this.house = new Housework(game, this); }
 
-  /** What to press for a jump, and what to sneak and get off, in the words of whatever the player holds. */
-  get names(): { jump: string; sneak: string } { return this.gamepad ? { jump: 'the A button', sneak: 'the B button' } : this.touch ? { jump: 'the upper arrow', sneak: 'the lower arrow' } : { jump: 'Space', sneak: 'Shift' }; }
+  /** What to press for a jump, what to sneak and get off, and what to strike, in the words of whatever the player holds. */
+  get names(): Names { return this.game.wearer?.names ?? (this.gamepad ? { jump: 'the A button', sneak: 'the B button', strike: 'The right trigger' } : this.touch ? { jump: 'the upper arrow', sneak: 'the lower arrow', strike: 'A tap' } : { jump: 'Space', sneak: 'Shift', strike: 'A left click' }); }
 
   get busy() { return this.eating > 0 || this.drawing > 0 || this.guarding > 0 || this.calling > 0; }
   /** Whatever they were doing with the button held down comes to nothing. */
@@ -138,31 +144,35 @@ export class Use {
 
   /** Direction of the hand: through the finger, or where the player looks. */
   private way(): [number, number, number] { return (this.finger && this.game.through(...this.finger)) ?? this.game.player.look(); }
+  /** Where the line begins along which the player reaches out, and which way it goes: at the eyes, or at the hand of whoever wears a headset. */
+  private get line(): Line { const { wearer: w, player: p } = this.game; return w ? { x: w.from.x, y: w.from.y, z: w.from.z, d: w.way } : { x: p.body.x, y: p.eyeY, z: p.body.z, d: this.way() }; }
+  /** A hand does not reach through a wall. When there is one between it and the head, it is that which it touches. */
+  private barred({ x, y, z }: Line): Hit | null { const g = this.game, h = g.wearer?.head; if (!h) return null; const dx = x - h.x, dy = y - h.y, dz = z - h.z, l = Math.hypot(dx, dy, dz); return l < 0.01 ? null : raycast(solids(g.get), h.x, h.y, h.z, dx / l, dy / l, dz / l, l); }
   /** Finds what the crosshair or the finger rests on. */
   aim() {
     if (this.touch && !this.finger) { this.hit = this.mob = this.called = null; return; }
-    const g = this.game, p = g.player, d = this.way(), b = p.body, ey = p.eyeY, reach = p.creative ? 5 : 4.5, arm = p.creative ? 5 : 3, hit = raycast(g.get, b.x, ey, b.z, d[0], d[1], d[2], reach);
+    const g = this.game, p = g.player, { line } = this, { x, y, z, d } = line, reach = p.creative ? 5 : 4.5, arm = p.creative ? 5 : 3, bar = this.barred(line), hit = bar ?? raycast(g.get, x, y, z, d[0], d[1], d[2], reach);
     // grass gives way to a hand that holds something out, and to a blow against whoever attacks from behind it
-    const first = hit ? hit.t : Infinity, wall = hit && !B.SOLID[hit.v & 255] ? raycast(solids(g.get), b.x, ey, b.z, d[0], d[1], d[2], reach)?.t ?? Infinity : first;
+    const first = bar ? 0 : hit ? hit.t : Infinity, wall = hit && !B.SOLID[hit.v & 255] ? raycast(solids(g.get), x, y, z, d[0], d[1], d[2], reach)?.t ?? Infinity : first;
     // boats and carts are within reach a little further away than anything one fights
     let best = Math.min(first, p.creative ? 5 : 4), mob: Mob | Peer | Ride | null = null, behind = Math.min(arm, wall), heard = CALL, others = Infinity;
     this.past = this.called = null;
     for (const r of g.rides.list) {
       if (r === p.ride) continue;
-      const { m } = r, k = m.w / 2, t = rayBox(b.x, ey, b.z, d[0], d[1], d[2], m.x - k, m.y, m.z - k, m.x + k, m.y + m.h, m.z + k);
+      const { m } = r, k = m.w / 2, t = rayBox(x, y, z, d[0], d[1], d[2], m.x - k, m.y, m.z - k, m.x + k, m.y + m.h, m.z + k);
       if (t < best) { best = t; mob = r; }
     }
     if (!mob) best = Math.min(wall, reach);
     for (const m of [...g.mobs.list, ...g.rivals()]) {
       if (m.dead || (p.ride instanceof Steed && p.ride.mob === m) || (m instanceof Mob && m.borne === p)) continue;
-      const box = (q: Limb) => { const r = q.w / 2 + 0.1; return rayBox(b.x, ey, b.z, d[0], d[1], d[2], q.x - r, q.y, q.z - r, q.x + r, q.y + q.h + 0.1, q.z + r); }, t = Math.min(box(m.body), ...(m instanceof Mob && m.wit ? m.wit.limbs.map(box) : []));
+      const box = (q: Limb) => { const r = q.w / 2 + 0.1; return rayBox(x, y, z, d[0], d[1], d[2], q.x - r, q.y, q.z - r, q.x + r, q.y + q.h + 0.1, q.z + r); }, t = Math.min(box(m.body), ...(m instanceof Mob && m.wit ? m.wit.limbs.map(box) : []));
       const own = m instanceof Mob && m.heeds(p), foe = m instanceof Mob && !own && (m.spec.hostile || m.mad);
       if (foe && t < behind) { behind = t; this.past = m; }
       if (!own) others = Math.min(others, foe && t < CALL ? 0 : t); else if (t < heard) { heard = t; this.called = m; }
       if (t < best && ((t < arm && (t < first || foe || own)) || this.treats(m))) { best = t; mob = m; }
     }
     // nobody gives orders through a wall, or while there is an enemy to be struck
-    if (this.called && (mob || others < heard || raycast(solids(g.get), b.x, ey, b.z, d[0], d[1], d[2], heard))) this.called = null;
+    if (this.called && (mob || others < heard || raycast(solids(g.get), x, y, z, d[0], d[1], d[2], heard))) this.called = null;
     this.mob = mob;
     this.far = !(mob instanceof Ride) && best > arm;
     this.hit = mob ? null : hit;
@@ -185,7 +195,7 @@ export class Use {
     if (this.far || m.accepts(p.inv.held, p) !== 'pet') return false;
     this.stroked = true;
     this.fondle(m, 2);
-    if (!this.advised && m.heeds(p)) { this.advised = true; g.ui.say(this.touch ? 'Tap it to make it stay or come along' : `${this.gamepad ? 'The right trigger' : 'A left click'} makes it stay or come along`); }
+    if (!this.advised && m.heeds(p)) { this.advised = true; g.ui.say(this.touch ? 'Tap it to make it stay or come along' : `${this.names.strike} makes it stay or come along`); }
     return true;
   }
   /** Strokes a dog or a cat, that many times at least. */
@@ -250,10 +260,11 @@ export class Use {
     const idle = p.dead || g.travelling;
     this.cast.tick((key === 'rod' || other === 'rod') && !idle);
     if (p.surging && !idle) this.ram();
-    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.drop(); this.petting = 0; this.asked = null; return; }
+    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.drop(); this.petting = 0; this.asked = this.lashed = null; return; }
     this.aim();
     if (this.petting) this.stroke();
     if (this.tapped) this.tap();
+    if (this.lashed) { if (!this.lashed.dead) this.strike(this.lashed); this.lashed = null; }
     // left button
     if (this.digPressed) {
       this.asked = null;
@@ -312,14 +323,24 @@ export class Use {
   private leaves(m: Mob, s: Stack | null, armed: boolean) { const what = this.far ? 'feed' : m.accepts(s, this.game.player); return what === null || what === 'pet' || what === 'sit' || (armed && what === 'mount'); }
   /** Would it only let itself be ridden? A finger with a weapon means something else. */
   private idle(m: Mob, s: Stack | null) { return m.accepts(s, this.game.player) === 'mount'; }
-  wave(left = this.game.player.inv.lefty) { this.swing = this.swingPrev = 0.001; this.swingsLeft = left; }
+  wave(left = this.game.player.inv.lefty) { this.swing = this.swingPrev = 0.001; this.swingsLeft = left; this.game.wearer?.feel(left, 0.3, 22); }
 
   // ------------------------------------------------------------ fighting
 
+  /** Somebody with a headset on swings their arm along there. Whoever it meets gets a blow with the next tick, except friends: nobody strikes those by accident. */
+  lash(l: Line, reach: number): boolean {
+    let best = this.barred(l) ? 0 : raycast(solids(this.game.get), l.x, l.y, l.z, l.d[0], l.d[1], l.d[2], reach)?.t ?? reach;
+    this.lashed = null;
+    for (const m of this.foes()) {
+      const box = (q: Limb) => { const r = q.w / 2 + 0.15; return rayBox(l.x, l.y, l.z, l.d[0], l.d[1], l.d[2], q.x - r, q.y - 0.1, q.z - r, q.x + r, q.y + q.h + 0.15, q.z + r); }, t = Math.min(box(m.body), ...(m instanceof Mob && m.wit ? m.wit.limbs.map(box) : []));
+      if (t < best) { best = t; this.lashed = m; }
+    }
+    return this.lashed !== null;
+  }
   /** Sends a ball of fire that is about to arrive back to where it came from. */
   private swat(): boolean {
-    const g = this.game, p = g.player, d = this.way(), b = p.body, r = 0.75;
-    const a = g.things.shots.find((q) => (q.kind === 'fireball' || q.kind === 'orb') && q.by !== null && rayBox(b.x, p.eyeY, b.z, d[0], d[1], d[2], q.x - r, q.y - r, q.z - r, q.x + r, q.y + r, q.z + r) < 5);
+    const g = this.game, p = g.player, { x, y, z, d } = this.line, r = 0.75;
+    const a = g.things.shots.find((q) => (q.kind === 'fireball' || q.kind === 'orb') && q.by !== null && rayBox(x, y, z, d[0], d[1], d[2], q.x - r, q.y - r, q.z - r, q.x + r, q.y + r, q.z + r) < 5);
     return !!a && g.things.bat(a, p, d);
   }
 
@@ -333,6 +354,7 @@ export class Use {
     const by = p.inv.held, force = Math.max(0.5, (sturdy(tool) ? tool!.damage : 1) + 3 * p.has('might') - 4 * p.has('weak')) * (0.2 + s * s * 0.8);
     const wide = s > 0.9 && !fierce && !rush && b.onGround && !p.flying && !p.ride && sweeps(by);
     if (!this.blow(m, force * (fierce ? 1.5 : 1), (rush ? 0.8 : 0.4) + 0.4 * rune(by, 'shove'), s)) return;
+    g.wearer?.feel(p.inv.lefty, 0.7, 70);
     p.tire(0.1);
     g.audio.play(fierce || rush ? 'smack' : 'hit', m.body.x, m.body.y + m.body.h * 0.6, m.body.z, 0.5 + 0.5 * s);
     if (fierce) g.fx.sparkle(m.body.x, m.body.y + m.body.h * 0.7, m.body.z, 10, [1.4, 0.9, 0.4]);
@@ -417,6 +439,7 @@ export class Use {
       g.breakBlock(h.x, h.y, h.z, { drops: harvest, skill: { gentle: rune(held, 'gentle') > 0, bounty: rune(held, 'bounty') } });
       if (!quick) this.wear(!sturdy(tool) ? 0 : tool!.kind === 'blade' ? 2 : 1);
     }
+    g.wearer?.feel(p.inv.lefty, 0.6, 45);
     g.stats.mined++;
     p.tire(0.005);
   }
@@ -459,7 +482,7 @@ export class Use {
     if (lobbed(held.key)) { if (fresh) this.lob(held); return true; }
     if (hatches(held.key)) { if (fresh && this.release(held)) this.wave(); return true; }
     if (held.key === 'goat_horn') { if (fresh) this.toot(); return true; }
-    if (held.key === 'rod') { if (fresh) { const caught = this.cast.pull(this.way()); this.wave(); if (caught) this.wear(caught); } return true; }
+    if (held.key === 'rod') { if (fresh) { const l = this.line, caught = this.cast.pull(l, l.d); this.wave(); if (caught) this.wear(caught); } return true; }
     if (held.key === 'shield') { this.guarding = 1; return true; }
     if (held.key in WARPS) { if (!fresh) return true; if (g.sim.stones.of(p).length) this.calling = 1; else g.ui.say('You do not remember any waystone yet. Use one first'); return true; }
     if (isRide(held.key) && this.launch(held.key)) { this.wave(); return true; }
@@ -590,7 +613,7 @@ export class Use {
   }
   /** Puts a boat on the water or a cart on a rail. */
   private launch(key: string): boolean {
-    const g = this.game, p = g.player, d = this.way(), boat = key.endsWith('_boat'), h = raycast(g.get, p.body.x, p.eyeY, p.body.z, d[0], d[1], d[2], p.creative ? 5 : 4.5, boat);
+    const g = this.game, p = g.player, l = this.line, { d } = l, boat = key.endsWith('_boat'), h = raycast(g.get, l.x, l.y, l.z, d[0], d[1], d[2], p.creative ? 5 : 4.5, boat);
     if (!h) return false;
     const x = h.x + h.fx, y = h.y + h.fy, z = h.z + h.fz;
     if (!boat) { if (!isRail(h.v)) return false; g.rides.launch(key, h.x + 0.5, h.y + 0.2, h.z + 0.5, p.yaw); g.audio.place('metal', h.x + 0.5, h.y + 0.5, h.z + 0.5); }
@@ -607,7 +630,7 @@ export class Use {
   }
 
   private scoop(): boolean {
-    const g = this.game, p = g.player, d = this.way(), h = raycast(g.get, p.body.x, p.eyeY, p.body.z, d[0], d[1], d[2], 4.5, true);
+    const g = this.game, { x, y, z, d } = this.line, h = raycast(g.get, x, y, z, d[0], d[1], d[2], 4.5, true);
     if (!h || B.KIND[h.v & 255] !== 4 || h.v >> 8 !== 0) return false;
     const key = (h.v & 255) === B.WATER ? 'water_bucket' : 'magma_bucket';
     g.world.set(h.x, h.y, h.z, B.AIR);
@@ -618,7 +641,7 @@ export class Use {
   }
   /** Fills a vial where there is water. */
   private dip(): boolean {
-    const g = this.game, p = g.player, d = this.way(), h = raycast(g.get, p.body.x, p.eyeY, p.body.z, d[0], d[1], d[2], 4.5, true);
+    const g = this.game, { x, y, z, d } = this.line, h = raycast(g.get, x, y, z, d[0], d[1], d[2], 4.5, true);
     if (!h || (h.v & 255) !== B.WATER) return false;
     g.audio.play('scoop', h.x + 0.5, h.y + 1, h.z + 0.5, 0.45);
     g.fx.splash(h.x + h.fx, h.y + 0.9, h.z + h.fz, 0.2);
@@ -628,17 +651,17 @@ export class Use {
   /** Throws a flask, a pearl or whatever else is made for it. */
   private lob(s: Stack) {
     if (this.heave) return;
-    const g = this.game, p = g.player, d = this.way(), r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge');
+    const g = this.game, p = g.player, from = this.line, { d } = from, r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge');
     this.heave = wait;
     if (uses && !p.creative && (s.wear ?? 0) + 1 >= uses) { g.ui.say(`Your ${item(s.key).name.toLowerCase()} is too worn to be thrown`); return; }
     if (surge) { this.surge(surge, d); return; }
     this.wave();
-    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: p.body.x + d[0] * 0.3, y: p.eyeY - 0.1, z: p.body.z + d[2] * 0.3, vx: d[0] * v + p.body.vx + r.range(-j, j), vy: d[1] * v + up + r.range(-j, j), vz: d[2] * v + p.body.vz + r.range(-j, j), by: p });
+    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: from.x + d[0] * 0.3, y: from.y - (g.wearer ? 0 : 0.1), z: from.z + d[2] * 0.3, vx: d[0] * v + p.body.vx + r.range(-j, j), vy: d[1] * v + up + r.range(-j, j), vz: d[2] * v + p.body.vz + r.range(-j, j), by: p });
     g.audio.play('throw', p.body.x, p.eyeY, p.body.z, LOBS[s.key]?.keep ? 0.9 : 0.6);
     if (!p.creative) p.inv.spend();
   }
   /** Riptide: the harpoon stays in the hand, and takes whoever holds it along. */
-  private surge(level: number, d: readonly [number, number, number]) {
+  private surge(level: number, d: Line['d']) {
     const g = this.game, p = g.player, b = p.body;
     if (p.ride || (b.wet <= 0 && !g.skies.soaks(b))) { g.ui.say('With Riptide on it, it pulls you along, but only while you are in water or out in the rain'); return; }
     this.wave();
@@ -649,7 +672,7 @@ export class Use {
   }
   /** Lets whoever is in an egg or a bucket out, on the ground or into the water. */
   private release(s: Stack): boolean {
-    const g = this.game, p = g.player, d = this.way(), h = raycast(g.get, p.body.x, p.eyeY, p.body.z, d[0], d[1], d[2], p.creative ? 5 : 4.5, true), egg = s.key.startsWith('egg_'), dry = s.key === 'dry_lilt';
+    const g = this.game, p = g.player, l = this.line, { d } = l, h = raycast(g.get, l.x, l.y, l.z, d[0], d[1], d[2], p.creative ? 5 : 4.5, true), egg = s.key.startsWith('egg_'), dry = s.key === 'dry_lilt';
     if (!h) return false;
     const f = FACES[h.face]!, into = !B.SOLID[h.v & 255], x = into ? h.x : h.x + f[0], y = into ? h.y : h.y + f[1], z = into ? h.z : h.z + f[2], wear = s.wear ?? 0;
     if (!egg && (h.v & 255) !== B.WATER && (dry || !this.empty(h, B.WATER))) return false;
@@ -686,7 +709,7 @@ export class Use {
   // ------------------------------------------------------------ building
 
   private place(h: Hit, voxel: number): boolean {
-    const g = this.game, p = g.player, id = voxel & 255, b = B.BLOCKS[id]!, look = p.look(), away = heading(look[0], look[2]), toward = (away + 2) & 3;
+    const g = this.game, p = g.player, id = voxel & 255, b = B.BLOCKS[id]!, look = g.wearer?.way ?? p.look(), away = heading(look[0], look[2]), toward = (away + 2) & 3;
     if (PIECE[id]) return this.house.place(h, voxel);
     if (id === B.CARPET && this.house.spread(h, voxel)) return true;
     let { x, y, z, face } = h;
@@ -826,15 +849,15 @@ export class Use {
     if (this.drawing < 3 || f < 0.1) return;
     const bow = p.inv.held, force = rune(bow, 'force'), endless = rune(bow, 'endless') > 0;
     if (!p.creative) { const from = this.quiver(); if (!from) return; const { list, i } = from, s = list[i]!; if (!endless && --s.n <= 0) list[i] = null; }
-    const d = p.look(), v = 3 * f, r = g.rng, j = 0.0075 * 1.5;
-    g.things.shoot({ kind: 'arrow', x: p.body.x + d[0] * 0.2, y: p.eyeY - 0.1, z: p.body.z + d[2] * 0.2, vx: d[0] * v + r.range(-j, j) + p.body.vx, vy: d[1] * v + r.range(-j, j), vz: d[2] * v + r.range(-j, j) + p.body.vz, by: p, damage: (f >= 1 ? 2 + r.next() : 2) + (force ? 0.5 + 0.5 * force : 0), keep: !p.creative && !endless, push: 0.4 + 0.6 * rune(bow, 'buffet'), ...(rune(bow, 'flame') ? { fire: 100 } : {}) });
+    const w = g.wearer, d = w?.way ?? p.look(), at = w?.from ?? { x: p.body.x, y: p.eyeY - 0.1, z: p.body.z }, v = 3 * f, r = g.rng, j = 0.0075 * 1.5;
+    g.things.shoot({ kind: 'arrow', x: at.x + d[0] * 0.2, y: at.y, z: at.z + d[2] * 0.2, vx: d[0] * v + r.range(-j, j) + p.body.vx, vy: d[1] * v + r.range(-j, j), vz: d[2] * v + r.range(-j, j) + p.body.vz, by: p, damage: (f >= 1 ? 2 + r.next() : 2) + (force ? 0.5 + 0.5 * force : 0), keep: !p.creative && !endless, push: 0.4 + 0.6 * rune(bow, 'buffet'), ...(rune(bow, 'flame') ? { fire: 100 } : {}) });
     g.audio.play('bow', p.body.x, p.eyeY, p.body.z, 0.4 + 0.6 * f);
     this.wear(1);
   }
 
-  /** Middle button: take the block in view into the hand. */
-  pick() {
-    const g = this.game, p = g.player, h = this.hit;
+  /** Middle button: take the block in view into the hand, or one that was in view a moment ago. */
+  pick(h = this.hit) {
+    const g = this.game, p = g.player;
     if (!h) return;
     const id = h.v & 255, s = h.v >> 8, named = B.BLOCKS[id]!.drops(s)[0]?.[0];
     const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.BLOCKS[id]!.key);

@@ -33,12 +33,12 @@ export class Cast {
   private get rod(): Stack | undefined { const { main, off } = this.game.player.inv; return (main?.key === 'rod' ? main : off) ?? undefined; }
   get left() { return this.game.player.inv.main?.key !== 'rod'; }
 
-  /** Throws the line out or brings it in. Returns how much the rod suffers. */
-  pull(way: readonly [number, number, number]): number {
+  /** Throws the line out from there and that way, or brings it in. Returns how much the rod suffers. */
+  pull(from: { readonly x: number; readonly y: number; readonly z: number }, way: readonly [number, number, number]): number {
     const g = this.game, p = g.player, was = this.m;
     if (!was) {
       const m = (this.m = new Mover(0.2, 0.2)), k = 0.85;
-      m.put(p.body.x + way[0] * 0.5, p.eyeY - 0.1, p.body.z + way[2] * 0.5);
+      m.put(from.x + way[0] * 0.5, from.y - 0.1, from.z + way[2] * 0.5);
       m.vx = way[0] * k; m.vy = way[1] * k + 0.12; m.vz = way[2] * k;
       this.wait = this.bite = 0;
       this.wet = false;

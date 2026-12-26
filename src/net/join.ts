@@ -20,13 +20,15 @@ export const NEWS = 'tussock.news';
 /** Public servers have no port, but a place on the site they are all on: example.com/s/name. */
 const PUBLIC = /^([^/\s]+)\/s\/([a-z0-9-]+)$/;
 export const isPublic = (host: string) => PUBLIC.test(host);
+/** This page came from a server in the network over a safe line, and goes on talking to it that way. */
+const safely = (host: string) => { const { protocol, host: own } = globalThis.location ?? {}; return protocol === 'https:' && host === own; };
 /** Lines through the internet are safe. A site with a port is only tried out on somebody's own computer. */
-const web = (host: string) => (isPublic(host) && !/:\d/.test(host) ? 'https' : 'http');
+const web = (host: string) => ((isPublic(host) ? !/:\d/.test(host) : safely(host)) ? 'https' : 'http');
 /** Where a server waits for players, or for their voices, and where it only shows that it is there. */
 export const lineTo = (host: string, what: 'play' | 'voice' = 'play') => { const h = host.replace(/^(ws|http)s?:\/\//, ''), at = isPublic(h) ? h : h.replace(/\/.*$/, ''); return `${web(at).replace('http', 'ws')}://${at}/${what}`; };
 export const doorOf = (host: string) => `${web(host)}://${host}/lan`;
 /** Where the server's own page has to go in: a page that came over a safe line is not allowed to open any other, and public servers know a browser by what it keeps for their site. */
-export const abroad = (host: string) => (isPublic(host) ? !host.startsWith(`${location.host}/`) : location.protocol === 'https:');
+export const abroad = (host: string) => (isPublic(host) ? !host.startsWith(`${location.host}/`) : location.protocol === 'https:' && !safely(host));
 /** Where all public servers are. */
 export const SQUARE = 'https://tussock.capaj.workers.dev/';
 
@@ -45,8 +47,8 @@ export function ticket(q: URLSearchParams): Ticket | null {
   try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Ticket | null; } catch { return null; }
 }
 
-/** The address that takes a player over to a server's own page. Pages from before there was a # understand the rest; what comes after it no browser passes on. */
-export const over = (t: Ticket) => `${web(t.host)}://${PUBLIC.exec(t.host)?.[1]?.concat('/play') ?? t.host}/?${new URLSearchParams({ join: t.host, name: t.name })}${OVER}${new URLSearchParams({ key: t.password, tries: String(t.tries ?? 0), built: String(t.built ?? 0), ...(t.back ? { back: '1' } : {}) })}`;
+/** The address that takes a player over to a server's own page. Pages from before there was a # understand the rest; what comes after it no browser passes on. `safe`: to the one with https. */
+export const over = (t: Ticket, safe = false) => `${safe ? 'https' : web(t.host)}://${PUBLIC.exec(t.host)?.[1]?.concat('/play') ?? t.host}/?${new URLSearchParams({ join: t.host, name: t.name })}${OVER}${new URLSearchParams({ key: t.password, tries: String(t.tries ?? 0), built: String(t.built ?? 0), ...(t.back ? { back: '1' } : {}) })}`;
 /** Starts this page over, which then goes in. Whoever sent it sends the newest one they have. */
 export function start(t: Ticket) { book(t); location.replace(location.pathname); }
 /** Goes in from the server's own page, which is always the version that runs there. */

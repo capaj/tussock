@@ -123,7 +123,7 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
     const x = water[i]!, z = water[i + 1]!;
     let e = i + 2;
     while (e < water.length && water[e + 1] === z && water[e] === x + (e - i) / 2) e += 2;
-    rect(2, x * size, SEA - 1 + 14.2 / 16, z * size, (x + (e - i) / 2) * size, SEA - 1 + 14.2 / 16, (z + 1) * size, 0, 1, 1, 128, 7 | (7 << 4), k);
+    rect(2, x * size, SEA - 1 + 14.2 / 16, z * size, (x + (e - i) / 2) * size, SEA - 1 + 14.2 / 16, (z + 1) * size, 0, 1, 1, 255, 7 | (7 << 4), k); // deep: so far away one does not look through it
     i = e;
   }
   return { solid, fluid: cut(), yMin: Math.max(0, yMin - 2), yMax: yMax + 2 };

@@ -288,7 +288,7 @@ export class World {
       () => {
         if (!this.chunks.has(chunkKey(c.cx, c.cz)) || c.building !== target) return null;
         c.building = c.version; // pick up edits made while waiting
-        const v = packVolume(around, this.pool.volume), climate = c.climate.slice();
+        const v = packVolume(around, this.pool.room()), climate = c.climate.slice();
         const version = c.version;
         this.inFlight.set(chunkKey(c.cx, c.cz), version);
         return { job: { type: this.dark ? 'light' : 'mesh', seed: this.seed, cx: c.cx, cz: c.cz, H: v.H, blocks: v.blocks, climate, ...(this.dark ? {} : { laid: this.laidIn(c.cx, c.cz) }) }, transfer: [v.blocks.buffer, climate.buffer] };

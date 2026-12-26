@@ -91,6 +91,54 @@ void main() {
   col = applyAir(col, vPos, dir, dist); if (uVolOn > 0.5) col += textureLod(uVol, uv, 0.0).rgb; o = vec4(col, 1.0);
 }`;
 
+/**
+ * The same for a headset, see eyes.ts. There is no picture of what lies beneath that could be bent, so the surface is laid over it, the thicker the deeper the water is
+ * there (which only this shader wants to know), and what stands on the shore is not mirrored, only the sky.
+ */
+export const LEAN_WATER = /* glsl */ `
+in vec3 vPos; in vec2 vEdge; in vec4 vLight; in vec4 vExtra; flat in uint vFace; out vec4 o; uniform vec4 uTorch; uniform vec3 uTorchAt;
+vec2 slope(vec2 p, float dist) {
+  vec2 a = texture(uWave, p * 0.055 + uTime * vec2(0.0065, 0.0048)).rg * 2.0 - 1.0, b = texture(uWave, vec2(p.y, -p.x) * 0.145 + uTime * vec2(-0.013, 0.010)).rg * 2.0 - 1.0, c = texture(uWave, p * 0.43 + uTime * vec2(0.031, -0.024)).rg * 2.0 - 1.0;
+  return a * 0.42 + vec2(-b.y, b.x) * 0.36 + c * 0.24 * smoothstep(60.0, 8.0, dist); }
+// c: light, times how much of the surface it covers
+void lay(vec3 c, float a) { float k = clamp(a, 0.08, 1.0); o = vec4(shown(c / k) * k, a); }
+void main() {
+  vec3 eye = vPos - uCam; float dist = length(eye); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd], L = uLightDir; float fade, sky = vLight.r; vec3 up = skyLight(vec3(0.0, 1.0, 0.0)) * sky;
+  if ((vFace & 255u) == 1u) { // window glass: streaked, slightly green, bright rims
+    float edge = 0.0; uint cvx = (vFace >> 8) & 15u; vec4 e = vec4(vEdge.x, 1.0 - vEdge.x, vEdge.y, 1.0 - vEdge.y); for (int i = 0; i < 4; i++) if ((cvx & (1u << uint(i))) != 0u) edge = max(edge, smoothstep(0.045, 0.028, e[i]));
+    vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;
+    float nv = sat(-dot(n, dir)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0), sh = shadowAt(vPos, n, vec2(0.0), 1.0, fade), a = mix(F * 0.9 + 0.05, 0.55, edge); vec3 R = reflect(dir, n), H = normalize(L - dir), sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02, rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3;
+    lay((skyView(normalize(vec3(R.x, abs(R.y) + 0.02, R.z)), false) * sky * 0.9 + up * 0.03) * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + vec3(0.6, 0.9, 0.8) * up * 0.012, a); return;
+  }
+  uint fl = uint(vExtra.b * 255.0 + 0.5); bool still = fl == 255u, falling = !still && (((vFace >> 27) & 3u) != 0u || fd != 2), below = uSubmerged > 0.5; if (still) fl = 119u;
+  vec2 flow = vec2(float(fl & 15u), float(fl >> 4)) / 7.0 - 1.0; if (abs(flow.x) + abs(flow.y) < 0.08) flow = vec2(0.0); vec3 n; float foam = 0.0, deep = still ? 0.5 : fd == 2 ? vExtra.a * 15.0 : 0.7;
+  if (falling && fd != 2) {
+    vec2 q = vec2(dot(wp, TNG[fd]), wp.y); vec4 a = texture(uWave, vec2(q.x * 0.55, q.y * 0.11 + uTime * 0.52)), b = texture(uWave, vec2(q.x * 1.3 + 0.4, q.y * 0.23 + uTime * 0.83)); n = normalize(N + TNG[fd] * (a.r + b.r - 1.0) * 0.9 + vec3(0.0, 1.0, 0.0) * (a.g + b.g - 1.0) * 0.35); foam = smoothstep(0.52, 0.86, a.b * 0.55 + b.b * 0.55) * 0.75;
+  } else if (still && fd != 2) n = N;
+  else {
+    vec2 s = slope(wp.xz, dist);
+    if (flow != vec2(0.0)) { float p0 = fract(uTime * 0.55), p1 = fract(uTime * 0.55 + 0.5); vec2 f = flow * 1.5; vec4 a = texture(uWave, wp.xz * 0.35 - f * p0 * 0.35), b = texture(uWave, wp.xz * 0.35 + 0.37 - f * p1 * 0.35), m = mix(a, b, abs(p0 * 2.0 - 1.0)); s += (m.rg * 2.0 - 1.0) * 0.7 * length(flow); foam = smoothstep(0.62, 0.95, m.b + length(flow) * 0.12) * 0.55; }
+    s *= (below ? 0.42 : mix(0.25, 0.035, smoothstep(2.0, 150.0, dist))) * (1.0 + uWeather.w);
+    if (uGround.z > 0.0 && !still && dist < 30.0) { vec2 c = climeAt(wp); s -= rings(wp.xz, uGround.z) * airy(wp + vec3(0.0, 0.4, 0.0), sky, dist) * c.y * (1.0 - c.x) * 0.34 * smoothstep(30.0, 8.0, dist); }
+    n = normalize(vec3(-s.x, 1.0, -s.y)); }
+  if (below) n = -n; if (dot(n, dir) > -0.02) n = normalize(n - dir * (dot(n, dir) + 0.02)); float nv = sat(-dot(n, dir));
+  float sh = shadowAt(vPos, N, vec2(0.0), 1.0, fade); sh = mix(1.0, sh, fade) * cloudShadow(vPos) * smoothstep(0.02, 0.3, sky);
+  if (below && fd != 2) { float F = 0.02 + 0.98 * pow(1.0 - nv, 4.0); lay(seaLight(reflect(dir, n)) * (0.12 + 0.75 * F), 0.12 + 0.75 * F); return; } // a wall of water seen from inside
+  if (below) { // looking up through the surface: the world squeezed into Snell's window, a mirror of the deep around it
+    float c = -dot(dir, n), k = 1.0 - 1.777 * (1.0 - c * c), a = 1.0; vec3 R = reflect(dir, n); R.y = min(R.y, -0.02); vec3 col = seaLight(normalize(R)) * 1.15, T = exp(-dist * SEA_VIEW);
+    if (k > 0.0) { vec3 t = normalize(1.333 * dir + (1.333 * c - sqrt(k)) * n); t.y = max(t.y, 0.02); t = normalize(t); float F = sat(0.02 + 0.98 * pow(1.0 - sqrt(k), 5.0)); col = mix(skyView(t, true) * smoothstep(0.0, 0.5, sky) * vec3(0.86, 0.97, 0.95) + min(uLightColor * sh * pow(sat(dot(t, L)), 260.0) * 2.2, vec3(60.0)), col, F); a = mix(0.55, 1.0, F); }
+    lay((col * T + seaLight(dir) * (1.0 - T)) * a, a); return; }
+  // how much of the light from the ground gets through to the eye, and what the water adds
+  const vec3 SIG = vec3(0.42, 0.088, 0.070); float bent = sqrt(1.0 - (1.0 - nv * nv) / 1.777), F = 0.02 + 0.98 * pow(1.0 - nv, 5.0); vec3 Tr = exp(-SIG * deep * (1.0 / bent + 0.8)), glow = vec3(0.012, 0.074, 0.080) * (uLightColor * sh * (0.10 + 0.18 * L.y) + up * 0.95);
+  float through = dot(Tr, vec3(0.30, 0.45, 0.25)) * (1.0 - F); vec3 R = reflect(dir, n); if (R.y < 0.01 && fd == 2) R = normalize(vec3(R.x, 0.01, R.z)); vec3 shore = vec3(0.030, 0.042, 0.022) * (up + uLightColor * 0.22), // nobody looks what stands on the other side, but where a ray leaves so flat something mostly does
+    col = glow * (1.0 - Tr) * (1.0 - F) + (mix(skyView(R, false), shore, 0.7 * smoothstep(0.36, 0.05, R.y)) * smoothstep(0.0, 0.45, sky) + up * 0.02) * F;
+  float rough = mix(0.075, 0.16, smoothstep(10.0, 300.0, dist)); vec3 H = normalize(L - dir); float nl = sat(dot(n, L)); vec3 sp = uLightColor * sh * D_GGX(sat(dot(n, H)), rough * rough + 0.0012) * V_Smith(max(nv, 0.05), nl, rough) * F_Schlick(vec3(0.02), sat(dot(H, -dir))).x * nl; col += min(sp, vec3(90.0));
+  vec4 fw = texture(uWave, wp.xz * 0.38 + uTime * vec2(0.013, 0.009)); float rim = smoothstep(1.1, 0.25, deep); if (fd == 2 && !still) foam = max(foam, smoothstep(0.66, 1.02, fw.b * 0.75 + rim * 0.36 + 0.05 * sin(uTime * 1.3 + wp.x + wp.z)) * rim); foam = sat(foam * smoothstep(120.0, 40.0, dist)) * (still ? 0.0 : 0.82);
+  col = mix(col, (uLightColor * sh * (0.3 + 0.7 * max(dot(N, L), 0.0)) / PI + indirect(N, sky, vLight.gba, vExtra.r, vExtra.g)) * 0.78, foam) + FIRE * sq(vExtra.r) * vExtra.r * 0.35; float a = 1.0 - through * (1.0 - foam);
+  if (uTorch.w > 0.0) { vec3 l = uTorchAt - eye; float ld = length(l); col += uTorch.rgb * sq(sat(1.0 - ld / uTorch.w)) * (0.02 + 0.6 * pow(sat(dot(n, normalize(l / ld - dir))), 60.0)); }
+  vec3 air = airTransmittance(vPos, dir, dist); lay(col * air + airLight(dir) * (1.0 - air) * a, a);
+}`;
+
 /** Water and glass, drawn over the lit opaque scene. */
 export function fluidMaterial(sky: Atmosphere, shadows: Shadows, wave: THREE.Texture, taps: THREE.IUniform): THREE.RawShaderMaterial {
   const t = (): THREE.IUniform => ({ value: null });

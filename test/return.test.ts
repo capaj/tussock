@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import type { AddressInfo } from 'node:net';
+import { get } from 'node:https';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { WebSocketServer } from 'ws';
+import { WebSocket as Line, WebSocketServer } from 'ws';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stranger } from '../src/entity/look.ts';
 import { abroad, address, book, doorOf, lineTo, move, over, start, tear, ticket, type Ticket } from '../src/net/join.ts';
@@ -11,6 +12,7 @@ import { Link, Refusal } from '../src/net/link.ts';
 import { DIALECT, type FromServer } from '../src/net/wire.ts';
 import { hire } from '../src/server/hire.ts';
 import { Realm } from '../src/server/realm.ts';
+import { seal } from '../src/server/seal.ts';
 import { Door, ageOf, siteOf } from '../src/server/web.ts';
 import { WorkerPool } from '../src/world/pool.ts';
 
@@ -70,6 +72,32 @@ describe('the way back into a game', () => {
     const plain = page('http://box/'); // port 80 does not show in addresses
     move({ ...fern, host: 'box:80' });
     expect(plain.went).toEqual(['/']);
+  });
+});
+
+describe('the page of a server at home that came over a safe line', () => {
+  beforeEach(() => { vi.stubGlobal('sessionStorage', store()); vi.stubGlobal('localStorage', store()); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('goes on that way', () => {
+    page('https://192.168.1.20:4270/');
+    expect([lineTo(fern.host), lineTo(fern.host, 'voice'), doorOf(fern.host), abroad(fern.host)]).toEqual(['wss://192.168.1.20:4270/play', 'wss://192.168.1.20:4270/voice', 'https://192.168.1.20:4270/lan', false]);
+    expect(over({ ...fern, back: true }).split('/?')[0]).toBe('https://192.168.1.20:4270');
+  });
+  it('takes players to every other one over the page of that, because browsers allow it no other line', () => {
+    const here = page('https://192.168.1.20:4270/'), box = { ...fern, host: 'box:4270' };
+    expect([lineTo(box.host), abroad(box.host), abroad('example.com/s/moor-abc123')]).toEqual(['ws://box:4270/play', true, true]);
+    move(box);
+    expect(here.went[0]).toMatch(/^http:\/\/box:4270\/\?join=box%3A4270/);
+  });
+  it('is where the other one leads whoever wants to go on with a headset', () => {
+    const here = page('http://192.168.1.20:4270/'), t: Ticket = { ...fern, password: 'über #1', back: true, tries: 1 }, to = over(t, true);
+    expect(over(t).split('/?')[0]).toBe('http://192.168.1.20:4270');
+    expect(to.split('/?')[0]).toBe('https://192.168.1.20:4270');
+    expect(here.went).toEqual([]);
+    const there = page(to);
+    expect(ticket(there.q)).toMatchObject(t);
+    expect(there.bar.shows).toBe('/');
   });
 });
 
@@ -140,6 +168,32 @@ describe('the door of a server', () => {
   afterAll(async () => { door.close(); pool.dispose(); await rm(dir, { recursive: true, force: true }); });
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('speaks to browsers over a safe line as well, at the same place', async () => {
+    const own = seal(['127.0.0.1']), site = await siteOf(dir), two = new Door(realm, site, 'moss', () => ({ servers: [] }), BUILT, own);
+    await two.listen(0);
+    const { port } = two.http.address() as AddressInfo, there = `127.0.0.1:${port}`;
+    const ask = (path: string) => new Promise<[number | undefined, string]>((ok, bad) => { get(`https://${there}${path}`, { ca: own.cert, agent: false }, (r) => { let text = ''; r.setEncoding('utf8').on('data', (d: string) => { text += d; }).on('end', () => ok([r.statusCode, text])); }).on('error', bad); });
+    const [plain, safe, lan, grass] = await Promise.all([fetch(`http://${there}/grass.bin`).then((r) => r.text()), ask('/'), ask('/lan'), ask('/grass.bin')]);
+    expect(plain).toBe('green');
+    expect(safe).toEqual([200, expect.stringContaining(`content="${BUILT}"`)]);
+    expect(grass).toEqual([200, 'green']);
+    // only such a server says that it has one: whoever knocks at another with https gets no answer
+    expect([JSON.parse(lan[1]), await (await fetch(`http://${at}/lan`)).json()]).toEqual([{ servers: [], safe: true }, { servers: [] }]);
+    const hello = await new Promise<FromServer>((ok, bad) => {
+      const ws = new Line(`wss://${there}/play`, { ca: own.cert });
+      ws.on('open', () => ws.send(JSON.stringify(['hello', { dialect: DIALECT, name: 'Fern', password: 'moss', me: 'b' }])));
+      ws.on('message', (d, binary) => { if (binary) return; ok(JSON.parse(String(d)) as FromServer); ws.close(); });
+      ws.on('error', bad);
+    });
+    expect(hello[0]).toBe('welcome');
+    // somebody who does not trust the certificate hangs up, and somebody else says nothing at all. That is nobody's end
+    await expect(new Promise((ok, bad) => { get(`https://${there}/`, { agent: false }, ok).on('error', bad); })).rejects.toThrow(/self.signed/);
+    const silent = connect(port, '127.0.0.1'); await new Promise((ok) => silent.once('connect', ok)); silent.destroy();
+    // and nobody who hangs up politely is kept waiting for a goodbye, whether they have said something or not
+    for (const word of ['', '\x16', '\x16\x03\x01']) { const s = connect(port, '127.0.0.1'); s.resume(); await new Promise((ok) => s.once('connect', ok)); s.end(word); await new Promise((ok) => s.once('close', ok)); }
+    expect(await ask('/grass.bin')).toEqual([200, 'green']);
+    two.close();
+  });
   it('sends no file twice to a browser that still has it', async () => {
     const first = await fetch(`http://${at}/grass.bin`), tag = first.headers.get('etag')!;
     expect([first.status, await first.text(), first.headers.get('cache-control')]).toEqual([200, 'green', 'no-cache']);

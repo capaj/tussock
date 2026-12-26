@@ -1,21 +1,61 @@
 import { ITEMS } from '../game/items.ts';
 import type { IconSheet } from '../render/icons.ts';
-import { h, svg } from './h.ts';
+import { bounds, h, headset, svg } from './h.ts';
 
-export { button, h, svg } from './h.ts';
+export { MORE, SOME, bounds, button, ending, h, headset, svg } from './h.ts';
 
-let sheet: IconSheet | null = null;
+let sheet: IconSheet | null = null, blank = false;
 /** Makes the photographed items available to the style sheet. */
 export async function useSheet(s: IconSheet) {
   sheet = s;
+  // a browser that runs short of memory takes canvases away, and gives them back empty. The page has files of its own, but whoever paints with these needs them again
+  s.canvas.addEventListener('contextrestored', () => { blank = true; prints.clear(); large.clear(); });
   const blob = await new Promise<Blob | null>((ok) => s.canvas.toBlob(ok, 'image/webp', 0.94));
   if (blob) document.documentElement.style.setProperty('--sheet', `url(${URL.createObjectURL(blob)})`);
   document.documentElement.style.setProperty('--sheet-size', `${s.cols * 100}% ${(s.canvas.height / s.cell) * 100}%`);
 }
 /** Furniture is photographed when it is first wanted, a few pieces between two frames. */
-let camera: ((keys: string[], large?: boolean) => HTMLCanvasElement[]) | null = null;
+let camera: ((keys: string[], large?: boolean) => HTMLCanvasElement[]) | null = null, patient: ((keys: string[], large?: boolean) => () => HTMLCanvasElement[] | null) | null = null;
 const shots = new Map<string, string>(), wanted = new Map<string, Set<HTMLElement>>(), ROLL = 12;
-export function useCamera(take: NonNullable<typeof camera>) { camera = take; }
+/** `later`: without holding anybody up. What that returns is to be called again and again until the pictures are there. */
+export function useCamera(take: NonNullable<typeof camera>, later: NonNullable<typeof patient>) { camera = take; patient = later; }
+/** Pictures of furniture for whoever paints them on a canvas, what was wanted last at the end. Only so many are kept: hundreds of pieces come in a dozen woods and colours each. */
+const prints = new Map<string, HTMLCanvasElement>(), ALBUM = 300;
+function paste(key: string, from: HTMLCanvasElement) {
+  prints.delete(key); prints.set(key, from);
+  if (prints.size > ALBUM) for (const [k, c] of prints) { c.width = c.height = 0; prints.delete(k); break; }
+}
+/**
+ * Where there is a picture of a thing, for whoever paints on a canvas instead of having the page do it: a square of this size on `from`. Furniture has to be photographed for
+ * that, which takes a few milliseconds; `now` = false leaves it at null instead when that has not happened yet.
+ */
+export function pictureOf(key: string, now = true): { from: HTMLCanvasElement; x: number; y: number; size: number } | null {
+  const i = sheet?.index.get(key);
+  if (blank) { blank = false; sheet?.again(); }
+  if (sheet && i !== undefined) return { from: sheet.canvas, x: (i % sheet.cols) * sheet.cell, y: Math.floor(i / sheet.cols) * sheet.cell, size: sheet.cell };
+  if (now) shoot(key);
+  const own = prints.get(key);
+  if (own) paste(key, own);
+  return own ? { from: own, x: 0, y: 0, size: own.width } : null;
+}
+function shoot(key: string) { if (camera && !prints.has(key) && ITEMS.has(key)) paste(key, camera([key])[0]!); }
+/** A large picture, if it has been taken. Only the last few are kept, for whoever goes back and forth between them. */
+const large = new Map<string, HTMLCanvasElement>(), KEPT = 4;
+export const largeOf = (key: string): HTMLCanvasElement | null => large.get(key) ?? null;
+function keep(key: string, from: HTMLCanvasElement) { large.delete(key); large.set(key, from); if (large.size > KEPT) large.delete(large.keys().next().value!); }
+/** Has pictures of furniture taken without holding anybody up. What comes back is to be called once in every picture until it returns true: then they are there. */
+export function expose(keys: readonly string[], big = false): (() => boolean) | null {
+  const all = keys.filter((k) => ITEMS.has(k)), film = all.length ? patient?.(all, big) : null;
+  return film ? () => { const shots = film(); shots?.forEach((from, i) => { if (big) keep(all[i]!, from); else paste(all[i]!, from); }); return !!shots; } : null;
+}
+/** What the icons show, for whoever paints them on a canvas. */
+const shown = new WeakMap<Element, string>();
+export const iconOf = (e: Element) => shown.get(e) ?? null;
+/** In a headset nobody sees the icons of the page, and so furniture had no picture taken for them. Now somebody looks at the page again. */
+export function catchUp() {
+  for (const e of document.querySelectorAll<HTMLElement>('[data-shot]')) if (e.style.backgroundImage === 'none') { const key = e.dataset.shot!; delete e.dataset.shot; setIcon(e, key); }
+  for (const e of document.querySelectorAll<HTMLElement>('.icon[data-of]')) { const key = e.dataset.of!; delete e.dataset.of; portrait(e, key); }
+}
 function develop() {
   // whoever has turned the page meanwhile no longer waits for it
   for (const [key, l] of wanted) { for (const e of l) if (e.dataset.shot !== key || !e.isConnected) l.delete(e); if (!l.size) wanted.delete(key); }
@@ -29,12 +69,13 @@ function develop() {
   if (wanted.size) requestAnimationFrame(develop);
 }
 export function setIcon(e: HTMLElement, key: string | null) {
+  if (key) shown.set(e, key); else shown.delete(e);
   const { style } = e, i = key ? sheet?.index.get(key) : undefined, own = !!key && i === undefined && !!camera && ITEMS.has(key);
   if (own) { if (e.dataset.shot === key) return; e.dataset.shot = key; style.backgroundSize = '100% 100%'; style.backgroundPosition = '0 0'; } else if (e.dataset.shot) { delete e.dataset.shot; style.backgroundSize = ''; }
   if (own) {
     const url = shots.get(key);
     style.backgroundImage = url ? `url(${url})` : 'none';
-    if (url) return;
+    if (url || headset()) return;
     if (!wanted.size) requestAnimationFrame(develop);
     const l = wanted.get(key);
     if (l) l.add(e); else wanted.set(key, new Set([e]));
@@ -50,6 +91,7 @@ export function portrait(e: HTMLElement, key: string) {
   if (e.dataset.of === key) return;
   e.dataset.of = key;
   setIcon(e, key); // the small one until it is there
+  if (headset()) return;
   requestAnimationFrame(() => {
     if (e.dataset.of !== key || !camera) return;
     camera([key], true)[0]!.toBlob((b) => {
@@ -66,7 +108,7 @@ export function grow(veil: HTMLElement, panel: HTMLElement) {
   style.fontSize = '';
   if (!document.documentElement.classList.contains('touch')) return;
   style.fontSize = '10px';
-  const c = getComputedStyle(veil), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), k = Math.min((w - 12) / panel.offsetWidth, (innerHeight - parseFloat(c.paddingBottom) - 10) / panel.offsetHeight);
+  const c = getComputedStyle(veil), all = bounds(), w = all.w - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), k = Math.min((w - 12) / panel.offsetWidth, (all.h - parseFloat(c.paddingBottom) - 10) / panel.offsetHeight);
   style.fontSize = `${Math.min(24, 10 * k).toFixed(2)}px`;
 }
 export const icon = (key: string): HTMLElement => { const e = h('i', 'icon'); setIcon(e, key); return e; };

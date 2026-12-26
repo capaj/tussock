@@ -16,8 +16,20 @@ export interface Settings {
   stick: number;
   invert: boolean;
   bobbing: boolean;
-  /** On a touch screen: climbs single blocks without a jump. */
+  /** On a touch screen and in a headset: climbs single blocks without a jump. */
   hop: boolean;
+  /** In a headset: the stick turns the view smoothly and not by an eighth at a time, … */
+  smooth: boolean;
+  /** … walking goes to where the left hand points and not to where the player looks, … */
+  points: boolean;
+  /** … the left hand digs, … */
+  lefty: boolean;
+  /** … the edges of the view go dark while the stick moves the player, … */
+  blinkers: boolean;
+  /** … a swing of the arm strikes, … */
+  swings: boolean;
+  /** … and the interface is that large: what is easy to read on a screen is small in there. `scale` is for the screen. */
+  large: number;
   fps: boolean;
   scale: number;
   master: number;
@@ -27,7 +39,7 @@ export interface Settings {
   /** How loud other players are, 1 = as they are. */
   voices: number;
 }
-export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5, voices: 1 };
+export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, smooth: true, points: false, lefty: false, blinkers: false, swings: true, large: 1.2, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5, voices: 1 };
 const KEY = 'tussock.settings';
 
 export function loadSettings(): Settings {

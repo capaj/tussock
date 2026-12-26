@@ -54,13 +54,13 @@ npm run dev      # http://localhost:5173
 | Q | drop one, with Ctrl all |
 | F1, F2, F3, F5 | hide the interface, save a picture, show numbers, see yourself |
 | T | write to everybody (when playing together) |
-| V | voice chat: turn it on, choose the microphone, make somebody louder or mute them (on public servers) |
+| V | voice chat: turn it on, choose the microphone, make somebody louder or mute them (when playing together) |
 | C, X | hold to talk, hold to whisper, once voice chat is on |
 | M, N | mute yourself, turn voice chat off and on |
 | Tab | see who is here, with distance and ping, and go to somebody (when playing together) |
 | Esc | pause |
 
-Phones, tablets and Xbox controllers work as well, each with a section of its own below.
+Phones, tablets, Xbox controllers and VR headsets work as well, each with a section of its own below.
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
 - **Things:** 231 blocks, 414 items (every kind of potion counted, furniture not), 241 recipes, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
@@ -424,7 +424,38 @@ In windows the cross or the left stick goes from slot to slot, LT and RT to the 
 
 A mouse, a key or a finger can take over at any time, and the controller takes over again when it is used. Unplugged, or with an empty battery, it pauses the game. Other controllers work too if the browser knows how their buttons are arranged.
 
-What browsers do not allow a controller is to turn on sound and full screen: one tap, click or key does that. Firefox only hands controllers to pages that came over https or from the same computer, so with it they work on the public servers but not on one in the local network.
+What browsers do not allow a controller is to turn on sound and full screen: one tap, click or key does that. Firefox only hands controllers to pages that came over https or from the same computer, so with it they work on the public servers, and on one in the local network at its https address (see below).
+
+## With a VR headset
+
+![An open satchel in the air, one hand pointing at it, the display on the other wrist, and a meadow behind it all](docs/headset.jpg)
+
+Put on a Meta Quest 3, open [a public server](https://tussock.capaj.workers.dev) in its browser, join it as on any other device and press *Play in VR*. You stand in the same world as everybody else, and the two controllers are your hands. There is nothing to install: the browser of the headset does all of it (WebXR). It works just as well with a world of your own, and with a server in the local network at its https address (see below).
+
+| Controller | Does |
+| --- | --- |
+| Left stick | Walk. Pressed, or pushed all the way: sprint |
+| Right stick | To the side: turn. Pressed: sneak, and again to stop |
+| Right trigger | Dig, attack |
+| Left trigger | Place, use, eat, get in or on, draw the bow, hold up the shield |
+| Grips | Choose what to hold, one place further with every squeeze. Your belt shows for a moment where you are |
+| A | Jump, swim up, climb. Twice: fly (creative). On a horse: hold and let go to leap |
+| B | Held: a ring with everything else, such as the menu, writing, voice chat, who is here, turning around, and dropping things. Lean towards one of them with your hand, or push a stick there, and let go |
+| X | Swap your hands |
+| Y | Satchel and crafting |
+| Meta button | Held: begin anew where you stand. That tells which way is ahead, and how tall you are |
+
+- **Your hands** do what they point at, wherever you look meanwhile: dig, place, use, aim a bow. Swing what you hold at a creature, and you hit it. A torch in one of them lights the place where that hand is.
+- **Your body** counts, too. Crouch down to sneak, hop to jump, lean around a corner. If you sit down in the middle of it all, hold the Meta button once, or you go on sneaking. Whoever would rather sit in a chair can do all of it with the buttons.
+- **Your wrist:** look at the back of the left one as if at a watch. It shows what you carry, how you are, the time and the compass. Air under water, and food when it runs low, also show up in front of you.
+- **Windows** hang in the air in front of you. Point at them with the right hand: its trigger clicks and drags like the left mouse button, A like the right one, and with the left grip held a click sends things across. The right stick scrolls, B closes. Where there is something to write, a keyboard lies below, and both hands can write on it. In front of a mirror the window opens beside you, so that you can see what you put on.
+- **What feels right** is different for everybody: turning smoothly or in steps and how fast, walking to where you look or to where your left hand points, dark edges while you move, digging with the left hand, blows by swinging, and how large everything is that you read. All of that is in the settings. The size has one of its own there, 120 % to begin with, because letters that are easy to read on a screen are small in a headset.
+- **Voice chat** needs a microphone, and the browser cannot ask you for one while you are in VR. Turn it on before you press *Play in VR* and it goes on in there. If you have allowed it once, the ring turns it on as well.
+- **Like an app:** *Add this page to your library* in the menu of the Quest's browser puts the game among your apps.
+
+The headset shows 72 pictures a second, each of them once for every eye. When it cannot keep up, the world first gets a little coarser at the edge of the view, then grass, leaves and fur thin out, and only then the whole picture loses sharpness. If it is the processor that cannot keep up, the picture stays sharp and only has less in it. Whoever does not get a new picture in time feels sick, so that is what the game avoids first of all. Afterwards the button in the menu tells how many pictures a second it was.
+
+A headset on a computer (through SteamVR, for example, with Chrome or Edge) shows the same button and gets a finer picture. Others that have a browser with WebXR and two controllers should work, too. So far most of this has only been tried with a simulated Quest 3 and its controllers.
 
 ## Playing together
 
@@ -447,7 +478,7 @@ There are two ways: a public server on the internet, or one of your own in the l
 
 ![Friends around a fire at dusk. A sign beside two of the names shows who is talking](docs/voice.jpg)
 
-On a public server you can talk to whoever is near, and the closer you are, the louder you hear each other. Press V, turn it on and let the browser have the microphone. From then on hold **C** to talk or **X** to whisper. Distances and keys follow the mod Simple Voice Chat as far as browsers allow, and both keys can be changed.
+You can talk to whoever is near, and the closer you are, the louder you hear each other. Press V, turn it on and let the browser have the microphone. From then on hold **C** to talk or **X** to whisper. Distances and keys follow the mod Simple Voice Chat as far as browsers allow, and both keys can be changed.
 
 - **Distance:** a voice carries 48 blocks and a whisper 24, fading evenly down to nothing. It comes from where somebody stands, so you can find them by ear. Walls in between swallow a part of it, the high notes first. In caves voices echo, and under water they sound dull.
 - **Without a key:** choose *When I speak* in the same window. You are muted to begin with, M changes that, and a slider says how loud something has to be to count as speech. On a phone or tablet that is the normal way, with a large microphone on the right to tap.
@@ -456,7 +487,7 @@ On a public server you can talk to whoever is near, and the closer you are, the 
 - **Nothing unasked:** until you turn it on, nobody asks for a microphone and none of it is loaded. The microphone is let go as soon as you turn it off or leave. The server passes a voice on only to those who stand near enough, and keeps nothing. Whoever hears you could still record you, so say nothing to strangers that you would not say in public.
 - **Owners** can switch it off for their server, when they create it or at any time later.
 
-Browsers only hand out the microphone to pages that came over https or from the same computer. That is why it does not work for guests of a server in the local network; V says so there.
+Browsers only hand out the microphone to pages that came over https or from the same computer. On a server in the local network guests therefore need its https address (see below); at the other one, V says so.
 
 ### In the local network
 
@@ -475,12 +506,13 @@ The server prints its addresses. The others open one of them, such as `http://19
 
 - **Finding each other:** on the compass above the slots, everybody within 60° to either side has a dot in the colour they wear on top, smaller the further off they are. If two wear the same one, the second dot has a hole in it. An arrow at the edge stands for those further round, a small one above or below a dot for those much higher or lower. Sneaking hides you.
 - **Going there:** Tab (or the button with two heads) lists everybody with direction, distance and ping, the time their line takes there and back. Choose somebody and you stand in front of them a moment later. Boats and animals stay behind, ropes come back into the satchel. A tap leaves the list open, holding the key shows it for as long, and the feet can walk on meanwhile.
+- **With https:** the server also answers at `https://192.168.1.20:4270`, the same address with an s. Browsers want that before they hand out a headset, a microphone or, in Firefox, a controller. The first time they warn that they do not know this server, which is true, because nobody in a home network can vouch for it: choose *Advanced*, and go on. The certificate lies beside the worlds as `https.pem`. Whoever has one that browsers know puts it there, together with its key.
 - **Options:** `--mode creative`, `--seed`, `--peaceful`, `--no-pvp`, `--password`, `--max`, `--port`, `--world` (a file), `--no-voice`, `--hidden`. While it runs, it takes `list`, `say`, `kick`, `save` and `stop`.
 - **World:** kept in the folder `worlds`, saved every 30 seconds, whenever somebody leaves, and at the end. The save before is kept as `.old` and steps in if the file is damaged.
 - **Dropping out:** belongings and place are kept under the player's name and reach the server within a quarter of a second. If a computer dies, its player comes back under the same name, from any computer, to the same spot with the same things. If only the connection fails, the page waits and goes back in by itself.
 - **Restarting and updating:** the server may be stopped, updated or crash while people are playing. Their pages wait, and as soon as it runs again at the same address they load the version it has by then and go back in, everybody with their own place and things. Nothing hurts them before they touch a key, the mouse or the screen. Loading the page again leads back in too, only *Leave* ends it. A page older than the server, wherever it came from, fetches the right one first.
 - **Night** passes when at least half of the players are in bed, and so does a thunderstorm. The world rests while nobody is there.
-- **Trust:** each player's computer moves its own player and looks after health and belongings, so somebody with a changed page can cheat. That goes for public servers too: play with strangers only where little is lost, and with friends behind a password or a link that is in no list. In the local network a name is all it takes to be somebody, and connections are not encrypted. On public servers they are.
+- **Trust:** each player's computer moves its own player and looks after health and belongings, so somebody with a changed page can cheat. That goes for public servers too: play with strangers only where little is lost, and with friends behind a password or a link that is in no list. In the local network a name is all it takes to be somebody, and connections are only encrypted at the https address. On public servers they always are.
 - **Firewall:** the server's computer has to let in TCP port 4270, and UDP port 4271 for the list of servers.
 
 With 32 simulated players everybody got the full 20 reports a second, at 45 to 70 KB/s each (`node tools/crowd.ts`). So did 16 on a public server, all of them walking in different directions. It makes no difference if all 32 also talk at the same time. On a public server 8 of 16 can talk without a break and nobody notices; if all 16 do, voices come up to half a second late now and then.
@@ -525,6 +557,12 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Sound and music** are calculated when the game starts. There are no recordings.
 
 The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Keys, fingers and controllers all end up in the same few commands (`src/game/controls.ts`), and in windows a controller moves a frame that clicks like a mouse (`src/ui/finder.ts`), so nothing there needs a second version. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`). Where the server's reports arrive evenly they are used as they come, elsewhere the page keeps some in reserve, as few as will do (`src/net/reserve.ts`).
+
+### In a headset
+
+Everything for headsets (`src/headset`) is only loaded where there is one. A chip like that of a Quest draws in tiles and pays dearly for every picture it has to put away and look up again. So the renderer that computers use, with its many passes over the whole screen, is of no use there. Instead, a program rewrites its shaders at the start: every surface lights itself at the moment it is drawn, with the same sky, sun, shadows and lamps, straight into the picture of the headset (`src/render/eyes.ts`). For computers nothing changes by that. The game chooses for both eyes at once what is in view, and draws it twice, with 1 to 1.4 million triangles a picture.
+
+Browsers do not let a page show its windows in VR. The satchel, the menu and all the others are therefore copied onto a canvas as they stand on the page (`src/headset/print.ts`), only what has changed since the last time, and a hand that points at that picture moves a mouse over the real window (`src/headset/page.ts`). So every window there is works in VR as well, and nothing has to be built twice. What has to be there at once and all the time, such as the display on the wrist, the ring and the keyboard, paints itself.
 
 ### The public servers
 
@@ -577,6 +615,7 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `npm run textures` | rebuilds the textures from their sources (Python, downloads scans) |
 | `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
 | `node tools/stage.mjs` | photographs the deck at the lake anew, on which people stand while they choose a look on the page with the public servers; needs the same |
+| `node tools/headset.mjs` | plays with a headset that is only emulated, and tries every button; needs the same and `npm install --no-save iwer`. With `picture` it takes the picture of the section on headsets anew |
 
 The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `weather` (`clear`, `rain` or `thunder`), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
 

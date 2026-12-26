@@ -10,9 +10,9 @@ import { WARM } from '../game/waystones.ts';
 import { titled } from '../game/runes.ts';
 import { Chat, Tags } from './company.ts';
 import { FULL_AIR } from '../game/player.ts';
-import type { Mob } from '../entity/mobs.ts';
 import { Steed } from '../entity/rides.ts';
-import { button, glyph, h, icon, nameOf, svg } from './dom.ts';
+import { button, catchUp, glyph, h, icon, nameOf, svg } from './dom.ts';
+import { LARGEST, SHEET, hide } from './h.ts';
 import { deathMenu, lostMenu, pauseMenu, titleMenu, type Gone, type Host } from './menus.ts';
 import { ownTaps, touchIcon, upright } from './touch.ts';
 import { Dial } from './dial.ts';
@@ -30,6 +30,10 @@ import * as B from '../world/blocks.ts';
 interface Bar { el: HTMLElement; now: HTMLElement; trail: HTMLElement }
 /** How long Tab has to be down to count as held, in ms. */
 const HELD = 350;
+
+/** Tells somebody who does not see this page what is written on it in passing. */
+export interface Crier { say(text: string): void; gained(key: string, n: number): void; chat(name: string | null, text: string): void }
+export { SHEET };
 
 /** Everything drawn on top of the world. */
 export class Ui {
@@ -86,6 +90,7 @@ export class Ui {
   private readonly facts = h('pre', 'numbers');
   private readonly rate = h('div', 'fps');
   private readonly gains = new Map<string, { el: HTMLElement; n: number; at: number }>();
+  private crier: Crier | null = null;
   factsText: () => string = () => '';
 
   constructor(root: HTMLElement) {
@@ -109,10 +114,21 @@ export class Ui {
     window.addEventListener('resize', () => this.resize());
   }
   attach(game: Game, controls: Controls, host: Host) { this.game = game; this.controls = controls; this.host = host; this.resize(); }
+  /** The player has put on a headset, or taken it off. */
+  wear(crier: Crier | null) {
+    const { classList: c } = document.documentElement;
+    this.crier = crier;
+    c.toggle('worn', !!crier);
+    // hands that point are no fingers on a screen
+    if (crier) c.remove('touch'); else { if (this.game.use.touch) c.add('touch'); catchUp(); }
+    for (const f of this.root.querySelectorAll('input')) f.inputMode = crier ? 'none' : '';
+    this.resize();
+  }
+  get worn() { return this.crier !== null; }
   resize() {
     // a phone is held close but touched with thumbs, so its measure is the hand and not the picture
-    const u = document.documentElement.classList.contains('touch') ? 0.9 * Math.min(1.6, Math.max(0.8, Math.min(innerHeight / 400, innerWidth / 800))) : Math.min(2.2, Math.max(0.66, Math.min(innerHeight / 860, innerWidth / 1180)));
-    this.root.style.setProperty('--u', String(u * (this.host?.settings.scale ?? 1)));
+    const { worn } = this, s = this.host?.settings, u = worn ? Math.min(LARGEST, s?.large ?? 1) : (s?.scale ?? 1) * (document.documentElement.classList.contains('touch') ? 0.9 * Math.min(1.6, Math.max(0.8, Math.min(innerHeight / 400, innerWidth / 800))) : Math.min(2.2, Math.max(0.66, Math.min(innerHeight / 860, innerWidth / 1180))));
+    this.root.style.setProperty('--u', String(u));
     this.window?.fit();
   }
   /** Lays the buttons for fingers under everything else, and the one for the satchel next to the slots. */
@@ -129,6 +145,8 @@ export class Ui {
   get playing() { return this.started && !this.window && !this.menu && !this.veil && !this.talk.open && !this.roll; }
   /** Only the list of people is open: the mouse is free, but the feet may go on. */
   get strolling() { return this.roll !== null; }
+  /** Somebody writes to everybody, below what has been said so far. */
+  get talking() { return this.talk.open; }
   get inWorld() { return this.started; }
   get windowKind(): Kind | null { return this.window?.kind ?? null; }
 
@@ -149,7 +167,7 @@ export class Ui {
   /** The browser wants a click before it hands over the pointer. */
   waitForClick() {
     if (!this.playing) return;
-    const v = h('div', 'click', h('div', '', 'Click or press a key to go on'));
+    const v = h('div', 'click', h('div', '', this.worn ? 'Pull the trigger to go on' : 'Click or press a key to go on'));
     this.game.paused = true;
     v.addEventListener('click', () => this.goOn());
     this.veil = v;
@@ -195,7 +213,7 @@ export class Ui {
   parley() {
     const { voice } = this.host;
     if (this.window || this.menu || this.game.player.dead) return;
-    if (!voice) { this.say('You are on your own here. Voice chat works on public servers'); return; }
+    if (!voice) { this.say('You are on your own here. Voice chat is for playing together'); return; }
     this.lay((shut) => new Parley(voice, this.game.link!.peers, this.host.settings, () => this.host.changed(), shut));
   }
   /** Things in the hand or on the crafting grid of an open window. */
@@ -256,7 +274,7 @@ export class Ui {
 
   // ------------------------------------------------------------ messages
 
-  chat(name: string | null, text: string) { this.talk.add(name, text); }
+  chat(name: string | null, text: string) { this.talk.add(name, text); this.crier?.chat(name, text); }
   /** T: says something to everybody, or asks a creative world for other weather. */
   speak() {
     const { link } = this.game;
@@ -287,6 +305,7 @@ export class Ui {
   }
 
   say(text: string) {
+    this.crier?.say(text); // which knows by itself what can still be read there
     if ([...this.says.children].some((c) => c.textContent === text)) return;
     const d = h('div', '', text);
     this.says.append(d);
@@ -294,6 +313,7 @@ export class Ui {
     setTimeout(() => d.remove(), 4200);
   }
   gained(key: string, n: number) {
+    this.crier?.gained(key, n);
     const old = this.gains.get(key), now = performance.now();
     if (old && now - old.at < 2600 && old.el.isConnected) { old.n += n; old.at = now; old.el.lastChild!.textContent = `${old.n} ${nameOf(key)}`; old.el.style.animation = 'none'; void old.el.offsetWidth; old.el.style.animation = 'feed 3.2s -.2s forwards'; return; }
     const el = h('div', '', icon(key), h('span', '', `${n} ${nameOf(key)}`)), g = { el, n, at: now };
@@ -320,9 +340,8 @@ export class Ui {
 
   private level(b: Bar, share: number) { const w = `${Math.round(share * 1000) / 10}%`; if (b.now.style.width !== w) { b.now.style.width = w; b.trail.style.width = w; } }
 
-  private giants({ x, y, z }: { x: number; y: number; z: number }) {
-    let best = 192, who: Mob | null = null;
-    for (const m of this.game.mobs.list) if (m.spec.boss && (m.mad || m.dead || m.hp < m.full - 0.5)) { const d = Math.hypot(m.body.x - x, m.body.y - y, m.body.z - z); if (d < best) { best = d; who = m; } }
+  private giants(at: { x: number; y: number; z: number }) {
+    const who = this.game.mobs.rival(at);
     this.rival.classList.toggle('on', !!who);
     if (!who) return;
     const { spec, hp, full } = who, { name, now, trail } = this.giant, w = `${Math.round((Math.max(0, hp) / full) * 1000) / 10}%`;
@@ -333,9 +352,9 @@ export class Ui {
   update(dt: number, fps: number) {
     const s = this.host.settings;
     document.documentElement.classList.toggle('playing', this.playing);
-    this.rate.hidden = !s.fps || this.numbers;
+    hide(this.rate, !s.fps || this.numbers);
     if (s.fps) this.rate.textContent = `${Math.round(fps)}`;
-    this.facts.hidden = !this.numbers;
+    hide(this.facts, !this.numbers);
     if (this.numbers) this.facts.textContent = this.factsText();
     if (!this.started) return;
     this.hud.classList.toggle('off', this.bare || this.window?.kind === 'mirror');
@@ -347,6 +366,7 @@ export class Ui {
     this.hud.classList.toggle('front', this.game.angle === 2);
     this.hud.classList.toggle('aims', this.game.use.drawing > 0 || this.game.use.calling > 0);
     if (this.window && !this.window.refresh()) this.closeWindow();
+    if (this.worn) return; // whoever wears a headset has the rest on their wrist
     const p = this.game.player, inv = p.inv;
     for (let i = 0; i < HOTBAR; i++) {
       const q = inv.slots[i] ?? null, m = mark(q), on = i === inv.selected;

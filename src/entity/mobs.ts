@@ -1394,6 +1394,12 @@ export class Mobs {
     }
     this.list = stay;
   }
+  /** The nearest of the giants somebody there has to do with: it is after them, or it has been hurt. */
+  rival({ x, y, z }: { x: number; y: number; z: number }): Mob | null {
+    let best = 192, who: Mob | null = null;
+    for (const m of this.list) if (m.spec.boss && (m.mad || m.dead || m.hp < m.full - 0.5)) { const d = Math.hypot(m.body.x - x, m.body.y - y, m.body.z - z); if (d < best) { best = d; who = m; } }
+    return who;
+  }
   /** They leave this place all at once, for another one. */
   remove(l: readonly Mob[]) { const gone = new Set(l); this.list = this.list.filter((m) => !gone.has(m)); }
   /** Somebody comes to a place that may not be there yet. */
@@ -1426,9 +1432,9 @@ export class Mobs {
       if (m.gone >= (m.spec.dying ?? 20) - 2) continue;
       const b = m.body, on = m.borne && this.carrier ? this.carrier(m.borne) : null, x = on ? on.at.x : b.px + (b.x - b.px) * alpha, y = on ? on.at.y : b.py + (b.y - b.py) * alpha, z = on ? on.at.z : b.pz + (b.z - b.pz) * alpha, d = Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z);
       if (d > (m.spec.boss ? 320 : m.spec.swims && m.spec.passing ? 60 : 110)) { m.knotted = -1; continue; }
-      const k = m.big, yaw = on ? on.yaw : m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha, { world } = this.game, h = y + b.h * 0.6;
+      const k = m.big, yaw = on ? on.yaw : m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha, { world } = this.game, h = y + b.h * 0.6, there = !!(m.aim && m.spec.swims) || fur.matters(x, h, z, m.spec.boss || m.wings ? 14 : Math.max(b.w, b.h) * 1.4 + 0.6); // the light of a lantern reaches further than whoever carries it
       if (m.kind === 'hen' || m.kind === 'bee') {
-        if (d > (m.kind === 'hen' ? 90 : 48)) { m.knotted = -1; continue; }
+        if (!there || d > (m.kind === 'hen' ? 90 : 48)) { m.knotted = -1; continue; }
         drawYard(m, f, fur, wings, x, y, z, yaw, d, alpha, lightOn(world, x, h, z, light));
         continue;
       }
@@ -1438,6 +1444,7 @@ export class Mobs {
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
       if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d, fx, audio);
       if (m.wings) this.whoosh(m, m.wings, motion.wings!, x, y, z, d, audio);
+      if (!there) { m.knotted = -1; continue; } // but its steps and wings are heard
       const hurt = m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0;
       drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, hurt, 1, dyeColor, m, b.h, !!on?.hidden);
       plumage(wings, fur, body, motion, light, hurt, m, b.h);

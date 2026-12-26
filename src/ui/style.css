@@ -188,7 +188,6 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .stirs .no { opacity: .28; }
 .panel .slot .glyph .icon { position: absolute; inset: 0; width: auto; height: auto; filter: grayscale(1); }
 .panel .slot span.glyph { inset: 16%; width: auto; height: auto; opacity: .2; }
-.worn { display: grid; gap: .24em; }
 .guard { font-size: .84em; color: var(--dim); text-align: center; margin-top: .4em; }
 .gear { display: flex; align-items: flex-start; gap: .7em; } .gear .lefthand { margin-top: 3.39em; }
 .both { position: relative; } .both .lefthand { position: absolute; right: calc(50% + 15.95em); bottom: 0; }
@@ -286,7 +285,7 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .lookup.front { display: flex; gap: .8em; padding: .8em; pointer-events: auto; background: rgba(8, 10, 7, .55); }
 .front .ways { flex: 1; min-width: 0; } .front .cards { flex: 1 1 0; } .front .finds { width: 34%; min-width: 15em; }
 .front .keeps { flex: none; max-height: 34%; margin-bottom: .6em; }
-@media (max-aspect-ratio: 1/1) { .lookup.front { flex-direction: column; } .front .finds { width: auto; height: 40%; } .front .ways { min-height: 0; } }
+@media (max-aspect-ratio: 1/1) { :where(html:not(.worn)) .lookup.front { flex-direction: column; } :where(html:not(.worn)) .front .finds { width: auto; height: 40%; } :where(html:not(.worn)) .front .ways { min-height: 0; } }
 
 .board { display: grid; gap: .1em; padding: .9em 1.1em; border-radius: .4em; background: repeating-linear-gradient(90deg, rgba(60, 32, 12, .16) 0 1px, transparent 1px 7px), linear-gradient(#b98a55, #a27443); box-shadow: inset 0 0 0 2px rgba(58, 32, 13, .55), inset 0 .5em 1.4em rgba(255, 226, 176, .18), 0 .3em .9em rgba(0, 0, 0, .35); }
 .board .line { width: 14em; padding: .1em .3em; border: 0; outline: 0; border-radius: .2em; background: none; color: #21130a; font: 600 1.5em/1.35 var(--serif); text-align: center; }
@@ -572,3 +571,29 @@ html.gamepad, html.gamepad * { cursor: none !important; }
 /* room for that line below a window that fills the picture */
 .touch.gamepad .veil { padding-bottom: calc(max(.3em, var(--sb)) + 28px * var(--u, 1)); }
 @media (orientation: portrait) and (max-width: 640px) { html.touch .upright { display: flex; } }
+
+/* in a headset: a sheet of its own, whatever the window of the page is like. Nobody looks at the page itself meanwhile, so nothing in it moves, and the world shows wherever there is no window */
+.worn #ui { right: auto; bottom: auto; width: 1400px; height: 860px; }
+.worn #ui, .worn #ui *, .worn #ui ::before, .worn #ui ::after { animation: none !important; transition: none !important; text-rendering: geometricPrecision; }
+.worn :is(.hud, .tags, .numbers, .fps, .legend, .upright, .figure, .foot, .chat:not(.open), .load.out) { display: none !important; }
+.worn :is(.veil, .menu, .click, .lookup.front) { background: none; }
+.worn .veil:has(> .lookup.front) > .panel { visibility: hidden; }
+.worn .panel { box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--faint), inset 0 1px 0 rgba(255, 255, 255, .09); }
+.worn .beside :is(.finds, .keeps) { background: rgba(23, 27, 19, .95); }
+.worn .front .finds { padding: .75em; border-radius: .9em; background: rgba(23, 27, 19, .95); box-shadow: inset 0 0 0 1px var(--faint); }
+.worn :is(.sheet, .stones) { max-height: 722px; }
+.worn .help { width: min(62em, 1060px); } .worn .help .keys { grid-template-columns: auto 1fr auto 1fr; }
+.worn .tip { width: max-content; }
+.worn .book { contain: strict; }
+.worn .roll { top: 50%; translate: 0 -50%; }
+.worn .gate .bin { opacity: .8; }
+/* what lies on a dark veil in the page has a panel under it instead */
+.worn .menu.scrim { justify-content: center; align-items: center; }
+.worn :is(.column, .dead > div) { box-sizing: border-box; border-radius: .9em; background: linear-gradient(#262b20, #1b1f17); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--faint), inset 0 1px 0 rgba(255, 255, 255, .09); }
+.worn .column { width: 30em; max-height: 100%; padding: 1.9em 2.4em 2.1em; justify-content: safe center; overflow-y: auto; scrollbar-width: none; } .worn .column .tag { margin-bottom: 1.4em; }
+.worn .dead > div { padding: 2.2em 3.6em 2.4em; background: linear-gradient(#431811, #241009); }
+.worn .load { border-radius: 2em; }
+.worn .chat.open { left: 50%; bottom: 7em; width: 34em; translate: -50% 0; }
+/* what a list offers, for whoever cannot open it with a mouse */
+.options { position: absolute; z-index: 20; box-sizing: border-box; padding: .3em; border-radius: .5em; background: #14170f; box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .3); pointer-events: auto; } .options > div { max-height: 18em; padding-right: .5em; overflow-y: auto; }
+.options button { display: block; width: 100%; box-sizing: border-box; padding: .5em .7em; border-radius: .35em; text-align: left; } .options .on { background: rgba(207, 138, 80, .3); }

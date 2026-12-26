@@ -168,6 +168,8 @@ function prepare(boxes: ItemBox[]): Ready[] {
   return out;
 }
 
+/** Something in front of the camera, and from where that sees it. */
+export interface Pose { readonly boxes: ItemBox[]; readonly view: THREE.Matrix4 }
 export interface BoxLook { flash?: number; seed?: number; shadow?: boolean; /** Casts a shadow and is seen in mirrors, but not by the camera. */ hidden?: boolean; /** Its number, see movers.ts. */ part?: number }
 const world = new THREE.Matrix4();
 
@@ -240,10 +242,12 @@ export class BoxRenderer implements Layer {
   }
   shadow(c: CascadeView): THREE.Scene | null { return c.index < 2 && this.casters.mesh.visible ? this.shadowScene : null; }
 
-  /** Photographs items into one sheet. Each entry gets a square cell; returns rows of RGBA, top first. */
-  static icons(r: THREE.WebGLRenderer, list: { boxes: ItemBox[]; view: THREE.Matrix4 }[], cell: number, cols: number): ImageData {
+  /** The photo studio. It is kept, because setting it up again takes as long as half a dozen pictures. */
+  private static studio: THREE.RawShaderMaterial | null = null;
+  /** Photographs items onto one sheet, where each entry gets a square cell. */
+  private static expose(r: THREE.WebGLRenderer, list: readonly Pose[], cell: number, cols: number): THREE.WebGLRenderTarget {
     const rows = Math.ceil(list.length / cols), w = cols * cell, h = rows * cell, rt = target(w, h, { type: THREE.UnsignedByteType, depth: true });
-    const scene = new THREE.Scene(), look = shader('icons', VS, FS, { uIcon: { value: new THREE.Matrix4() } }), cam = new THREE.Camera(), dark: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
+    const scene = new THREE.Scene(), look = (BoxRenderer.studio ??= shader('icons', VS, FS, { uIcon: { value: new THREE.Matrix4() } })), cam = new THREE.Camera(), dark: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
     look.defines = { ICON: 1 };
     const b = new Batch(look, scene), self = Object.create(BoxRenderer.prototype) as BoxRenderer, time = G.uTime.value;
     G.uTime.value = 0.3;
@@ -261,14 +265,41 @@ export class BoxRenderer implements Layer {
       b.flush();
       r.render(scene, cam);
     });
-    const px = new Uint8Array(w * h * 4), out = new ImageData(w, h);
-    r.readRenderTargetPixels(rt, 0, 0, w, h, px);
-    for (let y = 0; y < h; y++) out.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
-    r.setRenderTarget(null);
     G.uTime.value = time;
-    rt.dispose();
     b.geo.dispose();
-    look.dispose();
+    return rt;
+  }
+  /** Rows of RGBA, top first. */
+  private static develop(px: Uint8Array, w: number, h: number): ImageData {
+    const out = new ImageData(w, h);
+    for (let y = 0; y < h; y++) out.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
     return out;
+  }
+  static icons(r: THREE.WebGLRenderer, list: readonly Pose[], cell: number, cols: number): ImageData {
+    const rt = BoxRenderer.expose(r, list, cell, cols), { width: w, height: h } = rt, px = new Uint8Array(w * h * 4);
+    r.readRenderTargetPixels(rt, 0, 0, w, h, px);
+    r.setRenderTarget(null);
+    rt.dispose();
+    return BoxRenderer.develop(px, w, h);
+  }
+  /** The same without waiting until the graphics chip has done everything that was asked of it before. What comes back is to be called again and again until it returns the sheet. */
+  static iconsLater(r: THREE.WebGLRenderer, list: readonly Pose[], cell: number, cols: number): () => ImageData | null {
+    const gl = r.getContext() as WebGL2RenderingContext, rt = BoxRenderer.expose(r, list, cell, cols), { width: w, height: h } = rt, film = gl.createBuffer(), { PIXEL_PACK_BUFFER: PACK } = gl;
+    gl.bindBuffer(PACK, film);
+    gl.bufferData(PACK, w * h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(PACK, null);
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    r.setRenderTarget(null);
+    rt.dispose();
+    return () => {
+      if (gl.clientWaitSync(done, gl.SYNC_FLUSH_COMMANDS_BIT, 0) === gl.TIMEOUT_EXPIRED) return null;
+      const px = new Uint8Array(w * h * 4);
+      gl.bindBuffer(PACK, film);
+      gl.getBufferSubData(PACK, 0, px);
+      gl.bindBuffer(PACK, null);
+      gl.deleteSync(done); gl.deleteBuffer(film);
+      return BoxRenderer.develop(px, w, h);
+    };
   }
 }

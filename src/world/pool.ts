@@ -4,7 +4,7 @@ export type Send = Job extends infer J ? (J extends Job ? Omit<J, 'id'> : never)
 export interface Pending { make: () => { job: Send; transfer: Transferable[] } | null; done: (r: never) => void; priority: () => number; /** Does nobody need it any more? */ stale: () => boolean }
 
 /** What a worker has to be able to do; browsers and servers each have their own kind. */
-export interface Helper { onmessage: ((e: { data: { id: number; r: never } }) => void) | null; onerror: ((e: { message: string }) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void; terminate(): unknown }
+export interface Helper { onmessage: ((e: { data: { id: number; r: never; room?: Uint16Array | undefined } }) => void) | null; onerror: ((e: { message: string }) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void; terminate(): unknown }
 const inBrowser = (): Helper => {
   const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   w.addEventListener('error', (e) => { if (!('message' in e)) window.startOver?.(); }); // not even its file has arrived, and without it there is no world
@@ -18,8 +18,10 @@ export class WorkerPool {
   private readonly queue: Pending[] = [];
   private next = 1;
   private readonly depth = 2;
-  /** Room for the blocks of a job, if the one before is always done with it. */
-  readonly volume: Uint16Array | undefined;
+  /** What the blocks of earlier jobs were in. It goes back and forth, because fresh room for every job would call in the garbage collector all the time. */
+  private readonly empty: Uint16Array[] = [];
+  /** Room for the blocks of a job, if there is any that nobody needs any more. */
+  room(): Uint16Array | undefined { return this.empty.pop(); }
 
   constructor(size: number, hire: () => Helper = inBrowser) {
     for (let i = 0; i < size; i++) {
@@ -27,6 +29,7 @@ export class WorkerPool {
       const slot = { w, busy: 0 };
       w.onmessage = (e) => {
         slot.busy--;
+        if (e.data.room) this.empty.push(e.data.room);
         const cb = this.calls.get(e.data.id);
         this.calls.delete(e.data.id);
         cb?.(e.data.r);

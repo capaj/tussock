@@ -34,7 +34,7 @@ import { Fitting } from './fitting.ts';
 import type { Stack } from './inventory.ts';
 import { GLOW, ITEMS, hatches } from './items.ts';
 import { HIP, type Cell } from './furnish.ts';
-import { LYING, ease, fluidLevel, free, type Mover } from './physics.ts';
+import { LYING, ease, fluidLevel, free, raycast, solids, type Mover } from './physics.ts';
 import { drawRopes } from './ropes.ts';
 import { runic } from './runes.ts';
 import { Player, noInput, type Input, type Mode, type PlayerSave } from './player.ts';
@@ -44,6 +44,7 @@ import { vista } from './spawn.ts';
 import { DAY, Stage, type Breaking, type Person } from './stage.ts';
 import { STROKE, Use } from './use.ts';
 import { WARPS, christened, fare } from './waystones.ts';
+import type { Wearer } from './wearer.ts';
 import { MADE, SKIES, wished, type WeatherSave } from './weather.ts';
 
 /** How far in front of the eyes the tip of a fishing rod is, in metres. */
@@ -51,6 +52,8 @@ const REACH = 1.8;
 const NOTHING = [null, null, null, null];
 /** Ticks it takes to get dark before the player is whisked away, and how long it stays dark at the other end. */
 const DUSK = 6, HUSH = 3;
+/** How far a light in the hand of somebody with a headset stays away from a wall, in metres. */
+const APART = 0.25;
 /** How many flames there are on burning bodies at most, all together. */
 const FLAMES = 260;
 
@@ -141,6 +144,8 @@ export class Game extends Stage {
   model: Fitting | null = null;
   /** Fixed time of day for the picture, regardless of the clock. */
   moment: number | null = null;
+  /** Set while the player has a headset on: then their own head and hands have the say. */
+  wearer: Wearer | null = null;
 
   constructor(world: World, engine: Engine, audio: Sound, ui: Ui, link: Link | null = null) {
     super(world);
@@ -505,6 +510,7 @@ export class Game extends Stage {
     const shake = this.quake * Math.sin(now * 61) * 0.03;
     const side = Math.sin(w) * pace * 0.045, up = -Math.abs(Math.cos(w)) * pace * 0.055;
     const give = perch && this.bobbing ? 0.55 : 0; // a rider's eyes go up and down less than the back below them
+    const s = this.use, { model, wearer } = this;
     cam.pos.set(x + Math.cos(p.yaw) * side + (perch?.x ?? 0) * give, y + eye + up + (perch?.y ?? 0) * give, z - Math.sin(p.yaw) * side + (perch?.z ?? 0) * give);
     cam.yaw = p.yaw;
     cam.pitch = clamp(p.pitch + Math.abs(Math.cos(w - 0.2)) * pace * 0.0045 + shake - (perch?.nod ?? 0) * give * 0.3, -1.5707, 1.5707);
@@ -515,20 +521,21 @@ export class Game extends Stage {
     const rocks = chair && this.parlour.rocks(chair.cell, now);
     if (rocks && this.bobbing) { cam.pos.applyMatrix4(rocks); cam.pitch = clamp(cam.pitch - 0.35 * this.parlour.leans(chair.cell, now) * Math.cos(p.yaw + Math.PI - (chair.turn ?? 0)), -1.5707, 1.5707); }
     if (this.asleep) { cam.pos.y = y + 0.72; cam.roll = 0; cam.pitch = 0.35; }
-    const s = this.use, wet = b.wet > 0.7 && !b.onGround && !p.flying, { model } = this;
-    if (model) { model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
+    if (wearer) wearer.look(dt, now, x, y, z, this.asleep ? 0.72 : eye); // nothing else may move the head of somebody who wears a headset
+    const wet = b.wet > 0.7 && !b.onGround && !p.flying;
+    if (model) { if (!wearer) model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
       x, y: chair ? chair.y - HIP + slip.y : y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye: chair ? 1.62 : eye,
       swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, gliding: p.gliding, boosting: p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
       swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : s.calling ? 0 : -1, pets: s.petting > 0,
     }, this.embodied);
-    if (!model && this.outside) this.stepBack(dt, x, y + eye, z);
+    if (!model && !wearer && this.outside) this.stepBack(dt, x, y + eye, z);
     // whoever flies fast sees a little more to the sides, which makes speed out of what passes by
     const kick = (p.gliding ? 1 + 0.08 * smoothstep(0.6, 1.7, Math.hypot(b.vx, b.vy, b.vz)) : p.sprinting ? 1.12 : 1) * (p.flying && p.sprinting ? 1.05 : p.flying ? 1.02 : 1) * (this.use.drawing ? 1 - 0.16 * this.use.pull : 1) * (p.headUnder ? 0.92 : 1);
     this.kick = damp(this.kick, kick, 11, dt);
     cam.fov = 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * this.kick) * (180 / Math.PI);
-    model?.shoot(cam, now, dt);
+    if (wearer) model?.pose(cam.pos, now, dt); else model?.shoot(cam, now, dt);
     // under water, hurt, asleep
-    const under = this.outside ? this.submerged(cam.pos.x, cam.pos.y, cam.pos.z) : p.headUnder;
+    const under = this.outside || wearer ? this.submerged(cam.pos.x, cam.pos.y, cam.pos.z) : p.headUnder;
     G.uSubmerged.value = under ? 1 : 0;
     if (under) { let t = Math.floor(cam.pos.y); while (t < cam.pos.y + 60 && (this.get(Math.floor(cam.pos.x), t + 1, Math.floor(cam.pos.z)) & 255) === B.WATER) t++; G.uWaterTop.value = Math.max(t + 0.88, cam.pos.y + 0.05); }
     this.hurtFade = damp(this.hurtFade, p.dead ? 0.8 : p.hurtTime > 0 ? 0.75 : p.health <= 5 && !p.creative ? 0.24 + 0.08 * Math.sin(now * 4.4) : 0, p.hurtTime > 0 ? 30 : 6, dt);
@@ -545,7 +552,7 @@ export class Game extends Stage {
     const { hand: right, left, flames } = this.figure.wanderer, hand = aside ? left : right, fire = flames[aside ? 1 : 0], turn = this.figure.turn ?? 0, reach = aside ? -0.3 : 0.3;
     const { lamp } = this.engine; // where others see it, and mirrors
     if (model) lamp.w = 0; else if (fire.w > 0) lamp.copy(fire); else lamp.set(hand.x + Math.sin(turn) * 0.35, hand.y + 0.12, hand.z + Math.cos(turn) * 0.35, 1);
-    if (model) { /* likewise */ } else if (this.outside) G.uTorchAt.value.set(lamp.x, lamp.y, lamp.z).sub(cam.pos); else G.uTorchAt.value.set(Math.cos(p.yaw) * reach, -0.12, -Math.sin(p.yaw) * reach);
+    if (model) { /* likewise */ } else if (wearer) this.shine(wearer.fist(aside)); else if (this.outside) G.uTorchAt.value.set(lamp.x, lamp.y, lamp.z).sub(cam.pos); else G.uTorchAt.value.set(Math.cos(p.yaw) * reach, -0.12, -Math.sin(p.yaw) * reach);
     const l = this.world.lightAt(Math.floor(x), Math.floor(y + eye), Math.floor(z));
     this.engine.underground = l.sky < 2 && y < this.world.topSolid(Math.floor(x), Math.floor(z), false) - 2;
     G.uCave.value = damp(G.uCave.value, this.engine.underground ? 1 : 0, 2.5, dt);
@@ -597,7 +604,7 @@ export class Game extends Stage {
     return deep < 0.1 ? null : [(cy * dx - sy * dz) / deep / t / (outW / outH), (sy * sp * dx + cp * dy + cy * sp * dz) / deep / t];
   }
   /** The camera looks at the player from outside. */
-  get outside() { return (this.angle > 0 || this.model !== null) && this.embodied; }
+  get outside() { return ((this.angle > 0 && !this.wearer) || this.model !== null) && this.embodied; }
   /** Next of the three views. */
   turnView() { this.angle = (this.angle + 1) % 3; this.back = 0; this.engine.post.cut(); }
 
@@ -628,13 +635,25 @@ export class Game extends Stage {
   /** Where somebody holds what they lead: others, and the player from outside, in the hand that is seen, else just below the picture. */
   private handOf(who: Person): P3 {
     if (who !== this.player) return (who as Peer).figure.wanderer.hand;
+    if (this.wearer) return this.wearer.fist(this.player.inv.main?.key !== 'rope' && this.player.inv.off?.key === 'rope');
     if (this.outside) return this.figure.wanderer.hand;
     const { pos: e, yaw, pitch } = this.engine.cam, F = 0.26, R = 0.36, D = 0.52, sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), f = F * cp + D * sp;
     return { x: e.x - sy * f + cy * R, y: e.y + F * sp - D * cp, z: e.z - cy * f - sy * R };
   }
+  /** A torch in a real hand burns there. One can reach into a wall with it, but the light stays in front: otherwise the end of a tunnel would go dark for whoever digs there. */
+  private shine(fist: { x: number; y: number; z: number }) {
+    const { pos: e } = this.engine.cam, to = G.uTorchAt.value.copy(fist).sub(e), far = Math.max(to.length(), 1e-3), wall = raycast(solids(this.get), e.x, e.y, e.z, to.x / far, to.y / far, to.z / far, far + APART);
+    if (wall) to.multiplyScalar(Math.max(0, wall.t - APART) / far);
+  }
   private drawHand(f: FrameInfo) {
     const p = this.player, { cast } = this.use, both = [this.hand, this.other], { engine } = this;
     for (const b of this.fx.brand) b.w = 0;
+    this.fx.held = this.wearer !== null;
+    if (this.wearer) {
+      this.wearer.draw(f, this.hands);
+      if (cast.out) { cast.tip.copy(this.wearer.tip); cast.draw(engine.boxes, this.acc); }
+      return;
+    }
     if (this.camera || p.dead || this.asleep || this.unsettled || this.ui.bare || this.outside) return;
     both.forEach((hand, i) => { hand.cast = cast.out && cast.left === (i === 1); hand.update(f.dt, this.hands[i]!, engine.boxes, engine.fur, engine.outW / engine.outH); });
     if (cast.out) { // the line starts where the tip of the rod is seen, but as far away as a real one reaches
@@ -770,8 +789,8 @@ export class Game extends Stage {
 
   /** Throws something out in front. */
   toss(s: Stack) {
-    const p = this.player, d = p.look();
-    this.things.drop(p.body.x + d[0] * 0.3, p.eyeY - 0.25, p.body.z + d[2] * 0.3, s, [d[0] * 0.3 + p.body.vx, d[1] * 0.3 + 0.1, d[2] * 0.3 + p.body.vz], 40);
+    const p = this.player, w = this.wearer, d = w?.way ?? p.look(), at = w?.from ?? { x: p.body.x, y: p.eyeY - 0.25, z: p.body.z };
+    this.things.drop(at.x + d[0] * 0.3, at.y, at.z + d[2] * 0.3, s, [d[0] * 0.3 + p.body.vx, d[1] * 0.3 + 0.1, d[2] * 0.3 + p.body.vz], 40);
   }
   /** Q: drops one item or, with `all`, the whole stack. */
   letGo(all: boolean) {
@@ -788,7 +807,7 @@ export class Game extends Stage {
   /** The player steps in front of a mirror to change something about themselves. */
   fit(at: [number, number, number]) {
     if (this.player.ride) { this.ui.say('Get down first'); return; }
-    const model = Fitting.mirror(this, at[0] + 0.5, at[2] + 0.5);
+    const model = Fitting.mirror(this, at[0] + 0.5, at[2] + 0.5, this.wearer !== null);
     if (!this.ui.fit(model, at)) return;
     this.model = model;
     this.engine.post.cut();

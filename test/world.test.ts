@@ -5,11 +5,13 @@ import { ASIDE, COVERS, coverOf } from '../src/world/covers.ts';
 import { ID, ORDER, PIECE, fresh, pieceOf } from '../src/world/furniture.ts';
 import { CS, cidx, generateChunk, type GenResult } from '../src/world/gen/generate.ts';
 import { BIOME_NAMES, Terrain, WORLD_H, newColumn } from '../src/world/gen/terrain.ts';
+import { work, type Job } from '../src/world/jobs.ts';
 import { PAD, PW, floodLight, lightChunk } from '../src/world/light.ts';
-import { meshChunk } from '../src/world/mesher.ts';
+import { meshChunk, type MeshResult } from '../src/world/mesher.ts';
+import { WorkerPool, type Helper } from '../src/world/pool.ts';
 import { Shades } from '../src/world/shade.ts';
 import { packVolume } from '../src/world/volume.ts';
-import { Chunk } from '../src/world/world.ts';
+import { Chunk, World } from '../src/world/world.ts';
 
 const terrain = new Terrain(7), made = new Map<string, GenResult>();
 const chunk = (x: number, z: number) => { const k = `${x},${z}`; let g = made.get(k); if (!g) made.set(k, (g = generateChunk(terrain, x, z))); return g; };
@@ -197,5 +199,26 @@ describe('meshes', () => {
     expect(m.solid.quads).toBeGreaterThan(1000);
     expect(m.H).toBeLessThanOrEqual(WORLD_H);
     expect(m.solid.pos.length).toBe(m.solid.quads * 16);
+  });
+  it('do not depend on what was in the room before that their blocks are put into, and give it back', () => {
+    // a worker without a thread, which gets what it is handed over, and hands over what it gives back
+    const helper: Helper = { onmessage: null, onerror: null, terminate() {}, postMessage(m, transfer) { const j = structuredClone(m, { transfer }) as Job, { r, room, transfer: back } = work(j); this.onmessage?.({ data: structuredClone({ id: j.id, r: r as never, room }, { transfer: back as ArrayBuffer[] }) }); } };
+    const pool = new WorkerPool(1, () => helper), w = new World(7, pool), got = new Map<number, MeshResult>();
+    w.onMesh = (c, m) => got.set(c.cx, m);
+    for (let i = 0; got.size < 3 && i < 200; i++) { for (const x of [9, 10, 11]) w.ensureMesh(x, -2, i); pool.pump(1); }
+    for (const x of [9, 10, 11]) {
+      const n: Chunk[] = [];
+      for (let j = -3; j < 0; j++) for (let i = -1; i < 2; i++) n.push(new Chunk(x + i, j, chunk(x + i, j)));
+      const { light, cool, solid, fluid, H } = meshChunk({ ...packVolume(n), cx: x, cz: -2, climate: n[4]!.climate, seed: 7 }), m = got.get(x)!;
+      expect({ light: m.light, cool: m.cool, solid: m.solid, fluid: m.fluid, H: m.H }).toEqual({ light, cool, solid, fluid, H });
+    }
+    expect(pool.room()?.length).toBeGreaterThanOrEqual(64 * 64 * 96); // a single one did for all of them
+    expect(pool.room()).toBeUndefined();
+  });
+  it('still get enough room where the land is higher than what was there before', () => {
+    const n = Array.from({ length: 9 }, () => new Chunk(0, 0, chunk(9, -2))), { H, blocks } = packVolume(n), small = new Uint16Array(blocks.length - 1), big = new Uint16Array(blocks.length + 99).fill(7);
+    expect(packVolume(n, small).blocks).toEqual(blocks);
+    expect(packVolume(n, big)).toEqual({ blocks: big, H });
+    expect(big.subarray(0, blocks.length)).toEqual(blocks);
   });
 });

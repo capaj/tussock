@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type RequestListener, type Server } from 'node:http';
+import { createServer as createSafe } from 'node:https';
 import { readFile, readdir } from 'node:fs/promises';
+import { createServer as createFront, type Server as Front, type Socket } from 'node:net';
 import { extname, join, relative, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { FromServer, Lan } from '../net/wire.ts';
 import { cut, greeting } from './greeting.ts';
 import type { Guest, Line } from './guest.ts';
 import type { Realm } from './realm.ts';
+import type { Seal } from './seal.ts';
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.bin': 'application/octet-stream', '.ktx2': 'image/ktx2', '.woff2': 'font/woff2' };
 
@@ -32,7 +35,9 @@ export function homely(origin: string | undefined, host: string | undefined): bo
 
 /** Hands out the game itself and the list of servers, and opens the line for those who want to play. */
 export class Door {
-  readonly http: Server;
+  readonly http: Front;
+  /** The same over a safe line, at the same port. Browsers want one before they hand out a headset or the microphone. */
+  private readonly safe: Server | null;
   private readonly wss: WebSocketServer;
   private readonly realm: Realm;
   private readonly password: string;
@@ -46,16 +51,16 @@ export class Door {
   private wrong = 0;
 
   /** `built`: how new the pages are that are handed out here. */
-  constructor(realm: Realm, site: Site, password: string, lan: (host: string) => Lan, built = 0) {
+  constructor(realm: Realm, site: Site, password: string, lan: (host: string) => Lan, built = 0, seal: Seal | null = null) {
     this.realm = realm; this.password = password; this.built = built;
     const files = new Map<string, Promise<{ body: Buffer; tag: string }>>(), load = async (file: string) => { const body = await readFile(file); return { body, tag: `"${createHash('sha1').update(body).digest('base64url')}"` }; };
     const take = (file: string) => { let made = files.get(file); if (!made) { files.set(file, (made = load(file))); made.catch(() => files.delete(file)); } return made; };
     // all of it before the door opens: the next version may be built into the same folder while this one still runs
     this.ready = Promise.allSettled([...site.values()].map(take));
-    this.http = createServer((q, a) => {
+    const answer: RequestListener = (q, a) => {
       const path = decode((q.url ?? '/').split('?')[0]!), at = path === '/' ? '/index.html' : path;
       if (q.method !== 'GET' && q.method !== 'HEAD') { a.writeHead(405).end(); return; }
-      if (at === '/lan') { a.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(lan((q.headers.host ?? 'localhost').replace(/:\d+$/, '')))); return; }
+      if (at === '/lan') { a.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ...lan((q.headers.host ?? 'localhost').replace(/:\d+$/, '')), ...(this.safe ? { safe: true } : {}) } satisfies Lan)); return; }
       const file = site.get(at);
       if (!file) { a.writeHead(404, { 'content-type': 'text/plain' }).end('Not here'); return; }
       take(file).then(({ body, tag }) => {
@@ -64,14 +69,35 @@ export class Door {
         if (q.headers['if-none-match']?.includes(tag)) { a.writeHead(304, keep).end(); return; }
         a.writeHead(200, { ...keep, 'content-type': TYPES[extname(at)] ?? 'application/octet-stream', 'content-length': body.length, 'x-content-type-options': 'nosniff' }).end(q.method === 'HEAD' ? undefined : body);
       }, () => a.writeHead(500).end());
-    });
+    };
+    const open = createServer(answer);
+    this.safe = seal && createSafe(seal, answer);
+    this.http = this.safe ? this.sort(open, this.safe) : open;
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 262144, perMessageDeflate: false });
-    this.http.on('upgrade', (q: IncomingMessage, socket, head) => {
+    for (const s of [open, this.safe]) s?.on('upgrade', (q: IncomingMessage, socket: Socket, head: Buffer) => {
       if (!homely(q.headers.origin, q.headers.host) || this.wss.clients.size > realm.most * 2 + 32) { socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n'); return; }
       this.wss.handleUpgrade(q, socket, head, (ws) => { if (q.url === '/voice') this.voice(ws); else this.greet(ws); });
     });
     this.pulse = setInterval(() => { for (const ws of this.alive.keys()) { if (this.alive.get(ws) === false) { ws.terminate(); continue; } this.alive.set(ws, false); this.call(ws); } }, 4000);
     this.clock = setInterval(() => { for (const ws of this.wss.clients) this.call(ws); }, 1000);
+  }
+
+  /** Everybody knocks at the same port. Whoever wants a safe line says so with the very first byte. */
+  private sort(open: Server, safe: Server): Front {
+    // neither of them listens itself, and it is that which starts the clocks for whoever never finishes a request
+    for (const s of [open, safe]) { s.setTimeout(60000); s.emit('listening'); }
+    safe.on('tlsClientError', () => { /* every browser hangs up the first time, until somebody has told it that they know this server */ });
+    return createFront({ noDelay: true }, (s: Socket) => {
+      const away = () => s.destroy();
+      s.on('error', away);
+      s.setTimeout(60000, away); // browsers open lines for later, and forget about some of them
+      s.once('data', (b: Buffer) => {
+        s.off('error', away); s.setTimeout(0, away);
+        s.pause(); s.unshift(b);
+        (b[0] === 0x16 ? safe : open).emit('connection', s);
+        process.nextTick(() => s.resume());
+      });
+    });
   }
 
   /** Asks for a sign of life, one at a time. Browsers answer by themselves, however busy the game is. */
@@ -137,6 +163,6 @@ export class Door {
   }
 
   async listen(port: number): Promise<void> { await this.ready; return new Promise((ok, bad) => { this.http.once('error', bad); this.http.listen(port, () => { this.http.off('error', bad); ok(); }); }); }
-  close() { clearInterval(this.pulse); clearInterval(this.clock); for (const ws of this.wss.clients) ws.close(1001, 'The server has stopped'); this.http.close(); this.http.closeIdleConnections(); }
+  close() { clearInterval(this.pulse); clearInterval(this.clock); for (const ws of this.wss.clients) ws.close(1001, 'The server has stopped'); this.http.close(); }
 }
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return ''; } };

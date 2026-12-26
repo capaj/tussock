@@ -135,8 +135,6 @@ const CALLS: Record<string, (r: Rng) => Wave> = {
 };
 const tick = (r: Rng, f: number, n: number, gap: number): Wave => { const a = silence(n * gap + 0.2); for (let i = 0; i < n; i++) sing(a, { at: i * gap * r.range(0.95, 1.05), s: 0.028, f: [[0, f * 1.25], [1, f * 0.7]], rich: 0.3, hard: 1 }); return level(a, 0.22); };
 
-/** How many ways each kind has to say something. */
-export const VERSIONS = 4;
 /** Works out the voice of a bird. `what` is song, call, wings (rising in a hurry) or drum. */
 export function birdsong(who: string, what: string, which: number): Wave {
   const r = new Rng(which * 7919 + who.length * 131 + who.charCodeAt(0) * 17 + (what === 'call' ? 5 : 1));

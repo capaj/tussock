@@ -50,7 +50,7 @@ export class Housework {
 
   /** Puts a piece of furniture where the player points, or says why it cannot go there. */
   place(h: Hit, voxel: number): boolean {
-    const g = this.game, p = g.player, id = voxel & 255, piece = PIECE[id]!, look = p.look(), at: Cell = [h.x, h.y, h.z];
+    const g = this.game, p = g.player, id = voxel & 255, piece = PIECE[id]!, look = g.wearer?.way ?? p.look(), at: Cell = [h.x, h.y, h.z];
     if (piece.key === 'candles' && (h.v & 255) === id) { // one more on the same plate
       const was = read(piece, h.v >> 8);
       if (was.more < 3 && was.colour === read(piece, voxel >> 8).colour) { this.alter(at, { more: was.more + 1 }); this.use.done(...at, id); return true; }

@@ -6,7 +6,7 @@ import { WARPS } from '../game/waystones.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { button, glyph, h, svg } from './dom.ts';
 
-const ICON = {
+export const ICON = {
   jump: '<path d="M12 2.500l7.500 7.500H15v6.500H9V10H4.500z"/><path d="M5 19h14v2.500H5z"/>',
   sneak: '<path d="M12 16.500L4.500 9H9V2.500h6V9h4.500z"/><path d="M5 19h14v2.500H5z"/>',
   sprint: '<path d="M3 4.500h4.500L14 12l-6.500 7.500H3L9.500 12z"/><path d="M11 4.500h4.500L22 12l-6.500 7.500H11L17.500 12z"/>',

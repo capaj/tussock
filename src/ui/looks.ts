@@ -1,7 +1,7 @@
 import { AVATARS, BEARDS, CLOTHS, EYES, FRAMES, HAIRS, HATS, SKINS, TINTS, TWEEDS, WEARS, bit, pack, same, surprise, type Extra, type Look } from '../entity/look.ts';
 import type { Part, Sitter } from '../entity/sitter.ts';
 import type { Shot, Studio } from '../render/studio.ts';
-import { button, h } from './h.ts';
+import { bounds, button, h } from './h.ts';
 import type { Sheet } from './windows.ts';
 
 /** Where a look comes from and goes to. */
@@ -102,12 +102,12 @@ export class Looks implements Sheet {
   again() { for (const c of this.chips) c.asked = ''; }
 
   /** Tells the stage how much of the picture is left to it. */
-  private measure() { const r = this.panel.getBoundingClientRect(); if (r.width) this.stage.clear(r.right / innerWidth, 1); }
+  private measure() { const r = this.panel.getBoundingClientRect(); if (r.width) this.stage.clear(r.right / bounds().w, 1); }
 
   /** Whoever stands there can be taken hold of and turned. A tap makes them wave. */
   private grab() {
     let id = -1, x = 0, at = 0, way = 0;
-    const { el, stage } = this, off = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; stage.hold(false); el.classList.remove('held'); if (way < 6 && e.type === 'pointerup') stage.greet(); };
+    const { el, stage } = this, off = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; stage.hold(false); el.classList.remove('gripped'); if (way < 6 && e.type === 'pointerup') stage.greet(); };
     el.addEventListener('pointerdown', (e) => {
       if (id >= 0 || e.button || (e.target !== el && e.target !== this.hint)) return;
       e.preventDefault();
@@ -119,8 +119,8 @@ export class Looks implements Sheet {
       const dx = e.clientX - x, dt = (e.timeStamp - at) / 1000, near = way < 6;
       x = e.clientX; at = e.timeStamp; way += Math.abs(dx);
       if (way < 6) return;
-      if (near) { stage.hold(true); el.classList.add('held'); this.hint.classList.add('out'); }
-      stage.turn((dx / innerHeight) * TURN, dt);
+      if (near) { stage.hold(true); el.classList.add('gripped'); this.hint.classList.add('out'); }
+      stage.turn((dx / bounds().h) * TURN, dt);
     });
     // a stick does it as well
     let leans = false;

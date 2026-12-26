@@ -35,6 +35,8 @@ export class Governor {
   private ceiling = ORDER.length;
   /** Frames per second to stay above; play is meant to run at 40 or more. */
   readonly least = 47;
+  /** Somebody wears a headset, which looks after its own picture. */
+  resting = false;
 
   constructor(engine: Engine, settings: Settings, start: Tier, changed: () => void) {
     this.engine = engine; this.settings = settings; this.changed = changed;
@@ -45,6 +47,7 @@ export class Governor {
   /** Applies a changed setting. */
   apply() {
     const want = this.automatic ? this.tier : (this.settings.quality as Tier);
+    if (this.resting) return;
     if (want !== this.tier || this.engine.quality.near !== PRESETS[want].near) this.use(want);
   }
   private use(t: Tier) {
@@ -60,6 +63,7 @@ export class Governor {
   tick(ms: number, busy: boolean) {
     if (ms > 400) return; // hidden tab, breakpoint
     this.fps += (1000 / Math.max(ms, 0.5) - this.fps) * 0.04;
+    if (this.resting) return;
     this.sum += ms;
     this.n++;
     if (this.sum < 500) return;

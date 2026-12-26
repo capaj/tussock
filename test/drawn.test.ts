@@ -27,6 +27,8 @@ const KEYS = Object.keys(SPECIES) as MobKey[], rng = new Rng(5), sound = (l: Ite
 /** A screen that only takes note of what it is asked to show, and of whatever is wrong with it. */
 class Screen {
   parts = 0; boxed = 0; far = 0;
+  /** Whether anybody is in the picture. */
+  sees = true;
   readonly bad = new Set<string>();
   readonly at = new THREE.Vector3();
   private readonly eye = new THREE.Vector3(0.5, 12.6, 0.5);
@@ -39,7 +41,7 @@ class Screen {
     const reach = (i: number) => Math.abs(e[i]!) * half[0]! + Math.abs(e[i + 4]!) * half[1]! + Math.abs(e[i + 8]!) * half[2]!;
     this.far = Math.max(this.far, Math.hypot(Math.abs(e[12]! - this.at.x) + reach(0), Math.abs(e[13]! - this.at.y) + reach(1), Math.abs(e[14]! - this.at.z) + reach(2)));
   }
-  readonly fur = { movers: this.movers, eye: this.eye, mirrored: false, add: (m: THREE.Matrix4, s: Skin, _l: unknown, seed: number, hurt: number, glow: number, scale: number, _h?: boolean, _f?: boolean, part = 0) => this.note(m, s.half, [...s.root, ...s.tip, ...s.comb, s.fur, s.glow, seed, hurt, glow, scale, part], 'fur') } as unknown as FurRenderer;
+  readonly fur = { movers: this.movers, eye: this.eye, mirrored: false, matters: () => this.sees, add: (m: THREE.Matrix4, s: Skin, _l: unknown, seed: number, hurt: number, glow: number, scale: number, _h?: boolean, _f?: boolean, part = 0) => this.note(m, s.half, [...s.root, ...s.tip, ...s.comb, s.fur, s.glow, seed, hurt, glow, scale, part], 'fur') } as unknown as FurRenderer;
   readonly boxes = { movers: this.movers, eye: this.eye, mirrored: false, add: (m: THREE.Matrix4, list: readonly ItemBox[], _l: unknown, o: { part?: number } = {}) => { this.boxed += list.length; this.note(m, [0.5, 0.5, 0.5], [o.part ?? 0, ...list.flatMap((b) => [...b.from, ...b.to, ...(b.color ?? []), ...(b.rot ?? []), b.glow ?? 0, ...(Array.isArray(b.tex) ? b.tex : [b.tex])])], 'boxes'); } } as unknown as BoxRenderer;
   readonly wings = { add: (m: THREE.Matrix4, k: { span: number; chord: number }, _l: unknown, ...more: number[]) => this.note(m, [k.span, k.chord, 0.001], more, 'wings') } as unknown as Wings;
   frame(dt: number): FrameInfo { this.now += dt; this.movers.begin(this.eye); return { dt, now: this.now, eye: this.eye, origin: new THREE.Vector3(), look: new THREE.Vector3(0, 0, 1), planes: new Float64Array(24), mirrors: [] } as unknown as FrameInfo; }
@@ -94,6 +96,15 @@ describe('a horse that gallops past', () => {
     }
     expect(new Set(own)).toEqual(new Set(['hoof', 'dust']));
     expect(g.heard).toEqual([]);
+  });
+  it('is heard behind the back of somebody with a headset on, where nothing is drawn', () => {
+    const g = new Play(10), all = new EchoMobs(g, { player: null } as unknown as Link), screen = new Screen(), own: string[] = [], note = new Proxy({}, { get: (_t, k) => () => { own.push(String(k)); } }) as Fx & Noises, show = (s: MobState) => { all.follow([s], (id) => (id === 1 ? (g.player as unknown as Person) : null), () => null); for (const alpha of [0.05, 0.4, 0.75]) all.draw(screen.frame(1 / 60), screen.fur, screen.wings, alpha, note, note); };
+    screen.sees = false;
+    for (let i = 0; i < 40; i++) { g.tick++; show(state('horse', 0, false, { x: 0.5 + i * 0.5, z: 0.5, yaw: Math.PI / 2, stride: i * 0.12, gait: 1 })); }
+    expect(new Set(own).has('hoof')).toBe(true);
+    expect(screen.parts).toBe(0);
+    show(state('anglerfish', 0, false, { id: 8, aim: 1, swell: 0.5 })); // but the light it sends out is seen
+    expect(screen.parts).toBeGreaterThan(0);
   });
 });
 

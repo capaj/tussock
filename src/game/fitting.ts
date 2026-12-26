@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three';
 import { angleDelta, clamp, lerp, smoothstep, TAU } from '../core/math.ts';
 import type { Stance } from '../entity/figure.ts';
 import type { Look } from '../entity/look.ts';
@@ -124,17 +125,28 @@ export class Fitting extends Sitter {
     const half = (Math.max(VIEWS.whole.up, VIEWS.whole.wide / Math.max((this.room[1] - this.room[0]) * (engine.outW / engine.outH), 0.15)) / d) * (engine.outW / engine.outH), at = (0.5 * (this.room[0] + this.room[1])) * 2 - 1 + right / front / half, wide = 0.75 / front / half;
     return at + wide > this.room[0] * 2 - 1 && at - wide < this.room[1] * 2 - 1;
   }
-  /** In front of a mirror: they stay where they are, and are looked at from where the mirror hangs. */
-  static mirror(game: Game, x: number, z: number): Fitting {
+  /** In front of a mirror: they stay where they are, and are looked at from where the mirror hangs. `apart`: whoever looks out of their own eyes in a headset sees themselves standing there. */
+  static mirror(game: Game, x: number, z: number, apart = false): Fitting {
     const f = new Fitting(game), b = game.player.body;
     f.spot = { x: b.x, y: b.y, z: b.z };
     f.open = true;
+    if (apart) { f.aside(Math.atan2(x - b.x, z - b.z)); return f; }
     f.near = 1;
     f.lens.back = 0.72;
     f.glass = [x, z];
     f.room = [0.34, 1]; // more or less, until the window has been measured
     f.face(f.toGlass);
     return f;
+  }
+
+  /** They step out of the player and stand opposite, towards that side if there is room. */
+  private aside(side: number) {
+    const { get } = this.game, { x, y, z } = this.spot!, far = 1.7, room = (a: number) => { let r = 0; while (r < far && free(get, x + Math.sin(a) * (r + 0.1), y, z + Math.cos(a) * (r + 0.1), 0.5, 1.8)) r += 0.1; return r; };
+    let best = -1;
+    for (let i = 0; i <= 9; i++) for (const s of i % 9 ? [1, -1] : [1]) {
+      const a = side + s * i * 0.349, r = room(a);
+      if (r - i * 0.05 > best) { best = r - i * 0.05; this.spot = { x: x + Math.sin(a) * r, y, z: z + Math.cos(a) * r }; this.side = a + Math.PI; }
+    }
   }
 
   // ------------------------------------------------------------ every picture
@@ -169,10 +181,20 @@ export class Fitting extends Sitter {
     cam.shift = l.mid * f; // they stay upright this way, however close they are
     cam.fov = lerp(h.fov, (fov * 180) / Math.PI, f);
     this.pitch = Math.atan2(cam.pos.y - s.y - 1.62, Math.hypot(cam.pos.x - s.x, cam.pos.z - s.z));
-    // a lamp beside the camera, so that a face never lies in its own shadow. By day it has to keep up with the sun
+    this.shine(s, cam.pos, f);
+  }
+  /** A lamp beside the camera, so that a face never lies in its own shadow. By day it has to keep up with the sun. */
+  private shine(s: NonNullable<Fitting['spot']>, eye: Vector3, f: number) {
     const { sky } = this.game.world.lightAt(Math.floor(s.x), Math.floor(s.y + 1), Math.floor(s.z)), day = (sky / 15) * (1 - G.uNight.value), lit = f * lerp(0.55, 2.0, day), a = this.side + 0.75;
     G.uTorch.value.set(lit * 1.0, lit * 0.86, lit * 0.68, lit > 0.01 ? 6.5 : 0);
-    G.uTorchAt.value.set(s.x + Math.sin(a) * 1.9, s.y + 2.3, s.z + Math.cos(a) * 1.9).sub(cam.pos);
+    G.uTorchAt.value.set(s.x + Math.sin(a) * 1.9, s.y + 2.3, s.z + Math.cos(a) * 1.9).sub(eye);
+  }
+  /** The same without a camera: somebody with a headset on stands in front of them, and moves their own eyes. */
+  pose(eye: Vector3, now: number, dt: number) {
+    const s = this.spot!;
+    this.move(now, dt);
+    this.pitch = Math.atan2(eye.y - s.y - 1.62, Math.hypot(eye.x - s.x, eye.z - s.z));
+    this.shine(s, eye, 1);
   }
 
   /** In front of a mirror there is some light from all sides, so that colours can be told apart in the dark: a fire and a crystal together are nearly white. */

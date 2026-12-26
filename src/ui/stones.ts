@@ -3,7 +3,7 @@ import { item } from '../game/items.ts';
 import { unX, unY, unZ } from '../game/places.ts';
 import { DEAREST, HERE, LONGEST, PER_POINT, WARPS, away } from '../game/waystones.ts';
 import { button, grow, h, svg } from './dom.ts';
-import { choice } from './h.ts';
+import { choice, headset } from './h.ts';
 import { metres, wayTo, type Spot } from './way.ts';
 import type { Sheet } from './windows.ts';
 
@@ -54,7 +54,7 @@ export class Stones implements Sheet {
     this.el = h('div', 'veil', this.panel);
     this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el) shut(); });
     this.refresh();
-    if (this.rows.length >= MANY && !game.use.touch && !game.use.gamepad) setTimeout(() => search.focus(), 0);
+    if (this.rows.length >= MANY && !game.use.touch && !game.use.gamepad && !headset()) requestAnimationFrame(() => search.focus());
   }
 
   /** Those they could go to, and what they are called. */
@@ -146,7 +146,7 @@ export class Naming implements Sheet {
     line.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); close(); } });
     this.el = h('div', 'veil writing', h('div', 'panel', h('h2', '', 'What is this waystone called?'), h('div', 'board plate', line), h('div', 'acts', button('Another name', 'btn', () => { line.value = stones.someName(); }), button('Done', 'btn main', close))));
     this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el) close(); });
-    setTimeout(() => { line.focus(); line.select(); }, 0);
+    requestAnimationFrame(() => { line.focus(); line.select(); });
   }
   fit() {}
   owe(s: { n: number }) { return s.n; }

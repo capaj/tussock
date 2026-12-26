@@ -1,6 +1,6 @@
 import type { Game } from '../game/game.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
-import { button, glyph, h, svg } from './dom.ts';
+import { button, glyph, h, headset, svg } from './dom.ts';
 import { dot, seen } from './heading.ts';
 import { hears } from './parley.ts';
 import { lineOf, metres, wayTo } from './way.ts';
@@ -75,7 +75,7 @@ export class Roll {
     this.list.style.setProperty('--rows', String(Math.ceil(all.length / 2)));
     this.list.classList.toggle('many', all.length >= MANY);
     this.head.textContent = `${link.welcome.world}, ${all.length} here`;
-    this.note.textContent = all.length < 2 ? 'Nobody else is here yet' : g.use.gamepad ? `Choose somebody with the cross and go there with A${this.voice?.on ? '. X mutes them' : ''}` : g.use.touch ? 'Tap somebody to go there' : 'Click somebody to go there, or choose with the arrow keys and Enter';
+    this.note.textContent = all.length < 2 ? 'Nobody else is here yet' : g.use.gamepad ? `Choose somebody with the cross and go there with A${this.voice?.on ? '. X mutes them' : ''}` : headset() ? 'Point at somebody and pull the trigger to go there' : g.use.touch ? 'Tap somebody to go there' : 'Click somebody to go there, or choose with the arrow keys and Enter';
     this.choose(Math.max(0, this.rows.findIndex((r) => r.id === was)));
   }
   private choose(i: number) { this.chosen = i; this.rows.forEach((r, k) => r.el.classList.toggle('on', k === i && r.id !== this.game.link!.id)); if (i) this.rows[i]?.el.scrollIntoView({ block: 'nearest' }); }

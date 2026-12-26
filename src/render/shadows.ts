@@ -97,6 +97,12 @@ export class Shadows {
   }
 }
 
+/** Soft shadow of the drifting clouds. */
+export const CLOUD_SHADOW = /* glsl */ `uniform sampler2D uShade; uniform vec2 uShadeOfs;
+// soft shadow of the drifting clouds, projected along the light onto the landscape
+float cloudShadow(vec3 p) { vec2 q = p.xz + uShadeOfs + uLightDir.xz / max(uLightDir.y, 0.16) * (430.0 - p.y); return mix(0.26, 1.0, textureLod(uShade, q / 4096.0 + 0.5, 0.0).r); }
+`;
+
 /** Percentage closer soft shadows with a contact hardening penumbra. */
 export const SHADOW_GLSL = /* glsl */ `
 uniform sampler2D uShadow; uniform mat4 uShadowMat[4]; uniform vec4 uShadowInfo[4]; uniform float uShadowTexel; uniform float uShadowTaps;
@@ -122,7 +128,4 @@ float shadowHard(vec3 p) {
   for (int i = 1; i < 4; i++) { vec4 s = uShadowMat[i] * vec4(p, 1.0); if (max(abs(s.x), abs(s.y)) < 0.98) { vec3 q = s.xyz * 0.5 + 0.5; return step(q.z - uShadowInfo[i].y * 1.5 / uShadowInfo[i].x, shadowDepth(q.xy, i)); } }
   return 1.0;
 }
-uniform sampler2D uShade; uniform vec2 uShadeOfs;
-// soft shadow of the drifting clouds, projected along the light onto the landscape
-float cloudShadow(vec3 p) { vec2 q = p.xz + uShadeOfs + uLightDir.xz / max(uLightDir.y, 0.16) * (430.0 - p.y); return mix(0.26, 1.0, textureLod(uShade, q / 4096.0 + 0.5, 0.0).r); }
-`;
+` + CLOUD_SHADOW;

@@ -32,7 +32,7 @@ export class Writing implements Sheet {
     const board = h('div', 'board', ...this.lines);
     this.el = h('div', 'veil writing', h('div', 'panel', h('h2', '', 'Sign'), board, h('div', 'acts', button('Done', 'btn main', close))));
     this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el) close(); });
-    setTimeout(() => this.lines[Math.max(0, was.length - 1)]?.focus(), 0);
+    requestAnimationFrame(() => this.lines[Math.max(0, was.length - 1)]?.focus());
   }
   fit() {}
   owe(s: { n: number }) { return s.n; }

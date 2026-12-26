@@ -1,12 +1,10 @@
 import { Rng, clamp, damp, smoothstep } from '../core/math.ts';
 import type { SoundKind } from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
-import { VERSIONS, birdsong, buzz } from './birdsong.ts';
-import { drone } from './household.ts';
+import { Bench } from './bench.ts';
 import { Music } from './music.ts';
-import { DULL, instrument, lasts, pianoKey, score, type Note } from './records.ts';
-import { EVENTS, RATE, cricket, crumble, droplets, filter, frog, hoof, knock, loop, note, owl, put, rainfall, room, song, touch, type Mouth, type Wave } from './synth.ts';
-import { FAR, SOUNDS, speak } from './voices.ts';
+import { DULL, lasts, score, type Note } from './records.ts';
+import { RATE, room, type Mouth } from './synth.ts';
 
 export interface Around {
   x: number; y: number; z: number; yaw: number;
@@ -30,8 +28,13 @@ export interface Around {
   storm: number;
 }
 
-const VARIANTS = 5;
+/** How many ways everything, every creature and every bird has to sound. */
+const VARIANTS = 5, CRIES = 4, SONGS = 4;
+/** What soon happens to something that somebody walks on or digs in. */
+const NEXT: Partial<Record<string, readonly string[]>> = { step: ['dig', 'break', 'put'], dig: ['break'] };
 
+/** Sounds that carry farther than others, and how far. */
+export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, thunder: 70, thunderFar: 90, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7 };
 /** How far the giants and those up in the sky are heard when they raise their voices, and otherwise. */
 const VAST: Partial<Record<string, readonly [number, number]>> = { dragon: [40, 14], barrow_king: [20, 9], pegasus: [16, 3] };
 
@@ -44,7 +47,7 @@ export class Sound {
   private ambient!: GainNode;
   private people!: GainNode;
   private echo!: GainNode;
-  private readonly buffers = new Map<string, AudioBuffer>();
+  private readonly bench = new Bench((name) => (name.startsWith('record:') ? DULL : RATE));
   private readonly rng = new Rng(4711);
   private readonly loops: { gain: GainNode; tone: BiquadFilterNode }[] = [];
   private playing = 0;
@@ -85,9 +88,10 @@ export class Sound {
     this.echo.connect(hall).connect(this.muffle);
     this.muffle.connect(this.master).connect(squeeze).connect(c.destination);
     this.background(c);
-    this.music = new Music(c, this.master);
+    this.music = new Music(c, this.master, this.bench);
     this.ctx = c;
     this.levels();
+    this.bench.open(c);
   }
   levels() {
     if (!this.ctx) return;
@@ -101,13 +105,17 @@ export class Sound {
   /** Silences everything while the game is paused in the background. */
   hush(on: boolean) { if (this.ctx) { if (on) void this.ctx.suspend(); else void this.ctx.resume(); } }
 
-  private buffer(name: string, make: () => Wave, rate = RATE): AudioBuffer {
-    let b = this.buffers.get(name);
-    if (!b) { const w = make(); b = this.ctx!.createBuffer(1, w.length, rate); b.copyToChannel(w, 0); this.buffers.set(name, b); }
-    return b;
+  /** One of several that sound a little different: any of them, but one that is there if there is any. Then another one is made for the next time. */
+  private some(name: string, many: number): string {
+    const k = this.rng.int(0, many - 1), { bench } = this;
+    let there = '', missing = '';
+    for (let i = 0; i < many; i++) { const one = `${name}:${(k + i) % many}`; if (bench.get(one)) there ||= one; else missing ||= one; }
+    if (there && missing) bench.soon(missing);
+    return there || missing;
   }
 
-  private emit(b: AudioBuffer, x: number, y: number, z: number, vol: number, rate: number, bus: GainNode, reach = 3, after = 0) {
+  /** `at`: when, by the clock of the sound; 0 = right now. */
+  private emit(b: AudioBuffer, x: number, y: number, z: number, vol: number, rate: number, bus: GainNode, reach = 3, at = 0) {
     const c = this.ctx!, d = Math.hypot(x - this.at.x, y - this.at.y, z - this.at.z);
     if (vol <= 0.004 || d > 60 * Math.max(1, reach / 3) || this.playing > 40) return;
     const s = c.createBufferSource(), g = c.createGain(), p = c.createPanner();
@@ -122,7 +130,7 @@ export class Sound {
     s.connect(g).connect(p).connect(bus);
     this.playing++;
     s.onended = () => { this.playing--; p.disconnect(); };
-    s.start(after > 0 ? c.currentTime + after : 0);
+    s.start(at);
   }
   get ready() { return this.ctx?.state === 'running'; }
   /** Where the voices of other players go, see voicechat.ts: under water and in caves they sound like everything else there. Null until there is any sound. */
@@ -132,43 +140,39 @@ export class Sound {
   /** `rate` is how high it sounds; without it no two are quite alike. `after`: so many seconds from now. */
   play(name: string, x: number, y: number, z: number, vol = 1, rate?: number, after = 0) {
     if (!this.ready) return;
-    if (name.startsWith('piano_')) { const n = clamp(Number(name.slice(6)) || 60, 21, 108); this.emit(this.buffer(`piano:${n}`, () => pianoKey(n)), x, y, z, vol, 1, this.effects, 7); return; }
-    if (name.startsWith('note_')) { const [, voice = '', n = ''] = name.split('_'); this.emit(this.buffer(name, () => note(voice, clamp(Number(n) || 0, 0, 24), new Rng(9))), x, y, z, vol, 1, this.effects, 7); return; }
-    const make = SOUNDS[name];
-    if (!make) { console.warn(`no sound called ${name}`); return; }
-    const k = this.rng.int(0, VARIANTS - 1), loud = FAR[name] ?? 3;
-    this.emit(this.buffer(`${name}:${k}`, () => make(new Rng(k * 77 + 5))), x, y, z, vol, rate ?? this.vary(), this.effects, loud, after);
+    const { bench, effects } = this;
+    if (name.startsWith('piano_')) { bench.ask(`piano:${clamp(Number(name.slice(6)) || 60, 21, 108)}`, (b) => this.emit(b, x, y, z, vol, 1, effects, 7)); return; }
+    if (name.startsWith('note_')) { const [, voice = '', n = ''] = name.split('_'); bench.ask(`note:${voice}:${clamp(Number(n) || 0, 0, 24)}`, (b) => this.emit(b, x, y, z, vol, 1, effects, 7)); return; }
+    const high = rate ?? this.vary(), at = after > 0 ? this.ctx!.currentTime + after : 0;
+    bench.ask(this.some(`sound:${name}`, VARIANTS), (b) => this.emit(b, x, y, z, vol, high, effects, FAR[name] ?? 3, at));
   }
   /** Interface sounds sit in the middle of the head. */
   ui(name: string, vol = 0.6) { this.play(name, this.at.x, this.at.y, this.at.z, vol); }
-  private material(what: string, make: (k: SoundKind, r: Rng) => Wave, kind: SoundKind, x: number, y: number, z: number, vol: number, rate = 1) {
+  private material(what: string, kind: SoundKind, x: number, y: number, z: number, vol: number, rate = 1) {
     if (!this.ready) return;
-    const k = this.rng.int(0, VARIANTS - 1);
-    this.emit(this.buffer(`${what}:${kind}:${k}`, () => make(kind, new Rng(k * 131 + 17))), x, y, z, vol, this.vary() * rate, this.effects);
+    const high = this.vary() * rate;
+    this.bench.ask(this.some(`${what}:${kind}`, VARIANTS), (b) => this.emit(b, x, y, z, vol, high, this.effects));
+    for (const next of NEXT[what] ?? []) this.bench.soon(`${next}:${kind}:0`);
   }
-  step(kind: SoundKind, x: number, y: number, z: number, vol: number) { this.material('step', touch, kind, x, y, z, vol); }
-  hoof(kind: SoundKind, x: number, y: number, z: number, vol: number) { this.material('hoof', hoof, kind, x, y, z, vol); }
-  dig(kind: SoundKind, x: number, y: number, z: number) { this.material('dig', knock, kind, x, y, z, 0.42, 0.9); }
-  shatter(kind: SoundKind, x: number, y: number, z: number) { this.material('break', crumble, kind, x, y, z, 0.85); }
-  place(kind: SoundKind, x: number, y: number, z: number) { this.material('put', put, kind, x, y, z, 0.7, 0.92); }
+  step(kind: SoundKind, x: number, y: number, z: number, vol: number) { this.material('step', kind, x, y, z, vol); }
+  hoof(kind: SoundKind, x: number, y: number, z: number, vol: number) { this.material('hoof', kind, x, y, z, vol); }
+  dig(kind: SoundKind, x: number, y: number, z: number) { this.material('dig', kind, x, y, z, 0.42, 0.9); }
+  shatter(kind: SoundKind, x: number, y: number, z: number) { this.material('break', kind, x, y, z, 0.85); }
+  place(kind: SoundKind, x: number, y: number, z: number) { this.material('put', kind, x, y, z, 0.7, 0.92); }
   voice(who: string, what: Mouth, x: number, y: number, z: number, pitch = 1) {
     if (!this.ready) return;
-    const k = this.rng.int(0, 3);
-    this.emit(this.buffer(`${who}:${what}:${k}`, () => speak(who, what, new Rng(k * 919 + 3))), x, y, z, what === 'idle' || what === 'purr' ? 0.55 : 0.85, clamp(pitch, 0.6, 1.7) * this.vary(), this.effects, VAST[who]?.[what === 'howl' || what === 'alert' || what === 'death' ? 0 : 1] ?? (what === 'howl' ? 20 : what === 'alert' ? (who === 'cock' ? 18 : 7) : who === 'cock' || who === 'hen' || who === 'chick' ? 3 : 4));
+    const high = clamp(pitch, 0.6, 1.7) * this.vary(), far = VAST[who]?.[what === 'howl' || what === 'alert' || what === 'death' ? 0 : 1] ?? (what === 'howl' ? 20 : what === 'alert' ? (who === 'cock' ? 18 : 7) : who === 'cock' || who === 'hen' || who === 'chick' ? 3 : 4);
+    this.bench.ask(this.some(`voice:${who}:${what}`, CRIES), (b) => this.emit(b, x, y, z, what === 'idle' || what === 'purr' ? 0.55 : 0.85, high, this.effects, far));
   }
 
   // ------------------------------------------------------------ birds and insects
 
-  /** Voices that are still to be worked out, a little at a time. */
-  private readonly todo = new Map<string, () => Wave>();
-  private pause = 0;
-  private learn(who: string, what: string, which: number) { const name = `bird:${who}:${what}:${which}`; if (!this.buffers.has(name)) this.todo.set(name, () => birdsong(who, what, which)); return name; }
   /** A bird of this kind is around: soon its voice will be needed. */
-  rehearse(who: string) { for (let i = 0; i < VERSIONS; i++) this.learn(who, 'song', i); this.learn(who, 'call', 0); this.learn(who, 'call', 1); }
+  rehearse(who: string) { for (let i = 0; i < SONGS; i++) this.bench.soon(`bird:${who}:song:${i}`); for (const i of [0, 1]) this.bench.soon(`bird:${who}:call:${i}`); }
   /** A bird says something: a song, a call, or the noise of its wings. Returns how many seconds that takes. */
   bird(who: string, what: 'song' | 'call' | 'wings' | 'drum', which: number, x: number, y: number, z: number, vol: number, reach: number, pitch = 1): number {
-    const name = this.learn(who, what, which % VERSIONS), b = this.buffers.get(name);
-    if (b && this.ready) this.emit(b, x, y, z, vol, pitch * this.rng.range(0.97, 1.03), this.ambient, reach);
+    const name = `bird:${who}:${what}:${which % SONGS}`, b = this.bench.get(name);
+    if (!b) this.bench.soon(name); else if (this.ready) this.emit(b, x, y, z, vol, pitch * this.rng.range(0.97, 1.03), this.ambient, reach);
     return b ? b.duration / pitch : 0.8;
   }
   private readonly hums = new Map<number, { src: AudioBufferSourceNode; gain: GainNode; at: PannerNode; kept: boolean }>();
@@ -179,12 +183,14 @@ export class Sound {
     let h = this.hums.get(id);
     if (!h) {
       if (this.hums.size >= (reach ? 13 : 7)) return;
+      const b = this.bench.get(`hum:${kind}`);
+      if (!b) { this.bench.soon(`hum:${kind}`); return; }
       const src = c.createBufferSource(), gain = c.createGain(), at = c.createPanner();
-      src.buffer = this.buffer(`buzz:${kind}`, () => drone(kind) ?? buzz(kind)); src.loop = true;
+      src.buffer = b; src.loop = true;
       gain.gain.value = 0;
       at.panningModel = 'equalpower'; at.distanceModel = 'inverse'; at.refDistance = reach || 0.8; at.rolloffFactor = 1.5;
       src.connect(gain).connect(at).connect(reach ? this.effects : this.ambient);
-      src.start(0, this.rng.next() * src.buffer.duration * 0.95);
+      src.start(0, this.rng.next() * b.duration * 0.95);
       this.hums.set(id, (h = { src, gain, at, kept: true }));
     }
     h.kept = true;
@@ -229,6 +235,7 @@ export class Sound {
       at.panningModel = 'equalpower'; at.distanceModel = 'inverse'; at.refDistance = 4; at.rolloffFactor = 1.35;
       out.connect(low).connect(ring).connect(high).connect(at).connect(this.effects);
       this.discs.set(id, (d = { which, out, at, from: Infinity, next: 0, kept: true }));
+      for (const n of notes) this.bench.soon(tone(n));
     }
     d.kept = true;
     d.at.positionX.value = x; d.at.positionY.value = y; d.at.positionZ.value = z;
@@ -243,8 +250,9 @@ export class Sound {
     }
   }
   private pluck(d: Disc, n: Note, at: number) {
-    const c = this.ctx!, s = c.createBufferSource(), g = c.createGain();
-    s.buffer = this.buffer(`${n.voice}:${n.note}`, () => instrument(n.voice, n.note), DULL);
+    const c = this.ctx!, there = this.bench.get(tone(n)), s = c.createBufferSource(), g = c.createGain();
+    if (!there) { this.bench.ask(tone(n), () => this.pluck(d, n, Math.max(at, c.currentTime)), (at - c.currentTime) * 1000 + 60); return; }
+    s.buffer = there;
     if (lasts(n.voice)) { const e = Math.min(n.s, 3.2); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(n.vel, at + 0.035); g.gain.linearRampToValueAtTime(n.vel * 0.82, at + Math.max(0.05, e - 0.05)); g.gain.linearRampToValueAtTime(0, at + e + 0.04); s.connect(g).connect(d.out); s.start(at); s.stop(at + e + 0.06); return; }
     g.gain.setValueAtTime(n.vel, at);
     if (n.s < 1) g.gain.setTargetAtTime(0, at + n.s, 0.05);
@@ -256,16 +264,13 @@ export class Sound {
   // ------------------------------------------------------------ surroundings
 
   private background(c: AudioContext) {
-    const r = new Rng(12);
-    const add = (w: Wave) => { const s = c.createBufferSource(), b = c.createBuffer(1, w.length, RATE), g = c.createGain(), f = c.createBiquadFilter(); b.copyToChannel(w, 0); s.buffer = b; s.loop = true; g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 9000; s.connect(f).connect(g).connect(this.ambient); s.start(0, r.next() * 4); this.loops.push({ gain: g, tone: f }); };
-    const shape = (a: Wave, f: (t: number) => number) => { for (let i = 0; i < a.length; i++) a[i]! *= f(i / RATE); return a; };
-    add(loop(9, r, (a) => filter(filter(a, 'low', 620, 0.6), 'high', 90, 0.6))); // wind
-    add(loop(8, r, (a) => shape(filter(a, 'band', 4600, 0.45), (t) => 0.55 + 0.45 * Math.sin(t * 2.1) * Math.sin(t * 0.77 + 1)))); // leaves
-    add(loop(7, r, (a) => shape(filter(filter(a, 'low', 1500, 0.6), 'high', 260, 0.6), (t) => 0.75 + 0.25 * Math.sin(t * 3.7) * Math.sin(t * 5.3)))); // water
-    add(loop(9, r, (a) => filter(filter(a, 'low', 130, 1.2), 'low', 180, 0.7))); // the deep
-    add(loop(6, r, (a) => shape(filter(filter(a, 'band', 760, 0.5), 'high', 170, 0.6), (t) => 0.82 + 0.18 * Math.sin((t * Math.PI * 2) / 3) * Math.sin((t * Math.PI * 2) / 2 + 1)))); // the air past wings
-    add(rainfall(r)); // on the land
-    add(droplets(r)); // and close by
+    for (const what of ['wind', 'leaves', 'water', 'deep', 'rush', 'rain', 'drops']) {
+      const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
+      s.loop = true; g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 9000;
+      s.connect(f).connect(g).connect(this.ambient);
+      this.bench.ask(`air:${what}`, (b) => { s.buffer = b; s.start(0, this.rng.next() * 4); }, Infinity);
+      this.loops.push({ gain: g, tone: f });
+    }
   }
 
   update(dt: number, s: Around) {
@@ -276,7 +281,6 @@ export class Sound {
     if (L.positionX) { L.positionX.value = s.x; L.positionY.value = s.y; L.positionZ.value = s.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; } else { L.setPosition(s.x, s.y, s.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
     if (!this.ready) return;
     this.quieten(c);
-    if ((this.pause -= dt) <= 0 && this.todo.size) { this.pause = 0.12; const [name, make] = this.todo.entries().next().value!; this.todo.delete(name); this.buffer(name, make); }
     const t = performance.now() / 1000, k = (now: number, want: number) => damp(now, want, 1.6, dt), gust = 0.62 + 0.38 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2), high = smoothstep(20, 90, s.height), wood = [Biome.Broadleaf, Biome.Birchwood, Biome.Blossom, Biome.Maple, Biome.Taiga].includes(s.biome as 3) ? 1 : s.biome === Biome.Meadow || s.biome === Biome.Marsh ? 0.45 : 0.08;
     const [wind, leaves, water, deep, rush, rain, drops] = this.loops as [Loop, Loop, Loop, Loop, Loop, Loop, Loop];
     wind.gain.gain.value = k(wind.gain.gain.value, s.open * (0.10 + 0.30 * high + 0.06 * s.snow + 0.30 * s.storm) * gust + (s.glide ? 0 : Math.min(0.3, Math.max(0, s.speed - 7) * 0.03)));
@@ -296,13 +300,15 @@ export class Sound {
     this.echo.gain.value = damp(this.echo.gain.value, (1 - s.open) * 0.45 + 0.02, 2, dt);
     // voices of the land
     const r = this.rng, day = 1 - s.night, calm = s.rain + s.snow < 0.35;
-    const near = (b: AudioBuffer, vol: number, lo: number, hi: number, up: number) => { const a = r.range(0, 6.28), d = r.range(lo, hi); this.emit(b, s.x + Math.cos(a) * d, s.y + up, s.z + Math.sin(a) * d, vol, r.range(0.95, 1.06), this.ambient, 9); };
-    if ((this.choir -= dt) <= 0) { this.choir = r.range(5, 16) / (0.3 + wood); if (day > 0.6 && s.open > 0.4 && wood > 0.2 && (calm || r.chance(0.25))) { const id = r.int(0, 8) + s.biome * 3; near(this.buffer(`bird:${id}`, () => song(id * 37 + 1)), 0.4, 34, 60, 7); } else if (day < 0.3 && s.open > 0.4 && wood > 0.5 && r.chance(0.12)) near(this.buffer(`owl:${s.biome}`, () => owl(s.biome + 2)), 0.5, 20, 40, 9); }
-    if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2 && calm) { const id = r.int(0, 3); near(this.buffer(`cricket:${id}`, () => cricket(id + 9)), 0.5, 5, 16, 0); } if (s.biome === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(this.buffer(`frog:${id}`, () => frog(id + 1)), 0.6, 6, 20, 0); } }
-    if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged) near(this.buffer(`drip:${r.int(0, 3)}`, () => EVENTS.drip!(new Rng(r.int(1, 99)))), 0.7, 4, 16, 2); }
+    const near = (name: string, vol: number, lo: number, hi: number, up: number) => { const a = r.range(0, 6.28), d = r.range(lo, hi), high = r.range(0.95, 1.06); this.bench.ask(name, (b) => this.emit(b, s.x + Math.cos(a) * d, s.y + up, s.z + Math.sin(a) * d, vol, high, this.ambient, 9), 2000); };
+    if ((this.choir -= dt) <= 0) { this.choir = r.range(5, 16) / (0.3 + wood); if (day > 0.6 && s.open > 0.4 && wood > 0.2 && (calm || r.chance(0.25))) { const id = r.int(0, 8) + s.biome * 3; near(`song:${id}`, 0.4, 34, 60, 7); } else if (day < 0.3 && s.open > 0.4 && wood > 0.5 && r.chance(0.12)) near(`owl:${s.biome}`, 0.5, 20, 40, 9); }
+    if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2 && calm) { const id = r.int(0, 3); near(`cricket:${id}`, 0.5, 5, 16, 0); } if (s.biome === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(`frog:${id}`, 0.6, 6, 20, 0); } }
+    if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged) near(`drip:${r.int(0, 3)}`, 0.7, 4, 16, 2); }
     this.music!.update(dt, { night: s.night, under: 1 - s.open, other: this.discs.size > 0 });
   }
 }
 type Loop = { gain: GainNode; tone: BiquadFilterNode };
+/** What a note on a record is called on the bench. */
+const tone = (n: Note) => `record:${n.voice}:${n.note}`;
 /** A record that is being played: which one, when it began by the clock of the sound, and which note comes next. */
 interface Disc { which: number; out: GainNode; at: PannerNode; from: number; next: number; kept: boolean }

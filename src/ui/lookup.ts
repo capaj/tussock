@@ -3,7 +3,7 @@ import { count, mark, type Slot, type Stack } from '../game/inventory.ts';
 import { ITEMS, fits, item, type ItemDef, type Recipe } from '../game/items.ts';
 import { WARES, type Ware } from '../game/joiner.ts';
 import { CRAFTS, anyOf, everything, finder, lacks, members, shelved, sources, uses, type Craft, type Need, type Way } from '../game/lookup.ts';
-import { button, h, icon, nameOf, setIcon, svg } from './dom.ts';
+import { MORE, SOME, button, ending, h, headset, icon, nameOf, setIcon, svg } from './dom.ts';
 import { chosen, seek, taste } from './joinery.ts';
 import { paint } from './slot.ts';
 
@@ -12,6 +12,8 @@ export interface Desk {
   readonly creative: boolean;
   /** The window has a list of everything itself. */
   readonly full: boolean;
+  /** In a headset: the button that tells what something is for. */
+  readonly aside: string;
   /** Everything there is to craft with. */
   stock(): readonly Slot[];
   /** Can it be laid out here? `bench`: only on a workbench. null: there is nothing here to craft on. */
@@ -25,7 +27,9 @@ export interface Desk {
 
 const KEY = 'tussock.lookup', LENS = '<circle cx="10.500" cy="10.500" r="6.200"/><path d="M15.200 15.200l5.300 5.300"/>', STAR = '<path d="M12 3.200l2.700 5.700 6.200.8-4.600 4.300 1.200 6.200-5.500-3-5.500 3 1.200-6.200L3.100 9.700l6.200-.8z"/>', BACK = '<path d="M14.500 5L7.500 12l7 7"/>', CROSS = '<path d="M5 5l14 14M19 5L5 19"/>', ARROW = '<path d="M2 9h17V4l11 8-11 8v-5H2z"/>';
 /** What stays from one window to the next, and what stays for good: whether the list is wanted at all, and what somebody has kept. */
-const kept = { shown: true, marks: [] as string[], text: '', top: 0 };
+const kept = { shown: true, marks: [] as string[], text: '', top: 0, /** How many are listed in a headset, unless those are all. */ some: SOME, all: false };
+/** What a button is called, and which key does the same. Nobody has keys in a headset. */
+const keyed = (name: string, key: string) => (headset() ? name : `${name} (${key})`);
 let read = false;
 function load() {
   if (read) return;
@@ -55,7 +59,7 @@ function dye(e: Entry) { const key = chosen(e.ware!); e.el.dataset.key = key; if
 type How = 'made' | 'used';
 interface View { /** null: everything that is done in one way. */ key: string | null; how: How; craft: Craft | null; top: number }
 /** Cards that are drawn at once; more of them follow when somebody goes on reading. */
-const SOME = 24;
+const FEW = 24;
 /** Milliseconds for which each of several things that will do is shown. */
 const TURN = 1100;
 /** Those for which one may lack something. */
@@ -87,6 +91,8 @@ export class Lookup {
   private turned = 0;
   private stockSeen = '';
   private over: string | null = null;
+  /** The very thing the pointer rests on: what stands there does not change any more. */
+  private rests: Element | null = null;
   private timer = 0;
   private rested = false;
   /** In front of the window instead of beside it, and whether somebody asked for the list there. */
@@ -100,7 +106,7 @@ export class Lookup {
     this.list = stocked(desk.creative);
     this.lens = button('', 'lens', () => this.toggle());
     this.lens.append(svg('0 0 24 24', LENS));
-    this.lens.title = 'Look something up (Ctrl+O)';
+    this.lens.title = keyed('Look something up', 'Ctrl+O');
     this.lens.setAttribute('aria-label', 'Look something up');
     const { field } = this;
     field.placeholder = 'Search everything';
@@ -108,12 +114,13 @@ export class Lookup {
     field.title = '@gear: only from that shelf. #planks: only of that kind. -word: without it. a | b: one or the other';
     field.autocomplete = 'off'; field.spellcheck = false; field.enterKeyHint = 'search';
     field.value = kept.text;
-    field.addEventListener('input', () => { kept.text = field.value; this.filter(); this.list.el.scrollTop = 0; });
+    field.addEventListener('input', () => { kept.text = field.value; kept.some = SOME; this.filter(); this.list.el.scrollTop = 0; });
     field.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const first = this.list.all.find((q) => !q.el.hidden); field.blur(); if (first && kept.text.trim()) this.open(first.el.dataset.key!, 'made'); });
     field.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); field.value = kept.text = ''; this.filter(); field.focus(); });
     this.finds.append(field, this.none, this.list.el, h('p', 'note hint', ...this.hints()));
     this.el.append(this.keeps, this.ways, this.finds);
-    this.cards.addEventListener('scroll', () => { if (this.view) this.view.top = this.cards.scrollTop; this.more(); }, { passive: true });
+    this.finds.addEventListener('scroll', () => { if (ending(this.list.el)) this.longer(); }, { capture: true, passive: true });
+    this.cards.addEventListener('scroll', () => { if (!this.view) return; this.view.top = this.cards.scrollTop; this.more(); }, { passive: true });
     this.wire();
     this.filter();
     this.mark();
@@ -122,7 +129,7 @@ export class Lookup {
   private get touch() { return document.documentElement.classList.contains('touch'); }
   private hints(): Node[] {
     const say = (key: string, what: string) => h('span', '', h('kbd', '', key), ` ${what}`);
-    return this.touch ? [say('Tap', 'how to make it'), say('Hold', 'what it is for')] : [say('Click or R', 'how to make it'), say('Right click or U', 'what it is for'), say('A', 'keep it at hand')];
+    return headset() ? [say('Trigger', 'how to make it'), say(this.desk.aside, 'what it is for')] : this.touch ? [say('Tap', 'how to make it'), say('Hold', 'what it is for')] : [say('Click or R', 'how to make it'), say('Right click or U', 'what it is for'), say('A', 'keep it at hand')];
   }
 
   // ------------------------------------------------------------ pointer and keys
@@ -131,12 +138,12 @@ export class Lookup {
   private wire() {
     const { el } = this;
     el.addEventListener('mouseover', (e) => {
+      const at = this.rests = (e.target as Element).closest<HTMLElement>('[data-key]');
       if (this.touch) return;
-      const at = (e.target as Element).closest<HTMLElement>('[data-key]');
       this.over = at?.dataset.key ?? null;
       this.desk.tell(this.over ? { key: this.over, n: 1, ...(at!.dataset.lore ? { lore: at!.dataset.lore } : {}) } : null, at?.dataset.more ? [at.dataset.more] : []);
     });
-    el.addEventListener('mouseleave', (e) => { if (e.target !== el && !(e.target as Element).matches('[data-key]')) return; this.over = null; this.desk.tell(null); }, true);
+    el.addEventListener('mouseleave', (e) => { if (e.target !== el && !(e.target as Element).matches('[data-key]')) return; this.over = this.rests = null; this.desk.tell(null); }, true);
     el.addEventListener('mousedown', (e) => { if (!(e.target instanceof HTMLInputElement)) { e.preventDefault(); this.field.blur(); } });
     el.addEventListener('click', (e) => { if (this.rested) { this.rested = false; return; } const key = this.thing(e); if (key) this.open(key, 'made'); });
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); const key = this.thing(e); if (key) this.open(key, 'used'); });
@@ -172,10 +179,24 @@ export class Lookup {
   private filter() {
     const f = kept.text.trim(), hits = finder(f);
     if (f) seek(f.replace(/[@#"|-]/g, ' ')); // whoever names a wood or a colour sees furniture in that
-    let n = 0;
-    for (const e of this.list.all) { const on = hits(e.def); if (e.el.hidden === on) e.el.hidden = !on; if (on) n++; if (e.ware) dye(e); }
-    this.none.hidden = n > 0;
+    let n = 0, same = 0;
+    const { el, all } = this.list, worn = headset(), many = worn ? kept.some : Infinity, listed: HTMLElement[] = [];
+    for (const e of all) {
+      const on = hits(e.def) && n++ < many;
+      if (e.el.hidden === on) e.el.hidden = !on;
+      // in a headset those that are not listed are not on the page either: there are so many of them that every window would take longer to open
+      if (worn && !on) continue;
+      listed.push(e.el);
+      if (e.ware) dye(e);
+    }
+    while (same < listed.length && el.children[same] === listed[same]) same++;
+    if (same < el.childElementCount) el.replaceChildren(...listed); else if (same < listed.length) el.append(...listed.slice(same));
+    this.none.hidden = n > 0; kept.all = n <= many; this.fresh = true;
   }
+  /** Lists more of it, if there is more. */
+  private longer() { if (!kept.all) { kept.some += MORE; this.filter(); } }
+  /** It may have another length, or another place. */
+  private fresh = true;
   private toggle() {
     if (this.beside && !this.desk.full) { kept.shown = !kept.shown; store(); } else if (this.front) { this.shut(); return; } else this.front = this.listed = true;
     this.draw();
@@ -217,8 +238,8 @@ export class Lookup {
     this.over = null;
     this.desk.tell(null);
     const tool = (name: string, path: string, cls: string, act: () => void) => { const b = button('', `tool ${cls}`, act); b.append(svg('0 0 24 24', path)); b.title = name; b.setAttribute('aria-label', name); return b; };
-    const on = key ? kept.marks.includes(key) : false, star = key ? tool(on ? 'No longer keep it at hand (A)' : 'Keep it at hand (A)', STAR, on ? 'star on' : 'star', () => { this.keep(key); this.show(this.view!); }) : null;
-    const head = h('header', '', key ? icon(key) : icon(CRAFTS[v.craft!].icon), h('h2', '', key ? nameOf(key) : CRAFTS[v.craft!].name), star, tool('Back (Backspace)', BACK, 'back', () => this.back()), tool('Close (Esc)', CROSS, 'close', () => this.shut()));
+    const on = key ? kept.marks.includes(key) : false, star = key ? tool(keyed(on ? 'No longer keep it at hand' : 'Keep it at hand', 'A'), STAR, on ? 'star on' : 'star', () => { this.keep(key); this.show(this.view!); }) : null;
+    const head = h('header', '', key ? icon(key) : icon(CRAFTS[v.craft!].icon), h('h2', '', key ? nameOf(key) : CRAFTS[v.craft!].name), star, tool(keyed('Back', 'Backspace'), BACK, 'back', () => this.back()), tool(keyed('Close', 'Esc'), CROSS, 'close', () => this.shut()));
     const side = h('div', 'pick');
     if (key) for (const [how, name] of [['made', 'How to make it'], ['used', 'What it is for']] as const) { const b = button(name, how === v.how ? 'on' : '', () => this.go({ key, how, craft: null, top: 0 })); side.append(b); }
     const tabs = h('div', 'tabs', ...(key ? crafts : []).map((c) => {
@@ -248,7 +269,7 @@ export class Lookup {
   private more(all = false) {
     const { cards } = this;
     while (this.rest.length && (all || cards.scrollTop + cards.clientHeight * 2 > cards.scrollHeight - 40)) {
-      const some = this.rest.splice(0, SOME), stock = this.desk.stock();
+      const some = this.rest.splice(0, FEW), stock = this.desk.stock();
       cards.append(...some.map((w) => this.card(w, stock)));
       all = false;
       if (!cards.clientHeight) break; // not on screen yet
@@ -270,7 +291,7 @@ export class Lookup {
     const el = h('div', `way ${w.craft}`, h('div', 'does', grid, h('div', 'over', w.by.length ? by : null, svg('0 0 32 24', ARROW, 'arrow')), gains), w.says ? h('p', '', w.says) : null);
     if (r && room) {
       const miss = short.includes(true), b = button('+', `lay ${room === 'yes' && !miss ? '' : 'no'}`, () => { /* below, where Shift is known */ });
-      b.title = room === 'bench' ? 'This needs a workbench' : miss ? 'Something is missing' : 'Lay it out, with Shift as often as possible';
+      b.title = room === 'bench' ? 'This needs a workbench' : miss ? 'Something is missing' : headset() ? 'Lay it out, with the grip held as often as possible' : 'Lay it out, with Shift as often as possible';
       b.setAttribute('aria-label', b.title);
       b.addEventListener('click', (e) => { this.desk.lay(r, e.shiftKey); if (room === 'yes' && !miss) this.shut(); });
       el.firstElementChild!.append(b);
@@ -297,20 +318,24 @@ export class Lookup {
     this.finds.hidden = beside && (!kept.shown || this.desk.full);
     this.keeps.hidden = !kept.marks.length || (beside && !kept.shown);
     this.ways.hidden = beside ? !open : !this.front;
-    if (!open && !beside && this.front) this.ways.replaceChildren(h('header', '', h('h2', '', 'Look something up'), ...this.closer()), h('p', 'blank', this.touch ? 'Tap something to see how it is made. Keep a finger on it to see what it is for.' : 'Click something to see how it is made. Right click to see what it is for.'));
+    if (!open && !beside && this.front) this.ways.replaceChildren(h('header', '', h('h2', '', 'Look something up'), ...this.closer()), h('p', 'blank', headset() ? 'Pull the trigger on something to see how it is made. A shows what it is for.' : this.touch ? 'Tap something to see how it is made. Keep a finger on it to see what it is for.' : 'Click something to see how it is made. Right click to see what it is for.'));
     this.veil.classList.toggle('asks', open || this.front);
     this.lens.classList.toggle('on', beside ? kept.shown : this.front);
+    this.fresh = true;
   }
   private closer(): HTMLElement[] { const b = button('', 'tool close', () => this.shut()); b.append(svg('0 0 24 24', CROSS)); b.setAttribute('aria-label', 'Close'); return [b]; }
 
   /** Every frame. */
   update(now: number) {
+    if (!kept.all && !headset()) this.filter(); // somebody has just taken it off
+    // a part of it that does not even fill its place could not be scrolled, and nobody would ever see the rest
+    if (this.fresh) { this.fresh = false; const { el } = this.list; if (!kept.all && el.clientHeight && el.scrollHeight <= el.clientHeight) this.longer(); }
     if (!this.view) return;
     if (now - this.turned > TURN) {
       this.turned = now;
-      for (const t of this.turning) if (t.el.isConnected && !t.el.matches(':hover')) { t.at = (t.at + 1) % t.all.length; const key = t.all[t.at]!; t.el.dataset.key = key; setIcon(t.el.firstChild as HTMLElement, key); }
+      for (const t of this.turning) if (t.el.isConnected && t.el !== this.rests) { t.at = (t.at + 1) % t.all.length; const key = t.all[t.at]!; t.el.dataset.key = key; setIcon(t.el.firstChild as HTMLElement, key); }
     }
     if (this.stock !== this.stockSeen) this.show({ ...this.view }); // something came in, or went
   }
-  close() { clearTimeout(this.timer); kept.top = this.list.el.scrollTop; this.el.remove(); }
+  close() { clearTimeout(this.timer); kept.top = this.list.el.scrollTop; if (!kept.top) kept.some = SOME; this.el.remove(); }
 }

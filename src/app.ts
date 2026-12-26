@@ -2,6 +2,7 @@ import { Sound } from './audio/audio.ts';
 import { damp, lerp, seedFromText } from './core/math.ts';
 import { pack } from './entity/look.ts';
 import { Controls } from './game/controls.ts';
+import { Door, inHeadset } from './game/door.ts';
 import { Fitting } from './game/fitting.ts';
 import { Game } from './game/game.ts';
 import { Governor, judge } from './game/governor.ts';
@@ -9,12 +10,12 @@ import type { Mode } from './game/player.ts';
 import { applyEdits, createWorld, deleteWorld, listWorlds, loadWorld, saveWorld, type Saved, type WorldInfo } from './game/save.ts';
 import { loadSettings, lookOf, storeSettings, wear } from './game/settings.ts';
 import { vista } from './game/spawn.ts';
-import { Engine, PRESETS } from './render/engine.ts';
+import { Engine, PRESETS, WORN } from './render/engine.ts';
 import { G } from './render/globals.ts';
-import { NEWS, book, built, move, start, tear, ticket, type Ticket } from './net/join.ts';
+import { NEWS, book, built, move, over as across, start, tear, ticket, type Ticket } from './net/join.ts';
 import { keyTo } from './net/keys.ts';
 import { Link, type Refusal } from './net/link.ts';
-import { iconSheet, photograph } from './render/icons.ts';
+import { iconSheet, photograph, photographLater } from './render/icons.ts';
 import { Studio } from './render/studio.ts';
 import { useCamera, useSheet } from './ui/dom.ts';
 import { Loading, type Host } from './ui/menus.ts';
@@ -81,9 +82,13 @@ async function boot() {
   const phone = matchMedia('(pointer: coarse)').matches, engine = new Engine(canvas, PRESETS.high), verdict = judge(engine.gpuName, phone);
   const governor = new Governor(engine, settings, verdict.tier, () => storeSettings(settings));
   if (q.has('q')) { settings.quality = q.get('q') as typeof settings.quality; governor.tier = settings.quality === 'auto' ? verdict.tier : (settings.quality as typeof governor.tier); }
-  engine.quality = { ...PRESETS[governor.tier] };
+  // a page on a headset is only the way in, so it is drawn like the world behind it from the start, and nothing has to be built again in between
+  const onHead = inHeadset() && isSecureContext && !!navigator.xr;
+  governor.resting = onHead;
+  engine.quality = { ...(onHead ? WORN : PRESETS[governor.tier]) };
   engine.timer.enabled = true;
-  const fit = () => engine.resize(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio);
+  let door: Door | null = null;
+  const fit = () => { if (!door?.on) engine.resize(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio); };
   fit();
   addEventListener('resize', fit);
   loading.set(0.08, 'Unpacking stone, bark and turf');
@@ -97,7 +102,8 @@ async function boot() {
   await new Promise(requestAnimationFrame);
   engine.attach(world);
   await useSheet(iconSheet(engine.renderer, 96));
-  useCamera((keys, large) => photograph(engine.renderer, keys, large ? 288 : 128));
+  const lens = (large = false) => (large ? 288 : 128);
+  useCamera((keys, large) => photograph(engine.renderer, keys, lens(large)), (keys, large) => photographLater(engine.renderer, keys, lens(large)));
 
   const audio = new Sound(), game = new Game(world, engine, audio, ui, link);
   voice = link && pass && new VoiceChat(link, pass.host, audio, world, (text) => ui.say(text));
@@ -152,10 +158,11 @@ async function boot() {
     return c.toDataURL('image/webp', 0.82);
   };
   controls.onPicture = () => {
+    if (door?.busy) return;
     engine.render(0, performance.now() / 1000);
     canvas.toBlob((blob) => { if (!blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tussock-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); ui.say('Picture saved'); });
   };
-  addEventListener('visibilitychange', () => { if (document.hidden) { ui.pause(); void save(); } });
+  addEventListener('visibilitychange', () => { if (document.hidden) { if (!door?.busy) ui.pause(); void save(); } });
   addEventListener('pagehide', () => { voice?.stop(); if (link) link.close(); else void save(); });
 
   // ------------------------------------------------------------ menus
@@ -164,6 +171,8 @@ async function boot() {
   let studio: Studio | null = null, stage: Fitting | null = null;
   const host: Host = {
     settings, current: info, away: link?.welcome.world ?? null, voice,
+    get door() { return door; },
+    cross: () => { const to = pass ? across({ host: pass.host, name: pass.name, password: pass.password }, true) : `https://${location.host}/`; over = true; tear(); voice?.stop(); link?.close(); void save(true).then(() => location.replace(to)); },
     get stage() { return stage; },
     get studio() { return (studio ??= new Studio(engine.renderer)); },
     get look() { return game.look; },
@@ -176,13 +185,14 @@ async function boot() {
     remove: async (id) => { await deleteWorld(id); if (id === info?.id) { host.current = info = null; } },
     resume: () => { audio.resume(); ui.resume(); },
     parley: () => { audio.resume(); ui.resume(); ui.parley(); },
-    quit: () => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); },
+    quit: () => { void Promise.resolve(door?.leave()).then(() => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); }); },
     tier: () => governor.tier,
   };
   ui.attach(game, controls, host);
   // phones take the graphics chip away from pages in the background and from pages that want too much
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    void door?.leave();
     const back = async () => {
       if (document.hidden) { addEventListener('visibilitychange', () => void back(), { once: true }); return; }
       const now = Date.now(), before = Number(sessionStorage.getItem('tussock.lost') ?? 0);
@@ -214,13 +224,15 @@ async function boot() {
   /** Somebody who came in with a controller would never know why it is so quiet. */
   const listenUp = () => setTimeout(() => { if (controls.gamepad && audio.waits) ui.say(controls.touch ? 'Tap the screen once to hear something' : 'Click or press a key once to hear something'); }, 1500);
   let waiting: { loading: Loading; from: number; done: () => void; text?: string } | null = null;
+  /** The world is on screen. On a headset nobody wants to look at it through a window, so the menu with the way in opens by itself. */
+  const knock = () => { if (!door) return; if (door.here) ui.pause(); void door.look(); };
   const enter = () => {
     game.camera = null;
     game.model = stage = null;
     game.moment = null;
     game.view(0, performance.now() / 1000);
     engine.post.cut();
-    const go = () => { game.paused = false; ui.start(); listenUp(); };
+    const go = () => { game.paused = false; ui.start(); listenUp(); knock(); };
     if (around() < 1) { const l = new Loading(); l.set(0, 'Walking back'); ui.root.append(l.el); waiting = { loading: l, from: 0, done: go }; } else go();
   };
   const title = () => {
@@ -237,15 +249,14 @@ async function boot() {
   };
   game.paused = true;
   game.view(0, 0);
-  if (!auto && !wanted && !link) title();
   const voiceNews = (what: 'news' | 'again') => {
-    const { touch, gamepad } = controls, how = gamepad ? 'Open the menu' : touch ? 'Tap the microphone at the top' : what === 'news' ? 'Press V' : 'Press N';
+    const { touch, gamepad } = controls, how = door?.here || door?.on ? 'Before you play in VR, open it in the menu' : gamepad ? 'Open the menu' : touch ? 'Tap the microphone at the top' : what === 'news' ? 'Press V' : 'Press N';
     return what === 'news' ? `There is voice chat here. ${how} to talk to whoever is near` : `${how} to turn voice chat on again`;
   };
   /** The world of a server is on screen. */
   const arrived = (t: Ticket) => {
-    if (returning) {
-      if (t.built && built() && t.built !== built()) ui.say('The game has been updated');
+    if (returning || onHead) {
+      if (returning && t.built && built() && t.built !== built()) ui.say('The game has been updated');
       // the page went in by itself, and nobody may be looking yet: nothing hurts before the first sign of life
       const p = game.player, signs = ['pointerdown', 'keydown', 'controller'], awake = () => { for (const s of signs) removeEventListener(s, awake, true); p.safe = 60; };
       p.safe = Infinity;
@@ -257,7 +268,7 @@ async function boot() {
     // whatever makes a page fall over does so in the first moments
     setTimeout(() => { if (!over) { t.tries = 0; book(t); } }, 20000);
   };
-  waiting = { loading, from: 0.55, done: () => { if (over) return; if (!auto && !wanted && !link) { stage?.greet(); return; } game.paused = false; link?.arrive(); ui.start(); listenUp(); if (link) arrived(pass!); } };
+  waiting = { loading, from: 0.55, done: () => { if (over) return; if (!auto && !wanted && !link) { stage?.greet(); return; } game.paused = false; link?.arrive(); ui.start(); listenUp(); if (link) arrived(pass!); knock(); } };
 
   // ------------------------------------------------------------ facts and surroundings
 
@@ -304,10 +315,14 @@ async function boot() {
   let before = performance.now(), frames = 0;
   const loop = (at: number) => {
     requestAnimationFrame(loop);
+    if (!door?.on) beat(at); // a headset keeps a time of its own
+  };
+  /** Everything that happens in a picture. */
+  const beat = (at: number) => {
     controls.sense(performance.now());
-    const ms = at - before;
-    // a paused picture barely changes; leave the machine some rest
-    if (game.still && !game.camera && !waiting && ms < 60) return;
+    const ms = Math.max(0, at - before);
+    // a paused picture barely changes; leave the machine some rest. But nobody can stand it if the world does not turn when they turn their head
+    if (game.still && !game.camera && !waiting && ms < 60 && !game.wearer) return;
     before = at;
     const dt = Math.min(0.25, ms / 1000), now = at / 1000;
     pool.pump(waiting ? 24 : 6);
@@ -328,8 +343,10 @@ async function boot() {
     if (!game.paused && at - last > 10000) void save();
   };
   let settledFrames = 0;
+  if (!auto || q.has('vr')) door = new Door({ engine, game, ui, controls, settings, governor, voice, pool, beat, fit, save: () => void save() });
+  if (!auto && !wanted && !link) title();
   requestAnimationFrame(loop);
-  Object.assign(window, { __t: { engine, world, pool, game, ui, controls, governor, audio, voice, save, settings, get ready() { return !waiting; } } });
+  Object.assign(window, { __t: { engine, world, pool, game, ui, controls, governor, audio, voice, save, settings, door, get ready() { return !waiting; } } });
 }
 
 boot().then(() => sessionStorage.removeItem('tussock.over'), (e: unknown) => {

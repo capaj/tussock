@@ -7,7 +7,7 @@ import type { FrameInfo, Layer } from './engine.ts';
 import { shader, type Uniforms } from './gfx.ts';
 import { G } from './globals.ts';
 import type { Movers } from './movers.ts';
-import { boxInside } from './planes.ts';
+import { boxInside, inSight } from './planes.ts';
 import type { CascadeView } from './shadows.ts';
 import { SHADOW_VP, SURFACE } from './terrain.ts';
 
@@ -165,14 +165,31 @@ const SHELL_FS = SURFACE + COAT + FUR_OUT + /* glsl */ `
 in vec3 vLoc, vN, vRoot, vTip, vSecond, vAmb, vBounce; in float vH; flat in int vF; flat in vec4 vFur; flat in vec4 vHalf; flat in vec4 vMisc; in float vDist; in float vSunk; uniform float uPix;
 void main() {
   vec2 uv = vec2(dot(vLoc, TNG[vF]), dot(vLoc, BTG[vF])) + float(vF) * 3.7; float dens = vFur.y / exp2(max(0.0, ceil(log2(max(vFur.y * vDist * uPix * 1.05, 1e-3))))); vec2 g = uv * dens; float wool = vFur.z;
+#ifdef LEAN // nothing here puts many pictures together, and strands of a few pixels would glitter: the smaller they are, the more alike
+  float wide = 1.0 / (dens * vDist * uPix), alike = 0.75 * smoothstep(8.0, 3.0, wide);
+#endif
   // locks: neighbouring strands lean towards a shared point, more so near their tips
   float cs = mix(5.0, 9.0, wool); vec2 cg = g / cs, ci = floor(cg); vec4 ch = hash4(hashU(uvec3(ivec2(ci) + 4096, uint(vF) + 11u))); vec2 cc = (ci + 0.25 + ch.xy * 0.5) * cs; g = mix(g, cc, vFur.w * vH * vH * 0.55);
   if (wool > 0.0) { float a = vnoise(g * 0.33 + vH * 2.5) * 6.283 * 1.5; g += vec2(cos(a), sin(a)) * wool * vH * 1.9; }
   vec2 c = floor(g); vec4 r = hash4(hashU(uvec3(ivec2(c) + 4096, uint(vF) + 1u))); float lump = mix(1.0, 0.45 + 0.62 * vnoise(uv * 15.0) + 0.18 * ch.z, wool), L = mix(0.52, 1.0, r.z) * lump * mix(1.0, 0.72 + 0.4 * ch.w, vFur.w), d = length(g - c - 0.5 - (r.xy - 0.5) * 0.45);
+#ifdef LEAN // and a point that a strand only touches gets only some of its samples from it
+  if (vH > 0.001) { float thick = mix(0.66, 0.10, vH / L); gThere = vH > L ? 0.0 : sat(0.5 + (thick - d) * wide) * min(1.0, 2.0 * thick * wide); if (gThere < 0.12) discard; }
+#else
   if (vH > 0.001 && (vH > L || d > mix(0.66, 0.10, vH / L))) discard;
+#endif
   vec3 col = coat(vRoot, vTip, vSecond, int(vMisc.x + 0.5), vLoc, vHalf.xyz, vH, vMisc.y) * (0.76 + 0.48 * r.w); vec3 n = normalize(vN); vec3 t = normalize(cross(n, vec3(0.31, 0.2, 0.93))), b = cross(n, t);
-  vec2 tilt = (r.xy - 0.5) * 0.75 + (ch.xy - 0.5) * 0.7 * vFur.w; if (wool > 0.0) { float e = 0.02, l0 = vnoise(uv * 15.0); tilt -= vec2(vnoise((uv + vec2(e, 0.0)) * 15.0) - l0, vnoise((uv + vec2(0.0, e)) * 15.0) - l0) * wool * 2.2; } n = normalize(n + (t * tilt.x + b * tilt.y));
-  float ao = mix(0.26, 1.0, pow(sat(vH / mix(1.0, lump, 0.7)), 0.85)) * mix(1.0, 0.72 + 0.4 * lump, wool); put(col, n, ao, vAmb, vBounce, vMisc.z, vSunk / SUNK, FURCLASS, vHalf.w); oLight += col * vMisc.w * (0.35 + 0.65 * vH);
+#ifdef LEAN
+  col *= mix(1.0, 1.0 / (0.76 + 0.48 * r.w), alike);
+#endif
+  vec2 tilt = (r.xy - 0.5) * 0.75 + (ch.xy - 0.5) * 0.7 * vFur.w; if (wool > 0.0) { float e = 0.02, l0 = vnoise(uv * 15.0); tilt -= vec2(vnoise((uv + vec2(e, 0.0)) * 15.0) - l0, vnoise((uv + vec2(0.0, e)) * 15.0) - l0) * wool * 2.2; }
+#ifdef LEAN
+  tilt *= 1.0 - alike;
+#endif
+  n = normalize(n + (t * tilt.x + b * tilt.y)); float ao = mix(0.26, 1.0, pow(sat(vH / mix(1.0, lump, 0.7)), 0.85)) * mix(1.0, 0.72 + 0.4 * lump, wool);
+#ifdef LEAN
+  ao = mix(ao, 0.5, alike);
+#endif
+  put(col, n, ao, vAmb, vBounce, vMisc.z, vSunk / SUNK, FURCLASS, vHalf.w); oLight += col * vMisc.w * (0.35 + 0.65 * vH);
 }`;
 
 /** Guard hairs: real ribbons that break up the outline of the shells. */
@@ -309,10 +326,12 @@ class Parts {
   }
 }
 
+/** Which of the eight points along each edge of a face are enough for the eye: an edge is cut off instead of rounded. */
+const PLAIN = { box: [0, 3, 4, 7], near: [0, 2, 3, 4, 5, 7], shell: [0, 2, 5, 7] }, ROUND = [0, 1, 2, 3, 4, 5, 6, 7];
 /** Index buffer of rounded boxes, repeated once per shell. */
-function boxGeometry(shells: number): THREE.InstancedBufferGeometry {
+function boxGeometry(shells: number, points = ROUND): THREE.InstancedBufferGeometry {
   const one: number[] = [];
-  for (let f = 0; f < 6; f++) for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const a = f * 64 + j * 8 + i; one.push(a, a + 1, a + 9, a, a + 9, a + 8); }
+  for (let f = 0; f < 6; f++) for (let j = 1; j < points.length; j++) for (let i = 1; i < points.length; i++) { const row = f * 64 + points[j - 1]! * 8, next = f * 64 + points[j]! * 8, l = points[i - 1]!, r = points[i]!; one.push(row + l, row + r, next + r, row + l, next + r, next + l); }
   const idx = new Uint32Array(one.length * shells);
   for (let s = 0; s < shells; s++) for (let k = 0; k < one.length; k++) idx[s * one.length + k] = s * 384 + one[k]!;
   const g = new THREE.InstancedBufferGeometry();
@@ -331,6 +350,9 @@ function hairGeometry(count: number, bends = 3): THREE.InstancedBufferGeometry {
   return g;
 }
 
+/** How far a shadow reaches into the picture from somebody who is not in it, in metres. Longer ones are too faint in the evening for anybody to miss them. */
+const SHADE = 6;
+
 /** Draws every furry or solid box of all creatures. */
 export class FurRenderer implements Layer {
   readonly gbuffer = new THREE.Scene();
@@ -346,6 +368,10 @@ export class FurRenderer implements Layer {
   private readonly heldHairs: Parts;
   private readonly heldLawn: Parts;
   private readonly lodMul: number;
+  /** Up to so many metres away they cast shadows. */
+  private readonly casts: number;
+  /** Less than 1: coats are made of fewer layers even closer by. Can be changed at any time. */
+  plenty = 1;
   private readonly coats: Coats | null;
   /** Width of a pixel one metre away. */
   private readonly pix: { value: number };
@@ -357,29 +383,31 @@ export class FurRenderer implements Layer {
   /** Where only some of the materials are at hand (see swatches.ts): the layer of each one in their textures. */
   layers: readonly number[] | null = null;
 
-  /** For portraits (see studio.ts) `studio` brings a camera and a wind of its own. */
-  constructor(detail: number, coats: Coats | null, movers: Movers, studio: (Uniforms & { uPix: { value: number } }) | null = null) {
+  /** For portraits (see studio.ts) `studio` brings a camera and a wind of its own. For a headset, which draws everybody twice, boxes and hairs are made of fewer pieces. */
+  constructor(detail: number, coats: Coats | null, movers: Movers, studio: (Uniforms & { uPix: { value: number } }) | null = null, worn = false) {
     this.coats = coats;
     this.movers = movers;
     this.pix = studio?.uPix ?? G.uPix;
     const own = studio ?? {}, defines = studio ? { STUDIO: 1 } : {}, paint = (name: string, vs: string, fs: string, u: Uniforms, o: Partial<THREE.ShaderMaterialParameters> = {}) => { const m = shader(studio ? `${name}, portrait` : name, vs, fs, { ...u, ...own }, o); m.defines = { ...defines }; return m; };
-    this.lodMul = Math.min(1.3, 0.45 + 0.55 * detail);
+    this.lodMul = worn ? 0.45 : Math.min(1.3, 0.45 + 0.55 * detail);
+    this.casts = worn ? 60 : Infinity;
     const end = { value: HAIR_END * this.lodMul };
     this.gbuffer.matrixWorldAutoUpdate = this.shadowScene.matrixWorldAutoUpdate = false;
-    this.lods = SHELL_LOD.map(({ shells }) => {
-      const n = Math.max(4, Math.round(shells * this.lodMul));
-      return { n, parts: new Parts().mesh(boxGeometry(n + 1), paint('fur shells', SHELL_VS, SHELL_FS, { uShells: { value: n }, uHairEnd: end }), this.gbuffer) };
+    const box = worn ? PLAIN.box : ROUND;
+    this.lods = SHELL_LOD.map(({ from, shells }) => {
+      const n = Math.max(worn ? 2 : 4, Math.round(shells * this.lodMul) - (worn && from > 30 ? 1 : 0));
+      return { n, parts: new Parts().mesh(boxGeometry(n + 1, worn ? (from ? PLAIN.shell : PLAIN.near) : ROUND), paint('fur shells', SHELL_VS, SHELL_FS, { uShells: { value: n }, uHairEnd: end }), this.gbuffer) };
     });
-    const some = Math.min(1, detail);
+    const some = worn ? 0.08 : Math.min(1, detail);
     const batches = (name: string, bends: number, most: number) => {
       const mat = paint(name, HAIR_VS, HAIR_FS, { uHairEnd: end }, { side: THREE.DoubleSide });
       mat.defines!.BENDS = bends;
       return [...HAIR_BATCH.filter((n) => n < most * 0.7), Math.round(most)].map((n) => ({ n, parts: new Parts().mesh(hairGeometry(n, bends), mat, this.gbuffer) }));
     };
     this.hairs = batches('guard hairs', 3, 5200 * some);
-    this.fine = batches('guard hairs, close', FINE.bends, 5200 * some);
-    this.coils = batches('fleece, close', detail > 0.8 ? COILS.bends : 8, 7600 * some);
-    this.solids = new Parts().mesh(boxGeometry(1), paint('creature boxes', SOLID_VS, SOLID_FS, { uInflate: { value: 0 } }), this.gbuffer);
+    this.fine = batches('guard hairs, close', worn ? 4 : FINE.bends, 5200 * some);
+    this.coils = batches('fleece, close', detail > 0.8 ? COILS.bends : worn ? 6 : 8, 7600 * some);
+    this.solids = new Parts().mesh(boxGeometry(1, box), paint('creature boxes', SOLID_VS, SOLID_FS, { uInflate: { value: 0 } }), this.gbuffer);
     const view = (m: THREE.RawShaderMaterial) => { m.defines = { VIEW: 1 }; return m; }, vp = { uViewProjScale: VIEW_PROJ, uHairEnd: { value: 99 } };
     this.held = new Parts(); this.heldHairs = new Parts(); this.heldLawn = new Parts();
     if (!studio) { // nobody holds anything in a portrait
@@ -393,7 +421,7 @@ export class FurRenderer implements Layer {
     }
     const sm = shader('creature shadow', SOLID_VS, 'void main() {}', { uInflate: { value: CAST }, uShadowVP: SHADOW_VP }, { colorWrite: false, side: THREE.DoubleSide });
     sm.defines = { SHADOW: 1 };
-    this.casters = new Parts().mesh(boxGeometry(1), sm, this.shadowScene);
+    this.casters = new Parts().mesh(boxGeometry(1, box), sm, this.shadowScene);
     this.all = [...this.lods, ...this.hairs, ...this.fine, ...this.coils].map((l) => l.parts).concat(this.solids, this.casters, this.held, this.heldHairs, this.heldLawn);
   }
 
@@ -401,51 +429,71 @@ export class FurRenderer implements Layer {
 
   /** m: part to world transform. The box may be scaled uniformly through the matrix. The seed has to stay the same from frame to frame, the simulation recognises a coat by it. Hidden parts cast a shadow and are seen in mirrors, but not by the camera; slight ones cast none. `part` is its number, see movers.ts. */
   add(m: THREE.Matrix4, s: Skin, l: PartLight, seed: number, hurt = 0, glow = 1, scale = 1, hidden = false, slight = false, part = 0) {
-    const e = m.elements, f = this.frame, o = f.origin, x = e[12]! - o.x, y = e[13]!, z = e[14]! - o.z, r = Math.hypot(s.half[0], s.half[1], s.half[2]) * scale + s.fur * 1.7;
-    const write = (p: Parts, coat = -1) => this.write(p, e, x, y, z, s, l, seed, hurt, glow, coat, part), far = (planes: Float64Array, eye: THREE.Vector3) => (boxInside(planes, x - r, y - r, z - r, x + r, y + r, z + r) ? Math.hypot(x - (eye.x - o.x), y - eye.y, z - (eye.z - o.z)) : Infinity);
-    if (!slight) write(this.casters);
+    const e = m.elements, f = this.frame, x = e[12]! - f.origin.x, y = e[13]!, z = e[14]! - f.origin.z, h = s.half, r = Math.sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]) * scale + s.fur * 1.7;
+    this.tell(x, y, z, seed, hurt, glow, part);
+    if (!slight && (this.casts === Infinity || this.apart(f.eye) < this.casts)) this.write(this.casters, e, s, l, -1);
     // how far away it is seen, and how far by way of a mirror
-    const seen = hidden ? Infinity : far(f.planes, f.eye);
+    const seen = !hidden && boxInside(f.planes, x - r, y - r, z - r, x + r, y + r, z + r) ? this.apart(f.eye) : Infinity;
     let glass = Infinity;
-    for (const q of f.mirrors) glass = Math.min(glass, far(q.planes, q.eye));
+    for (let i = 0; i < f.mirrors.length; i++) { const q = f.mirrors[i]!; if (boxInside(q.planes, x - r, y - r, z - r, x + r, y + r, z + r)) glass = Math.min(glass, this.apart(q.eye)); }
     const near = Math.min(seen, glass);
     if (near === Infinity) return;
     const coat = s.fur > 0 ? this.coats?.track(seed, e, s, l.sky, near, scale) ?? -1 : -1;
-    for (const mirror of [false, true]) {
-      const dist = mirror ? glass : seen, to = (p: Parts) => write(mirror ? p.glass : p, coat);
-      if (dist === Infinity) continue;
-      if (s.fur <= 0) { to(this.solids); continue; }
-      // far away, or where the fur is only a few pixels deep, a few shells do
-      const deep = (s.fur * scale * Math.min(1, this.lodMul)) / (Math.max(dist - r, 0.3) * this.pix.value);
-      let k = 0;
-      while (k < SHELL_LOD.length - 1 && (dist > SHELL_LOD[k + 1]!.from * this.lodMul || this.lods[k + 1]!.n >= deep)) k++;
-      to(this.lods[k]!.parts);
-      const hairs = s.fur < 0.012 ? 0 : hairsWanted(s, dist, HAIR_END * this.lodMul);
-      if (hairs < 1) continue;
-      const batches = s.wool > 0.5 && dist < COILS.dist * this.lodMul ? this.coils : s.fur >= FINE.fur && dist < FINE.dist * this.lodMul ? this.fine : this.hairs;
-      to((batches.find((h) => h.n >= hairs) ?? batches.at(-1)!).parts);
-    }
+    if (seen !== Infinity) this.dress(false, seen, r, scale, e, s, l, coat);
+    if (glass !== Infinity) this.dress(true, glass, r, scale, e, s, l, coat);
+  }
+  /** Shows the part at hand to whoever is `dist` metres away from it: the camera, or somebody who sees it in a mirror. */
+  private dress(mirror: boolean, dist: number, r: number, scale: number, e: number[], s: Skin, l: PartLight, coat: number) {
+    if (s.fur <= 0) { this.write(mirror ? this.solids.glass : this.solids, e, s, l, coat); return; }
+    // far away, or where the fur is only a few pixels deep, a few shells do
+    const deep = (s.fur * scale * Math.min(1, this.lodMul)) / (Math.max(dist - r, 0.3) * this.pix.value);
+    let k = 0;
+    while (k < SHELL_LOD.length - 1 && (dist > SHELL_LOD[k + 1]!.from * this.lodMul * this.plenty || this.lods[k + 1]!.n >= deep)) k++;
+    const shells = this.lods[k]!.parts;
+    this.write(mirror ? shells.glass : shells, e, s, l, coat);
+    const wanted = s.fur < 0.012 ? 0 : hairsWanted(s, dist, HAIR_END * this.lodMul);
+    if (wanted < 1) return;
+    const batches = s.wool > 0.5 && dist < COILS.dist * this.lodMul ? this.coils : s.fur >= FINE.fur && dist < FINE.dist * this.lodMul ? this.fine : this.hairs;
+    k = 0;
+    while (k < batches.length - 1 && batches[k]!.n < wanted) k++;
+    const hairs = batches[k]!.parts;
+    this.write(mirror ? hairs.glass : hairs, e, s, l, coat);
   }
   /** Fur in view space: x right, y up, -z forward. */
-  hold(m: THREE.Matrix4, s: Skin, l: PartLight, lawn = false) { const e = m.elements; for (const p of lawn ? [this.heldLawn] : [this.held, this.heldHairs]) this.write(p, e, e[12]!, e[13]!, e[14]!, s, l, 0.4, 0, 1); }
+  hold(m: THREE.Matrix4, s: Skin, l: PartLight, lawn = false) {
+    const e = m.elements;
+    this.tell(e[12]!, e[13]!, e[14]!, 0.4, 0, 1, 0);
+    if (lawn) this.write(this.heldLawn, e, s, l, -1); else { this.write(this.held, e, s, l, -1); this.write(this.heldHairs, e, s, l, -1); }
+  }
 
-  private write(p: Parts, e: number[], x: number, y: number, z: number, s: Skin, l: PartLight, seed: number, hurt: number, glow: number, coat = -1, part = 0) {
-    const i = p.slot(), d = p.data;
-    d[i] = e[0]!; d[i + 1] = e[4]!; d[i + 2] = e[8]!; d[i + 3] = x;
-    d[i + 4] = e[1]!; d[i + 5] = e[5]!; d[i + 6] = e[9]!; d[i + 7] = y;
-    d[i + 8] = e[2]!; d[i + 9] = e[6]!; d[i + 10] = e[10]!; d[i + 11] = z;
-    d.set(s.half, i + 12); d[i + 15] = s.round;
+  /** The part at hand: its place, seed, hurt, glow and number. They are put down here for `write`, because each number that is handed over becomes an object, and in every picture there are thousands of parts. */
+  private readonly told = new Float64Array(7);
+  private tell(x: number, y: number, z: number, seed: number, hurt: number, glow: number, part: number) { const t = this.told; t[0] = x; t[1] = y; t[2] = z; t[3] = seed; t[4] = hurt; t[5] = glow; t[6] = part; }
+  /** How far the part at hand is from an eye. */
+  private apart(eye: THREE.Vector3): number { const t = this.told, o = this.frame.origin, x = t[0]! - (eye.x - o.x), y = t[1]! - eye.y, z = t[2]! - (eye.z - o.z); return Math.sqrt(x * x + y * y + z * z); }
+  private write(p: Parts, e: number[], s: Skin, l: PartLight, coat: number) {
+    const i = p.slot(), d = p.data, t = this.told, { half, root, tip, comb } = s, last = s.fur > 0 ? s.second : s.cut;
+    d[i] = e[0]!; d[i + 1] = e[4]!; d[i + 2] = e[8]!; d[i + 3] = t[0]!;
+    d[i + 4] = e[1]!; d[i + 5] = e[5]!; d[i + 6] = e[9]!; d[i + 7] = t[1]!;
+    d[i + 8] = e[2]!; d[i + 9] = e[6]!; d[i + 10] = e[10]!; d[i + 11] = t[2]!;
+    d[i + 12] = half[0]; d[i + 13] = half[1]; d[i + 14] = half[2]; d[i + 15] = s.round;
     d[i + 16] = s.fur; d[i + 17] = s.density; d[i + 18] = s.wool; d[i + 19] = s.clump;
-    d.set(s.root, i + 20); d[i + 23] = s.pattern + 8 * part;
-    d.set(s.tip, i + 24); d[i + 27] = seed;
-    if (s.fur > 0) d.set(s.second, i + 28); else if (s.cut) d.set(s.cut, i + 28); else d[i + 28] = d[i + 29] = d[i + 30] = 0;
+    d[i + 20] = root[0]; d[i + 21] = root[1]; d[i + 22] = root[2]; d[i + 23] = s.pattern + 8 * t[6]!;
+    d[i + 24] = tip[0]; d[i + 25] = tip[1]; d[i + 26] = tip[2]; d[i + 27] = t[3]!;
+    if (last) { d[i + 28] = last[0]; d[i + 29] = last[1]; d[i + 30] = last[2]; } else d[i + 28] = d[i + 29] = d[i + 30] = 0;
     d[i + 31] = s.rough;
-    if (s.fur > 0) { d.set(s.comb, i + 32); d[i + 35] = coat; } else { d[i + 32] = s.thin ? -1 : s.clear ?? 0; d[i + 35] = this.layers?.[s.layer] ?? s.layer; }
-    d[i + 36] = l.sky; d[i + 37] = l.warm; d[i + 38] = l.cool; d[i + 39] = hurt;
-    d[i + 40] = l.r; d[i + 41] = l.g; d[i + 42] = l.b; d[i + 43] = s.glow * glow;
+    if (s.fur > 0) { d[i + 32] = comb[0]; d[i + 33] = comb[1]; d[i + 34] = comb[2]; d[i + 35] = coat; } else { d[i + 32] = s.thin ? -1 : s.clear ?? 0; d[i + 35] = this.layers?.[s.layer] ?? s.layer; }
+    d[i + 36] = l.sky; d[i + 37] = l.warm; d[i + 38] = l.cool; d[i + 39] = t[4]!;
+    d[i + 40] = l.r; d[i + 41] = l.g; d[i + 42] = l.b; d[i + 43] = s.glow * t[5]!;
   }
 
   begin(f: FrameInfo) { this.frame = f; }
+  /** Is somebody there who reaches so many metres to all sides, and can they or their shadow be seen? Only where time is short: everywhere else they are not even looked for. */
+  matters(x: number, y: number, z: number, r: number): boolean {
+    if (this.casts === Infinity) return true;
+    const { origin: o, eye } = this.frame, X = x - o.x, Z = z - o.z, k = Math.hypot(X - (eye.x - o.x), y - eye.y, Z - (eye.z - o.z)) < this.casts ? r + SHADE : r;
+    return inSight(this.frame, X - k, y - k, Z - k, X + k, y + k, Z + k);
+  }
   /** Where the picture is seen from. */
   get eye() { return this.frame.eye; }
   /** There is a mirror in the picture, which may show what the camera does not see. */

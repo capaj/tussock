@@ -22,6 +22,12 @@ class Model {
   part = 0;
   /** Height at which the stalk being modelled ends when nothing grows on top of it. */
   cut = 0;
+  /** Seen from some way off: a third of the small parts, which are larger instead, and nothing rounder than it has to be. */
+  private readonly coarse: boolean;
+  private readonly told = [0, 0, 0];
+  constructor(coarse = false) { this.coarse = coarse; }
+  /** Whether a part of this kind is left out. */
+  private spare(kind: number) { return this.coarse && this.told[kind]!++ % 3 > 0; }
   vert(p: V3, n: V3, c: RGB, bend: number): number {
     this.pos.push(p[0], p[1], p[2], bend);
     this.nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, this.cut * 127);
@@ -31,6 +37,8 @@ class Model {
   tri(a: number, b: number, c: number) { this.idx.push(a, b, c); }
   /** Tapered strip along a path. */
   ribbon(path: V3[], width: (t: number) => number, side: V3, color: (t: number) => RGB, bend = (p: V3) => p[1]) {
+    if (this.spare(0)) return;
+    if (this.coarse) { const w = width; width = (t) => w(t) * 2.1; path = ends(path); }
     let l = -1, r = -1;
     for (let i = 0; i < path.length; i++) {
       const t = i / (path.length - 1), p = path[i]!, tan = norm(add(path[Math.min(i + 1, path.length - 1)]!, path[Math.max(i - 1, 0)]!, -1)), n = norm(cross(side, tan)), w = width(t);
@@ -42,6 +50,8 @@ class Model {
   }
   /** Pointed leaf, folded along its midrib. */
   leaf(base: V3, dir: V3, up: V3, len: number, wid: number, a: RGB, b: RGB, bend: number, fold = 0.25, wide = 0.42) {
+    if (this.spare(1)) return;
+    if (this.coarse) { wid *= 2; len *= 1.25; }
     const d = norm(dir), s = norm(cross(d, up)), n = norm(cross(s, d)), m = add(add(base, d, len * wide), n, -wid * fold), tip = add(add(base, d, len), n, -len * 0.08), mc = mixc(a, b, 0.45);
     const i0 = this.vert(base, n, a, bend), i1 = this.vert(add(m, s, -wid), norm(add(n, s, 0.5)), mc, bend), i2 = this.vert(add(m, s, wid), norm(add(n, s, -0.5)), mc, bend), i3 = this.vert(tip, n, b, bend);
     this.tri(i0, i2, i3);
@@ -49,6 +59,7 @@ class Model {
   }
   /** Round petal: a fan that is wide at the outer end. */
   petal(base: V3, dir: V3, up: V3, len: number, wid: number, a: RGB, b: RGB, bend: number, cup = 0.2) {
+    if (this.coarse) { this.leaf(base, dir, up, len, wid, a, b, bend, -cup, 0.66); return; }
     const d = norm(dir), s = norm(cross(d, up)), n = norm(cross(s, d));
     const pt = (t: number, w: number): V3 => add(add(add(base, d, len * t), s, wid * w), n, cup * len * t * t + Math.abs(w) * wid * cup);
     const c = this.vert(base, n, a, bend), ring: number[] = [];
@@ -56,6 +67,7 @@ class Model {
     for (let i = 1; i < ring.length; i++) this.tri(c, ring[i]!, ring[i - 1]!);
   }
   tube(path: V3[], radius: (t: number) => number, sides: number, color: (t: number) => RGB, bend = (p: V3) => p[1]) {
+    if (this.coarse) { path = ends(path); sides = 3; }
     let prev: number[] = [];
     for (let i = 0; i < path.length; i++) {
       const t = i / (path.length - 1), p = path[i]!, tan = norm(add(path[Math.min(i + 1, path.length - 1)]!, path[Math.max(i - 1, 0)]!, -1)), u = norm(cross(tan, Math.abs(tan[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(tan, u), ring: number[] = [];
@@ -66,6 +78,7 @@ class Model {
   }
   /** Surface of revolution around +y. */
   lathe(c: V3, prof: [r: number, y: number, col: RGB][], sides: number, bend: number) {
+    if (this.coarse) sides = Math.min(sides, 6);
     let prev: number[] = [];
     prof.forEach(([r, y, col], i) => {
       const a = prof[Math.max(0, i - 1)]!, b = prof[Math.min(prof.length - 1, i + 1)]!, nr = b[1] - a[1], ny = -(b[0] - a[0]), ring: number[] = [];
@@ -75,6 +88,8 @@ class Model {
     });
   }
   ball(c: V3, r: number, col: RGB, bend: number) {
+    if (this.spare(2)) return;
+    if (this.coarse) r *= 1.6;
     const dirs: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]], i = dirs.map((d) => this.vert(add(c, d, r), d, col, bend));
     for (const [a, b, d] of [[0, 1, 2], [1, 3, 2], [3, 4, 2], [4, 0, 2], [1, 0, 5], [3, 1, 5], [4, 3, 5], [0, 4, 5]] as const) this.tri(i[a]!, i[b]!, i[d]!);
   }
@@ -83,6 +98,8 @@ class Model {
   }
 }
 export type PlantMesh = ReturnType<Model['geometry']>;
+/** A path with a single bend. */
+const ends = (path: V3[]): V3[] => (path.length > 3 ? [path[0]!, path[path.length >> 1]!, path.at(-1)!] : path);
 
 const arc = (x: number, z: number, h: number, dx: number, dz: number, n: number, droop = 0): V3[] => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [x + dx * t * t, h * (t - droop * t * t), z + dz * t * t]; });
 const GREEN: RGB = [0.06, 0.15, 0.022], DARK: RGB = [0.028, 0.075, 0.012], STEM: RGB = [0.09, 0.17, 0.04];
@@ -278,9 +295,10 @@ function sapling(m: Model, r: Rng, kind: number) {
   }
 }
 
-export function buildPlants(): Map<string, PlantMesh> {
+/** All kinds of plants; `coarse` ones are for some way off. */
+export function buildPlants(coarse = false): Map<string, PlantMesh> {
   const out = new Map<string, PlantMesh>();
-  const make = (key: string, f: (m: Model, r: Rng) => void) => { const m = new Model(); f(m, new Rng(key.length * 977 + key.charCodeAt(key.length - 1) * 31)); out.set(key, m.geometry()); };
+  const make = (key: string, f: (m: Model, r: Rng) => void) => { const m = new Model(coarse); f(m, new Rng(key.length * 977 + key.charCodeAt(key.length - 1) * 31)); out.set(key, m.geometry()); };
   make('tallgrass', tallGrass);
   make('drygrass', dryGrass);
   make('fern', fern);

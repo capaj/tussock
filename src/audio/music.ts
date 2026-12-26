@@ -1,7 +1,7 @@
 import { Rng } from '../core/math.ts';
-import { RATE, key, room, type Wave } from './synth.ts';
+import type { Bench } from './bench.ts';
+import { RATE, room } from './synth.ts';
 
-const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 /** Chords as semitones over the root, and the notes a melody may use above them. */
 const MODES = {
   dawn: { scale: [0, 2, 4, 7, 9, 11, 14, 16], chords: [[0, 7, 16], [-3, 4, 12], [-7, 0, 9], [-5, 2, 11], [-10, 4, 7], [-7, 5, 9]] },
@@ -14,16 +14,15 @@ export class Music {
   private readonly ctx: AudioContext;
   private readonly out: GainNode;
   private readonly wet: GainNode;
-  private readonly keys = new Map<number, AudioBuffer>();
+  /** Where its notes are made. */
+  private readonly bench: Pick<Bench, 'ask' | 'soon'>;
   private readonly rng = new Rng((Math.random() * 1e9) >>> 0);
   private rest = 14;
   private queue: { at: number; note: number; vel: number }[] = [];
-  /** Notes of this piece that have yet to be worked out, in the order in which they are needed, and the one that is under way. */
-  private todo: number[] = [];
-  private making: { note: number; steps: Generator<undefined, Wave> } | null = null;
 
-  constructor(ctx: AudioContext, to: AudioNode) {
+  constructor(ctx: AudioContext, to: AudioNode, bench: Pick<Bench, 'ask' | 'soon'>) {
     this.ctx = ctx;
+    this.bench = bench;
     this.out = ctx.createGain();
     this.wet = ctx.createGain();
     const hall = ctx.createConvolver(), [l, r] = room(4.2, 0.7, 40), ir = ctx.createBuffer(2, l.length, RATE);
@@ -38,8 +37,7 @@ export class Music {
   /** `other`: somebody plays a record, and two kinds of music at once are none. */
   update(dt: number, s: { night: number; under: number; other?: boolean }) {
     const now = this.ctx.currentTime;
-    if (s.other) { this.queue = []; this.todo = []; this.rest = Math.max(this.rest, 30); return; }
-    if (this.todo.length) this.work(this.todo[0]!);
+    if (s.other) { this.queue = []; this.rest = Math.max(this.rest, 30); return; }
     if (this.queue.length) {
       while (this.queue.length && this.queue[0]!.at < now + 0.25) { const n = this.queue.shift()!; this.strike(n.at, n.note, n.vel); }
       if (!this.queue.length) this.rest = this.rng.range(80, 210);
@@ -47,27 +45,17 @@ export class Music {
     }
     if ((this.rest -= dt) <= 0) this.compose(now + 2, s.under > 0.7 ? MODES.deep : s.night > 0.5 ? MODES.dusk : MODES.dawn);
   }
-  /** One small step on the way to a note. A whole one between two pictures would make itself felt. */
-  private work(note: number) {
-    if (this.making?.note !== note) this.making = { note, steps: key(midi(note), new Rng(note)) };
-    const { done, value: w } = this.making.steps.next();
-    if (!done) return;
-    const b = this.ctx.createBuffer(1, w.length, RATE);
-    b.copyToChannel(w, 0);
-    this.keys.set(note, b);
-    this.making = null;
-    this.todo = this.todo.filter((n) => n !== note);
-  }
   private strike(at: number, note: number, vel: number) {
-    while (!this.keys.has(note)) this.work(note); // there was no time for it
-    const b = this.keys.get(note)!, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner(), f = this.ctx.createBiquadFilter();
-    s.buffer = b;
-    g.gain.value = vel;
-    p.pan.value = Math.max(-0.5, Math.min(0.5, (note - 62) / 40));
-    f.type = 'lowpass';
-    f.frequency.value = 900 + 5200 * vel;
-    s.connect(f).connect(g).connect(p).connect(this.out);
-    s.start(Math.max(at, this.ctx.currentTime));
+    this.bench.ask(`felt:${note}`, (b) => {
+      const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner(), f = this.ctx.createBiquadFilter();
+      s.buffer = b;
+      g.gain.value = vel;
+      p.pan.value = Math.max(-0.5, Math.min(0.5, (note - 62) / 40));
+      f.type = 'lowpass';
+      f.frequency.value = 900 + 5200 * vel;
+      s.connect(f).connect(g).connect(p).connect(this.out);
+      s.start(Math.max(at, this.ctx.currentTime));
+    });
   }
   private compose(start: number, mode: (typeof MODES)['dawn']) {
     const r = this.rng, root = 48 + r.int(0, 7), beat = r.range(0.62, 0.86), q: { at: number; note: number; vel: number }[] = [], bars = r.int(4, 6) * 4;
@@ -90,6 +78,6 @@ export class Music {
     }
     q.push({ at: start + bars * 4 * beat, note: root - 12, vel: 0.3 }, { at: start + bars * 4 * beat + 0.12, note: root + 7, vel: 0.2 }, { at: start + bars * 4 * beat + 0.26, note: root + 16, vel: 0.22 });
     this.queue = q.sort((a, b) => a.at - b.at);
-    this.todo = [...new Set(this.queue.map((n) => n.note))].filter((n) => !this.keys.has(n));
+    for (const { note } of this.queue) this.bench.soon(`felt:${note}`); // there are two seconds left until the first one
   }
 }

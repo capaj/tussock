@@ -11,7 +11,7 @@ import { SHELVES, WARES } from '../game/joiner.ts';
 import { TABS } from '../game/lookup.ts';
 import { RANKS, TITLE, barter, booked, lacking, priced } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
-import { button, glyph, grow, h, icon, nameOf, svg } from './dom.ts';
+import { MORE, SOME, bounds, button, ending, glyph, grow, h, headset, icon, nameOf, svg } from './dom.ts';
 import { chosen, dabs, seek } from './joinery.ts';
 import { Lookup } from './lookup.ts';
 import { paint } from './slot.ts';
@@ -53,14 +53,23 @@ const made = (r: Recipe): Stack => ({ key: r.out, n: r.count, ...(r.lore ? { lor
 /** A faint picture of what belongs into an empty slot. */
 const ghost = (key: string) => h('span', 'glyph', icon(key));
 
+/** How many of everything lie in the given slots. */
+function tally(slots: readonly Slot[]): Map<string, number> { const have = new Map<string, number>(); for (const s of slots) if (s) have.set(s.key, (have.get(s.key) ?? 0) + s.n); return have; }
 /** Which items from the given slots would fill a recipe, or null when something is missing. */
-export function plan(r: Recipe, slots: readonly Slot[]): (string | null)[] | null {
-  const have = new Map<string, number>();
-  for (const s of slots) if (s) have.set(s.key, (have.get(s.key) ?? 0) + s.n);
+export const plan = (r: Recipe, slots: readonly Slot[]): (string | null)[] | null => assign(r, tally(slots));
+/** Whether a recipe can be filled, for whoever asks that about all of them. Most need something of which there is nothing at all, and that is found out quickly. */
+export function able(slots: readonly Slot[]): (r: Recipe) => boolean {
+  const have = tally(slots), keys = [...have.keys()], known = new Map<string, boolean>(), some = (need: string) => { let b = known.get(need); if (b === undefined) known.set(need, (b = keys.some((k) => fits(need, k)))); return b; };
+  return (r) => r.cells.every((c) => !c || some(c)) && assign(r, new Map(have)) !== null;
+}
+/** Takes what a recipe needs from what there is. */
+function assign(r: Recipe, have: Map<string, number>): (string | null)[] | null {
   const out: (string | null)[] = r.cells.map(() => null), order = r.cells.map((_, i) => i).filter((i) => r.cells[i]).sort((a, b) => Number(r.cells[a]![0] === '#') - Number(r.cells[b]![0] === '#'));
   for (const i of order) {
-    let best: string | null = null;
-    for (const [k, n] of have) if (n > 0 && fits(r.cells[i]!, k) && (best === null || n > have.get(best)!)) best = k;
+    const need = r.cells[i]!;
+    let best: string | null = need[0] !== '#' && have.get(need) ? need : null;
+    // of what there is of a kind, the one there is most of
+    if (need[0] === '#') for (const [k, n] of have) if (n > 0 && fits(need, k) && (best === null || n > have.get(best)!)) best = k;
     if (!best) return null;
     have.set(best, have.get(best)! - 1);
     out[i] = best;
@@ -77,6 +86,7 @@ export class Window implements Sheet {
   private readonly cells: Cell[] = [];
   private carry: Slot = null;
   private readonly hand = h('div', 'slot carry');
+  private handSeen = '?';
   private readonly tip = h('div', 'tip');
   private grid: Slot[] = [];
   private readonly wide: number;
@@ -103,6 +113,10 @@ export class Window implements Sheet {
   private filter = '';
   private tab: Tab | 'all' = 'build';
   private bookEl: HTMLElement | null = null;
+  /** The recipes in it, as long as somebody wears a headset: there everything that is new on the page has to be printed. */
+  private readonly listed = new Map<Recipe, HTMLElement>();
+  /** How many recipes are listed in a headset. */
+  private some = SOME;
   private shelfEl: HTMLElement | null = null;
   private guard: HTMLElement | null = null;
   private arrow: HTMLElement | null = null;
@@ -169,7 +183,7 @@ export class Window implements Sheet {
     if (kind !== 'catalog') main.append(this.block(inv, HOTBAR, 27, 9, 'store'), h('div', 'gap'));
     const hot = this.block(inv, 0, HOTBAR, 9, 'hot');
     hot.classList.add('hot');
-    main.append(kind === 'catalog' ? h('div', 'both', this.aside(), hot) : hot);
+    main.append(kind === 'catalog' ? h('div', 'both', hot, this.aside()) : hot);
     if (kind === 'bag' || kind === 'bench') panel.append(h('div', 'split', main, this.book())); else if (kind === 'still') panel.append(h('div', 'split', main, this.lore())); else if (kind === 'trade') panel.append(h('div', 'split', this.market(), main)); else panel.append(main);
 
     const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void) => { addEventListener(t, f); this.off.push(() => removeEventListener(t, f)); };
@@ -187,7 +201,7 @@ export class Window implements Sheet {
     this.el.addEventListener('wheel', (e) => this.roll(e), { passive: false });
     this.tip.hidden = true;
     this.lookup = new Lookup({
-      creative: game.player.creative, full: kind === 'catalog', stock: () => [...game.player.inv.slots, ...this.grid],
+      creative: game.player.creative, full: kind === 'catalog', aside: game.wearer?.names.aside ?? 'A', stock: () => [...game.player.inv.slots, ...this.grid],
       room: (r) => (!this.crafts ? null : this.holds(r) ? 'yes' : 'bench'), lay: (r, all) => this.fill(r, all), click: () => game.audio.ui('click', 0.3),
       tell: (s, more) => { if (s) this.describe({ el: this.tip, list: () => [s], i: 0, role: 'book', seen: '' }, more); else this.tip.hidden = true; },
     }, this.el, panel);
@@ -391,6 +405,7 @@ export class Window implements Sheet {
     find.setAttribute('aria-label', 'Find a recipe');
     find.addEventListener('input', () => { this.filter = find.value.trim().toLowerCase(); this.stockSeen = ''; });
     this.bookEl = h('div', 'book');
+    this.bookEl.addEventListener('scroll', () => { if (this.bookEl!.childElementCount === this.some && ending(this.bookEl!)) this.some += MORE; }, { passive: true });
     return h('div', 'side', h('h3', '', 'Recipes'), find, this.bookEl);
   }
   private catalog(main: HTMLElement) {
@@ -422,13 +437,25 @@ export class Window implements Sheet {
   }
 
   private listRecipes() {
-    const inv = this.game.player.inv.slots, seen = `${this.filter}|${[...inv, ...this.grid].map(mark).join()}`;
+    const inv = this.game.player.inv.slots, many = headset() ? this.some : Infinity, seen = `${this.filter}|${many}|${[...inv, ...this.grid].map(mark).join()}`;
     if (seen === this.stockSeen) return;
     this.stockSeen = seen;
-    const stock = [...inv, ...this.grid], rows = RECIPES.filter((r) => !this.filter || matches(item(r.out), this.filter)).map((r) => ({ r, small: this.holds(r), ok: plan(r, stock) !== null }));
+    const can = able([...inv, ...this.grid]), rows = RECIPES.filter((r) => !this.filter || matches(item(r.out), this.filter)).map((r) => ({ r, small: this.holds(r), ok: can(r) }));
     // what can be made now comes first
     rows.sort((a, b) => Number(b.ok && b.small) - Number(a.ok && a.small));
-    this.bookEl!.replaceChildren(...rows.map(({ r, small, ok }) => { const list = [made(r)], el = h('div', `slot ${ok && small ? 'yes' : 'no'}`), c: Cell = { el, list: () => list, i: 0, role: 'book', seen: '', recipe: r }; paint(el, list[0]!); this.wire(c); return el; }));
+    const book = this.bookEl!, all = rows.slice(0, many).map(({ r, small, ok }) => {
+      const cls = `slot ${ok && small ? 'yes' : 'no'}`, was = this.listed.get(r);
+      if (was) { if (was.className !== cls) { was.className = cls; was.remove(); } return was; }
+      const list = [made(r)], el = h('div', cls), c: Cell = { el, list: () => list, i: 0, role: 'book', seen: '', recipe: r };
+      paint(el, list[0]!); this.wire(c);
+      if (headset()) this.listed.set(r, el);
+      return el;
+    });
+    if (!this.listed.size) { book.replaceChildren(...all); return; }
+    // only those that can be made now, or no longer, have another place. The others stay where they are, so there is less to be laid out
+    const here = new Set(all);
+    for (const e of [...book.children] as HTMLElement[]) if (!here.has(e)) e.remove();
+    all.forEach((e, i) => { const at = book.children[i] ?? null; if (at !== e) book.insertBefore(e, at); });
   }
 
   // ------------------------------------------------------------ rules
@@ -703,13 +730,12 @@ export class Window implements Sheet {
   // ------------------------------------------------------------ showing
 
   private follow() {
-    paint(this.hand, this.carry);
-    this.hand.hidden = !this.carry;
-    this.what.textContent = this.carry ? titled(this.carry) : '';
+    const seen = mark(this.carry), all = bounds();
+    if (seen !== this.handSeen) { this.handSeen = seen; paint(this.hand, this.carry); this.hand.hidden = !this.carry; this.what.textContent = this.carry ? titled(this.carry) : ''; }
     this.hand.style.left = `${this.x}px`;
     this.hand.style.top = `${this.y}px`;
     if (this.carry) this.tip.hidden = true;
-    if (!this.tip.hidden) { const r = this.tip.getBoundingClientRect(); this.tip.style.left = `${Math.min(this.x + 16, innerWidth - r.width - 8)}px`; this.tip.style.top = `${Math.max(8, Math.min(this.y + 14, innerHeight - r.height - 8))}px`; }
+    if (!this.tip.hidden) { const r = this.tip.getBoundingClientRect(); this.tip.style.left = `${Math.min(this.x + 16, all.w - r.width - 8)}px`; this.tip.style.top = `${Math.max(8, Math.min(this.y + 14, all.h - r.height - 8))}px`; }
   }
   private describe(c: Cell, more: readonly string[] = []) {
     const s = c.list()[c.i] ?? null;
@@ -761,7 +787,7 @@ export class Window implements Sheet {
     this.made[0] = this.product();
     for (const c of this.cells) { const s = c.list()[c.i] ?? null, m = mark(s); if (m !== c.seen) { c.seen = m; paint(c.el, s); const gl = c.el.querySelector<SVGElement>('.glyph'); if (gl) gl.style.display = s ? 'none' : ''; if (this.hovered === c && !first) this.describe(c); } }
     if (this.bookEl) this.listRecipes();
-    if (this.guard) { const p = g.player.inv.protection; this.guard.textContent = p ? `Protection ${p}` : 'No armour'; }
+    if (this.guard) { const p = g.player.inv.protection, text = p ? `Protection ${p}` : 'No armour'; if (this.guard.textContent !== text) this.guard.textContent = text; }
     if (this.kiln && this.at) {
       const now = g.sim.kiln(...this.at);
       this.arrow!.style.setProperty('--left', `${100 - (now.cook / (this.kind === 'still' ? BREW_TICKS : bakeTime(boxed(this.kind) ? BOXES[this.kind] : 0))) * 100}%`);
@@ -816,7 +842,7 @@ export class Window implements Sheet {
     }
     if (now < this.moan[1]) this.tell(this.moan[0], 'bad');
     else if (m.collar && !p.creative) this.tell('Grateful to you, and asks for less than usual', 'ok');
-    else this.tell(g.use.gamepad ? 'A takes an offer, Y takes it as often as you can' : document.documentElement.classList.contains('touch') ? 'Tap an offer to take it, hold it for as many as you can' : 'Click an offer to take it, with Shift as often as you can');
+    else this.tell(g.use.gamepad ? 'A takes an offer, Y takes it as often as you can' : headset() ? 'The trigger takes an offer, with the grip held as often as you can' : document.documentElement.classList.contains('touch') ? 'Tap an offer to take it, hold it for as many as you can' : 'Click an offer to take it, with Shift as often as you can');
     return true;
   }
   /** The field for the name follows what lies on the anvil. */

@@ -18,13 +18,17 @@ export function quadIndex(): THREE.BufferAttribute {
   return shared;
 }
 
-/** Uploads a quad mesh straight into GPU buffers, so the cost lands when we choose and no CPU copy is kept. */
+/** Gives back the memory of what the graphics card has got by now. If that were left to the garbage collector, it would come about once a second while somebody walks through new land. */
+const release = (a: ArrayBufferView) => { (a.buffer as { transfer?(bytes: number): ArrayBuffer }).transfer?.(0); };
+
+/** Uploads a quad mesh straight into GPU buffers, so the cost lands when we choose and no CPU copy is kept: its arrays are empty afterwards. */
 export function quadGeometry(gl: WebGL2RenderingContext, m: QuadMesh): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), n = m.quads * 4;
   const put = (name: string, data: Uint16Array | Uint32Array | Uint8Array, type: number, items: number, bytes: 1 | 2 | 4, normalized: boolean) => {
     const b = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, data as Uint8Array<ArrayBuffer>, gl.STATIC_DRAW);
+    release(data);
     g.setAttribute(name, new THREE.GLBufferAttribute(b, type, items, bytes, n, normalized) as unknown as THREE.BufferAttribute);
   };
   put('aPos', m.pos, gl.UNSIGNED_SHORT, 4, 2, false);
@@ -213,7 +217,11 @@ void main() {
 #endif
   vec4 A = textureGrad(uMatA, vec3(uv, layer), dx, dy), M = textureGrad(uMatN, vec3(uv, layer), dx, dy);
   vec3 alb = A.rgb; float hgt = A.a, rough = M.b, ao = M.a, metal = info.w; vec2 nt = (M.rg * 2.0 - 1.0) * vec2(mirror, 1.0); if (turned) nt = vec2(nt.y, -nt.x);
+#ifdef LEAN
+  float clim = vExtra.a, patchy = 0.5; int cls = C_SOLID; if (layer == L_GRASS || fringe > 0) patchy = turfPatch(wp.xz);
+#else
   float clim = vExtra.a, patchy = turfPatch(wp.xz); int cls = C_SOLID;
+#endif
 
   // ground cover spilling over the rim of a block
   if (layer == L_GRASS) { alb = turfTint(clim, patchy) * (0.35 + 0.9 * hgt) * mix(1.0, luma(alb) / 0.12, 0.5) * mix(0.42, 1.0, smoothstep(uDetailEnd.x * 0.3, uDetailEnd.x, dist)); rough = 0.85; }
@@ -264,12 +272,19 @@ void main() {
   } else if (cut || loose) { if (loose) cvx = ccv < 15u ? 15u : 0u; plump = int(ccv); r = plump == 0 ? min(0.014, min(size.x, size.y) * 0.25) : min(float(plump) * 0.0125, min(size.x, size.y) * 0.49); ccv = 0u; }
   if (vGlow == 9 && layer < L_PAPER) ao *= tufted(vEdge / 4.0, nt); else if (plump > 4 && !(loose && plump > 14)) nt += (vec2(vnoise(st * 5.0 + wp.xz * 0.7), vnoise(st * 5.0 + wp.zx * 0.7 + 17.0)) - 0.5) * 0.30; // nobody plumps a cushion up perfectly
   float soft = min(1.0, 0.035 / max(fwidth(e0.x) + fwidth(e0.y), 1e-4)); // fades before the bevel gets thinner than a pixel
+#ifdef LEAN
+  { // all four at a time
+    vec4 on = vec4(notEqual(uvec4(cvx) & uvec4(1u, 2u, 4u, 8u), uvec4(0u))), in_ = vec4(notEqual(uvec4(ccv) & uvec4(1u, 2u, 4u, 8u), uvec4(0u))) * (1.0 - on), k = clamp(1.0 - e / r, 0.0, 1.0) * on, c = clamp(1.0 - e / 0.14, 0.0, 1.0) * in_, g = cropped ? clamp(1.0 - e / 0.022, 0.0, 1.0) * (1.0 - on - in_) * soft : vec4(0.0), b = k * k * 1.15 + g * 0.45;
+    bend = b.yw - b.xz; wear = max(max(k.x, k.y), max(k.z, k.w)); c = (1.0 - 0.5 * c * c) * (1.0 - 0.42 * g); ao *= c.x * c.y * c.z * c.w;
+  }
+#else
   for (int i = 0; i < 4; i++) {
     float s = (i & 1) == 0 ? -1.0 : 1.0; vec2 ax = i < 2 ? vec2(s, 0.0) : vec2(0.0, s); uint bit = 1u << uint(i);
     if ((cvx & bit) != 0u) { float k = sat(1.0 - e[i] / r); bend += ax * k * k * 1.15; wear = max(wear, k); }
     else if ((ccv & bit) != 0u) { float k = sat(1.0 - e[i] / 0.14); ao *= 1.0 - 0.5 * k * k; }
     else if (cropped) { float k = sat(1.0 - e[i] / 0.022); bend += ax * k * 0.45 * soft; ao *= 1.0 - 0.42 * k * soft; }
   }
+#endif
   nt += bend * mix(0.45, 1.0, soft); if (plump > 1) wear = 0.0; if (metal > 0.5) { alb *= 1.0 + wear * 0.7; } else alb *= 1.0 + wear * 0.12;
   rim = wear;
 #endif

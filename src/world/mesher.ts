@@ -619,6 +619,13 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
     fx = hs[0]! + hs[2]! - hs[1]! - hs[3]!;
     fz = hs[0]! + hs[1]! - hs[2]! - hs[3]!;
   }
+  // how deep it is under each corner, for whoever cannot look at the ground to find out, see LEAN_WATER in water.ts
+  const deep = [0, 0, 0, 0];
+  if (id === B.WATER && !covered) for (let k = 0; k < 4; k++) {
+    let sum = 0;
+    for (let m = 0; m < 4; m++) for (let j = at(x + (k & 1) - (m & 1), y, z + (k >> 1) - (m >> 1)), d = 0; d < 15 && same(j, y - d); d++, j--) sum++;
+    deep[k] = Math.round((sum / 4) * 17);
+  }
   const falling = (val >> 8) & 8 ? 1 : 0;
   const flow = ((Math.round(Math.max(-1, Math.min(1, fx)) * 7) + 7) | ((Math.round(Math.max(-1, Math.min(1, fz)) * 7) + 7) << 4)) & 255;
   for (let d = 0; d < 6; d++) {
@@ -640,7 +647,7 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
       out.pos[o + 3] = (u * 16) | ((w * 16) << 5) | ((magma ? 5 : 0) << 10);
       out.face[q * 4 + k] = face;
       out.light[o] = u8(vals[c]!); out.light[o + 1] = u8s(vals[c + 1]!); out.light[o + 2] = u8s(vals[c + 2]!); out.light[o + 3] = u8s(vals[c + 3]!);
-      out.extra[o] = u8(vals[c + 4]!); out.extra[o + 1] = u8(vals[c + 5]!); out.extra[o + 2] = magma ? 0 : flow; out.extra[o + 3] = climate[z * 32 + x]!;
+      out.extra[o] = u8(vals[c + 4]!); out.extra[o + 1] = u8(vals[c + 5]!); out.extra[o + 2] = magma ? 0 : flow; out.extra[o + 3] = magma || glass ? climate[z * 32 + x]! : deep[((pz & 1) << 1) | (px & 1)]!;
     }
   }
 }

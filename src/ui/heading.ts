@@ -15,13 +15,15 @@ export function dot([colour, again]: ReturnType<Peers['badge']>, on?: HTMLElemen
 }
 
 /** Degrees shown to each side, and how many the scale has in all: once round and that much more at both ends. */
-const HALF = 60, LONG = 360 + 2 * HALF;
+export const HALF = 60;
+const LONG = 360 + 2 * HALF;
 /** Closer to home than this one sees it, in metres. */
-const THERE = 4;
-const HOUSE = '<path d="M8 1.200L.9 7.900h2V14.800h3.700v-4.300h2.800v4.300h3.700V7.900h2z"/>';
+export const THERE = 4;
+export const HOUSE = '<path d="M8 1.200L.9 7.900h2V14.800h3.700v-4.300h2.800v4.300h3.700V7.900h2z"/>';
 interface Mark { el: HTMLElement; badge: string; at: string; cls: string; size: string; rank: string }
-/** Where on the glass something stands that is so many degrees to the right. What lies further round stays at the edge. */
-const along = (off: number) => `translateX(${(clamp(off / (2 * HALF) + 0.5, 0.012, 0.988) * 100).toFixed(2)}%)`;
+/** Where on the glass something stands that is so many degrees to the right, 0 = at its left end, 1 = at the right one. What lies further round stays at the edge. */
+export const across = (off: number) => clamp(off / (2 * HALF) + 0.5, 0.012, 0.988);
+const along = (off: number) => `translateX(${(across(off) * 100).toFixed(2)}%)`;
 
 /** From here down somebody on foot is below ground, and from there on where most of the diamonds are. */
 const BELOW = 56, RICH = 20;

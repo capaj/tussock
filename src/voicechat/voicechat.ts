@@ -22,9 +22,9 @@ const LATE = 9000, PAUSE = 15000;
 /** Somebody else who has voice chat on: which of the ears they speak into, and what lies on the way from there to the player's. */
 interface Seat { n: number; how: How; low: boolean; spoke: number; on: boolean; looked: number; wall: number; gain: GainNode; dull: BiquadFilterNode; at: PannerNode }
 
-/** Why nobody can talk here, in a sentence. Null = they can. */
-function obstacle(voices: number[] | null): string | null {
-  if (!isSecureContext) return 'Browsers only hand out the microphone to pages with https, and servers in a home network do not have that. Voice chat works on the public servers';
+/** Why nobody can talk here, in a sentence. Null = they can. `host`: the address of the server. */
+function obstacle(voices: number[] | null, host: string): string | null {
+  if (!isSecureContext) return `Browsers only hand out the microphone to pages with https, and this one came without. ${host === location.host ? `Open https://${host} instead. Your browser will warn you, because it does not know this server: choose Advanced, and go on` : 'Voice chat works on the public servers'}`;
   if (!voices) return 'Whoever runs this server has switched voice chat off';
   if (typeof AudioWorkletNode === 'undefined' || typeof WebAssembly === 'undefined' || !navigator.mediaDevices) return 'This browser is too old for voice chat';
   return null;
@@ -53,6 +53,10 @@ export class VoiceChat {
   level = -90;
   /** Whispers without a key for it, for those who have none. */
   low = false;
+  /** Somebody wears a headset. All keys in their hands are needed for other things. */
+  worn = false;
+  /** The browser hands out the microphone without asking the player. */
+  private free = false;
   private others = new Set<number>();
   private readonly seats = new Map<number, Seat>();
   private readonly held = new Set<string>();
@@ -80,10 +84,10 @@ export class VoiceChat {
   /** `host`: the address of the server. */
   constructor(link: Link, host: string, sound: Sound, world: World, say: (text: string) => void) {
     this.link = link; this.host = host; this.sound = sound; this.world = world; this.say = say;
-    this.no = obstacle(link.welcome.voices);
+    this.no = obstacle(link.welcome.voices, host);
     this.crowd(link.welcome.voices);
     link.onVoice = (word) => { if (this.on && word) this.tell({ line: lineTo(host, 'voice'), word }); };
-    link.onVoices = (who) => { this.no = obstacle(who); if (this.no && this.on) { this.stop(); say(this.no); } this.crowd(who); };
+    link.onVoices = (who) => { this.no = obstacle(who, host); if (this.no && this.on) { this.stop(); say(this.no); } this.crowd(who); };
   }
 
   // ------------------------------------------------------------ on and off
@@ -92,17 +96,18 @@ export class VoiceChat {
   async arrive(back: boolean): Promise<'news' | 'again' | null> {
     const { taste: t } = this;
     if (this.no) return null;
-    if (!t.on) { if (t.told) return null; t.told = true; storeTaste(t); return 'news'; }
-    let free = false;
-    try { free = (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state === 'granted'; } catch { /* not every browser tells */ }
+    try { const p = await navigator.permissions.query({ name: 'microphone' as PermissionName }), look = () => { this.free = p.state === 'granted'; }; look(); p.onchange = look; } catch { /* not every browser tells */ }
     if (this.on || this.no) return null;
-    if (free) this.waits = { back };
-    return free ? null : 'again';
+    if (!t.on) { if (t.told) return null; t.told = true; storeTaste(t); return 'news'; }
+    if (this.free) this.waits = { back };
+    return this.free ? null : 'again';
   }
+  /** The browser would have to ask, and a headset can only show the question by leaving the world. Whoever wears one is not thrown out like that. */
+  get barred() { return this.worn && !this.free; }
 
   /** Turns it on. Only a click or a key makes a browser hand out the microphone. */
   start(back = false) {
-    if (this.no || this.on) return;
+    if (this.no || this.on || this.barred) return;
     const { sound, taste: t } = this;
     this.waits = null;
     sound.resume();
@@ -150,7 +155,7 @@ export class VoiceChat {
   }
   toggle() { if (this.on) { this.stop(true); this.say('Voice chat is off'); } else if (this.no) this.say(this.no); else { this.start(); if (this.on) this.say(`Voice chat is on. ${this.advice}`); } }
   /** There are fingers or a controller, and no keys to choose from. */
-  get keyless() { const { classList: c } = document.documentElement; return c.contains('touch') || c.contains('gamepad'); }
+  get keyless() { const { classList: c } = document.documentElement; return this.worn || c.contains('touch') || c.contains('gamepad'); }
   /** What there is to hold for whoever is only heard while they do. */
   get handle() { const { classList: c } = document.documentElement; return c.contains('gamepad') ? 'the cross to the left' : c.contains('touch') ? 'the microphone on the right' : nameOf(this.taste.talk); }
   /** How one is heard. */
@@ -166,13 +171,13 @@ export class VoiceChat {
     const mic = (this.mic = new Microphone()), { port1, port2 } = new MessageChannel(), mine = () => this.mic === mic;
     this.asks = true; this.ill = null;
     this.tell({ mouth: port1 }, port1);
-    try { await mic.open(id, port2, () => { if (mine()) this.asks = false; }, () => { if (mine()) void this.listen(''); }); } catch (e) { if (mine()) { this.ill = (e as Error).message; this.live = 0; this.say(`${this.ill}. You can still hear the others`); } }
+    try { await mic.open(id, port2, () => { this.free = true; if (mine()) this.asks = false; }, () => { if (mine()) void this.listen(''); }); } catch (e) { if (mine()) { this.ill = (e as Error).message; this.live = 0; this.say(`${this.ill}. You can still hear the others`); } }
     if (mine()) this.asks = false;
   }
   /** After somebody called, or whatever else puts it to sleep. */
   wake() { this.mic?.wake(); }
-  /** Whether a key has to be held. On a screen for fingers there is none to spare. */
-  get push() { return this.taste.push ?? !document.documentElement.classList.contains('touch'); }
+  /** Whether a key has to be held. On a screen for fingers and in a headset there is none to spare. */
+  get push() { return !this.worn && (this.taste.push ?? !document.documentElement.classList.contains('touch')); }
   change(c: Partial<Pick<VoiceChat['taste'], 'push' | 'level' | 'talk' | 'whisper'>>) { Object.assign(this.taste, c); storeTaste(this.taste); this.held.clear(); this.gate(); this.press(); }
   /** M: from here on nobody hears the player, or everybody does again. */
   mute(on = !this.muted) {

@@ -27,7 +27,7 @@ export interface Call { id: string; name: string; port: number; players: number;
 /** A public server has no port, and its host goes on to where it is: example.com/s/name. */
 export interface Found extends Call { host: string }
 /** Answer to GET lan. */
-export interface Lan { servers: Found[]; /** These are public servers, and there is a page with all of them. */ home?: string }
+export interface Lan { servers: Found[]; /** These are public servers, and there is a page with all of them. */ home?: string; /** Whoever sent this page hands it out with https as well, at the same port. */ safe?: boolean }
 
 /** One change to a container: slot, item, wear, how many more or fewer, and what is written on it. */
 export type Shift = [slot: number, key: string, wear: number, n: number, lore?: string];

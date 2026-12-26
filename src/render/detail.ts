@@ -221,9 +221,9 @@ function strips(count: number, kind: 'blade' | 'fold' | 'leaf', seg = 1): THREE.
   return g;
 }
 
-interface Lod { from: number; batch: Batch }
+interface Lod { from: number; batch: Batch; /** Share of all blades or leaves that is still there at this distance, and how many indices one of them takes. */ share: number; each: number }
 /** What grows in one picture. */
-interface Growth { scene: THREE.Scene; grass: Lod[]; leaves: Lod[]; plants: Map<string, Batch> }
+interface Growth { scene: THREE.Scene; grass: Lod[]; leaves: Lod[]; plants: Map<string, Batch>; /** The same plants from some way off, if they are made of less there. */ afar: Map<string, Batch> | null }
 
 /** What stands in a pot is drawn smaller. */
 const POTS = B.POTTED.map((k) => (!k || k === 'cactus' ? null : `pot:${k.startsWith('flower_') ? k.replace('_', '') : k.endsWith('_sapling') ? `sapling${B.SAPLING_KINDS.indexOf(k.slice(0, -8) as 'oak')}` : k}`));
@@ -242,6 +242,8 @@ export class Vegetation implements Layer {
   private shadowLeaves: Batch[] = [];
   private shadowPlants: Map<string, Batch>[] = [];
   private readonly models = buildPlants();
+  /** The same for a headset, for whatever stands further away than this. */
+  private coarse: ReturnType<typeof buildPlants> | null = null;
   /** Reach of blades, leaves and plants in metres. */
   readonly reach = { grass: 130, leaves: 120, plants: 80 };
   private readonly uGrass = { value: new THREE.Vector4() };
@@ -251,10 +253,21 @@ export class Vegetation implements Layer {
   /** Last shadow map that shows single leaves and plants. */
   private fringe = 1;
 
-  constructor(density: number, thrift = false) { this.build(density, thrift); }
+  constructor(density: number, thrift = false, worn = false) { this.build(density, thrift, worn); }
 
-  /** density 1 = high quality; thrift trims reach and shadows for weak graphics chips. */
-  build(density: number, thrift = false) {
+  private density = 1;
+  /** For a headset, 0..1: how much of this there is, and how far it is seen. That takes no time, unlike `build`. */
+  plenty(k: number) {
+    const some = this.density * (0.55 + 0.45 * k), blades = Math.round(620 * some), twigs = Math.round(120 * some);
+    Object.assign(this.reach, { grass: 14 + 20 * k, leaves: 16 + 22 * k, plants: 12 + 16 * k });
+    this.uGrass.value.set(blades, this.uGrass.value.y, this.reach.grass, 0.86 * Math.pow(some, -0.5)); this.uLeaf.value.set(twigs, this.uLeaf.value.y, this.reach.leaves, Math.pow(some, -0.45)); this.uPlants.value.z = this.reach.plants;
+    G.uDetailEnd.value.set(this.reach.grass, this.reach.leaves);
+    // any number of the first ones is spread evenly, see GRASS_VS
+    for (const [lods, n] of [[this.seen.grass, blades], [this.seen.leaves, twigs]] as const) for (const l of lods) l.batch.mesh.geometry.setDrawRange(0, Math.ceil(n * l.share) * l.each);
+  }
+
+  /** density 1 = high quality; thrift trims reach and shadows for weak graphics chips. `worn`: for a headset, which has to draw all of it twice. */
+  build(density: number, thrift = false, worn = false) {
     for (const s of [...(this.seen ? [this.seen.scene] : []), ...(this.mirrored ? [this.mirrored.scene] : []), ...this.shadowScenes]) s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     this.mirrored = null;
     this.shadowScenes = [0, 1].map(() => { const s = new THREE.Scene(); s.matrixWorldAutoUpdate = false; return s; });
@@ -263,7 +276,8 @@ export class Vegetation implements Layer {
     this.reach.leaves = thrift ? 52 : 60 + 65 * Math.min(1.3, density);
     this.reach.plants = thrift ? 34 : 45 + 45 * Math.min(1.3, density);
     this.fringe = thrift ? 0 : 1;
-    const fullGrass = thrift ? 5.5 : 8.5, fullLeaves = thrift ? 7 : 11; // distance up to which nothing is left out
+    if (worn) { this.fringe = -1; this.coarse ??= buildPlants(true); }
+    const fullGrass = worn ? 4 : thrift ? 5.5 : 8.5, fullLeaves = worn ? 5.5 : thrift ? 7 : 11; // distance up to which nothing is left out
     this.uGrass.value.set(blades, fullGrass, this.reach.grass, fat);
     this.uLeaf.value.set(twigs, fullLeaves, this.reach.leaves, Math.pow(density, -0.45));
     this.uPlants.value.set(1, 1, this.reach.plants, 1);
@@ -275,16 +289,17 @@ export class Vegetation implements Layer {
       return m;
     };
     const share = (d: number, full: number) => Math.min(1, Math.pow(full / Math.max(d, 1), 1.35));
-    const blade = [[0, 4], [9, 3], [24, 2], [56, 1]].map(([from, seg]) => ({ from: from!, seg: seg!, look: make('grass', GRASS_VS, this.uGrass, { SEG: seg! }, 1.45, false) }));
-    const leaf = [[0, 1], [16, 0], [44, 0], [80, 0]].map(([from, fold]) => ({ from: from!, fold: !!fold, look: make('leaves', LEAF_VS, this.uLeaf, fold ? { FOLD: 1 } : {}, 1.5, false) }));
-    const plant: { key: string; model: Parameters<typeof plantGeometry>[0]; look: THREE.Material }[] = [];
+    const blade = (worn ? [[0, 3], [5, 2], [11, 1], [20, 1]] : [[0, 4], [9, 3], [24, 2], [56, 1]]).map(([from, seg]) => ({ from: from!, seg: seg!, look: make('grass', GRASS_VS, this.uGrass, { SEG: seg! }, 1.45, false) }));
+    const leaf = (worn ? [[0, 1], [9, 0], [14, 0], [22, 0]] : [[0, 1], [16, 0], [44, 0], [80, 0]]).map(([from, fold]) => ({ from: from!, fold: !!fold, look: make('leaves', LEAF_VS, this.uLeaf, fold ? { FOLD: 1 } : {}, 1.5, false) }));
+    const plant: { key: string; model: Parameters<typeof plantGeometry>[0]; less?: Parameters<typeof plantGeometry>[0]; look: THREE.Material }[] = [];
     this.sow = () => {
       const scene = new THREE.Scene();
       scene.matrixWorldAutoUpdate = false;
       return {
-        scene, grass: blade.map(({ from, seg, look }) => ({ from, batch: new Batch(strips(Math.ceil(blades * share(from, fullGrass)), 'blade', seg), look, scene, from) })),
-        leaves: leaf.map(({ from, fold, look }) => ({ from, batch: new Batch(strips(Math.ceil(twigs * share(from, fullLeaves)), fold ? 'fold' : 'leaf'), look, scene, from - 0.5) })),
+        scene, grass: blade.map(({ from, seg, look }) => ({ from, share: share(from, fullGrass), each: seg * 6 - 3, batch: new Batch(strips(Math.ceil(blades * share(from, fullGrass)), 'blade', seg), look, scene, from) })),
+        leaves: leaf.map(({ from, fold, look }) => ({ from, share: share(from, fullLeaves), each: fold ? 12 : 6, batch: new Batch(strips(Math.ceil(twigs * share(from, fullLeaves)), fold ? 'fold' : 'leaf'), look, scene, from - 0.5) })),
         plants: new Map(plant.map(({ key, model, look }) => [key, new Batch(plantGeometry(model), look, scene, 5)])),
+        afar: worn ? new Map(plant.map(({ key, less, look }) => [key, new Batch(plantGeometry(less!), look, scene, 6)])) : null,
       };
     };
     this.shadowPlants = [new Map(), new Map()];
@@ -292,11 +307,13 @@ export class Vegetation implements Layer {
       const kind = key.startsWith('pot:') ? 5 : key === 'wheat' ? 1 : key === 'bramble' ? 2 : key === 'reed' ? 3 : key === 'spines' ? 4 : 0;
       const m = make('plants', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, false), s = make('plant shadow', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, true);
       m.uniforms.uPlant!.value = s.uniforms.uPlant!.value = kind;
-      plant.push({ key, model, look: m });
+      plant.push({ key, model, less: this.coarse?.get(key.slice(key.startsWith('pot:') ? 4 : 0)), look: m });
       this.shadowPlants.forEach((map, i) => map.set(key, new Batch(plantGeometry(model), s, this.shadowScenes[i]!)));
     }
     this.seen = this.sow();
     this.gbuffer = this.seen.scene;
+    this.density = density;
+    if (worn) this.plenty(1);
     this.shadowGrass = density >= 0.55 ? new Batch(strips(Math.ceil(blades * 0.34), 'blade', 2), make('grass shadow', GRASS_VS, this.uGrass, { SEG: 2 }, 0.34, true), this.shadowScenes[0]!) : null;
     this.shadowLeaves = [0, 1].map((i) => new Batch(strips(Math.ceil(twigs * (i ? 0.4 : 0.75)), 'leaf'), make('leaf shadow', LEAF_VS, this.uLeaf, {}, i ? 0.4 : 0.75, true), this.shadowScenes[i]!));
   }
@@ -307,8 +324,8 @@ export class Vegetation implements Layer {
     this.gbuffer = (f ? this.mirrored! : this.seen).scene;
   }
   private gather(f: FrameInfo, to: Growth) {
-    const { grass, leaves, plants } = to;
-    const all = [...grass, ...leaves].map((l) => l.batch).concat([...plants.values()]);
+    const { grass, leaves, plants, afar } = to;
+    const all = [...grass, ...leaves].map((l) => l.batch).concat([...plants.values()], afar ? [...afar.values()] : []);
     for (const b of all) b.n = 0;
     const eye = f.eye, far = Math.max(this.reach.grass, this.reach.leaves), near = f.view.visible.filter((t) => t.level === 0 && t.chunk);
     const d2 = (t: Tile) => (t.x + 16 - eye.x) ** 2 + (t.z + 16 - eye.z) ** 2;
@@ -331,7 +348,7 @@ export class Vegetation implements Layer {
             for (let k = 0; k < 6; k++) { const lo = l.tiles[i * 6 + k]!, hi = l.tiles[i * 6 + k + 1]!; if (hi > lo && seen[k]) b.add(l.data, lo, hi); }
           }
         }
-        if (p.tiles[i + 1]! > p.tiles[i]!) { const d = test(p, this.reach.plants, 0.6); if (d >= 0) this.addPlants(plants, p, p.tiles[i]!, p.tiles[i + 1]!); }
+        if (p.tiles[i + 1]! > p.tiles[i]!) { const d = test(p, this.reach.plants, 0.6); if (d >= 0) this.addPlants(afar && d > 3 ? afar : plants, p, p.tiles[i]!, p.tiles[i + 1]!); }
       }
     }
     let n = 0;

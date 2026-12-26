@@ -86,14 +86,18 @@ uniform vec4 uAt; uniform vec3 uSize; out vec4 vP;
 const vec3 CN[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1)), CT[6] = vec3[6](vec3(0,0,-1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(1,0,0), vec3(-1,0,0)), CB[6] = vec3[6](vec3(0,1,0), vec3(0,1,0), vec3(0,0,-1), vec3(0,0,1), vec3(0,1,0), vec3(0,1,0));
 const vec2 QUAD[6] = vec2[6](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 void main() { int f = gl_VertexID / 6; vec2 q = QUAD[gl_VertexID - f * 6]; vec3 p = (CN[f] + CT[f] * q.x + CB[f] * q.y) * 0.5 + 0.5; vP = uViewProj * vec4(uAt.xyz - 0.02 + p * (uSize + 0.04), 1.0); gl_Position = vP; gl_Position.z = 0.0; }`;
-const CRACK_FS = DEPTH + /* glsl */ `
-out vec4 o; uniform vec4 uAt; uniform vec3 uSize; uniform sampler2D uSceneDepth, uSceneNormal;
-vec2 cell(vec2 p, float s) { vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 h = hash4(hashU(uvec3(ivec2(i) + ivec2(x, y) + 512, uint(s) + 7u))); float d = length(vec2(x, y) + h.xy - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return vec2(b - a, a); }
-void main() {
-  ivec2 px = ivec2(gl_FragCoord.xy); float d = texelFetch(uSceneDepth, px, 0).r; if (d >= 1.0) discard; vec3 w = uCam + rayAt(gl_FragCoord.xy / uRes) * viewZ(d), l = w - uAt.xyz; if (any(lessThan(l, vec3(-0.012))) || any(greaterThan(l, uSize + 0.012))) discard;
-  vec3 n; float r; int c; unpackNR(texelFetch(uSceneNormal, px, 0), n, r, c); if (IS_VIEW(c) || c == C_FOLIAGE) discard; vec3 a = abs(n); vec2 p = a.x > a.y && a.x > a.z ? l.zy : a.y > a.z ? l.xz : l.xy; float k = uAt.w; vec2 q = p - 0.5; float m = length(q), reach = k * 0.95 + 0.06;
+/** Lines in a pattern of cells. */
+export const CRACKS = /* glsl */ `vec2 cell(vec2 p, float s) { vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 h = hash4(hashU(uvec3(ivec2(i) + ivec2(x, y) + 512, uint(s) + 7u))); float d = length(vec2(x, y) + h.xy - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return vec2(b - a, a); }
+`;
+/** What they look like at the place l in the block, on a surface that faces n. */
+export const CRACKED = /* glsl */ `vec3 a = abs(n); vec2 p = a.x > a.y && a.x > a.z ? l.zy : a.y > a.z ? l.xz : l.xy; float k = uAt.w; vec2 q = p - 0.5; float m = length(q), reach = k * 0.95 + 0.06;
   vec2 v1 = cell(p * 3.2 + 3.0 + floor(uAt.xz + uOrigin.xz) * 3.0, 1.0), v2 = cell(p * 8.5 + 9.0, 2.0); float wob = vnoise(p * 6.0) * 0.25, w1 = (0.015 + 0.075 * k) * smoothstep(reach, reach - 0.35, m + wob), w2 = 0.09 * smoothstep(0.35, 1.0, k) * smoothstep(reach - 0.1, reach - 0.5, m + wob);
   float line = max(smoothstep(w1, w1 * 0.35, v1.x) * step(0.004, w1), smoothstep(w2, w2 * 0.3, v2.x) * step(0.004, w2) * 0.8), rim = smoothstep(w1 * 2.4, w1, v1.x) * step(0.004, w1) * (1.0 - line); o = vec4(vec3(1.0 - 0.9 * line + rim * 0.22), 1.0); }`;
+const CRACK_FS = DEPTH + /* glsl */ `
+out vec4 o; uniform vec4 uAt; uniform vec3 uSize; uniform sampler2D uSceneDepth, uSceneNormal;
+` + CRACKS + /* glsl */ `void main() {
+  ivec2 px = ivec2(gl_FragCoord.xy); float d = texelFetch(uSceneDepth, px, 0).r; if (d >= 1.0) discard; vec3 w = uCam + rayAt(gl_FragCoord.xy / uRes) * viewZ(d), l = w - uAt.xyz; if (any(lessThan(l, vec3(-0.012))) || any(greaterThan(l, uSize + 0.012))) discard;
+  vec3 n; float r; int c; unpackNR(texelFetch(uSceneNormal, px, 0), n, r, c); if (IS_VIEW(c) || c == C_FOLIAGE) discard; ` + CRACKED;
 
 /** Outline of the block under the crosshair: ribbons of constant width on screen. */
 const LINE_VS = DEPTH + /* glsl */ `
@@ -328,6 +332,8 @@ export class Effects implements Layer {
   /** progress 0 hides the cracks. */
   crack(x: number, y: number, z: number, progress: number) { this.crackMesh.visible = progress > 0.01; this.crackAt.set(x, y, z); (this.crackMat.uniforms.uAt!.value as THREE.Vector4).w = clamp(progress, 0, 1); }
   private readonly crackAt = new THREE.Vector3();
+  /** The block that has cracks, and how far they have got. */
+  get cracks() { const { x, y, z } = this.crackAt; return { x, y, z, share: (this.crackMat.uniforms.uAt!.value as THREE.Vector4).w }; }
 
   // -------------------------------------------------------------- every frame
 
@@ -394,6 +400,8 @@ export class Effects implements Layer {
   readonly brand = [new THREE.Vector4(), new THREE.Vector4()] as const;
   /** The same two as they are seen from outside, for mirrors, as long as the camera looks through the player's own eyes. */
   readonly outside = [new THREE.Vector4(), new THREE.Vector4()] as const;
+  /** The hands with those two are drawn in front of everything, and so are the flames, see CLOSE in eyes.ts. */
+  held = false;
   /** Torches others carry, in the same terms. */
   readonly brands: THREE.Vector4[] = [];
   /** Flames on burning bodies, in the same terms. */
@@ -434,7 +442,7 @@ export class Effects implements Layer {
       this.put(f, Sprite.Flame + where, h.x, h.y, h.z, h.w, 1, 1, 1, 1, 0.37, 0, 0, 0, 0, 0, 1);
       this.put(f, Sprite.Halo + where, h.x, h.y, h.z, h.w * (4.2 + 0.25 * Math.sin(f.now * 9)), 1, 0.5, 0.18, 0.4, 0.37, 0, 0, 0, 0, 0, 1);
     };
-    this.brand.forEach((h, i) => { const out = this.outside[i]!; torch(h, out.w > 0 ? 32 : 0); torch(out, 16); });
+    this.brand.forEach((h, i) => { const out = this.outside[i]!; torch(h, out.w > 0 || this.held ? 32 : 0); torch(out, 16); });
     for (const h of this.brands) torch(h);
     this.fire += f.dt;
     const puff = this.fire > 0.1;

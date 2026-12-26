@@ -56,7 +56,7 @@ export class Parley implements Sheet {
 
   /** Every picture. */
   refresh(): boolean {
-    const { voice: v } = this, seen = [v.no, v.on, v.push, v.keyless, v.taste.talk, v.taste.whisper].join('|');
+    const { voice: v } = this, seen = [v.no, v.on, v.push, v.keyless, v.barred, v.taste.talk, v.taste.whisper].join('|');
     if (seen !== this.seen) { this.seen = seen; this.build(); }
     if (!v.on) return true;
     const what = v.asks ? 'Your browser asks whether the game may listen. Allow it, and you can talk'
@@ -80,8 +80,10 @@ export class Parley implements Sheet {
     this.catching?.();
     sheet.classList.toggle('voiceless', !v.on);
     if (v.no) { sheet.replaceChildren(title, h('p', '', `${v.no}.`), h('div', 'acts', done)); return; }
+    const about = h('p', '', 'Talk to whoever is near you, through your microphone. The closer you are, the louder you hear each other.');
+    if (!v.on && v.barred) { sheet.replaceChildren(title, about, h('p', 'note', 'Your browser has to ask you for the microphone first, and it cannot do that in VR. Choose “Leave VR” in the menu, turn on voice chat there, and come back in.'), h('div', 'acts', done)); return; }
     if (!v.on) {
-      sheet.replaceChildren(title, h('p', '', 'Talk to whoever is near you, through your microphone. The closer you are, the louder you hear each other.'),
+      sheet.replaceChildren(title, about,
         h('p', 'note', `Voices carry ${FAR} blocks, and ${NEAR} when you whisper. They go through the server, which passes them on to those who are close enough and keeps nothing. Your browser asks for the microphone now, and the game lets go of it when you leave.`),
         h('div', 'acts', button('Not now', 'btn', this.shut), button('Turn on voice chat', 'btn main', () => { v.start(); v.watch(true); void this.count(); })));
       return;
@@ -92,7 +94,7 @@ export class Parley implements Sheet {
     mute.classList.add('mute'); again.classList.add('again');
     const said = h('output', '', `${v.taste.level} dB`), much = h('output', '', pct(s.voices));
     sheet.replaceChildren(title, h('div', 'state', this.state, again, !v.push && mute),
-      row('You are heard', choice([['key', keyless ? 'While I hold the button' : 'While I hold a key'], ['talk', 'When I speak']], v.push ? 'key' : 'talk', (c) => v.change({ push: c === 'key' }))),
+      ...(v.worn ? [] : [row('You are heard', choice([['key', keyless ? 'While I hold the button' : 'While I hold a key'], ['talk', 'When I speak']], v.push ? 'key' : 'talk', (c) => v.change({ push: c === 'key' })))]),
       ...(!keyless ? [...(v.push ? [row('Key to talk', key('talk'))] : []), row('Key to whisper', key('whisper'))] : [row('Your voice', choice([['full', 'Normal'], ['low', 'Whisper']], v.low ? 'low' : 'full', (c) => v.whisper(c === 'low')))]),
       row('Microphone', this.mics),
       row('What it hears', h('div', 'meter', this.loud, !v.push && this.mark)),

@@ -329,15 +329,14 @@ function pair(a: Wave, w1: number, p: number, w2: number, loud: number, fall: nu
   let x1 = Math.sin(p) * loud, y1 = Math.cos(p) * loud, x2 = 0, y2 = loud;
   for (let i = 0; i < n; i++) { a[i]! += x1 + x2; const u = x1 * c1 + y1 * s1, v = x2 * c2 + y2 * s2; y1 = y1 * c1 - x1 * s1; y2 = y2 * c2 - x2 * s2; x1 = u; x2 = v; }
 }
-/** Soft felt-piano note, worked out one overtone at a time: whoever needs it while a picture is due goes on in the next one. */
-export function* key(freq: number, r: Rng): Generator<undefined, Wave> {
+/** Soft felt-piano note. */
+export function key(freq: number, r: Rng): Wave {
   const a = silence(4.5), bright = Math.min(1, 440 / freq);
   for (let k = 1; k <= 9; k++) {
     const f = freq * k * Math.sqrt(1 + 0.00035 * k * k), w = (TAU * f) / RATE;
     if (f > 7000) break;
     const w2 = w * (1 + r.range(-0.0006, 0.0006));
     pair(a, w, r.next(), w2, 0.5 * Math.exp(-(k - 1) * (0.78 - 0.25 * bright)) * (k % 7 === 0 ? 0.2 : 1), (2.3 / (1 + 0.42 * (k - 1))) * Math.pow(bright, 0.35));
-    yield;
   }
   add(a, pluck(filter(noise(0.09, r), 'low', 420), 0.003, 0.018), 0.10); // the hammer
   for (let i = 0, n = 0.012 * RATE; i < n; i++) a[i]! *= i / n;

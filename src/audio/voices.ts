@@ -273,5 +273,3 @@ const MORE: Record<string, (r: Rng) => Wave> = {
   rise: (r) => { const s = 3.4, a = silence(s); add(a, curve(tone(s, (t) => 38 + 16 * t, (p) => Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.25 * Math.sin(3 * p)), [[0, 0], [2.6, 1], [s, 0]]), 1); add(a, curve(filter(noise(s, r), 'low', (t) => 160 + 420 * t, 1), [[0, 0], [2.8, 1], [s, 0]]), 1.2); for (let i = 0; i < 16; i++) add(a, CONTACT.stone(r, 1), 0.35, r.next() * 2.8); return level(a, 0.85); },
 };
 export const SOUNDS: Record<string, (r: Rng) => Wave> = { ...EVENTS, ...MORE, ...HOUSEHOLD };
-/** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, thunder: 70, thunderFar: 90, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7 };
