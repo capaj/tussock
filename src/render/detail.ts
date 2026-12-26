@@ -137,11 +137,11 @@ void main() {
   vec3 p = O + vec3(xz.x, q.y * s, xz.y); vec2 D;
   float kelpH = float((st >> 3) & 15) + q.y * s;
   if (uPlant == 6) {
-    float ph = wp.x * 0.35 + wp.z * 0.27;
+    float ph = wp.x * 0.35 + wp.y * 0.27;
     D = (vec2(0.06, 0.035) + vec2(sin(uTime * 1.35 + ph + q.y * 1.4), cos(uTime * 1.08 + ph * 0.85 + q.y * 1.2)) * 0.17) * bend;
   } else if (uPlant == 7) {
-    float ph = wp.x * 0.21 + wp.z * 0.17, amp = 0.06 * kelpH / (1.0 + 0.14 * kelpH);
-    D = vec2(0.032, 0.018) * min(kelpH, 6.0) + vec2(sin(uTime * 1.15 - kelpH * 0.72 + ph), cos(uTime * 0.92 - kelpH * 0.65 + wp.z * 0.24 - wp.x * 0.15)) * amp;
+    float ph = wp.x * 0.21 + wp.y * 0.17, amp = 0.06 * kelpH / (1.0 + 0.14 * kelpH);
+    D = vec2(0.032, 0.018) * min(kelpH, 6.0) + vec2(sin(uTime * 1.15 - kelpH * 0.72 + ph), cos(uTime * 0.92 - kelpH * 0.65 + wp.y * 0.24 - wp.x * 0.15)) * amp;
     D += vec2(sin(uTime * 2.1 + kelpH * 1.5 + ph), cos(uTime * 1.7 + kelpH * 1.3 - ph)) * (bend * 0.14);
   } else {
     vec3 W = windAt(wp + xz);
