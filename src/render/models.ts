@@ -38,7 +38,12 @@ export interface ItemBox {
 }
 /** How an item sits in the hand, in a slot and on the ground. */
 export type Pose = 'block' | 'flat' | 'tool' | 'plant' | 'lamp';
-export interface ItemModel { boxes: ItemBox[]; pose: Pose }
+export interface ItemModel {
+  boxes: ItemBox[];
+  pose: Pose;
+  /** Radians to turn a tool about its handle, so that what it works with leads. The edges of most are on the +x side already; what is as broad as a shovel or a trident shows its breadth. */
+  turn?: number;
+}
 
 const box = (from: V3, to: V3, look: Partial<ItemBox> & Pick<ItemBox, 'tex'>, rot?: V3): ItemBox => ({ from, to, scale: 2, ...look, ...(rot ? { rot } : {}) });
 const wood = { tex: mat('pine_planks') }, pale = { tex: mat('birch_planks') }, iron = { tex: mat('metal'), color: [1.85, 1.86, 1.92] as V3 }, copper = { tex: mat('metal'), color: [2.7, 1.16, 0.6] as V3 };
@@ -62,11 +67,13 @@ function toolBoxes(kind: string, head: Partial<ItemBox> & Pick<ItemBox, 'tex'>):
       box([7.15, -2.2, 7.15], [8.85, 2.4, 8.85], leather), box([6.8, -3.4, 6.8], [9.2, -1.8, 9.2], head), box([4.4, 2.2, 6.9], [11.6, 3.6, 9.1], head), box([6.7, 3.4, 7.45], [9.3, 15.2, 8.55], head), box([7.7, 3.6, 7.2], [8.3, 13.8, 8.8], { ...head, color: head.color ? [head.color[0] * 0.6, head.color[1] * 0.6, head.color[2] * 0.6] : [0.6, 0.6, 0.6] }), box([7.15, 14.6, 7.55], [8.85, 16.6, 8.45], head), box([7.55, 16.4, 7.62], [8.45, 17.8, 8.38], head)];
   }
 }
+/** Where the string of a bow is held that is drawn 0..1, in sixteenths. */
+export const nockAt = (draw: number) => 10.7 + 6 * draw;
 /** A bow drawn 0..1. The string is on the +x side. */
 export function bowBoxes(draw: number): ItemBox[] {
   const yew = tone('pine_planks', 0.36, 0.13, 0.035), out: ItemBox[] = [box([7, 5.2, 7], [9, 10.8, 9], leather)], k = draw;
   const seg = (ax: number, ay: number, bx: number, by: number, w: number, look: typeof yew) => { const l = Math.hypot(bx - ax, by - ay), x = (ax + bx) / 2, y = (ay + by) / 2; out.push(box([x - w, y - l / 2 - w * 0.55, 8 - w * 0.9], [x + w, y + l / 2 + w * 0.55, 8 + w * 0.9], look, [0, 0, Math.atan2(ax - bx, by - ay)])); };
-  const limb: [number, number][] = [[8, 2], [8.25 + 0.3 * k, 4.6 - 0.1 * k], [9.1 + 1.0 * k, 7 - 0.4 * k], [10.4 + 2.0 * k, 9.0 - 1.0 * k], [10.9 + 2.6 * k, 10.0 - 1.4 * k]], nock = 10.7 + 6 * k;
+  const limb: [number, number][] = [[8, 2], [8.25 + 0.3 * k, 4.6 - 0.1 * k], [9.1 + 1.0 * k, 7 - 0.4 * k], [10.4 + 2.0 * k, 9.0 - 1.0 * k], [10.9 + 2.6 * k, 10.0 - 1.4 * k]], nock = nockAt(k);
   for (const s of [1, -1]) {
     limb.slice(1).forEach(([x, y], i) => { const [px, py] = limb[i]!; seg(px, 8 + py * s, x, 8 + y * s, [0.8, 0.68, 0.55, 0.46][i]!, yew); });
     const [tx, ty] = limb[4]!;
@@ -466,8 +473,8 @@ function build(key: string): ItemModel {
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
-  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat' };
-  if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool' }; }
+  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat', turn: key === 'harpoon' ? Math.PI / 2 : 0 };
+  if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool', turn: k === 'hoe' ? Math.PI : k === 'shovel' ? Math.PI / 2 : 0 }; }
   if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }
   const p = PIECE[(d?.voxel ?? 0) & 255];

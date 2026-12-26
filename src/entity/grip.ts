@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLOW, HARPOON } from '../data/gear.ts';
 import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
-import { COVER, shrink } from '../render/hand.ts';
+import { COVER, grasp, shrink } from '../render/hand.ts';
 import { arrowBoxes, bowBoxes, itemModel, type ItemBox } from '../render/models.ts';
 import { ARM_L, ARM_R, HAND, HAND_L } from './clothes.ts';
 import { pulls, type Act, type Wanderer } from './wanderer.ts';
@@ -35,7 +35,7 @@ function bear(who: Wanderer, a: Act, key: string, left: boolean, boxes: BoxRende
   }
   mtx.copy(hand);
   if (pulls(key)) mtx.multiply(at(0, 0.005, 0.01, 1.22 + 1.75 * a.pulled * a.tipped, (-Math.PI / 2) * side, 0, key === HARPOON ? 0.80 : 0.62)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // points to where it pulls
-  else if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeTranslation(-0.5, -0.115, -0.5)); // blades point forward in both
+  else if (m.pose === 'tool') mtx.multiply(at(0, 0.005, 0.01, 1.22, (-Math.PI / 2) * side, 0, 0.80)).multiply(t.makeRotationY(m.turn ?? 0)).multiply(t.makeTranslation(-0.5, -grasp(key).at / 16, -0.5)); // blades point forward in both
   else if (key === 'shield') mtx.multiply(uses && a.draw >= 0 ? at(0.02, -0.05, 0.10, Math.PI / 2, 0, 0, 0.72) : at(-0.07, 0.04, 0.02, 0.26, -Math.PI / 2, 0, 0.72)).multiply(t.makeTranslation(-0.5, -0.5, -0.35)); // held up in front, or hanging outside the arm
   else if (m.pose === 'block') mtx.multiply(at(0, -0.035, 0.175, 0.28, 0.6, 0, 0.27)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
   else if (m.pose === 'lamp') mtx.multiply(at(0, 0.02, 0.145, 1.0, 0.4, 0, 0.42)).multiply(t.makeTranslation(-0.5, -0.36, -0.5));
