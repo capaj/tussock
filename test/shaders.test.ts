@@ -5,8 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Display } from '../src/headset/display.ts';
 import { Marks } from '../src/headset/marks.ts';
 import { Panel } from '../src/headset/panel.ts';
+import { Atmosphere } from '../src/render/atmosphere.ts';
 import { BoxRenderer } from '../src/render/boxes.ts';
-import { Engine, PRESETS } from '../src/render/engine.ts';
+import { Engine, PRESETS, type FrameInfo, type Quality } from '../src/render/engine.ts';
 import { Eyes } from '../src/render/eyes.ts';
 import { G } from '../src/render/globals.ts';
 import { Studio } from '../src/render/studio.ts';
@@ -50,32 +51,41 @@ function passes(source: string): number {
 }
 const textures = (source: string) => given(source).filter((u) => /sampler/.test(u.kind)).map((u) => u.name);
 
+beforeAll(() => {
+  vi.stubGlobal('document', { baseURI: 'https://example.org/', createElement: () => ({ getContext: () => card, addEventListener: () => {} }) });
+  vi.stubGlobal('Worker', class { postMessage() {} });
+  vi.stubGlobal('ImageData', class {});
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+  (G.uNoise as THREE.IUniform).value = { image: { data: new Uint8Array(65536) } };
+});
+afterAll(() => vi.unstubAllGlobals());
+
+/** The same card, but some of what it is told is heard. */
+const heard = (by: Record<string, unknown>) => new Proxy(card, { get: (_, k) => by[k as string] ?? (card as Record<PropertyKey, unknown>)[k] }) as THREE.WebGLRenderer;
+/** The game with a world that has no land yet. */
+function game(quality: Quality, renderer?: THREE.WebGLRenderer) {
+  const engine = new Engine(card as HTMLCanvasElement, quality, renderer);
+  engine.wave = new THREE.Texture();
+  engine.attach(new World(7, { submit() {} } as unknown as WorkerPool));
+  return engine;
+}
+
 describe('what the shaders ask of a graphics card', () => {
   /** What is only drawn in a headset. */
   const worn: RawShaderMaterial[] = [];
   beforeAll(() => {
-    vi.stubGlobal('document', { createElement: () => ({ getContext: () => card, addEventListener: () => {} }) });
-    vi.stubGlobal('Worker', class { postMessage() {} });
-    vi.stubGlobal('ImageData', class {});
-    vi.stubGlobal('fetch', () => new Promise(() => {}));
-    (G.uNoise as THREE.IUniform).value = { image: { data: new Uint8Array(65536) } };
-    const engine = new Engine(card as HTMLCanvasElement, PRESETS.ultra);
-    engine.wave = new THREE.Texture();
-    engine.attach(new World(7, { submit() {} } as unknown as WorkerPool));
+    const engine = game(PRESETS.ultra);
     // these are only made when somebody needs them
-    (engine.mirrors as unknown as { make: (no: number) => unknown }).make(0);
     new Studio(engine.renderer);
     BoxRenderer.icons(engine.renderer, [], 8, 1);
     const from = made.length, eyes = new Eyes(engine) as unknown as { scenes: () => THREE.Scene[]; twin: (m: THREE.Material) => unknown };
-    // there is no land here yet that would be made of these
-    for (const m of [...eyes.scenes().flatMap((s) => (s.children as THREE.Mesh[]).map((o) => o.material as THREE.Material)), ...made.filter((m) => /terrain$|^water$/.test(m.name))]) eyes.twin(m);
+    for (const m of eyes.scenes().flatMap((s) => (s.children as THREE.Mesh[]).map((o) => o.material as THREE.Material))) eyes.twin(m);
     new Panel(8, 8, 1); new Marks();
     vi.stubGlobal('XRWebGLLayer', class { framebufferWidth = 8; framebufferHeight = 8; getViewport() { return { x: 0, y: 0, width: 8, height: 8 }; } });
     const display = new Display(engine.renderer, { updateRenderState() {} } as unknown as XRSession);
     display.begin([{ projectionMatrix: new Float32Array(16).fill(1) } as unknown as XRView], 1); display.end();
     worn.push(...made.slice(from));
   });
-  afterAll(() => vi.unstubAllGlobals());
 
   it('is known of every one of them', () => {
     const names = ['render', 'headset'].map((d) => new URL(`../src/${d}/`, import.meta.url)).flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith('.ts')).flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/\b(?:shader|new Pass)\(\s*'([^']+)'/g)].map((m) => m[1]!)));
@@ -113,5 +123,69 @@ describe('what the shaders ask of a graphics card', () => {
     expect(Math.max(...worn.map((m) => passes(m.vertexShader)))).toBeLessThanOrEqual(30);
     // it reads what it has just drawn only at a high price: then it has to put the whole picture away and fetch it again
     expect(worn.filter((m) => [m.vertexShader, m.fragmentShader].flatMap(textures).some((t) => /^u(Scene|Fluid|Albedo|Normal)/.test(t))).map((m) => m.name).filter((n) => n !== 'cracks for two eyes')).toEqual([]); // of the cracks in the window a headset draws nothing, it has its own
+  });
+});
+
+// Making one takes a weak chip up to a tenth of a second. The first butterfly once made the picture stand still, and so did the first drop of rain, the first rope and the first mirror.
+describe('the shaders of the game', () => {
+  const like = (m: THREE.Material) => { const { name, vertexShader, fragmentShader, defines } = m as RawShaderMaterial; return JSON.stringify([name, defines ?? {}, vertexShader, fragmentShader]); }, said = (l: string) => JSON.parse(l).slice(0, 2).map((x: unknown) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ');
+
+  it.each(['lowest', 'low', 'medium', 'high', 'ultra'] as const)('are all known before the world is shown: %s', (tier) => {
+    const from = made.length, engine = game(PRESETS[tier]), { acts, always } = engine.repertoire, known = new Set([...acts.map((a) => a.look), ...always].map(like));
+    // drawn once while everything loads, or not at all where there is no haze in the light
+    const never = ['transmittance', 'multiscatter', 'cloud detail', ...(PRESETS[tier].vol ? [] : ['volumetrics'])];
+    expect(made.length - from).toBeGreaterThan(50);
+    expect([...new Set(made.slice(from).filter((m) => !never.includes(m.name)).map(like))].filter((l) => !known.has(l)).map(said)).toEqual([]); // put it into one of the scenes that Engine.repertoire looks through
+    // and by the time of the first picture all of them have something to draw
+    const f = { dt: 0, now: 0, eye: new THREE.Vector3(), origin: new THREE.Vector3(), look: new THREE.Vector3(0, 0, -1), planes: new Float64Array(24), view: engine.view, renderer: engine.renderer, mirrors: [] } as unknown as FrameInfo;
+    engine.fur.collect = () => {};
+    engine.deferred.resize(8, 8);
+    for (const l of engine.layers) l.update?.(f);
+    const reads = (m: THREE.Material) => [...(m as RawShaderMaterial).vertexShader.matchAll(/^\s*in\s+\w+\s+([^;]+);/gm)].flatMap(([, names]) => names!.split(',').map((n) => n.trim()));
+    expect(acts.flatMap(({ look, mesh: { geometry } }) => reads(look).filter((a) => !(a in geometry.attributes)).map((a) => `${look.name}: ${a}`))).toEqual([]);
+  });
+
+  it('stay when the quality changes', () => {
+    const gone = new Set<THREE.Material>(), asked: { looks: THREE.Material[]; gone: number }[] = [];
+    const compile = (s: THREE.Scene) => { asked.push({ looks: (s.children as THREE.Mesh[]).map((o) => o.material as THREE.Material), gone: gone.size }); };
+    const engine = game(PRESETS.high, heard({ compile }));
+    engine.rehearse();
+    const old = engine.repertoire.acts.map((a) => a.look);
+    for (const m of old) m.addEventListener('dispose', () => gone.add(m));
+    engine.setQuality(PRESETS.low);
+    const now = engine.repertoire.acts.map((a) => a.look);
+    // a shader is thrown away with the last one that uses it, so the new ones have to be there before the old ones go
+    expect(asked.map((a) => a.gone)).toEqual([0, 0]);
+    expect(asked[1]!.looks).toEqual(expect.arrayContaining(now));
+    // and nothing stays behind
+    expect(gone.size).toBeGreaterThan(20);
+    expect(old.filter((m) => !now.includes(m) && !gone.has(m)).map((m) => m.name)).toEqual([]);
+    expect(now.filter((m) => gone.has(m)).map((m) => m.name)).toEqual([]);
+  });
+});
+
+// All of them at once take a weak chip half a second. Every start once drew them three times: twice the same, and once for nobody.
+describe('the clouds', () => {
+  it('are drawn once for the first picture, and from then on a little at a time', () => {
+    let into!: THREE.WebGLRenderTarget, drawn: { on: THREE.Texture; rows: number }[] = [];
+    const render = (s: THREE.Scene) => { if (((s.children[0] as THREE.Mesh).material as THREE.Material).name === 'clouds') drawn.push({ on: into.texture, rows: into.scissorTest ? into.scissor.w : into.height }); };
+    const r = heard({ render, setRenderTarget: (t: THREE.WebGLRenderTarget) => { into = t; } }), sky = new Atmosphere(r, 7, 256), eye = new THREE.Vector3(0, 70, 0);
+    const picture = () => { drawn = []; sky.setTime(0.45); sky.update(r, 0.02, eye, eye); return drawn; }, shown = () => { const { uCloudA: a, uCloudB: b, uCloudMix: mix } = sky.u; return [a.value, b.value, mix.value]; };
+    sky.thrift = true;
+    const [whole, band, ...more] = picture(), first = whole!.on;
+    expect([whole!.rows, more]).toEqual([64, []]);
+    expect(band!.rows).toBeLessThan(16);
+    expect(shown()).toEqual([first, first, 1]);
+    // nobody sees the next ones before they are finished
+    for (let rows = band!.rows; rows < 64;) {
+      expect(shown()).toEqual([first, first, 1]);
+      const now = picture();
+      expect([now.length, now[0]!.on]).toEqual([1, band!.on]);
+      rows += now[0]!.rows;
+    }
+    expect(shown().slice(0, 2)).toEqual([first, band!.on]);
+    expect(shown()[2]).toBe(0);
+    expect(picture()[0]!.on).not.toBe(band!.on);
+    expect(shown()[2]).toBeGreaterThan(0);
   });
 });

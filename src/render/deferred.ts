@@ -175,6 +175,8 @@ export class Deferred {
     this.composePass = new Pass('compose', COMPOSE_FS, { uLit: t(), uVol: t(), uVolOn: { value: 1 } });
   }
 
+  get passes(): Pass[] { return [this.halfPass, this.aoPass, this.blurPass, this.lightPass, ...(this.q.vol.value > 0 ? [this.volPass] : []), this.composePass]; }
+
   resize(w: number, h: number) {
     if (w === this.w && h === this.h) return;
     for (const r of [this.gbuffer, this.half, this.aoRaw, this.ao, this.lit, this.vol, this.scene]) { r?.depthTexture?.dispose(); r?.dispose(); }

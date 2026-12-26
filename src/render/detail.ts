@@ -237,11 +237,8 @@ class Batch {
     const { data } = this, o = this.n++ * 4, i = k * 4;
     data[o] = src[i]!; data[o + 1] = src[i + 1]!; data[o + 2] = src[i + 2]!; data[o + 3] = src[i + 3]!;
   }
-  /** Nobody has drawn it yet. The first time is while everything loads, even if there is nothing of it then: that makes its shader, and later on nobody has to wait for it in the middle of a walk. */
-  private fresh = true;
   flush() {
-    this.mesh.visible = this.n > 0 || this.fresh;
-    this.fresh = false;
+    this.mesh.visible = this.n > 0;
     this.geo.instanceCount = this.n;
     if (!this.n) return;
     this.attr.clearUpdateRanges();
@@ -332,7 +329,7 @@ const seaKey = once((id, st) =>
 /** Grass blades, leaves and plants of all nearby chunks. */
 export class Vegetation implements Layer {
   gbuffer = new THREE.Scene();
-  private shadowScenes: THREE.Scene[] = [];
+  shadows: THREE.Scene[] = [];
   /** Seen by the camera, and by a mirror. */
   private seen!: Growth;
   private mirrored: Growth | null = null;
@@ -371,11 +368,13 @@ export class Vegetation implements Layer {
     for (const [lods, n] of [[this.seen.grass, blades], [this.seen.leaves, twigs]] as const) for (const l of lods) fill(l, n);
   }
 
-  /** density 1 = high quality; thrift trims reach and shadows for weak graphics chips. `worn`: for a headset, which has to draw all of it twice. */
+  /** All that grows, as often as there are pictures of it. */
+  get scenes(): THREE.Scene[] { return [this.seen.scene, ...(this.mirrored ? [this.mirrored.scene] : []), ...this.shadows]; }
+
+  /** density 1 = high quality; thrift trims reach and shadows for weak graphics chips. `worn`: for a headset, which has to draw all of it twice. What grew here before is not thrown away. */
   build(density: number, thrift = false, worn = false) {
-    for (const s of [...(this.seen ? [this.seen.scene] : []), ...(this.mirrored ? [this.mirrored.scene] : []), ...this.shadowScenes]) s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     this.mirrored = null;
-    this.shadowScenes = [0, 1].map(() => { const s = new THREE.Scene(); s.matrixWorldAutoUpdate = false; return s; });
+    this.shadows = [0, 1].map(() => { const s = new THREE.Scene(); s.matrixWorldAutoUpdate = false; return s; });
     const blades = Math.round(620 * density), twigs = Math.round(120 * density), fat = 0.86 * Math.pow(density, -0.5);
     this.reach.grass = thrift ? 60 : 80 + 55 * Math.min(1.3, density);
     this.reach.leaves = thrift ? 52 : 60 + 65 * Math.min(1.3, density);
@@ -430,7 +429,7 @@ export class Vegetation implements Layer {
       const less = this.coarse?.get(key.slice(key.startsWith('pot:') ? 4 : 0));
       plant.push({ key, model, less, look: m });
       // the second map is too coarse for thin stalks
-      this.shadowPlants.forEach((map, i) => map.set(key, new Batch(plantGeometry((i && less) || model), s, this.shadowScenes[i]!)));
+      this.shadowPlants.forEach((map, i) => map.set(key, new Batch(plantGeometry((i && less) || model), s, this.shadows[i]!)));
     }
     this.shadowSea = new Map();
     for (const [key, model] of this.seaModels) {
@@ -439,16 +438,18 @@ export class Vegetation implements Layer {
       m.uniforms.uPlant!.value = s.uniforms.uPlant!.value = kind;
       const less = this.coarseSea.get(key)!;
       seaList.push({ key, model, less, look: m });
-      this.shadowSea.set(key, new Batch(plantGeometry(less), s, this.shadowScenes[0]!));
+      this.shadowSea.set(key, new Batch(plantGeometry(less), s, this.shadows[0]!));
     }
     this.seen = this.sow();
+    // which of these are worn depends on how fine the picture is, and that changes on the way. One of each that is never seen, so that all of them are known, see rehearsal.ts
+    if (!worn) for (const make of [...blade, ...leaf]) lod(0, 0, 1, make, this.seen.scene, 0).batch.flush();
     this.gbuffer = this.seen.scene;
     this.density = density;
     if (worn) this.plenty(1);
     // only some of the blades and leaves cast a shadow, in the second map even fewer
     const casting = (n: number, full: number, reach: number, most: number, make: Make, scene: THREE.Scene) => steps(1.25 * full / Math.pow(most, 1 / 1.35), reach).map((d) => lod(d, n, full, make, scene, 0, most));
-    this.shadowGrass = density < 0.55 ? [] : casting(blades, fullGrass, this.reach.grass, 0.34, { look: make('grass shadow', GRASS_VS, this.uGrass, { SEG: 2 }, 0.34, true), index: blade[1]!.index, each: 9 }, this.shadowScenes[0]!);
-    this.shadowLeaves = [0.75, 0.4].map((most, i) => casting(twigs, fullLeaves, this.reach.leaves, most, { look: make('leaf shadow', LEAF_VS, this.uLeaf, {}, most, true), index: leaf[0]!.index, each: 6 }, this.shadowScenes[i]!));
+    this.shadowGrass = density < 0.55 ? [] : casting(blades, fullGrass, this.reach.grass, 0.34, { look: make('grass shadow', GRASS_VS, this.uGrass, { SEG: 2 }, 0.34, true), index: blade[1]!.index, each: 9 }, this.shadows[0]!);
+    this.shadowLeaves = [0.75, 0.4].map((most, i) => casting(twigs, fullLeaves, this.reach.leaves, most, { look: make('leaf shadow', LEAF_VS, this.uLeaf, {}, most, true), index: leaf[0]!.index, each: 6 }, this.shadows[i]!));
     this.blades = blades;
     this.twigs = twigs;
   }
@@ -542,6 +543,6 @@ export class Vegetation implements Layer {
       }
     }
     for (const b of all) b.flush();
-    return this.shadowScenes[c.index]!;
+    return this.shadows[c.index]!;
   }
 }

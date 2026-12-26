@@ -6,7 +6,7 @@ import { ruinsIn } from '../world/gen/ruins.ts';
 import { chunkKey, type Chunk, type World } from '../world/world.ts';
 import { boxInAny, boxInside, frustumPlanes, inMirror, inSight, type Watched } from './planes.ts';
 import type { CascadeView } from './shadows.ts';
-import { disposeQuads, quadGeometry, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
+import { disposeQuads, quadGeometry, sampleQuad, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
 
 export { boxInAny, boxInside, frustumPlanes, inMirror, inSight };
 
@@ -49,7 +49,7 @@ export class WorldView {
   private readonly gl: WebGL2RenderingContext;
   private readonly mats: THREE.RawShaderMaterial[];
   private readonly shadowMats: THREE.RawShaderMaterial[];
-  fluidMat: THREE.Material | null = null;
+  private readonly fluidMat: THREE.Material | null;
   /** Tiles that make up the current view, before frustum culling. */
   active: Tile[] = [];
   /** Subset inside the camera frustum. */
@@ -65,12 +65,16 @@ export class WorldView {
   private readonly ready: (() => void)[] = [];
   missing = 0;
 
-  constructor(world: World, gl: WebGL2RenderingContext) {
+  constructor(world: World, gl: WebGL2RenderingContext, fluidMat: THREE.Material | null = null) {
     this.world = world;
     this.gl = gl;
+    this.fluidMat = fluidMat;
     this.mats = Array.from({ length: LEVELS }, (_, l) => terrainMaterial(l > 0, l ? (1 << l) / 128 : 1 / GRID));
     this.shadowMats = Array.from({ length: LEVELS }, (_, l) => terrainShadowMaterial(l ? (1 << l) / 128 : 1 / GRID));
     for (const s of [this.solidScene, this.shadowScene, this.fluidScene]) { s.matrixAutoUpdate = false; s.matrixWorldAutoUpdate = false; }
+    // one of each that is never seen, so that all of it is known before there is any land
+    const quad = sampleQuad();
+    for (const [mats, scene] of [[this.mats, this.solidScene], [this.shadowMats, this.shadowScene], [fluidMat ? [fluidMat] : [], this.fluidScene]] as const) for (const m of mats) this.mesh(quad, m, scene, 0);
     world.onMesh = (c, m) => this.ready.push(() => this.accept(c, m));
   }
 

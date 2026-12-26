@@ -4,7 +4,7 @@ import { Atmosphere } from './atmosphere.ts';
 import { BoxRenderer } from './boxes.ts';
 import { Deferred } from './deferred.ts';
 import { G } from './globals.ts';
-import { GpuTimer } from './gfx.ts';
+import { GpuTimer, scrap } from './gfx.ts';
 import { Post } from './post.ts';
 import { CASCADES, Shadows, type CascadeView } from './shadows.ts';
 import { loadMaterials, loadPictures, loadShared } from './textures.ts';
@@ -16,6 +16,7 @@ import type { Eyes } from './eyes.ts';
 import { FurRenderer } from './fur.ts';
 import { Mirrors } from './mirrors.ts';
 import { painter } from './painter.ts';
+import { Rehearsal, acts } from './rehearsal.ts';
 import { FAR, lens, sight, type Sight } from './sight.ts';
 import { Wings } from './wings.ts';
 import { bindFluid, fluidMaterial } from './water.ts';
@@ -33,6 +34,8 @@ export interface Layer {
   update?(f: FrameInfo): void;
   gbuffer?: THREE.Scene;
   shadow?(c: CascadeView, f: FrameInfo): THREE.Scene | null;
+  /** All that `shadow` may ever hand out. */
+  shadows?: readonly THREE.Scene[];
   forward?: THREE.Scene;
   /** The world is about to be drawn once more the way a mirror sees it, or, without a view, by the camera itself. */
   glass?(f: FrameInfo | null): void;
@@ -130,6 +133,7 @@ export class Engine {
   readonly right = new THREE.Vector3();
   readonly up = new THREE.Vector3();
   underground = false;
+  private rehearsal: Rehearsal | null = null;
   onFrame: (f: FrameInfo) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, renderer = painter(canvas)) {
@@ -156,9 +160,8 @@ export class Engine {
     this.shadows = new Shadows(this.quality.shadowSize);
     this.deferred = new Deferred(this.sky, this.shadows, this.wave);
     this.post = new Post();
-    this.view = new WorldView(world, this.gl);
     this.fluid = fluidMaterial(this.sky, this.shadows, this.wave, this.deferred.q.taps);
-    this.view.fluidMat = this.fluid;
+    this.view = new WorldView(world, this.gl, this.fluid);
     this.vegetation = new Vegetation(this.quality.detail, this.quality.thrift, this.quality.worn);
     this.coats = new Coats();
     this.fur = this.coated();
@@ -175,6 +178,28 @@ export class Engine {
 
   /** Creatures and their coats, as this quality wants them. */
   private coated() { return new FurRenderer(this.quality.detail, this.coats, this.post.movers, null, this.quality.worn); }
+
+  /** Everything that may ever come into the picture of the window, and into which picture it is drawn first. Whatever is missing here holds up everybody who sees it for the first time. */
+  get repertoire() {
+    const { view, layers, mirrors, fur, downpour, sky, deferred, post } = this, solid = () => this.deferred.gbuffer, lit = () => this.deferred.scene;
+    return {
+      acts: [
+        ...acts([view.solidScene, mirrors.scene, ...layers.map((l) => l.gbuffer)], solid),
+        ...acts([view.fluidScene, ...layers.map((l) => l.forward), fur.edge.scene], lit),
+        ...acts([view.shadowScene, ...layers.flatMap((l) => l.shadows ?? [])], () => this.shadows.atlas),
+        ...acts([fur.outlines], () => fur.mask),
+        ...acts(downpour.scenes, null),
+      ],
+      always: [sky, deferred, post].flatMap((o) => o.passes.map((p) => p.mat)),
+    };
+  }
+  /** Begins to get all of that ready, see rehearsal.ts. */
+  rehearse() { const { acts: a, always } = this.repertoire, was = this.rehearsal; was?.end(); this.rehearsal = new Rehearsal(this.renderer, a, always, was ? true : undefined); }
+  /** Goes on with it, before a picture is drawn. `hidden`: nobody sees the pictures yet, so it may take its time. Returns the share that is done. */
+  rehearsed(hidden: boolean): number {
+    if (!this.rehearsal || this.eyes) return 1;
+    return this.deferred.w ? this.rehearsal.go(hidden ? 60 : 1, hidden) : 0; // there is nothing to draw into before the first picture
+  }
 
   applyQuality() {
     const q = this.quality;
@@ -203,12 +228,14 @@ export class Engine {
     this.quality = { ...q };
     if (!this.view) return;
     if (old.detail !== q.detail || old.worn !== q.worn) {
+      const { scenes } = this.vegetation, was = this.fur;
       this.vegetation.build(q.detail, q.thrift, q.worn);
-      const fur = this.coated();
-      fur.collect = this.fur.collect;
-      this.layers[this.layers.indexOf(this.fur)] = fur;
-      this.fur.dispose();
-      this.fur = fur;
+      this.fur = this.coated();
+      this.fur.collect = was.collect;
+      this.layers[this.layers.indexOf(was)] = this.fur;
+      if (this.rehearsal) this.rehearse(); // while the old ones are still there: a shader that nobody uses any more is thrown away, and they share nearly all of theirs with the new ones
+      scrap(scenes);
+      was.dispose();
     }
     if (old.textures !== q.textures) void loadMaterials(this.renderer, q.textures, () => {});
     this.applyQuality();

@@ -25,7 +25,7 @@ const quadCam = new THREE.Camera();
 /** One fullscreen draw with its own fragment shader. */
 export class Pass {
   readonly mat: THREE.RawShaderMaterial;
-  private readonly scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   constructor(name: string, fs: string, uniforms: Uniforms = {}, opts: Partial<THREE.ShaderMaterialParameters> = {}) {
     this.mat = new THREE.RawShaderMaterial({
       name, glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: HEAD + COMMON + fs,
@@ -42,6 +42,9 @@ export class Pass {
     r.render(this.scene, quadCam);
   }
 }
+
+/** Throws away what is in some scenes. */
+export function scrap(scenes: Iterable<THREE.Scene>) { for (const s of scenes) for (const o of s.children as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }
 
 export interface TargetOpts { type?: THREE.TextureDataType; format?: THREE.PixelFormat; linear?: boolean; repeat?: boolean; depth?: boolean; mips?: boolean }
 

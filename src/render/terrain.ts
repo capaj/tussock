@@ -42,6 +42,15 @@ export function quadGeometry(gl: WebGL2RenderingContext, m: QuadMesh): THREE.Buf
   return g;
 }
 
+/** A single quad with nothing to it, laid out like all the others: something to try the shaders on before there is any land, see rehearsal.ts. */
+export function sampleQuad(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [name, data, items] of [['aPos', new Uint16Array(16), 4], ['aFace', new Uint32Array(4), 1], ['aLight', new Uint8Array(16), 4], ['aExtra', new Uint8Array(16), 4]] as const) g.setAttribute(name, new THREE.BufferAttribute(data, items, data instanceof Uint8Array));
+  g.setIndex(quadIndex());
+  g.setDrawRange(0, 6);
+  return g;
+}
+
 export function disposeQuads(g: THREE.BufferGeometry) {
   g.setIndex(null);
   g.dispose();

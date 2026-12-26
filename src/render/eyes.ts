@@ -7,6 +7,7 @@ import { Pass, shader, target } from './gfx.ts';
 import { BRDF, COMMON, DIVE, HEAD, WEATHERED } from './glsl.ts';
 import { G, LAMPS } from './globals.ts';
 import { AGX } from './post.ts';
+import { Rehearsal, acts } from './rehearsal.ts';
 import { CLOUD_SHADOW } from './shadows.ts';
 import { sight, type Sight } from './sight.ts';
 import { SURFACE } from './terrain.ts';
@@ -278,42 +279,10 @@ export class Eyes {
    * `step` hears how far it is, 0..1.
    */
   async ready(step: (share: number) => void = () => {}): Promise<void> {
-    interface Part { scene: THREE.Scene; m: THREE.Material; t: THREE.Material }
-    const r = this.engine.renderer, like = new THREE.WebGLRenderTarget(8, 8, { samples: 4, type: THREE.UnsignedByteType }), all: Part[] = [], seen = new Set<THREE.Material>();
+    const like = new THREE.WebGLRenderTarget(8, 8, { samples: 4, type: THREE.UnsignedByteType }), into = () => like;
     // nothing in the window changes meanwhile: the things of the world keep their materials until somebody puts the headset on
-    const add = (scene: THREE.Scene, own: boolean) => { for (const o of scene.children as THREE.Mesh[]) { const m = o.material as THREE.RawShaderMaterial, t = own || this.plain.has(m) ? m : this.twin(m); if (!seen.has(t)) { seen.add(t); all.push({ scene, m, t }); } } };
-    // the world goes on, and by the time it is its turn the land may have been built anew
-    const shape = ({ scene, m }: Part) => (scene.children as THREE.Mesh[]).find((o) => o.material === m)?.geometry;
-    for (const s of this.scenes()) add(s, false);
-    for (const s of [this.dome, this.veil, ...this.last]) add(s, true);
-    if (r.extensions.has('KHR_parallel_shader_compile')) { // where that can be done on the side, it is
-      const show = new THREE.Scene(), was = r.getRenderTarget();
-      for (const q of all) show.add(new THREE.Mesh(shape(q), q.t));
-      r.setRenderTarget(like);
-      const done = r.compileAsync(show, this.camera);
-      r.setRenderTarget(was);
-      await done;
-    }
-    for (const [i, q] of all.entries()) {
-      const g = shape(q);
-      if (g) {
-        const { start, count } = g.drawRange, many = g instanceof THREE.InstancedBufferGeometry ? g.instanceCount : 0, one = new THREE.Mesh(g, q.t), show = new THREE.Scene(), was = r.getRenderTarget(), { autoClear } = r;
-        one.frustumCulled = false;
-        show.add(one);
-        g.setDrawRange(0, 3);
-        if (g instanceof THREE.InstancedBufferGeometry) g.instanceCount = 1;
-        r.autoClear = true;
-        r.setRenderTarget(like);
-        r.render(show, this.camera);
-        r.setRenderTarget(was);
-        r.autoClear = autoClear;
-        g.setDrawRange(start, count);
-        if (g instanceof THREE.InstancedBufferGeometry) g.instanceCount = many;
-      }
-      step((i + 1) / all.length);
-      await breath();
-    }
-    like.dispose();
+    const all = new Rehearsal(this.engine.renderer, [...acts(this.scenes(), into, (m) => (this.plain.has(m) ? m : this.twin(m as THREE.RawShaderMaterial))), ...acts([this.dome, this.veil, ...this.last], into)]);
+    for (let done = 0; done < 1; await breath()) step((done = all.go(4)));
   }
 
   // ------------------------------------------------------------ every picture

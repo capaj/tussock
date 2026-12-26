@@ -259,6 +259,8 @@ export class Atmosphere {
     this.u.uShade.value = this.shade.texture;
   }
 
+  get passes(): Pass[] { return [this.skyPass, this.ambPass, this.panoPass, this.shadePass]; }
+
   /** Transmittance of the atmosphere towards a light, integrated on the CPU for the light colour uniform. */
   private transmittance(mu: number): [number, number, number] {
     const RG = 6360, RT = 6460, r = RG + 0.9;
@@ -360,16 +362,14 @@ export class Atmosphere {
     if (this.realm) { if (!this.fresh) { this.fresh = true; shade(); } return; }
     // every panorama is rendered for one fixed place and wind, then shifted into the present while it is shown
     const start = (p: Pano) => { this.eye.set(eye.x, clamp(eye.y, 0, 300), eye.z); this.panoWind.copy(this.wind); p.eye.copy(this.eye); p.wind.copy(this.wind); };
-    if (!this.ready) {
-      for (const p of this.panos) { start(p); this.panoPass.render(r, p.rt); }
-      this.ready = true;
-      shade();
-    }
+    // a whole one at once, which is then shown alone until the next one is finished. It takes a weak device more than half a second
+    const anew = () => { const q = this.panos[1]!; start(q); this.panoPass.render(r, q.rt); shade(); this.leap = 2; };
+    if (!this.ready) { this.ready = true; anew(); }
     // after a night's sleep the clouds would go on hanging there in the light of the old hour for seconds
     if ((G.uSunDir.value.dot(this.was) < 0.9995 || Math.abs(closed - this.shut) > 0.3) && this.was.lengthSq() > 0) {
       this.at = 0;
       this.leap = 1;
-      if (!this.thrift) { const q = this.panos[1]!; start(q); this.panoPass.render(r, q.rt); shade(); this.leap = 2; } // takes a weak device more than half a second
+      if (!this.thrift) anew();
     }
     this.was.copy(G.uSunDir.value);
     this.shut = closed;
@@ -391,7 +391,7 @@ export class Atmosphere {
       shade();
     }
     this.u.uShadeOfs.value.set(origin.x - this.shadeAt.x + this.wind.x - this.shadeWind.x, origin.z - this.shadeAt.z + this.wind.z - this.shadeWind.z);
-    const [a, b] = this.panos as [Pano, Pano, Pano];
+    const b = this.panos[1]!, a = this.leap === 2 ? b : this.panos[0]!;
     this.u.uCloudA.value = a.rt.texture;
     this.u.uCloudB.value = b.rt.texture;
     for (const [q, o] of [[a, this.u.uCloudOfsA.value], [b, this.u.uCloudOfsB.value]] as const) o.set(eye.x - q.eye.x + this.wind.x - q.wind.x, q.eye.y, eye.z - q.eye.z + this.wind.z - q.wind.z);

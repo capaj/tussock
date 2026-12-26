@@ -195,6 +195,7 @@ export class Wings implements Layer {
   readonly gbuffer = new THREE.Scene();
   readonly forward = new THREE.Scene();
   private readonly shadowScene = new THREE.Scene();
+  readonly shadows = [this.shadowScene];
   private readonly solid = new Batch();
   private readonly clear = new Batch();
   private frame!: FrameInfo;
@@ -248,13 +249,13 @@ class Batch {
   }
   flush() {
     for (const m of this.meshes) m.visible = this.n > 0;
-    if (!this.n) return;
-    if (!this.buffer) {
+    if (!this.buffer) { // also when there is nothing in it yet, see rehearsal.ts
       this.buffer = new THREE.InstancedInterleavedBuffer(this.data, FLOATS);
       this.buffer.setUsage(THREE.DynamicDrawUsage);
       delete (this.geo as { _maxInstanceCount?: number })._maxInstanceCount; // three remembers the size of the first buffer
       ATTRS.forEach((a, i) => this.geo.setAttribute(a, new THREE.InterleavedBufferAttribute(this.buffer!, 4, i * 4)));
     }
+    if (!this.n) return;
     this.geo.instanceCount = this.n;
     this.buffer.clearUpdateRanges();
     this.buffer.addUpdateRange(0, this.n * FLOATS);

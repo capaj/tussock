@@ -145,6 +145,7 @@ export class Mirrors {
   setQuality(q: Quality) {
     this.quality = q;
     [this.most, this.share, this.reach] = q.mirrors;
+    if (this.most && !this.panes.length) this.panes.push(this.make(0)); // before the first mirror comes into sight, see rehearsal.ts
     for (const p of this.panes) this.adopt(p);
   }
   private adopt({ deferred: { q } }: Pane) { const o = this.quality!; q.ao.value = o.ao; q.contact.value = Math.min(6, o.contact); q.taps.value = Math.min(12, o.taps); q.vol.value = 0; }

@@ -129,6 +129,19 @@ export function boltShape(seed: number, high = 190): { from: [number, number, nu
   return all;
 }
 
+/** The same as something that can be drawn: a ribbon for every piece of it. */
+function boltGeometry(seed: number): THREE.BufferGeometry {
+  const shape = boltShape(seed), n = shape.length, at = new Float32Array(n * 12), along = new Float32Array(n * 12), form = new Float32Array(n * 12), index = new Uint16Array(n * 6);
+  shape.forEach(({ from: a, to: b, wide, bright }, i) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...(d as [number, number, number])) || 1;
+    for (let k = 0; k < 4; k++) { const p = k & 2 ? b : a, o = (i * 4 + k) * 3; at.set(p, o); along.set([d[0]! / l, d[1]! / l, d[2]! / l], o); form.set([k & 1 ? 1 : -1, wide, bright], o); }
+    index.set([0, 1, 3, 0, 3, 2].map((k) => i * 4 + k), i * 6);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('aAlong', new THREE.BufferAttribute(along, 3)); g.setAttribute('aShape', new THREE.BufferAttribute(form, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
+}
+
 /** Side of the maps in cells, that of a cell of the big one in metres, and how many of its cells are reckoned in a picture: a thousand take a millisecond. */
 const MAP = 256, CELL = 16, SPAN = 8, SURVEY = 500;
 /** Nobody sees farther than a storm rages. */
@@ -171,7 +184,6 @@ export class Downpour {
   private readonly mild = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1;
   /** Called for every bolt, also for those that are too far away to be seen. `away`: how many metres from the camera. */
   thunder: ((x: number, y: number, z: number, away: number, struck: boolean) => void) | null = null;
-  private ready = false;
   private soak = -1;
   private white = 0;
   private next = 6;
@@ -192,7 +204,7 @@ export class Downpour {
     const over = { depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
     const put = (geo: THREE.BufferGeometry, mat: THREE.Material) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.visible = false; this.scene.add(m); return m; };
     this.falls = KINDS.map((kind, i) => { const geo = quad(), drift = new THREE.Vector3(), mat = shader(kind.snow ? 'snow' : 'rain', FALL_VS, FALL_FS, { ...this.on, uBox: { value: new THREE.Vector3(...kind.box) }, uDrift: { value: drift }, uSpeed: { value: new THREE.Vector3() }, uForm: { value: new THREE.Vector4(...kind.form) }, uSet: { value: i } }, over); return { kind, geo, mat, mesh: put(geo, mat), drift }; });
-    { const none = new THREE.Mesh(new THREE.BufferGeometry(), this.spark()); none.visible = false; this.sky.add(none); } // as long as there is one of its kind, a bolt can be drawn at once
+    { const none = new THREE.Mesh(boltGeometry(0), this.spark()); none.visible = false; this.sky.add(none); } // as long as there is one of its kind, its shader is there, and a bolt can be drawn at once
     { const geo = quad(), mat = shader('splashes', SPLASH_VS, SPLASH_FS, { ...this.on, uMuch: { value: 1 } }, over); this.splashes = { geo, mat, mesh: put(geo, mat) }; }
   }
 
@@ -282,15 +294,7 @@ export class Downpour {
   private spark() { return shader('lightning', BOLT_VS, BOLT_FS, { ...this.on, uAt: { value: new THREE.Vector3() }, uGlow: { value: 0 } }, { depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor }); }
   /** A bolt comes down at a place. */
   strike(x: number, y: number, z: number, seed: number) {
-    const shape = boltShape(seed), n = shape.length, at = new Float32Array(n * 12), along = new Float32Array(n * 12), form = new Float32Array(n * 12), index = new Uint16Array(n * 6);
-    shape.forEach(({ from: a, to: b, wide, bright }, i) => {
-      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...(d as [number, number, number])) || 1;
-      for (let k = 0; k < 4; k++) { const p = k & 2 ? b : a, o = (i * 4 + k) * 3; at.set(p, o); along.set([d[0]! / l, d[1]! / l, d[2]! / l], o); form.set([k & 1 ? 1 : -1, wide, bright], o); }
-      index.set([0, 1, 3, 0, 3, 2].map((k) => i * 4 + k), i * 6);
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('aAlong', new THREE.BufferAttribute(along, 3)); g.setAttribute('aShape', new THREE.BufferAttribute(form, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
-    const look = this.spark(), mesh = new THREE.Mesh(g, look); // in a headset the mesh wears another one meanwhile
+    const look = this.spark(), mesh = new THREE.Mesh(boltGeometry(seed), look); // in a headset the mesh wears another one meanwhile
     mesh.frustumCulled = false;
     this.sky.add(mesh);
     const away = Math.hypot(x - this.was.x, y - this.was.y, z - this.was.z);
@@ -316,8 +320,6 @@ export class Downpour {
   draw(r: THREE.WebGLRenderer, origin: THREE.Vector3, w: number, h: number) {
     (this.on.uOut!.value as THREE.Vector2).set(w, h);
     r.setRenderTarget(null);
-    // while the clouds gather there is time to get everything ready, and the first drop and the first bolt hold up nothing
-    if (!this.ready) { if (G.uWeather.value.x < 0.02) return; this.ready = true; const aside = r.extensions.has('KHR_parallel_shader_compile'); for (const s of [this.scene, this.sky]) if (aside) void r.compileAsync(s, this.camera); else r.compile(s, this.camera); }
     for (const s of this.show(origin)) r.render(s, this.camera);
   }
   /** All that may ever be seen of it. */

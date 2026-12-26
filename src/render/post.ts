@@ -121,6 +121,8 @@ export class Post {
     this.final = new Pass('grade', FINAL_FS, { uTex: t(), uBloom: t(), uMeter: t(), uPx: v(), uSharp: { value: 0.75 }, uHurt: { value: 0 }, uDaze: { value: new THREE.Vector2() }, uFade: { value: 1 }, uExposure: { value: 1 } });
   }
 
+  get passes(): Pass[] { return [this.taa, this.downPass, this.upPass, this.meterPass, this.final]; }
+
   resize(w: number, h: number) {
     if (w === this.w && h === this.h) return;
     for (const r of [...this.history, ...this.down, ...this.up]) r.dispose();

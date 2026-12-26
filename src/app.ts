@@ -38,6 +38,8 @@ const canvas = document.getElementById('view') as HTMLCanvasElement, settings = 
 const ui = new Ui(document.getElementById('ui')!), loading = new Loading();
 ui.root.append(loading.el);
 const TITLE_SEED = 7, START = 'tussock.start', TRIES = 3;
+/** Once the world is there, nobody waits longer than so many milliseconds for whatever has not come into sight yet. */
+const PATIENCE = 5000;
 /** On a server, or on the way to one: shows that it is gone. The page then waits for it and starts over. */
 let strand: ((why: string, shown?: boolean) => void) | null = null;
 
@@ -106,7 +108,9 @@ async function boot() {
   loading.set(0.52, 'Raising the hills');
   await new Promise(requestAnimationFrame);
   engine.attach(world);
-  await useSheet(iconSheet(engine.renderer, 96));
+  const icons = iconSheet(engine.renderer, 96);
+  if (!onHead) engine.rehearse(); // there it is done for the headset, see eyes.ts
+  await useSheet(icons);
   const lens = (large = false) => (large ? 288 : 128);
   useCamera((keys, large) => photograph(engine.renderer, keys, lens(large)), (keys, large) => photographLater(engine.renderer, keys, lens(large)));
 
@@ -335,13 +339,15 @@ async function boot() {
     pool.pump(waiting ? 24 : 6);
     if (!game.settled) game.land();
     controls.poll();
+    const known = engine.rehearsed(!!waiting);
     game.frame(dt, now);
     ui.update(dt, governor.fps);
     listen(dt, now);
     if (waiting) {
       const k = around(), w = waiting;
-      w.loading.set(w.from + (1 - w.from) * k, w.text ?? (k < 0.35 ? 'Raising the hills' : k < 0.75 ? 'Growing the grass' : 'Waking the animals'));
-      if (k >= 1 && game.settled && ++settledFrames > 12) { waiting = null; settledFrames = 0; w.loading.finish(); w.done(); }
+      w.loading.set(w.from + (1 - w.from) * k * (0.8 + 0.2 * known), w.text ?? (k < 0.35 ? 'Raising the hills' : k < 0.75 ? 'Growing the grass' : 'Waking the animals'));
+      if (k < 1 || !game.settled) settledAt = at;
+      else if (++settledFrames > 12 && (known === 1 || at - settledAt > PATIENCE)) { waiting = null; settledFrames = 0; w.loading.finish(); w.done(); }
     } else if (game.bound !== null) { // on a visit
       if (around() >= 1) game.arrived();
       else { const l = new Loading(), text = `On the way to ${game.bound}`; l.el.classList.add('soft'); l.set(0, text); ui.root.append(l.el); waiting = { loading: l, from: 0, done: () => game.arrived(), text }; }
@@ -349,7 +355,7 @@ async function boot() {
     if (++frames % 120 === 0) engine.view.collect();
     if (!game.paused && at - last > 10000) void save();
   };
-  let settledFrames = 0;
+  let settledFrames = 0, settledAt = 0;
   if (!auto || q.has('vr')) door = new Door({ engine, game, ui, controls, settings, governor, voice, pool, beat, fit, save: () => void save() });
   if (!auto && !wanted && !link) title();
   requestAnimationFrame(loop);

@@ -4,7 +4,7 @@ import { VIEW_GLSL, VIEW_PROJ } from './boxes.ts';
 import type { Coats } from './coats.ts';
 import { MOST, ROW, SLOTS } from './coatwire.ts';
 import type { FrameInfo, Layer } from './engine.ts';
-import { Pass, shader, target, type Uniforms } from './gfx.ts';
+import { Pass, scrap, shader, target, type Uniforms } from './gfx.ts';
 import { G } from './globals.ts';
 import type { Movers } from './movers.ts';
 import { boxInside, inSight } from './planes.ts';
@@ -375,11 +375,12 @@ export class FurRenderer implements Layer {
   readonly gbuffer = new THREE.Scene();
   /** Set only while submitting a marked character's parts. */
   glowing = false;
-  private readonly outlines = new THREE.Scene();
+  readonly outlines = new THREE.Scene();
   private readonly marked: Parts;
-  private readonly mask = target(1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
-  private readonly edge = new Pass('spectral outline', OUTLINE, { uMask: { value: this.mask.texture } }, { transparent: true });
+  readonly mask = target(1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
+  readonly edge = new Pass('spectral outline', OUTLINE, { uMask: { value: this.mask.texture } }, { transparent: true });
   private readonly shadowScene = new THREE.Scene();
+  readonly shadows = [this.shadowScene];
   private readonly lods: { n: number; parts: Parts }[];
   private readonly hairs: { n: number; parts: Parts }[];
   private readonly fine: { n: number; parts: Parts }[];
@@ -459,7 +460,7 @@ export class FurRenderer implements Layer {
     this.edge.render(r, to);
   }
 
-  dispose() { this.edge.mat.dispose(); this.mask.dispose(); for (const sc of [this.gbuffer, this.shadowScene, this.outlines]) sc.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
+  dispose() { this.edge.mat.dispose(); this.mask.dispose(); scrap([this.gbuffer, this.shadowScene, this.outlines]); }
 
   /** m: part to world transform. The box may be scaled uniformly through the matrix. The seed has to stay the same from frame to frame, the simulation recognises a coat by it. Hidden parts cast a shadow and are seen in mirrors, but not by the camera; slight ones cast none. `part` is its number, see movers.ts. */
   add(m: THREE.Matrix4, s: Skin, l: PartLight, seed: number, hurt = 0, glow = 1, scale = 1, hidden = false, slight = false, part = 0) {
