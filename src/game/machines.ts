@@ -162,7 +162,7 @@ export class Machines {
         if (s.wear >= item(s.key).tool!.uses) slots[at] = null;
         return;
       }
-      if (s.key === 'vial' && front === B.WATER) { spend({ key: 'water_vial', n: 1 }); g.audio.play('scoop', fx + 0.5, fy + 0.5, fz + 0.5, 0.5); return; }
+      if (s.key === 'vial' && B.WET[front & 255]) { spend({ key: 'water_vial', n: 1 }); g.audio.play('scoop', fx + 0.5, fy + 0.5, fz + 0.5, 0.5); return; }
       if (s.key === 'water_bucket' || s.key === 'magma_bucket') {
         if (!this.sim.passable(front)) return;
         if (front && B.KIND[front & 255] !== 4) g.breakBlock(fx, fy, fz, { drops: true, quiet: true });
@@ -181,7 +181,7 @@ export class Machines {
       if (s.key === 'blast_keg' && this.sim.passable(front)) { g.things.prime(fx, fy, fz, 80); spend(); return; }
       if (s.key === 'fire_charge') { if (this.ignite(fx, fy, fz) || this.ignite(fx, fy - 1, fz)) spend(); return; }
       if (s.key === 'firesteel') { if (this.ignite(fx, fy, fz)) { s.wear = (s.wear ?? 0) + 1; if (s.wear >= item(s.key).tool!.uses) slots[at] = null; } return; }
-      if (s.key.endsWith('_boat') && this.sim.passable(front)) { const wet = [front, g.get(fx, fy - 1, fz)].findIndex((q) => (q & 255) === B.WATER); if (wet >= 0) { g.rides.launch(s.key, fx + 0.5, fy - wet + 0.8, fz + 0.5, Math.atan2(-dx, -dz)); spend(); return; } }
+      if (s.key.endsWith('_boat') && this.sim.passable(front)) { const wet = [front, g.get(fx, fy - 1, fz)].findIndex((q) => B.WET[q & 255] === 1); if (wet >= 0) { g.rides.launch(s.key, fx + 0.5, fy - wet + 0.8, fz + 0.5, Math.atan2(-dx, -dz)); spend(); return; } }
       if ((s.key === 'cart' || s.key.endsWith('_cart'))) for (const q of [fy, fy - 1]) if (isRail(g.get(fx, q, fz))) { g.rides.launch(s.key, fx + 0.5, q + 0.2, fz + 0.5, 0); spend(); return; }
     }
     spend();

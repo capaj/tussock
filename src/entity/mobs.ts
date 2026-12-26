@@ -700,7 +700,7 @@ export class Mob {
     this.brew();
     if (s.swims || s.sinks) return;
     const f = Math.floor(b.y + b.h - 0.1);
-    if (b.wet > b.h && (g.get(Math.floor(b.x), f, Math.floor(b.z)) & 255) === B.WATER && g.tick % 40 === 0 && this.kind !== 'cragling') this.hurt(1, null, null, 0);
+    if (b.wet > b.h && B.WET[g.get(Math.floor(b.x), f, Math.floor(b.z)) & 255] && g.tick % 40 === 0 && this.kind !== 'cragling') this.hurt(1, null, null, 0);
   }
 
   /** The sun shines on it: above it there is nothing but air and glass, and there is no water around it and no rain. */
@@ -1482,7 +1482,7 @@ export class Mobs {
     for (const i of landed ? [0, 3] : v > 0.35 ? beats(from, mo.stride, falls, v, was) : []) {
       const [side, fore] = print(i, v), px = x + (side * Math.cos(yaw) + fore * Math.sin(yaw)) * k, pz = z + (fore * Math.cos(yaw) - side * Math.sin(yaw)) * k, X = Math.floor(px), Z = Math.floor(pz);
       const cell = Math.floor(y + 0.1), wet = g.get(X, cell, Z);
-      if ((wet & 255) === B.WATER) { // the leg parts the surface, unless all of it is under water
+      if (B.WET[wet & 255]) { // the leg parts the surface, unless all of it is under water
         const top = cell + fluidLevel(g.get, X, cell, Z, wet);
         if (top < cell + 1) { fx.splash(px, top, pz, 0.12 + 0.3 * mo.gait); audio.play('swim', px, top, pz, 0.12 + 0.25 * mo.gait); }
         continue;

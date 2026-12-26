@@ -252,6 +252,42 @@ const special: Record<string, () => ItemBox[]> = {
   }),
   mushroom: () => [box([6.8, 1, 6.8], [9.2, 7, 9.2], cream), box([3.6, 6.4, 3.6], [12.4, 9.4, 12.4], tone('clay', 0.5, 0.08, 0.03)), box([5.2, 9.2, 5.2], [10.8, 11.2, 10.8], tone('clay', 0.5, 0.08, 0.03)), box([5, 9.3, 5.6], [6.6, 9.9, 7.2], cream), box([9.6, 9.3, 8.6], [11, 9.9, 10], cream), box([7.4, 11.1, 7], [8.8, 11.6, 8.4], cream)],
   tallgrass: () => tuft([0.13, 0.24, 0.03]), drygrass: () => tuft([0.42, 0.32, 0.1], 8, 9), fern: () => [...tuft([0.05, 0.16, 0.02], 7, 8), ...tuft([0.07, 0.2, 0.025], 5, 12)],
+  seagrass: () => tuft([0.07, 0.26, 0.06], 11, 13),
+  kelp: () => {
+    const stipe = tone('moss', 0.07, 0.11, 0.02), frond = tone('moss', 0.18, 0.24, 0.04), tip = tone('moss', 0.30, 0.35, 0.06);
+    return [
+      box([7.5, 0, 7.5], [8.5, 6, 8.5], stipe, [0, 0, 0.08]), box([7.8, 5.5, 7.5], [8.8, 11.5, 8.5], stipe, [0, 0, -0.10]), box([7.4, 11, 7.5], [8.4, 15.2, 8.5], tip, [0, 0, 0.07]),
+      ...[0, 1, 2, 3, 4].map((i) => { const y = 2.4 + i * 2.5, s = i % 2 ? 1 : -1; return box([s > 0 ? 8.4 : 3.2, y, 7.4], [s > 0 ? 12.8 : 7.6, y + 1.4, 8.6], i === 4 ? tip : frond, [0, (i - 2) * 0.4, s * 0.35]); }),
+    ];
+  },
+  coral_0: () => { // Sea Fan
+    const lo = tone('clay', 0.46, 0.06, 0.05), hi = tone('clay', 0.84, 0.24, 0.14);
+    return [box([7.1, 0, 7.2], [8.9, 3.6, 8.8], lo), ...[-2, -1, 0, 1, 2].flatMap((i) => { const a = i * 0.28, h = 11.5 - Math.abs(i) * 1.4, x = 8 + i * 2.1; return [box([x - 0.55, 2.4, 7.5], [x + 0.55, h, 8.5], hi, [0, 0, -a]), box([x - 1.3, h * 0.62, 7.6], [x + 1.3, h * 0.62 + 0.9, 8.4], lo, [0, 0, -a * 0.6])]; })];
+  },
+  coral_1: () => { // Staghorn Coral
+    const lo = tone('clay', 0.48, 0.09, 0.12), hi = tone('clay', 0.88, 0.52, 0.50);
+    return [box([6.6, 0, 6.6], [9.4, 3.4, 9.4], lo), ...[0, 1, 2, 3, 4].flatMap((i) => { const a = (i / 5) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a); return [box([8 + dx * 1.8 - 0.85, 2.2, 8 + dz * 1.8 - 0.85], [8 + dx * 1.8 + 0.85, 11.4, 8 + dz * 1.8 + 0.85], hi, [dz * 0.34, 0, -dx * 0.34]), box([8 + dx * 3.8 - 0.65, 7.4, 8 + dz * 3.8 - 0.65], [8 + dx * 3.8 + 0.65, 12.6, 8 + dz * 3.8 + 0.65], hi, [dz * 0.58, 0, -dx * 0.58])]; })];
+  },
+  coral_2: () => { // Tube Coral
+    const lo = tone('clay', 0.05, 0.18, 0.44), rim = tone('clay', 0.12, 0.62, 0.74), hole = tone('clay', 0.015, 0.04, 0.14);
+    return [[8, 8, 12.6, 1.5], [5.2, 6.6, 9.6, 1.25], [10.8, 7.2, 10.6, 1.3], [6.6, 10.6, 8.2, 1.2], [10.2, 10.4, 7.4, 1.15]].flatMap(([x, z, h, r]) => [
+      box([x! - r!, 0, z! - r!], [x! + r!, h! - 1.2, z! + r!], lo), box([x! - r! * 1.1, h! - 1.4, z! - r! * 1.1], [x! + r! * 1.1, h!, z! + r! * 1.1], rim), box([x! - r! * 0.65, h! - 0.5, z! - r! * 0.65], [x! + r! * 0.65, h! + 0.1, z! + r! * 0.65], hole),
+    ]);
+  },
+  coral_3: () => { // Sun Coral
+    const lo = tone('clay', 0.52, 0.18, 0.02), hi = tone('clay', 0.94, 0.68, 0.08);
+    return [box([6.2, 0, 6.2], [9.8, 2.8, 9.8], lo), ...[0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * Math.PI * 2, x = 8 + Math.cos(a) * 2.4, z = 8 + Math.sin(a) * 2.4; return box([x - 2.1, 1.6, z - 0.45], [x + 2.1, 10.8 + (i % 2) * 1.8, z + 0.45], i % 2 ? hi : lo, [0.18, -a, 0]); })];
+  },
+  coral_4: () => { // Sea Anemone
+    const foot = tone('clay', 0.28, 0.04, 0.16), tent = tone('clay', 0.86, 0.36, 0.64);
+    return [box([4.4, 0, 4.4], [11.6, 4.2, 11.6], foot), ...Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a); return box([8 + dx * 2.8 - 0.55, 3.6, 8 + dz * 2.8 - 0.55], [8 + dx * 2.8 + 0.55, 11.4 + (i % 2) * 1.4, 8 + dz * 2.8 + 0.55], tent, [dz * 0.42, 0, -dx * 0.42]); })];
+  },
+  coral_5: () => { // Sea Pickle
+    const pod = tone('moss', 0.08, 0.24, 0.12), cap = { ...tone('crystal', 0.34, 0.98, 0.74), glow: 7 };
+    return [[8.4, 8.2, 9.4, 1.55], [5.2, 9.6, 7.0, 1.35], [10.6, 6.0, 5.8, 1.25]].flatMap(([x, z, h, r]) => [
+      box([x! - r!, 0, z! - r!], [x! + r!, h! - 1.4, z! + r!], pod), box([x! - r! * 0.9, h! - 1.5, z! - r! * 0.9], [x! + r! * 0.9, h!, z! + r! * 0.9], cap),
+    ]);
+  },
   shears: () => [box([6.8, 6.4, 7.4], [8.6, 15.6, 8.1], iron, [0, 0, 0.16]), box([7.4, 6.4, 7.9], [9.2, 15.6, 8.6], iron, [0, 0, -0.16]), box([4.4, 1, 7.2], [7.4, 2.4, 8.8], leather), box([4.2, 2, 7.2], [5.6, 6, 8.8], leather, [0, 0, -0.15]), box([6.4, 2, 7.2], [7.6, 6.8, 8.8], leather), box([8.6, 1, 7.2], [11.6, 2.4, 8.8], leather), box([10.4, 2, 7.2], [11.8, 6, 8.8], leather, [0, 0, 0.15]), box([8.4, 2, 7.2], [9.6, 6.8, 8.8], leather)],
   bow: () => bowBoxes(0),
   arrow: arrowBoxes,
@@ -494,7 +530,7 @@ function build(key: string): ItemModel {
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
-  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : ['tallgrass', 'drygrass', 'fern', 'reed', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat', turn: key === 'harpoon' ? Math.PI / 2 : 0 };
+  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : key.startsWith('coral_') || ['tallgrass', 'drygrass', 'fern', 'reed', 'seagrass', 'kelp', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat', turn: key === 'harpoon' ? Math.PI / 2 : 0 };
   if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool', turn: k === 'hoe' ? Math.PI : k === 'shovel' ? Math.PI / 2 : 0 }; }
   if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }

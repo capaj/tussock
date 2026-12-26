@@ -632,7 +632,7 @@ export class Use {
     const x = h.x + h.fx, y = h.y + h.fy, z = h.z + h.fz;
     if (!boat) { if (!isRail(h.v)) return false; g.rides.launch(key, h.x + 0.5, h.y + 0.2, h.z + 0.5, p.yaw); g.audio.place('metal', h.x + 0.5, h.y + 0.5, h.z + 0.5); }
     else {
-      const wet = (h.v & 255) === B.WATER, at = wet ? h.y + 0.75 : y + 0.02;
+      const wet = B.WET[h.v & 255] === 1, at = wet ? h.y + 0.75 : y + 0.02;
       if (!wet && h.face !== 2) return false;
       if (!free(g.get, x, at + 0.05, z, 1.2, 0.5)) { g.ui.say('There is not enough room for a boat'); return true; }
       g.rides.launch(key, x, at, z, p.yaw);
@@ -656,7 +656,7 @@ export class Use {
   /** Fills a vial where there is water. */
   private dip(): boolean {
     const g = this.game, { x, y, z, d } = this.line, h = raycast(g.get, x, y, z, d[0], d[1], d[2], 4.5, true);
-    if (!h || (h.v & 255) !== B.WATER) return false;
+    if (!h || !B.WET[h.v & 255]) return false;
     g.audio.play('scoop', h.x + 0.5, h.y + 1, h.z + 0.5, 0.45);
     g.fx.splash(h.x + h.fx, h.y + 0.9, h.z + h.fz, 0.2);
     this.exchange('water_vial');
@@ -690,7 +690,7 @@ export class Use {
     const g = this.game, p = g.player, l = this.line, { d } = l, h = raycast(g.get, l.x, l.y, l.z, d[0], d[1], d[2], p.creative ? 5 : 4.5, true), egg = s.key.startsWith('egg_'), dry = s.key === 'dry_lilt';
     if (!h) return false;
     const f = FACES[h.face]!, into = !B.SOLID[h.v & 255], x = into ? h.x : h.x + f[0], y = into ? h.y : h.y + f[1], z = into ? h.z : h.z + f[2], wear = s.wear ?? 0;
-    if (!egg && (h.v & 255) !== B.WATER && (dry || !this.empty(h, B.WATER))) return false;
+    if (!egg && !B.WET[h.v & 255] && (dry || !this.empty(h, B.WATER))) return false;
     if (!g.hatch(s.key, [x + 0.5, y + 0.02, z + 0.5], egg ? 0 : wear)) { g.ui.say('It is far too peaceful here for that one'); return true; }
     if (!p.creative) { if (egg || dry) p.inv.spend(); else p.inv.held = { key: 'bucket', n: 1 }; }
     if (!egg) g.audio.play('pour', x + 0.5, y + 0.5, z + 0.5, 0.8);
@@ -737,6 +737,7 @@ export class Use {
     const there = g.get(x, y, z);
     if (whole !== undefined && same(there)) return this.commit(x, y, z, all, id);
     if (!g.sim.passable(there) || !g.world.loaded(x, z)) return false;
+    if (B.UNDERWATER[id] && !B.WET[there & 255]) return false;
     const upper = face === 3 || (face !== 2 && h.fy > 0.5);
     let v = voxel;
     if (B.TREE_TRUNKS.has(id)) v = B.voxel(id, face < 2 ? 1 : face > 3 ? 2 : 0);
@@ -767,6 +768,7 @@ export class Use {
     else if (id === B.LANTERN) v = B.voxel(id, (face === 3 ? 1 : 0) | (voxel >> 8));
     else if (id === B.END_FRAME) v = B.voxel(id, toward);
     else if (id === B.REED) { const low = (g.get(x, y - 1, z) & 255) === B.REED; if (!low && !this.bank(x, y - 1, z)) return false; v = B.voxel(id, low ? 1 : 3); }
+    else if (id === B.KELP) { const low = (g.get(x, y - 1, z) & 255) === B.KELP; v = B.voxel(id, low ? 1 : 3); }
     else if (id === B.WHEAT && face !== 2) return false;
     else if (B.DOORS.has(id)) return this.placeTall(x, y, z, away, id);
     else if (id === B.MIRROR) return this.placeTall(x, y, z, toward, id);
@@ -781,7 +783,7 @@ export class Use {
   /** Reeds want their feet beside water. */
   private bank(x: number, y: number, z: number): boolean {
     const g = this.game, id = g.get(x, y, z) & 255;
-    return (id === B.TURF || id === B.DIRT || id === B.SAND || id === B.CLAY || id === B.GRAVEL || id === B.LITTER) && FACING.some(([dx, dz]) => (g.get(x + dx, y, z + dz) & 255) === B.WATER);
+    return (id === B.TURF || id === B.DIRT || id === B.SAND || id === B.CLAY || id === B.GRAVEL || id === B.LITTER) && FACING.some(([dx, dz]) => B.WET[g.get(x + dx, y, z + dz) & 255] === 1);
   }
   /** Does somebody stand where this would come to be? */
   blocked(x: number, y: number, z: number, v: number): boolean {
@@ -795,6 +797,7 @@ export class Use {
     if (this.blocked(x, y, z, v)) return false;
     g.world.set(x, y, z, v);
     if (id === B.REED && (g.get(x, y - 1, z) & 255) === B.REED) g.world.set(x, y - 1, z, B.voxel(B.REED, (g.get(x, y - 1, z) >> 8) & 2));
+    if (id === B.KELP && (g.get(x, y - 1, z) & 255) === B.KELP) g.world.set(x, y - 1, z, B.voxel(B.KELP, (g.get(x, y - 1, z) >> 8) & 2));
     this.done(x, y, z, id);
     return true;
   }
@@ -895,7 +898,7 @@ export class Use {
     const g = this.game, p = g.player;
     if (!h) return;
     const id = h.v & 255, s = h.v >> 8, named = B.BLOCKS[id]!.drops(s)[0]?.[0];
-    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.guiseOf(h.v)?.key ?? (id === B.LANTERN && s & 2 ? 'soul_lantern' : id === B.CHORUS_PLANT && s & 1 ? 'chorus_flower' : B.PASSAGES.has(id) ? null : B.BLOCKS[id]!.key));
+    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING || id === B.CORAL ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.guiseOf(h.v)?.key ?? (id === B.LANTERN && s & 2 ? 'soul_lantern' : id === B.CHORUS_PLANT && s & 1 ? 'chorus_flower' : B.PASSAGES.has(id) ? null : B.BLOCKS[id]!.key));
     if (!key) return;
     const inv = p.inv, at = inv.slots.findIndex((q) => q?.key === key);
     if (at >= 0 && at < 9) inv.selected = at;

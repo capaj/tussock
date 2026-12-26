@@ -286,7 +286,7 @@ async function boot() {
     if (now - scanned > 0.4) {
       scanned = now;
       wet = 0;
-      for (let dz = -10; dz <= 10; dz += 2) for (let dx = -10; dx <= 10; dx += 2) for (let dy = -4; dy <= 2; dy++) { const v = world.get(x + dx, y + dy, z + dz); if ((v & 255) === B.WATER) { wet += (v >> 8 ? 5 : 0.35) / (1 + Math.hypot(dx, dy, dz) * 0.4); break; } }
+      for (let dz = -10; dz <= 10; dz += 2) for (let dx = -10; dx <= 10; dx += 2) for (let dy = -4; dy <= 2; dy++) { const v = world.get(x + dx, y + dy, z + dz), id = v & 255; if (B.WET[id]) { wet += (!B.UNDERWATER[id] && v >> 8 ? 5 : 0.35) / (1 + Math.hypot(dx, dy, dz) * 0.4); break; } }
       sky = world.lightAt(x, y, z).sky / 15;
     }
     env.x = c.x; env.y = c.y; env.z = c.z; env.yaw = engine.cam.yaw;

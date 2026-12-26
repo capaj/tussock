@@ -82,7 +82,8 @@ export class Fitting extends Sitter {
     /** How good a place is, NaN when nobody can stand there. */
     const ground = (x: number, z: number): [y: number, worth: number] => {
       const X = Math.floor(x), Z = Math.floor(z), y = world.topSolid(X, Z, false) + 1;
-      if (!world.loaded(X, Z) || y < 2 || !free(get, x, y, z, 0.7, 2.1) || [B.WATER, B.MAGMA].includes(get(X, y, Z) & 255)) return [y, NaN];
+      const at = get(X, y, Z) & 255;
+      if (!world.loaded(X, Z) || y < 2 || !free(get, x, y, z, 0.7, 2.1) || B.WET[at] || at === B.MAGMA) return [y, NaN];
       let rough = 0;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) rough += Math.min(2, Math.abs(world.topSolid(X + dx, Z + dz, false) + 1 - y));
       return [y, -rough * 0.5 - Math.abs(y - floor) * 0.4 + (world.lightAt(X, y + 1, Z).sky > 13 ? 1.5 : 0)];

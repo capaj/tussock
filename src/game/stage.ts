@@ -15,7 +15,7 @@ import { same, type Stack } from './inventory.ts';
 import { SPECIES } from '../entity/species.ts';
 import { ITEMS, hatches, item } from './items.ts';
 import type { Dose } from './potions.ts';
-import { clear, raycast, solids, type Get, type Mover } from './physics.ts';
+import { clear, raycast, solids, submergedCell, type Get, type Mover } from './physics.ts';
 import { Sim } from './sim.ts';
 import { Skies, Weather } from './weather.ts';
 
@@ -81,7 +81,7 @@ const WITHSTANDS: Record<string, number> = { obsidian: 1200, reinforced_slate: 1
 const TOUGH = Float32Array.from({ length: 256 }, (_, id) => {
   const b = B.BLOCKS[id];
   if (!b) return 0;
-  if (b.kind === 'fluid') return 100;
+  if (b.kind === 'fluid' || B.UNDERWATER[id]) return 100;
   if (id === B.NETHER_PORTAL) return 0; // a mere film of light
   if (!Number.isFinite(b.hardness)) return 3.6e6;
   return WITHSTANDS[b.key] ?? (b.key.endsWith('_ore') ? 3 : b.key.endsWith('_planks') ? 3 : b.tool === 'pick' && b.hardness >= 1 ? Math.min(6, b.hardness * 4) : b.hardness);
@@ -233,8 +233,8 @@ export abstract class Stage {
     if (!key) return;
     if (this.sheets) this.sheets.push(key); else this.things.drop(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });
   }
-  /** What is left where a block was: ice melts, and the rug under a table stays where it is. */
-  protected remains(x: number, y: number, z: number, id: number, melts: boolean): number { const rug = this.world.laidAt(x, y, z, UNDER); if (rug) return rug; const below = this.get(x, y - 1, z) & 255; return id === B.ICE && melts && (B.SOLID[below] || below === B.WATER) ? B.WATER : B.AIR; }
+  /** What is left where a block was: ice melts, underwater flora leaves water, and the rug under a table stays where it is. */
+  protected remains(x: number, y: number, z: number, id: number, melts: boolean): number { if (B.UNDERWATER[id]) return submergedCell(this.get, x, y, z) ? B.WATER : B.AIR; const rug = this.world.laidAt(x, y, z, UNDER); if (rug) return rug; const below = this.get(x, y - 1, z) & 255; return id === B.ICE && melts && (B.SOLID[below] || B.WET[below]) ? B.WATER : B.AIR; }
   /** How a breaking block looks and sounds. */
   protected crumble(x: number, y: number, z: number, v: number, quiet = false, fx: Fx = this.fx, audio: Noises = this.audio) {
     const b = B.BLOCKS[v & 255]!, d = this.people.reduce((k, p) => Math.min(k, Math.hypot(x - p.body.x, y - p.body.y, z - p.body.z)), Infinity);
@@ -334,7 +334,7 @@ export abstract class Stage {
       const [bx, by, bz] = key.split(',').map(Number) as [number, number, number], v = this.get(bx, by, bz);
       if (!v) continue;
       if ((v & 255) === B.END_CRYSTAL) { this.sim.gates.crack(bx, by, bz, null); continue; }
-      this.world.set(bx, by, bz, B.AIR);
+      this.world.set(bx, by, bz, B.UNDERWATER[v & 255] && submergedCell(this.get, bx, by, bz) ? B.WATER : B.AIR);
       if ((v & 255) === B.BLAST_KEG) { this.things.prime(bx, by, bz, r.int(10, 30)); continue; }
       if (!this.creative || !B.HALVED.has(v & 255)) this.dropBlock(bx, by, bz, v);
       for (const paper of sheets.splice(0)) this.strew(bx + 0.5, by + 0.4, bz + 0.5, { key: paper, n: 1 });

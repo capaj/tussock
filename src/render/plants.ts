@@ -11,7 +11,7 @@ const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; retur
 const mixc = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 /** How a vertex is coloured and animated by the shader. */
-export const Part = { Fixed: 0, Turf: 1, Ear: 2, Berry: 3, Stalk: 4, Plume: 5 } as const;
+export const Part = { Fixed: 0, Turf: 1, Ear: 2, Berry: 3, Stalk: 4, Plume: 5, Glow: 6, Root: 7 } as const;
 
 /** Collects the triangles of one plant. Colours are linear albedo. */
 class Model {
@@ -23,11 +23,13 @@ class Model {
   /** Height at which the stalk being modelled ends when nothing grows on top of it. */
   cut = 0;
   /** Seen from some way off: a third of the small parts, which are larger instead, and nothing rounder than it has to be. */
-  private readonly coarse: boolean;
+  readonly coarse: boolean;
+  /** When true, the caller handles coarse simplification itself and nothing is thinned or widened automatically. */
+  exact = false;
   private readonly told = [0, 0, 0];
   constructor(coarse = false) { this.coarse = coarse; }
   /** Whether a part of this kind is left out. */
-  private spare(kind: number) { return this.coarse && this.told[kind]!++ % 3 > 0; }
+  private spare(kind: number) { return this.coarse && !this.exact && this.told[kind]!++ % 3 > 0; }
   vert(p: V3, n: V3, c: RGB, bend: number): number {
     this.pos.push(p[0], p[1], p[2], bend);
     this.nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, this.cut * 127);
@@ -38,7 +40,7 @@ class Model {
   /** Tapered strip along a path. */
   ribbon(path: V3[], width: (t: number) => number, side: V3, color: (t: number) => RGB, bend = (p: V3) => p[1]) {
     if (this.spare(0)) return;
-    if (this.coarse) { const w = width; width = (t) => w(t) * 2.1; path = ends(path); }
+    if (this.coarse && !this.exact) { const w = width; width = (t) => w(t) * 2.1; path = ends(path); }
     let l = -1, r = -1;
     for (let i = 0; i < path.length; i++) {
       const t = i / (path.length - 1), p = path[i]!, tan = norm(add(path[Math.min(i + 1, path.length - 1)]!, path[Math.max(i - 1, 0)]!, -1)), n = norm(cross(side, tan)), w = width(t);
@@ -51,7 +53,7 @@ class Model {
   /** Pointed leaf, folded along its midrib. */
   leaf(base: V3, dir: V3, up: V3, len: number, wid: number, a: RGB, b: RGB, bend: number, fold = 0.25, wide = 0.42) {
     if (this.spare(1)) return;
-    if (this.coarse) { wid *= 2; len *= 1.25; }
+    if (this.coarse && !this.exact) { wid *= 2; len *= 1.25; }
     const d = norm(dir), s = norm(cross(d, up)), n = norm(cross(s, d)), m = add(add(base, d, len * wide), n, -wid * fold), tip = add(add(base, d, len), n, -len * 0.08), mc = mixc(a, b, 0.45);
     const i0 = this.vert(base, n, a, bend), i1 = this.vert(add(m, s, -wid), norm(add(n, s, 0.5)), mc, bend), i2 = this.vert(add(m, s, wid), norm(add(n, s, -0.5)), mc, bend), i3 = this.vert(tip, n, b, bend);
     this.tri(i0, i2, i3);
@@ -59,7 +61,7 @@ class Model {
   }
   /** Round petal: a fan that is wide at the outer end. */
   petal(base: V3, dir: V3, up: V3, len: number, wid: number, a: RGB, b: RGB, bend: number, cup = 0.2) {
-    if (this.coarse) { this.leaf(base, dir, up, len, wid, a, b, bend, -cup, 0.66); return; }
+    if (this.coarse && !this.exact) { this.leaf(base, dir, up, len, wid, a, b, bend, -cup, 0.66); return; }
     const d = norm(dir), s = norm(cross(d, up)), n = norm(cross(s, d));
     const pt = (t: number, w: number): V3 => add(add(add(base, d, len * t), s, wid * w), n, cup * len * t * t + Math.abs(w) * wid * cup);
     const c = this.vert(base, n, a, bend), ring: number[] = [];
@@ -67,7 +69,7 @@ class Model {
     for (let i = 1; i < ring.length; i++) this.tri(c, ring[i]!, ring[i - 1]!);
   }
   tube(path: V3[], radius: (t: number) => number, sides: number, color: (t: number) => RGB, bend = (p: V3) => p[1]) {
-    if (this.coarse) { path = ends(path); sides = 3; }
+    if (this.coarse && !this.exact) { path = ends(path); sides = 3; }
     let prev: number[] = [];
     for (let i = 0; i < path.length; i++) {
       const t = i / (path.length - 1), p = path[i]!, tan = norm(add(path[Math.min(i + 1, path.length - 1)]!, path[Math.max(i - 1, 0)]!, -1)), u = norm(cross(tan, Math.abs(tan[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(tan, u), ring: number[] = [];
@@ -78,7 +80,7 @@ class Model {
   }
   /** Surface of revolution around +y. */
   lathe(c: V3, prof: [r: number, y: number, col: RGB][], sides: number, bend: number) {
-    if (this.coarse) sides = Math.min(sides, 6);
+    if (this.coarse && !this.exact) sides = Math.min(sides, 6);
     let prev: number[] = [];
     prof.forEach(([r, y, col], i) => {
       const a = prof[Math.max(0, i - 1)]!, b = prof[Math.min(prof.length - 1, i + 1)]!, nr = b[1] - a[1], ny = -(b[0] - a[0]), ring: number[] = [];
@@ -89,7 +91,7 @@ class Model {
   }
   ball(c: V3, r: number, col: RGB, bend: number) {
     if (this.spare(2)) return;
-    if (this.coarse) r *= 1.6;
+    if (this.coarse && !this.exact) r *= 1.6;
     const dirs: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]], i = dirs.map((d) => this.vert(add(c, d, r), d, col, bend));
     for (const [a, b, d] of [[0, 1, 2], [1, 3, 2], [3, 4, 2], [4, 0, 2], [1, 0, 5], [3, 1, 5], [4, 3, 5], [0, 4, 5]] as const) this.tri(i[a]!, i[b]!, i[d]!);
   }
@@ -295,7 +297,186 @@ function sapling(m: Model, r: Rng, kind: number) {
   }
 }
 
-/** All kinds of plants; `coarse` ones are for some way off. */
+// ------------------------------------------------------------------ underwater flora
+
+const SEA_LO: RGB = [0.025, 0.085, 0.032], SEA_HI: RGB = [0.13, 0.30, 0.075];
+const KELP_LO: RGB = [0.055, 0.082, 0.016], KELP_HI: RGB = [0.24, 0.28, 0.048];
+const scaleRgb = (c: RGB, v: number): RGB => [c[0] * v, c[1] * v, c[2] * v];
+
+/** Underwater eelgrass (short or tall) and feathery riverweed. */
+function seagrass(m: Model, r: Rng, kind: number) {
+  m.exact = true;
+  if (kind === 2) { // riverweed / pondweed: arching stems with whorled leaflets
+    const stems = m.coarse ? 3 : 5;
+    for (let i = 0; i < stems; i++) {
+      const [x, z] = spread(r, 0.3), a = (i / stems) * 6.283 + r.next() * 0.7, h = 0.40 + r.next() * 0.34, l = 0.14 + r.next() * 0.16, v = 0.8 + r.next() * 0.4;
+      const at = (t: number): V3 => [x + Math.cos(a) * l * t * t, h * t, z + Math.sin(a) * l * t * t];
+      m.ribbon((m.coarse ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map(at), (t) => (m.coarse ? 0.014 : 0.006) * (1 - t * 0.5), [-Math.sin(a), 0, Math.cos(a)], (t) => mixc(scaleRgb([0.04, 0.10, 0.024], v), scaleRgb([0.16, 0.28, 0.052], v), t));
+      const whorls = m.coarse ? 3 : 7, per = m.coarse ? 2 : 4;
+      for (let k = 0; k < whorls; k++) {
+        const t = 0.24 + (k / whorls) * 0.72, p = at(t), len = (m.coarse ? 0.12 : 0.088) * (1.1 - t * 0.45), wid = m.coarse ? 0.028 : 0.013;
+        for (let j = 0; j < per; j++) {
+          const q = (j / per) * 6.283 + k * 1.1 + a;
+          m.leaf(p, [Math.cos(q), 0.35, Math.sin(q)], [0, 1, 0], len, wid, scaleRgb([0.032, 0.095, 0.026], v), scaleRgb([0.17, 0.31, 0.056], v), p[1], 0.2, 0.45);
+        }
+      }
+    }
+    return;
+  }
+  const tall = kind === 1, n = m.coarse ? 6 : tall ? 24 : 20, segs = m.coarse ? 2 : tall ? 5 : 4;
+  for (let i = 0; i < n; i++) {
+    const [x, z] = m.coarse ? [Math.cos((i / n) * 6.283 + 0.3) * (0.12 + (i % 2) * 0.14), Math.sin((i / n) * 6.283 + 0.3) * (0.12 + (i % 2) * 0.14)] : spread(r, 0.4);
+    const a = (i / n) * 6.283 + r.next() * 0.8, h = (tall ? 0.78 : 0.36) + r.next() * (tall ? 0.52 : 0.40), l = h * (0.16 + r.next() * 0.26), v = 0.75 + r.next() * 0.5, wave = (r.next() - 0.5) * 0.08;
+    const dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx, w0 = m.coarse ? (tall ? 0.044 : 0.036) : tall ? 0.022 : 0.017;
+    const path: V3[] = Array.from({ length: segs + 1 }, (_, k) => {
+      const t = k / segs, s = Math.sin(t * Math.PI * 1.6) * wave;
+      return [x + dx * l * t * t + sx * s, h * t, z + dz * l * t * t + sz * s];
+    });
+    m.ribbon(path, (t) => w0 * (1 - t * t * 0.88), [sx, 0, sz], (t) => mixc(scaleRgb(SEA_LO, v), scaleRgb(tall ? [0.16, 0.36, 0.085] : SEA_HI, v), t));
+  }
+}
+
+/** One block of a stacked underwater kelp forest: sinuous stipe, clinging holdfast, ruffled fronds and an apical crown. */
+function kelp(m: Model, r: Rng) {
+  m.exact = true;
+  const cut = 0.78;
+  const spine = (t: number): V3 => (m.coarse ? [0, t, 0] : [Math.sin(t * 6.283) * 0.032, t, Math.cos(t * 6.283) * 0.024 - 0.024]);
+  // stipe: starts at (0,0,0) and ends at (0,1,0) so stacked blocks meet seamlessly
+  m.part = Part.Stalk;
+  m.cut = cut;
+  m.tube(m.coarse ? [[0, 0, 0], [0, 1, 0]] : [0, 0.25, 0.5, 0.75, 1].map(spine), () => (m.coarse ? 0.026 : 0.020), m.coarse ? 3 : 5, (t) => mixc(KELP_LO, [0.12, 0.16, 0.03], t), () => 0);
+  m.cut = 0;
+
+  if (!m.coarse) { // clinging holdfast root tendrils on the bottom-most block
+    m.part = Part.Root;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * 6.283 + r.next() * 0.4, rad = 0.20 + r.next() * 0.12;
+      m.tube([[0, 0.14, 0], [Math.cos(a) * rad * 0.55, 0.055, Math.sin(a) * rad * 0.55], [Math.cos(a) * rad, 0, Math.sin(a) * rad]], (t) => 0.015 * (1 - t * 0.6), 4, () => [0.05, 0.068, 0.015], () => 0);
+    }
+  }
+
+  // ruffled arching kelp fronds along the stipe
+  m.part = Part.Fixed;
+  const fronds = m.coarse ? 3 : 8, fsegs = m.coarse ? 2 : 4;
+  for (let k = 0; k < fronds; k++) {
+    const t0 = m.coarse ? 0.18 + k * 0.25 : 0.08 + (k / fronds) * 0.66, o = spine(t0), a = k * 2.399 + r.next() * 0.45, dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
+    const len = (m.coarse ? 0.44 : 0.36 + r.next() * 0.20), rise = 0.16 + r.next() * 0.14, v = 0.8 + r.next() * 0.42;
+    if (!m.coarse) m.ball([o[0] + dx * 0.032, o[1] + 0.014, o[2] + dz * 0.032], 0.017, scaleRgb([0.18, 0.22, 0.04], v), 0.02); // buoyant gas bladder
+    const path: V3[] = Array.from({ length: fsegs + 1 }, (_, i) => {
+      const u = i / fsegs, wob = m.coarse ? 0 : Math.sin(u * 6.283) * 0.032;
+      return [o[0] + dx * (0.03 + len * u) + sx * wob, o[1] + rise * u * (1.2 - 0.55 * u), o[2] + dz * (0.03 + len * u) + sz * wob];
+    });
+    const w0 = m.coarse ? 0.072 : 0.052;
+    m.ribbon(path, (u) => w0 * Math.sin(Math.PI * Math.pow(u, 0.62) * 0.94 + 0.14) * (1 - u * 0.35), [sx, 0.22, sz], (u) => mixc(scaleRgb(KELP_LO, v), scaleRgb(KELP_HI, v), u), (p) => Math.hypot(p[0] - o[0], p[2] - o[2]) * 0.65);
+  }
+
+  // young golden-olive apical crown on the topmost block
+  m.part = Part.Plume;
+  m.cut = cut;
+  const crown = m.coarse ? 2 : 5, top = spine(cut);
+  for (let k = 0; k < crown; k++) {
+    const a = (k / crown) * 6.283 + 0.4 + r.next() * 0.4, dx = Math.cos(a), dz = Math.sin(a), len = 0.22 + r.next() * 0.14, h = 0.32 + r.next() * 0.16, v = 0.85 + r.next() * 0.35;
+    const path: V3[] = (m.coarse ? [0, 0.5, 1] : [0, 0.33, 0.67, 1]).map((u) => [top[0] + dx * len * u * u, 1 + h * u, top[2] + dz * len * u * u]);
+    m.ribbon(path, (u) => (m.coarse ? 0.052 : 0.038) * Math.sin(Math.PI * Math.pow(u, 0.65) * 0.9 + 0.15), [-dz, 0, dx], (u) => mixc(scaleRgb([0.12, 0.18, 0.03], v), scaleRgb([0.34, 0.38, 0.065], v), u), (p) => (p[1] - 1) * 0.7);
+  }
+  m.cut = 0;
+}
+
+/** Benthic corals, sea fans, anemones and glowing sea pickles. */
+function coral(m: Model, r: Rng, kind: number) {
+  m.exact = true;
+  if (kind === 0) { // Sea Fan (gorgonian): branching crimson-terracotta fan
+    const lo: RGB = [0.36, 0.035, 0.035], hi: RGB = [0.84, 0.22, 0.12];
+    const branches = m.coarse ? 5 : 9;
+    for (let i = 0; i < branches; i++) {
+      const f = branches > 1 ? i / (branches - 1) - 0.5 : 0, spreadX = f * 0.68, curveZ = Math.abs(f) * 0.10 + (r.next() - 0.5) * 0.05, h = (0.64 - Math.abs(f) * 0.30) * (0.88 + r.next() * 0.24), v = 0.85 + r.next() * 0.3;
+      const path: V3[] = (m.coarse ? [0, 0.5, 1] : [0, 0.25, 0.55, 0.8, 1]).map((t) => [spreadX * Math.pow(t, 0.72), h * t, curveZ * t * t]);
+      m.ribbon(path, (t) => (m.coarse ? 0.044 : 0.020) * (1 - t * 0.65), [0, 0, 1], (t) => mixc(scaleRgb(lo, v), scaleRgb(hi, v), t), (p) => p[1] * 0.22);
+      if (!m.coarse) for (let k = 0; k < 4; k++) {
+        const t = 0.28 + k * 0.18, o: V3 = [spreadX * Math.pow(t, 0.72), h * t, curveZ * t * t], s = k % 2 ? 1 : -1;
+        m.leaf(o, [spreadX * 0.5 + s * 0.7, 0.75, (r.next() - 0.5) * 0.25], [0, 0, 1], 0.12 * (1 - t * 0.35), 0.018, scaleRgb(lo, v), scaleRgb(hi, v), o[1] * 0.22, 0.15, 0.5);
+      }
+    }
+    return;
+  }
+  if (kind === 1) { // Staghorn Coral: calcified branching rose-pink antlers
+    const lo: RGB = [0.42, 0.075, 0.10], hi: RGB = [0.88, 0.52, 0.50];
+    const trunks = m.coarse ? 5 : 6;
+    for (let i = 0; i < trunks; i++) {
+      const a = (i / trunks) * 6.283 + r.next() * 0.5, rad = 0.16 + r.next() * 0.18, h = 0.42 + r.next() * 0.30, dx = Math.cos(a), dz = Math.sin(a), v = 0.85 + r.next() * 0.3;
+      const mid: V3 = [dx * rad * 0.48, h * 0.52, dz * rad * 0.48], tip: V3 = [dx * rad, h, dz * rad];
+      m.tube(m.coarse ? [[0, 0, 0], tip] : [[0, 0, 0], mid, tip], (t) => (m.coarse ? 0.044 : 0.036) * (1 - t * 0.52), m.coarse ? 3 : 5, (t) => mixc(scaleRgb(lo, v), scaleRgb(hi, v), t), () => 0);
+      if (!m.coarse) for (let k = 0; k < 2; k++) {
+        const b = a + (k ? 0.85 : -0.85) + (r.next() - 0.5) * 0.3, len = 0.15 + r.next() * 0.12;
+        m.tube([mid, [mid[0] + Math.cos(b) * len * 0.75, mid[1] + len * 0.9, mid[2] + Math.sin(b) * len * 0.75]], (t) => 0.024 * (1 - t * 0.5), 4, (t) => mixc(scaleRgb(lo, v), scaleRgb(hi, v), 0.45 + t * 0.55), () => 0);
+      }
+    }
+    return;
+  }
+  if (kind === 2) { // Tube Coral: clustered cobalt-teal organ-pipe tubes
+    const lo: RGB = [0.035, 0.10, 0.34], mid: RGB = [0.06, 0.28, 0.54], rim: RGB = [0.10, 0.62, 0.74], throat: RGB = [0.015, 0.035, 0.12];
+    const count = m.coarse ? 4 : 7, sides = m.coarse ? 4 : 7;
+    for (let i = 0; i < count; i++) {
+      const [x, z] = i ? [Math.cos((i / (count - 1)) * 6.283 + 0.4) * (0.14 + (i % 2) * 0.12), Math.sin((i / (count - 1)) * 6.283 + 0.4) * (0.14 + (i % 2) * 0.12)] : [0, 0];
+      const h = (i ? 0.28 + r.next() * 0.36 : 0.58 + r.next() * 0.14), w = (m.coarse ? 0.072 : 0.056) * (0.82 + r.next() * 0.36);
+      const prof: [number, number, RGB][] = m.coarse
+        ? [[w * 0.85, 0, lo], [w * 1.1, h, rim], [0.005, h * 0.92, throat]]
+        : [[w * 0.8, 0, lo], [w * 0.98, h * 0.48, mid], [w * 0.9, h * 0.82, mid], [w * 1.15, h, rim], [w * 0.72, h * 0.98, rim], [w * 0.52, h * 0.72, throat]];
+      m.lathe([x, 0, z], prof, sides, 0);
+    }
+    return;
+  }
+  if (kind === 3) { // Sun / Fire Coral: radiating fluted golden-amber plates
+    const lo: RGB = [0.46, 0.16, 0.015], hi: RGB = [0.94, 0.68, 0.07];
+    const plates = m.coarse ? 4 : 7;
+    for (let i = 0; i < plates; i++) {
+      const a = (i / plates) * 6.283 + r.next() * 0.3, dx = Math.cos(a), dz = Math.sin(a), h = 0.36 + r.next() * 0.30, w = (m.coarse ? 0.18 : 0.13) + r.next() * 0.06, v = 0.85 + r.next() * 0.3;
+      const ox = dx * 0.06, oz = dz * 0.06, path: V3[] = (m.coarse ? [0, 1] : [0, 0.33, 0.67, 1]).map((t) => [ox + dx * (0.12 * t + (m.coarse ? 0 : Math.sin(t * 5) * 0.02)), h * t, oz + dz * (0.12 * t)]);
+      m.ribbon(path, (t) => w * (0.55 + 0.55 * Math.sin(t * 2.2)), [-dz, 0, dx], (t) => mixc(scaleRgb(lo, v), scaleRgb(hi, v), t), () => 0);
+    }
+    return;
+  }
+  if (kind === 4) { // Sea Anemone: fleshy base with a crown of softly swaying tentacles
+    const base: RGB = [0.24, 0.035, 0.13], tentLo: RGB = [0.42, 0.055, 0.24], tentHi: RGB = [0.88, 0.42, 0.68];
+    m.lathe([0, 0, 0], m.coarse ? [[0.18, 0, base], [0.16, 0.17, tentLo], [0.005, 0.18, tentLo]] : [[0.20, 0, base], [0.18, 0.09, base], [0.20, 0.17, tentLo], [0.14, 0.19, tentLo], [0.005, 0.16, base]], m.coarse ? 5 : 10, 0);
+    const n = m.coarse ? 7 : 26, segs = m.coarse ? 2 : 4;
+    for (let i = 0; i < n; i++) {
+      const outer = m.coarse || i < 16, ring = outer ? (m.coarse ? 0.11 : 0.14) : 0.065;
+      const a = (i / (outer ? (m.coarse ? n : 16) : n - 16)) * 6.283 + (outer ? 0 : 0.3) + r.next() * 0.22;
+      const dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx, len = (outer ? 0.26 : 0.20) + r.next() * 0.12, h = (outer ? 0.24 : 0.32) + r.next() * 0.12, v = 0.85 + r.next() * 0.3;
+      const path: V3[] = Array.from({ length: segs + 1 }, (_, k) => {
+        const t = k / segs;
+        return [dx * (ring + len * t * (0.65 + 0.35 * t)), 0.16 + h * t - 0.06 * t * t, dz * (ring + len * t * (0.65 + 0.35 * t))];
+      });
+      m.ribbon(path, (t) => (m.coarse ? 0.030 : 0.017) * (1 - t * 0.72), [sx, 0, sz], (t) => mixc(scaleRgb(tentLo, v), scaleRgb(tentHi, v), t), (p) => Math.max(0, p[1] - 0.15) * 0.65);
+    }
+    return;
+  }
+  // Sea Pickle (kind === 5): cluster of plump olive-jade pods with bioluminescent cyan-chartreuse caps
+  const bodyLo: RGB = [0.04, 0.12, 0.06], bodyHi: RGB = [0.09, 0.26, 0.14], glowCol: RGB = [0.28, 0.96, 0.72];
+  const pods = m.coarse ? 3 : 4, sides = m.coarse ? 4 : 7;
+  const spots: [number, number, number, number][] = [[0.03, 0.02, 0.44, 0.072], [-0.14, 0.11, 0.32, 0.062], [0.15, -0.10, 0.26, 0.058], [-0.09, -0.15, 0.36, 0.065]];
+  for (let i = 0; i < pods; i++) {
+    const [x, z, h, w] = spots[i]!;
+    m.part = Part.Fixed;
+    m.lathe([x, 0, z], m.coarse ? [[w * 0.9, 0, bodyLo], [w * 1.05, h * 0.76, bodyHi]] : [[w * 0.85, 0, bodyLo], [w * 1.08, h * 0.35, bodyLo], [w * 0.96, h * 0.65, bodyHi], [w * 1.02, h * 0.80, bodyHi]], sides, 0);
+    m.part = Part.Glow;
+    m.lathe([x, 0, z], [[w * 0.98, h * 0.78, bodyHi], [w * 0.92, h * 0.96, glowCol], [0.005, h, glowCol]], sides, 0);
+  }
+  m.part = Part.Fixed;
+}
+
+/** All kinds of underwater plants; `coarse` ones are ultra-low-poly for distant views. */
+export function buildSea(coarse = false): Map<string, PlantMesh> {
+  const out = new Map<string, PlantMesh>();
+  const make = (key: string, f: (m: Model, r: Rng) => void) => { const m = new Model(coarse); f(m, new Rng(key.length * 977 + key.charCodeAt(key.length - 1) * 31)); out.set(key, m.geometry()); };
+  for (let k = 0; k < 3; k++) make(`seagrass${k}`, (m, r) => seagrass(m, r, k));
+  make('kelp', kelp);
+  for (let k = 0; k < 6; k++) make(`coral${k}`, (m, r) => coral(m, r, k));
+  return out;
+}
+
+/** All kinds of land plants; `coarse` ones are for some way off. */
 export function buildPlants(coarse = false): Map<string, PlantMesh> {
   const out = new Map<string, PlantMesh>();
   const make = (key: string, f: (m: Model, r: Rng) => void) => { const m = new Model(coarse); f(m, new Rng(key.length * 977 + key.charCodeAt(key.length - 1) * 31)); out.set(key, m.geometry()); };

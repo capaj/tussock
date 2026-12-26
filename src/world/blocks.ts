@@ -871,6 +871,17 @@ export const REINFORCED = def('reinforced_slate', 'Reinforced Deepslate', { kind
 /** It goes off at a touch. */
 export const END_CRYSTAL = def('end_crystal', 'End Crystal', { kind: 'model', tex: 'basalt', hardness: 0, sound: 'glass', light: [0, 13], drops: [], model: () => W.CRYSTAL_FOOT });
 
+// ------------------------------------------------------------------ underwater flora (waterlogged: each cell holds still water too)
+
+const SEA_PLANT = { ...PLANT, absorb: 1 } as const;
+/** Underwater seagrass: state 0 = eelgrass, 1 = tall seagrass, 2 = riverweed. */
+export const SEAGRASS = def('seagrass', 'Seagrass', { ...SEA_PLANT, replaceable: true, drops: [['seagrass', 1]] });
+/** Stacking underwater kelp: bit 0 = top crown, bit 1 = bottom holdfast, bit 2 = mature (stops growing). */
+export const KELP = def('kelp', 'Kelp', { ...SEA_PLANT, drops: [['kelp', 1]] });
+/** Benthic corals, anemones and glowing sea pickles live in the state byte. */
+export const CORALS = ['Sea Fan', 'Staghorn Coral', 'Tube Coral', 'Sun Coral', 'Sea Anemone', 'Sea Pickle'] as const;
+export const CORAL = def('coral', 'Coral', { ...SEA_PLANT, sound: 'stone', chills: (s) => (s === 5 ? 9 : 0), drops: (s) => [[`coral_${Math.min(5, s)}`, 1]] });
+
 /** Numbers of blocks are few. What some states of a cube are called, look like and shine like, where that is something else altogether. */
 export interface Guise { key: string; name: string; /** Its sides: +x -x +y -y +z -z. */ tex: number[]; tint: number; /** Only its upper side has that tint. */ lid: boolean; glow: number }
 const GUISES = new Map<number, Guise>();
@@ -993,7 +1004,14 @@ for (const b of BLOCKS) {
 }
 /** Whatever grows, spreads, withers or melts by itself when its moment comes, see Sim.live. */
 export const LIVES = new Uint8Array(256);
-for (const id of [TURF, SNOWTURF, WHEAT, BERRYBUSH, TILLED, SAPLING, REED, ICE, SNOW_LAYER]) LIVES[id] = 1;
+for (const id of [TURF, SNOWTURF, WHEAT, BERRYBUSH, TILLED, SAPLING, REED, ICE, SNOW_LAYER, KELP]) LIVES[id] = 1;
+/** Plants that grow under water and fill their cell with still water as well. */
+export const UNDERWATER = new Uint8Array(256);
+for (const id of [SEAGRASS, KELP, CORAL]) UNDERWATER[id] = 1;
+/** Plain water, and anything that lives in it and fills its cell with it. */
+export const WET = new Uint8Array(256);
+WET[WATER] = 1;
+for (const id of [SEAGRASS, KELP, CORAL]) WET[id] = 1;
 export const lightCool = (v: number) => { const g = CHILLS[v & 255]; return g ? g[v >> 8]! : EMIT_COOL[v & 255]!; };
 export const lightWarm = (v: number) => { const g = GLOWS[v & 255]; return g ? g[v >> 8]! : EMIT_WARM[v & 255]!; };
 

@@ -45,8 +45,8 @@ const add = (key: string, name: string, tab: Tab, o: Partial<ItemDef> = {}) => {
 
 // ------------------------------------------------------------------ things that can be placed
 
-const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SNOW_LAYER, B.BEE_NEST, B.OBSIDIAN, B.NETHERRACK, B.SOUL_SAND, B.GLOWSTONE, B.END_STONE, B.CHORUS_PLANT, B.DRAGON_EGG]);
-const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS]);
+const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SEAGRASS, B.KELP, B.SNOW_LAYER, B.BEE_NEST, B.OBSIDIAN, B.NETHERRACK, B.SOUL_SAND, B.GLOWSTONE, B.END_STONE, B.CHORUS_PLANT, B.DRAGON_EGG]);
+const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.CORAL, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS]);
 /** Signals, machines and everything that moves. */
 const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
 const FUEL: Record<string, number> = { ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
@@ -67,8 +67,10 @@ const HINTS: Record<string, string> = {
   soul_sand: 'Whoever walks on it is slow', glowstone: 'Hangs from the ceilings of the Nether', end_portal_frame: 'Twelve of them stand around the way to the End. Each wants an eye of ender', dragon_egg: 'It does not like to be touched. Let it fall onto a torch, and it is yours', chorus: 'Grows on the outer islands of the End. Break it at the foot, and all of it comes down',
   end_crystal: 'Goes off at a touch. Four of them, one at each side of the portal that leads out of the End, call the dragon back. It stands on obsidian only', reinforced_slate: 'Nobody knows what the frame in the deepest cities was for',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
+  seagrass: 'Grows in meadows on submerged seabeds. Plant it under water', kelp: 'Grows in tall forests in deep water. Plant it on the seabed under water',
 };
 const ALSO: Record<string, string> = {
+  seagrass: 'seaweed eelgrass underwater plant flora', kelp: 'seaweed underwater plant flora',
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'blast keg explosive bomb dynamite', drive_rail: 'powered golden booster', sensor_rail: 'detector',
   barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'rune table runes enchantment magic', anvil: 'repair rename smith enchanting', whetstone: 'whetstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
   obsidian: 'nether portal frame', end_portal_frame: 'ender eye stronghold', end_crystal: 'ender dragon', reinforced_slate: 'ancient city warden portal', dragon_egg: 'ender', glowstone: 'lamp light', soul_sand: 'nether slow', chorus: 'end plant',
@@ -82,6 +84,7 @@ for (const b of B.BLOCKS) {
 B.DYES.forEach(([k, n], i) => add(`wool_${k}`, `${n} Wool`, 'build', { voxel: B.voxel(B.WOOL, i), fuel: 5 }));
 B.DYES.forEach(([k, n], i) => add(`carpet_${k}`, `${n} Carpet`, 'build', { voxel: B.voxel(B.CARPET, i), fuel: 3 }));
 B.FLOWERS.forEach((n, i) => add(`flower_${i}`, n, 'nature', { voxel: B.voxel(B.FLOWER, i) }));
+B.CORALS.forEach((n, i) => add(`coral_${i}`, n, 'nature', { voxel: B.voxel(B.CORAL, i), hint: i === 5 ? 'Glows softly on the seabed. Plant it under water' : 'Grows on reefs and rocky seabeds. Plant it under water', also: i === 5 ? 'sea pickle glow underwater coral light' : 'reef underwater coral flora' }));
 B.SAPLING_KINDS.forEach((k, i) => add(`${k}_sapling`, `${k[0]!.toUpperCase()}${k.slice(1)} Sapling`, 'nature', { voxel: B.voxel(B.SAPLING, i), fuel: 5 }));
 // and the states of blocks that go by a name of their own
 const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
@@ -570,8 +573,8 @@ export function rots(key: string): number {
   const d = ITEMS.get(key);
   if (!d) return 0;
   if (key === 'bread' || key === 'berry_tart' || key === 'stew' || key === 'cake') return key === 'cake' ? 1 : 0.85;
-  if (key === 'apple' || key === 'wheat' || key === 'mushroom' || key === 'fern' || key.startsWith('flower_') || key === 'moss' || key === 'cactus') return 0.65;
-  if (key === 'berries' || key === 'seeds' || key === 'tallgrass' || key === 'drygrass' || key === 'reed' || key.endsWith('_leaves') || key.endsWith('_sapling')) return 0.35;
+  if (key === 'apple' || key === 'wheat' || key === 'mushroom' || key === 'fern' || key.startsWith('flower_') || key === 'coral_5' || key === 'moss' || key === 'cactus') return 0.65;
+  if (key === 'berries' || key === 'seeds' || key === 'tallgrass' || key === 'drygrass' || key === 'reed' || key === 'seagrass' || key === 'kelp' || key.endsWith('_leaves') || key.endsWith('_sapling')) return 0.35;
   return 0;
 }
 

@@ -153,6 +153,9 @@ function pickShape(v: number): Box[] {
     case B.WHEAT: return [px(0, 0, 0, 16, 3 + s * 1.7, 16)];
     case B.BERRYBUSH: return [px(1, 0, 1, 15, 6 + (s & 3) * 3, 15)];
     case B.REED: return [px(2, 0, 2, 14, 16, 14)];
+    case B.SEAGRASS: return [px(2, 0, 2, 14, 13, 14)];
+    case B.KELP: return [px(2, 0, 2, 14, 16, 14)];
+    case B.CORAL: return [px(2, 0, 2, 14, 12, 14)];
     case B.TORCH: return [s === 0 ? px(6, 0, 6, 10, 11.4, 10) : turn(px(6, 3, 0, 10, 14.4, 4.5), s - 1)];
     case B.LADDER: return [turn(px(0, 0, 0, 16, 16, 3), s & 3)];
     case B.THRUM_TORCH: return [(s & 7) === 0 ? px(6, 0, 6, 10, 11.6, 10) : turn(px(6, 3, 0, 10, 14.6, 4.5), (s & 7) - 1)];
@@ -257,20 +260,35 @@ export function between(get: Get, ax: number, ay: number, az: number, bx: number
 const TOP = 14.2 / 16;
 /** Height of the surface inside a fluid cell, as drawn. */
 export function fluidLevel(get: Get, x: number, y: number, z: number, v: number): number {
-  if ((get(x, y + 1, z) & 255) === (v & 255)) return 1;
-  const s = v >> 8;
+  const id = v & 255, wet = B.WET[id] === 1, up = get(x, y + 1, z) & 255;
+  if (wet ? B.WET[up] === 1 : up === id) return 1;
+  const s = B.UNDERWATER[id] ? 0 : v >> 8;
   return s & 8 ? 1 : s === 0 ? TOP : Math.max(0.12, TOP * (1 - (s & 7) / 8));
 }
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/** Is a waterlogged cell actually in water (under water, beside water, or enclosed in a basin)? */
+export function submergedCell(get: Get, x: number, y: number, z: number): boolean {
+  let yy = y + 1;
+  while ((get(x, yy, z) & 255) === B.KELP) yy++;
+  if ((get(x, yy, z) & 255) === B.WATER) return true;
+  let boxed = true;
+  for (const [dx, dz] of SIDES) {
+    const id = get(x + dx, y, z + dz) & 255;
+    if (id === B.WATER) return true;
+    if (!B.SOLID[id] && !B.UNDERWATER[id]) boxed = false;
+  }
+  return boxed;
+}
 /** Direction a current pushes in. */
 export function current(get: Get, x: number, y: number, z: number, v: number): [number, number] {
-  const id = v & 255, h = fluidLevel(get, x, y, z, v);
+  const id = v & 255, wet = B.WET[id] === 1, h = fluidLevel(get, x, y, z, v);
+  const same = (u: number) => (wet ? B.WET[u & 255] === 1 : (u & 255) === id);
   let fx = 0, fz = 0;
   for (const [dx, dz] of SIDES) {
     const n = get(x + dx, y, z + dz);
     let d = 0;
-    if ((n & 255) === id) d = h - fluidLevel(get, x + dx, y, z + dz, n);
-    else if (!B.SOLID[n & 255]) { const u = get(x + dx, y - 1, z + dz); if ((u & 255) === id) d = 0.8; }
+    if (same(n)) d = h - fluidLevel(get, x + dx, y, z + dz, n);
+    else if (!B.SOLID[n & 255]) { const u = get(x + dx, y - 1, z + dz); if (same(u)) d = 0.8; }
     fx += dx * d; fz += dz * d;
   }
   const l = Math.hypot(fx, fz);
@@ -409,10 +427,10 @@ export function sense(get: Get, m: Mover, push = 0.014) {
   let wet = 0, hot = 0, fx = 0, fz = 0;
   for (let z = Math.floor(m.z - r); z <= Math.floor(m.z + r); z++) for (let x = Math.floor(m.x - r); x <= Math.floor(m.x + r); x++) for (let y = Math.floor(m.y); y <= Math.floor(m.y + m.h - 0.001); y++) {
     const v = get(x, y, z), id = v & 255;
-    if (B.KIND[id] !== 4) continue;
+    if (B.KIND[id] !== 4 && !B.UNDERWATER[id]) continue;
     const top = y + fluidLevel(get, x, y, z, v) - m.y;
     if (top <= 0) continue;
-    if (id === B.WATER) wet = Math.max(wet, top); else hot = Math.max(hot, top);
+    if (B.WET[id]) wet = Math.max(wet, top); else hot = Math.max(hot, top);
     const [cx, cz] = current(get, x, y, z, v);
     fx += cx; fz += cz;
   }

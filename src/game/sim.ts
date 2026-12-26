@@ -17,6 +17,7 @@ import { draw, engraved } from './runes.ts';
 import { Machines } from './machines.ts';
 import { FACING, SIDES, pos, unX, unY, unZ } from './places.ts';
 import { stands } from './furnish.ts';
+import { submergedCell } from './physics.ts';
 import { PIECE, ID, type PieceKey } from '../world/furniture.ts';
 import type { Person, Stage } from './stage.ts';
 import { RAIN } from './weather.ts';
@@ -162,6 +163,8 @@ export class Sim {
       case B.REED: return bid === B.REED || ((SOIL.has(bid) || SAND.has(bid) || bid === B.CLAY || bid === B.GRAVEL) && (g.get(x, y, z) & 255) === B.REED);
       case B.CACTUS: return bid === B.CACTUS || SAND.has(bid);
       case B.MUSHROOM: return B.OPAQUE[bid] === 1;
+      case B.SEAGRASS: case B.CORAL: return B.OPAQUE[bid] === 1 && !B.IS_LEAF[bid] && submergedCell(g.get, x, y, z);
+      case B.KELP: return (bid === B.KELP || (B.OPAQUE[bid] === 1 && !B.IS_LEAF[bid])) && submergedCell(g.get, x, y, z);
       case B.CHORUS_PLANT: return bid === B.END_STONE || bid === B.CHORUS_PLANT || SIDE.some(([dx, dz]) => { const n = g.get(x + dx, y, z + dz) & 255, u = g.get(x + dx, y - 1, z + dz) & 255; return n === B.CHORUS_PLANT && (u === B.CHORUS_PLANT || u === B.END_STONE); });
       case B.END_CRYSTAL: return bid === B.OBSIDIAN || bid === B.ROOTROCK;
       case B.DRYGRASS: return SAND.has(bid) || SOIL.has(bid) || bid === B.REDROCK || bid === B.OCHRE;
@@ -176,6 +179,17 @@ export class Sim {
     if (!v || !g.world.loaded(x, z)) return;
     const b = B.BLOCKS[id]!;
     if (id === B.WATER) { if (realmOf(x) === NETHER) this.boil(x, y, z); else this.schedule(x, y, z, 5); }
+    else if (B.UNDERWATER[id]) {
+      if (realmOf(x) === NETHER) { g.breakBlock(x, y, z, { drops: true, quiet: true }); this.boil(x, y, z); }
+      else if (!this.supported(x, y, z, v)) g.breakBlock(x, y, z, { drops: true });
+      else {
+        if (id === B.KELP) {
+          const ends = ((g.get(x, y + 1, z) & 255) === B.KELP ? 0 : 1) | ((g.get(x, y - 1, z) & 255) === B.KELP ? 0 : 2) | ((v >> 8) & 4);
+          if (ends !== v >> 8) g.world.set(x, y, z, B.voxel(B.KELP, ends));
+        }
+        if ((y > 0 && this.open(g.get(x, y - 1, z), B.WATER)) || SIDE.some(([dx, dz]) => this.open(g.get(x + dx, y, z + dz), B.WATER))) this.schedule(x, y, z, 5);
+      }
+    }
     else if (id === B.REED && this.supported(x, y, z, v)) { const ends = ((g.get(x, y + 1, z) & 255) === B.REED ? 0 : 1) | ((g.get(x, y - 1, z) & 255) === B.REED ? 0 : 2); if (ends !== v >> 8) g.world.set(x, y, z, B.voxel(B.REED, ends)); }
     else if (id === B.MAGMA) { if (!this.quench(x, y, z, v)) this.schedule(x, y, z, realmOf(x) === NETHER ? 7 : 20); }
     else if (b.falls) this.schedule(x, y, z, 2);
@@ -191,6 +205,7 @@ export class Sim {
     if (B.BLOCKS[id]!.falls) {
       if (y > 0 && this.passable(g.get(x, y - 1, z))) { g.world.set(x, y, z, B.AIR); g.things.fall(x, y, z, v); }
     } else if (B.KIND[id] === 4) this.flow(x, y, z, v);
+    else if (B.UNDERWATER[id]) this.flow(x, y, z, B.WATER);
     else if (id === B.COMPOSTER && v >> 8 === 7) { g.world.set(x, y, z, B.voxel(id, 8)); g.audio.play('grow', x + 0.5, y + 1, z + 0.5, 0.5); }
   }
   passable(v: number) { const id = v & 255; return id === 0 || B.KIND[id] === 4 || B.BLOCKS[id]!.replaceable; }
@@ -205,7 +220,7 @@ export class Sim {
     g.fx.smoke(x + 0.5, y + 0.6, z + 0.5, 8);
   }
   private quench(x: number, y: number, z: number, v: number): boolean {
-    const g = this.game, wet = SIDE.some(([dx, dz]) => (g.get(x + dx, y, z + dz) & 255) === B.WATER) || (g.get(x, y + 1, z) & 255) === B.WATER;
+    const g = this.game, wet = SIDE.some(([dx, dz]) => B.WET[g.get(x + dx, y, z + dz) & 255] === 1) || B.WET[g.get(x, y + 1, z) & 255] === 1;
     if (!wet) return false;
     g.world.set(x, y, z, v >> 8 === 0 ? B.OBSIDIAN : B.RUBBLE);
     g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.7);
@@ -216,12 +231,13 @@ export class Sim {
   private open(n: number, id: number): boolean {
     const nid = n & 255, k = B.KIND[nid];
     if (nid === id) return (n >> 8) !== 0;
+    if (id === B.WATER && B.UNDERWATER[nid]) return false;
     return k === 0 || k === 3 || k === 4 || nid === B.TORCH || nid === B.SNOW_LAYER;
   }
   private pour(x: number, y: number, z: number, id: number, state: number) {
     const g = this.game, n = g.get(x, y, z), nid = n & 255;
     if (nid === id) { const a = n >> 8; if (a === 0 || a === state || (a & 8 && !(state & 8)) || (!(state & 8) && (a & 7) <= state)) return; }
-    else if (B.KIND[nid] === 4) { // water meets magma
+    else if (B.KIND[nid] === 4 || (id === B.MAGMA && B.UNDERWATER[nid])) { // water meets magma
       g.world.set(x, y, z, nid === B.MAGMA ? (n >> 8 === 0 ? B.OBSIDIAN : B.RUBBLE) : B.STONE);
       g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.7);
       g.fx.smoke(x + 0.5, y + 1, z + 0.5, 6);
@@ -230,21 +246,22 @@ export class Sim {
     g.world.set(x, y, z, B.voxel(id, state));
   }
   private flow(x: number, y: number, z: number, v: number) {
-    const g = this.game, id = v & 255, swift = id === B.WATER || realmOf(x) === NETHER, loss = swift ? 1 : 2;
+    const g = this.game, id = v & 255, wet = id === B.WATER, swift = wet || realmOf(x) === NETHER, loss = swift ? 1 : 2;
+    const same = (n: number) => (wet ? B.WET[n & 255] === 1 : (n & 255) === id);
     let s = v >> 8;
     if (s !== 0) {
       let low = 99, springs = 0;
-      for (const [dx, dz] of SIDE) { const n = g.get(x + dx, y, z + dz); if ((n & 255) !== id) continue; const a = n >> 8; if (a === 0) springs++; low = Math.min(low, a & 8 ? 0 : a & 7); }
+      for (const [dx, dz] of SIDE) { const n = g.get(x + dx, y, z + dz); if (!same(n)) continue; const a = B.UNDERWATER[n & 255] ? 0 : n >> 8; if (a === 0) springs++; low = Math.min(low, a & 8 ? 0 : a & 7); }
       let want = low + loss <= 7 ? low + loss : -1;
-      if ((g.get(x, y + 1, z) & 255) === id) want = 8;
+      if (same(g.get(x, y + 1, z))) want = 8;
       const below = g.get(x, y - 1, z);
-      if (id === B.WATER && springs >= 2 && (B.SOLID[below & 255] || below === B.WATER)) want = 0;
+      if (wet && springs >= 2 && (B.SOLID[below & 255] || below === B.WATER || B.UNDERWATER[below & 255])) want = 0;
       if (want < 0) { g.world.set(x, y, z, B.AIR); return; }
       if (want !== s) { s = want; g.world.set(x, y, z, B.voxel(id, s)); }
     }
     const below = g.get(x, y - 1, z);
     if (y > 0 && this.open(below, id)) { this.pour(x, y - 1, z, id, 8); if (s !== 0) return; }
-    else if ((below & 255) === id && s !== 0) return; // a falling column does not spread inside its own pool
+    else if (same(below) && s !== 0) return; // a falling column does not spread inside its own pool
     const next = (s & 8 ? 0 : s & 7) + loss;
     if (next > 7) return;
     // run towards the nearest drop if there is one close by
@@ -260,7 +277,7 @@ export class Sim {
   }
   private drop(x: number, y: number, z: number, id: number, depth: number, far: number, bx: number, bz: number): number {
     const g = this.game, below = g.get(x, y - 1, z);
-    if (this.open(below, id) || (below & 255) === id) return depth;
+    if (this.open(below, id) || (id === B.WATER ? B.WET[below & 255] === 1 : (below & 255) === id)) return depth;
     if (depth >= far) return 98;
     let best = 98;
     for (const [dx, dz] of SIDE) { if ((dx === bx && dz === bz) || !this.open(g.get(x + dx, y, z + dz), id)) continue; best = Math.min(best, this.drop(x + dx, y, z + dz, id, depth + 1, far, -dx, -dz)); }
@@ -288,11 +305,11 @@ export class Sim {
     switch (id) {
       case B.TURF: case B.SNOWTURF: {
         const a = g.get(x, y + 1, z) & 255;
-        if (B.OPAQUE[a] || a === B.WATER) { w.set(x, y, z, B.DIRT); return; }
+        if (B.OPAQUE[a] || B.WET[a]) { w.set(x, y, z, B.DIRT); return; }
         if (this.lit(x, y + 1, z) < 9) return;
         for (let i = 0; i < 3; i++) {
           const nx = x + r.int(-1, 1), ny = y + r.int(-3, 1), nz = z + r.int(-1, 1), up = g.get(nx, ny + 1, nz) & 255;
-          if ((g.get(nx, ny, nz) & 255) === B.DIRT && !B.OPAQUE[up] && B.KIND[up] !== 4) w.set(nx, ny, nz, id);
+          if ((g.get(nx, ny, nz) & 255) === B.DIRT && !B.OPAQUE[up] && B.KIND[up] !== 4 && !B.WET[up]) w.set(nx, ny, nz, id);
         }
         return;
       }
@@ -301,6 +318,17 @@ export class Sim {
       case B.TILLED: if (!this.moist(x, y, z) && B.KIND[g.get(x, y + 1, z) & 255] !== 3 && r.chance(0.35)) w.set(x, y, z, B.DIRT); return;
       case B.SAPLING: if (this.lit(x, y, z) >= 9 && r.chance(0.14)) this.sprout(x, y, z, s, r); return;
       case B.REED: if (g.get(x, y + 1, z) === 0 && r.chance(0.1)) { let h = 1; while ((g.get(x, y - h, z) & 255) === B.REED) h++; if (h < 3) { w.set(x, y + 1, z, B.voxel(B.REED, 1)); w.set(x, y, z, B.voxel(B.REED, (s & 2) | 0)); } } return;
+      case B.KELP:
+        if ((s & 1) && !(s & 4) && g.get(x, y + 1, z) === B.WATER && B.WET[g.get(x, y + 2, z) & 255] && r.chance(0.14)) {
+          let h = 1;
+          while ((g.get(x, y - h, z) & 255) === B.KELP) h++;
+          if (h < 10) {
+            const done = h >= 9 || r.chance(0.16) ? 4 : 0;
+            w.set(x, y + 1, z, B.voxel(B.KELP, 1 | done));
+            w.set(x, y, z, B.voxel(B.KELP, s & 2));
+          } else w.set(x, y, z, B.voxel(B.KELP, s | 4));
+        }
+        return;
       case B.ICE: if (this.game.world.lightAt(x, y + 1, z).block > 11) w.set(x, y, z, B.WATER); return;
       case B.SNOW_LAYER: if (this.game.world.lightAt(x, y, z).block > 11) w.set(x, y, z, B.AIR); return;
     }
@@ -308,7 +336,7 @@ export class Sim {
   /** Water within four blocks keeps soil dark and crops quick, and so does rain. */
   moist(x: number, y: number, z: number): boolean {
     if (this.game.skies.at(x, y + 1, z) === RAIN) return true;
-    for (let dy = 0; dy <= 1; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if ((this.game.get(x + dx, y + dy, z + dz) & 255) === B.WATER) return true;
+    for (let dy = 0; dy <= 1; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (B.WET[this.game.get(x + dx, y + dy, z + dz) & 255]) return true;
     return false;
   }
   sprout(x: number, y: number, z: number, kind: number, r: Rng): boolean {
@@ -320,8 +348,20 @@ export class Sim {
     g.audio.play('grow', x + 0.5, y + 1, z + 0.5, 0.8);
     return true;
   }
+  private kelpTip(x: number, y: number, z: number): number {
+    let top = y;
+    while (top - y < 12 && (this.game.get(x, top + 1, z) & 255) === B.KELP) top++;
+    let h = 1;
+    while (h < 12 && (this.game.get(x, top - h, z) & 255) === B.KELP) h++;
+    return h < 10 && this.game.get(x, top + 1, z) === B.WATER && B.WET[this.game.get(x, top + 2, z) & 255] ? top : -1;
+  }
   /** Would bone meal do anything here? */
-  hungry(x: number, y: number, z: number): boolean { const v = this.game.get(x, y, z), id = v & 255, s = v >> 8; return (id === B.WHEAT && s < 7) || (id === B.BERRYBUSH && s < 3) || id === B.SAPLING || (id === B.TURF && !this.game.get(x, y + 1, z)); }
+  hungry(x: number, y: number, z: number): boolean {
+    const g = this.game, v = g.get(x, y, z), id = v & 255, s = v >> 8;
+    return (id === B.WHEAT && s < 7) || (id === B.BERRYBUSH && s < 3) || id === B.SAPLING || (id === B.TURF && !g.get(x, y + 1, z))
+      || (id === B.KELP && this.kelpTip(x, y, z) >= 0)
+      || (B.OPAQUE[id] === 1 && !B.IS_LEAF[id] && g.get(x, y + 1, z) === B.WATER);
+  }
   /** Bone meal. Returns false when nothing here can use it. */
   nourish(x: number, y: number, z: number): boolean {
     const g = this.game, r = g.rng, v = g.get(x, y, z), id = v & 255, s = v >> 8;
@@ -329,10 +369,25 @@ export class Sim {
     if (id === B.WHEAT) g.world.set(x, y, z, B.voxel(id, Math.min(7, s + r.int(2, 5))));
     else if (id === B.BERRYBUSH) g.world.set(x, y, z, B.voxel(id, s + 1));
     else if (id === B.SAPLING) { if (r.chance(0.45)) this.sprout(x, y, z, s, r); }
-    else {
+    else if (id === B.KELP) {
+      const top = this.kelpTip(x, y, z);
+      if (top >= 0) { g.world.set(x, top + 1, z, B.voxel(B.KELP, 1)); g.world.set(x, top, z, B.voxel(B.KELP, (g.get(x, top, z) >> 8) & 2)); }
+    } else if (id === B.TURF) {
       for (let i = 0; i < 40; i++) {
         const nx = x + Math.round(r.range(-3, 3) * r.next()), nz = z + Math.round(r.range(-3, 3) * r.next());
         for (let ny = y + 1; ny >= y - 1; ny--) if ((g.get(nx, ny, nz) & 255) === B.TURF && g.get(nx, ny + 1, nz) === 0) { g.world.set(nx, ny + 1, nz, r.chance(0.16) ? B.voxel(B.FLOWER, r.int(0, B.FLOWERS.length - 1)) : r.chance(0.1) ? B.FERN : B.TALLGRASS); break; }
+      }
+    } else {
+      for (let i = 0; i < 28; i++) {
+        const nx = x + Math.round(r.range(-3, 3) * r.next()), nz = z + Math.round(r.range(-3, 3) * r.next());
+        for (let ny = y + 1; ny >= y - 1; ny--) {
+          const bid = g.get(nx, ny, nz) & 255;
+          if (B.OPAQUE[bid] === 1 && !B.IS_LEAF[bid] && g.get(nx, ny + 1, nz) === B.WATER) {
+            const deep = B.WET[g.get(nx, ny + 2, nz) & 255] === 1;
+            g.world.set(nx, ny + 1, nz, r.chance(0.14) ? B.voxel(B.CORAL, r.int(0, B.CORALS.length - 1)) : B.voxel(B.SEAGRASS, deep && r.chance(0.4) ? 1 : 0));
+            break;
+          }
+        }
       }
     }
     g.fx.sparkle(x + 0.5, y + 0.5, z + 0.5, 14);

@@ -336,7 +336,7 @@ export abstract class Swimmer extends Rover {
   /** Jumps clear of the water when it is fast. */
   protected leaps = false;
 
-  protected open(x: number, y: number, z: number) { const { get } = this.g, X = Math.floor(x), Z = Math.floor(z); return (get(X, Math.floor(y), Z) & 255) === B.WATER; }
+  protected open(x: number, y: number, z: number) { const { get } = this.g, X = Math.floor(x), Z = Math.floor(z); return B.WET[get(X, Math.floor(y), Z) & 255] === 1; }
   override move(): boolean {
     const { m, g } = this, b = m.body;
     b.px = b.x; b.py = b.y; b.pz = b.z;
@@ -359,8 +359,8 @@ export abstract class Swimmer extends Rover {
   protected under(most = 2): number {
     const { m, g } = this, b = m.body, x = Math.floor(b.x), z = Math.floor(b.z), top = b.y + b.h;
     let y = Math.floor(top), v = g.get(x, y, z);
-    if ((v & 255) !== B.WATER) return Math.min(0, b.wet - b.h);
-    while (y - top < most) { const up = g.get(x, y + 1, z); if ((up & 255) !== B.WATER) break; v = up; y++; }
+    if (!B.WET[v & 255]) return Math.min(0, b.wet - b.h);
+    while (y - top < most) { const up = g.get(x, y + 1, z); if (!B.WET[up & 255]) break; v = up; y++; }
     return y + fluidLevel(g.get, x, y, z, v) - top;
   }
   protected override keep() {
@@ -372,7 +372,7 @@ export abstract class Swimmer extends Rover {
   /** The nearest water. */
   protected pool(): Spot | null {
     const { m, g } = this, b = m.body, X = Math.floor(b.x), Y = Math.floor(b.y), Z = Math.floor(b.z);
-    for (let k = 1; k < 18; k++) for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28 + m.seed, x = X + Math.round(Math.sin(a) * k), z = Z + Math.round(Math.cos(a) * k); for (let y = Y + 1; y > Y - 5; y--) if ((g.get(x, y, z) & 255) === B.WATER && !B.SOLID[g.get(x, y + 1, z) & 255]) return [x + 0.5, y, z + 0.5]; }
+    for (let k = 1; k < 18; k++) for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28 + m.seed, x = X + Math.round(Math.sin(a) * k), z = Z + Math.round(Math.cos(a) * k); for (let y = Y + 1; y > Y - 5; y--) if (B.WET[g.get(x, y, z) & 255] && !B.SOLID[g.get(x, y + 1, z) & 255]) return [x + 0.5, y, z + 0.5]; }
     return null;
   }
 }

@@ -43,6 +43,9 @@ export interface MeshResult extends Lit {
   grass: DetailSet;
   leaves: DetailSet;
   plants: DetailSet;
+  sea: DetailSet;
+  /** Highest water surface above any underwater flora in each 8x8 tile. */
+  seaTop: Uint8Array;
   /** Positions of flames, embers, nests and mirrors: x, y, z, kind. */
   emitters: Float32Array;
   yMin: number;
@@ -265,16 +268,19 @@ export function meshChunk(job: MeshJob): MeshResult {
   // one sweep collects exposed faces per direction and handles everything that is not a plain cube
   const lists: number[][] = [[], [], [], [], [], []];
   const models: number[] = [], fluids: number[] = [], glass: number[] = [], emit: number[] = [];
-  const grass = new Cells(), leaves = new Cells(6), plants = new Cells();
+  const grass = new Cells(), leaves = new Cells(6), plants = new Cells(), sea = new Cells(), seaTop = new Uint8Array(16);
   /** Something that gives light, wherever it stands. */
   const flare = (x: number, y: number, z: number, val: number, kind: number) => { const [dx, dy, dz] = rests(world, x, y, z, val) ?? ON; emit.push(x + dx, y + dy, z + dz, kind); };
   let yMin = H, yMax = 0;
   for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
     const o = at(x, 0, z), clim = climate[z * 32 + x]!;
+    let wetTop = 0;
     for (let y = H - 1; y >= 0; y--) {
       const i = o + y, val = v[i]!;
-      if (val === 0) continue;
+      if (val === 0) { wetTop = 0; continue; }
       const id = val & 255, kind = B.KIND[id]!;
+      if (B.WET[id]) { if (!wetTop) wetTop = y + 1; }
+      else if (id !== B.ICE) wetTop = 0;
       if (kind === 1) {
         let mask = 0;
         for (let d = 0; d < 6; d++) {
@@ -313,10 +319,26 @@ export function meshChunk(job: MeshJob): MeshResult {
       }
       else if (kind === 3) {
         const L = cellLight(ctx, 2, x, y, z), rnd = hash3(X0 + x, y, Z0 + z, 9);
-        // reeds stack; the shader needs to know where the culm starts and ends
-        const st = id === B.REED ? ((get(i + 1, y + 1) & 255) === B.REED ? 0 : 1) | ((get(i - 1, y - 1) & 255) === B.REED ? 0 : 2) : B.stateOf(val);
-        plants.add(x, z, 0, packXYZ(X0 + x, y, Z0 + z, 0), L[0]!, ((rnd & 0xffff0000) | (st << 8) | id) >>> 0, withClimate(L, clim));
-        if (y > yMax) yMax = y;
+        if (B.UNDERWATER[id]) {
+          let st = B.stateOf(val);
+          if (id === B.KELP) {
+            const top = (get(i + 1, y + 1) & 255) === B.KELP ? 0 : 1, bot = (get(i - 1, y - 1) & 255) === B.KELP ? 0 : 2;
+            let below = 0;
+            while (below < 15 && (get(i - 1 - below, y - 1 - below) & 255) === B.KELP) below++;
+            st = top | bot | (below << 3);
+          }
+          sea.add(x, z, 0, packXYZ(X0 + x, y, Z0 + z, 0), L[0]!, ((rnd & 0xffff0000) | (st << 8) | id) >>> 0, withClimate(L, clim));
+          const ti = ((z >> TILE_BITS) << 2) | (x >> TILE_BITS);
+          if (wetTop > seaTop[ti]!) seaTop[ti] = wetTop;
+          fluids.push(x, y, z);
+          if (y < yMin) yMin = y;
+          if (y > yMax) yMax = y;
+        } else {
+          // reeds stack; the shader needs to know where the culm starts and ends
+          const st = id === B.REED ? ((get(i + 1, y + 1) & 255) === B.REED ? 0 : 1) | ((get(i - 1, y - 1) & 255) === B.REED ? 0 : 2) : B.stateOf(val);
+          plants.add(x, z, 0, packXYZ(X0 + x, y, Z0 + z, 0), L[0]!, ((rnd & 0xffff0000) | (st << 8) | id) >>> 0, withClimate(L, clim));
+          if (y > yMax) yMax = y;
+        }
       } else if (kind === 4) fluids.push(x, y, z);
       else if (kind === 5) glass.push(x, y, z);
       if (id >= B.JOINERY) { if (B.LIVELY.has(id)) flare(x, y, z, val, B.AT_HOME + val); else if ((id === B.WAYSTONE && !(val >> 8 & 8)) || id === B.END_CRYSTAL || B.PASSAGES.has(id)) emit.push(x, y, z, B.AT_HOME + val); } else if (id === B.TORCH) flare(x, y, z, val, B.stateOf(val));
@@ -390,7 +412,7 @@ export function meshChunk(job: MeshJob): MeshResult {
   day.extra.set(cave.extra.subarray(0, cave.n * 16), day.n * 16);
   day.n += cave.n;
 
-  return { solid: day.slice(), surfaceQuads, fluid: wet.slice(), grass: grass.pack(), leaves: leaves.pack(), plants: plants.pack(), emitters: Float32Array.from(emit), ...centre(H), H, yMin: Math.max(0, yMin), yMax: Math.min(256, yMax + 2) };
+  return { solid: day.slice(), surfaceQuads, fluid: wet.slice(), grass: grass.pack(), leaves: leaves.pack(), plants: plants.pack(), sea: sea.pack(), seaTop, emitters: Float32Array.from(emit), ...centre(H), H, yMin: Math.max(0, yMin), yMax: Math.min(256, yMax + 2) };
 }
 
 const packXYZ = (x: number, y: number, z: number, flags: number) => ((x & 1023) | ((z & 1023) << 10) | (y << 20) | (flags << 28)) >>> 0;
@@ -601,9 +623,10 @@ function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) 
 /** Fluids and glass. The fluid mesh reuses the quad layout; its layer byte is 0 water, 1 glass, 2 the light in a portal. Magma goes to the solid mesh. */
 function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y: number, z: number) => number, climate: Uint8Array, OFF: number[]) {
   const { v, H } = ctx, i = at(x, y, z), val = v[i]!, id = val & 255;
-  const magma = id === B.MAGMA, glass = id === B.GLASS;
+  const magma = id === B.MAGMA, glass = id === B.GLASS, water = B.WET[id] === 1;
   const out = magma ? (sky[i]! > 0 ? day : cave) : wet;
-  const same = (j: number, yy: number) => yy >= 0 && yy < H && (v[j]! & 255) === id;
+  const same = (j: number, yy: number) => yy >= 0 && yy < H && (water ? B.WET[v[j]! & 255] === 1 : (v[j]! & 255) === id);
+  const fstate = (u: number) => (B.UNDERWATER[u & 255] ? 0 : B.stateOf(u));
   const covered = same(i + 1, y + 1);
   // surface height at each corner: mean of the four cells that share it
   const hs = [1, 1, 1, 1];
@@ -613,7 +636,7 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
       let sum = 0, n = 0, full = false;
       for (let m = 0; m < 4; m++) {
         const cx = x + (k & 1) - (m & 1), cz = z + (k >> 1) - (m >> 1), j = at(cx, y, cz);
-        if (same(j, y)) { if (same(j + 1, y + 1)) full = true; const w = B.stateOf(v[j]!) === 0 ? 8 : 1; sum += fluidHeight(v[j]! >> 8) * w; n += w; } else if (!B.SOLID[v[j]! & 255]) n += 0.6;
+        if (same(j, y)) { if (same(j + 1, y + 1)) full = true; const fs = fstate(v[j]!); const w = fs === 0 ? 8 : 1; sum += fluidHeight(fs) * w; n += w; } else if (!B.SOLID[v[j]! & 255]) n += 0.6;
       }
       hs[k] = full ? 1 : n ? sum / n : FLUID_TOP;
     }
@@ -622,17 +645,17 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
   }
   // how deep it is under each corner, for whoever cannot look at the ground to find out, see LEAN_WATER in water.ts
   const deep = [0, 0, 0, 0];
-  if (id === B.WATER && !covered) for (let k = 0; k < 4; k++) {
+  if (water && !covered) for (let k = 0; k < 4; k++) {
     let sum = 0;
     for (let m = 0; m < 4; m++) for (let j = at(x + (k & 1) - (m & 1), y, z + (k >> 1) - (m >> 1)), d = 0; d < 15 && same(j, y - d); d++, j--) sum++;
     deep[k] = Math.round((sum / 4) * 17);
   }
-  const falling = (val >> 8) & 8 ? 1 : 0;
+  const falling = fstate(val) & 8 ? 1 : 0;
   const flow = ((Math.round(Math.max(-1, Math.min(1, fx)) * 7) + 7) | ((Math.round(Math.max(-1, Math.min(1, fz)) * 7) + 7) << 4)) & 255;
   for (let d = 0; d < 6; d++) {
     if (d === 3 && y === 0) continue;
     const topOpen = d === 2 && y === H - 1, nb = topOpen ? 0 : v[i + OFF[d]!]! & 255;
-    if (nb === id || (B.OPAQUE[nb] && !(d === 2 && !covered && !glass))) continue;
+    if ((water ? B.WET[nb] === 1 : nb === id) || (B.OPAQUE[nb] && !(d === 2 && !covered && !glass))) continue;
     if (d === 2 && covered) continue;
     out.reserve();
     const n = DIRS[d]!, t = TAN[d]!, b = BIT[d]!, q = out.n++;

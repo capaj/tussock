@@ -174,7 +174,7 @@ export class Comers {
     const g = this.g, r = g.rng, { terrain } = g.world;
     if (!terrain) return;
     const deep = g.peaceful ? null : this.lair(c.cx, c.cz), bed = deep ? this.floor(...deep, 6) : 0;
-    if (deep && bed) { const m = this.m.add('great_angler', deep[0] + 0.5, bed + 1, deep[1] + 0.5); m.wit!.stays = true; }
+    if (deep && bed) { let y = bed + 1; while (y < SEA - 1 && (g.get(deep[0], y, deep[1]) & 255) !== B.WATER) y++; const m = this.m.add('great_angler', deep[0] + 0.5, y, deep[1] + 0.5); m.wit!.stays = true; }
     const s = homesteadAt(terrain, Math.floor(c.cx / 7), Math.floor(c.cz / 7));
     if (!s || s.x >> 5 !== c.cx || s.z >> 5 !== c.cz) return;
     if (this.people(s) && first) this.homes.add(chunkKey(c.cx, c.cz));
@@ -257,7 +257,7 @@ export class Comers {
     const g = this.g, r = g.rng, s = SPECIES[kind], coat = this.m.colour(kind, x, z), Y = kind === 'nautilus' || kind === 'glow_squid' ? y + r.int(0, 2) : r.int(y, SEA - 1);
     for (let k = 0; n > 0 && k < 14; k++) {
       const px = x + (k ? r.range(-2.5, 2.5) : 0.5), py = Y + (k ? r.range(-1, 1) : 0), pz = z + (k ? r.range(-2.5, 2.5) : 0.5), own = motley || s.sizes ? this.m.colour(kind, x, z) : coat;
-      if ((g.get(Math.floor(px), Math.floor(py), Math.floor(pz)) & 255) !== B.WATER || !free(g.get, px, py, pz, s.w, s.h) || g.distance(px, pz) < 14) continue;
+      if (!B.WET[g.get(Math.floor(px), Math.floor(py), Math.floor(pz)) & 255] || !free(g.get, px, py, pz, s.w, s.h) || g.distance(px, pz) < 14) continue;
       this.m.add(kind, px, py, pz, kind === 'nautilus' && r.chance(0.08), own);
       n--;
     }
@@ -322,7 +322,7 @@ export class Comers {
     if (!m.grow && SEA - y > 4 && r.chance(0.06)) { m.coat = 1; this.seat(m, 'grave_nautilus'); } // one that rides has a harpoon
   }
   /** The lowest cell of the open water at a place, 0 where there is none or it is too shallow to hide in. */
-  floor(x: number, z: number, deep = 2): number { const g = this.g; let y = SEA - 1; if ((g.get(x, y, z) & 255) !== B.WATER) y--; const top = y; while (y > 4 && (g.get(x, y, z) & 255) === B.WATER) y--; return top - y >= deep ? y + 1 : 0; }
+  floor(x: number, z: number, deep = 2): number { const g = this.g; let y = SEA - 1; if (!B.WET[g.get(x, y, z) & 255]) y--; const top = y; while (y > 4 && B.WET[g.get(x, y, z) & 255]) y--; return top - y >= deep ? y + 1 : 0; }
   /** A pack of wolves comes by, now and then in the course of a night. */
   private pack(p: Person) {
     const g = this.g, r = g.rng, Y = p.body.y;

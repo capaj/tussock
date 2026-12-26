@@ -42,7 +42,7 @@ function trace(end: number): number[] {
 /** 0 open, 1 blocked, 2 water, 3 deadly. Open doors and gates are open, unless they are to count as `solid` all the same. */
 function kind(get: Get, x: number, y: number, z: number, solid = false): number {
   const v = get(x, y, z), id = v & 255;
-  if (id === B.WATER) return 2;
+  if (B.WET[id]) return 2;
   if (id === B.MAGMA || id === B.CACTUS) return 3;
   return B.SOLID[id] && (solid || !B.ajar(v)) ? 1 : 0;
 }

@@ -567,7 +567,7 @@ export class Game extends Stage {
     // under water, hurt, asleep
     const under = this.outside || wearer ? this.submerged(cam.pos.x, cam.pos.y, cam.pos.z) : p.headUnder;
     G.uSubmerged.value = under ? 1 : 0;
-    if (under) { let t = Math.floor(cam.pos.y); while (t < cam.pos.y + 60 && (this.get(Math.floor(cam.pos.x), t + 1, Math.floor(cam.pos.z)) & 255) === B.WATER) t++; G.uWaterTop.value = Math.max(t + 0.88, cam.pos.y + 0.05); }
+    if (under) { let t = Math.floor(cam.pos.y); while (t < cam.pos.y + 60 && B.WET[this.get(Math.floor(cam.pos.x), t + 1, Math.floor(cam.pos.z)) & 255]) t++; G.uWaterTop.value = Math.max(t + 0.88, cam.pos.y + 0.05); }
     this.hurtFade = damp(this.hurtFade, p.dead ? 0.8 : p.hurtTime > 0 ? 0.75 : p.health <= 5 && !p.creative ? 0.24 + 0.08 * Math.sin(now * 4.4) : 0, p.hurtTime > 0 ? 30 : 6, dt);
     u.uHurt!.value = this.hurtFade;
     this.fade = damp(this.fade, this.asleep ? 1 - smoothstep(10, 55, this.asleep) * (this.link ? 0.7 : 1) : this.unsettled || this.trip ? 0 : 1, 9, dt);
@@ -655,7 +655,7 @@ export class Game extends Stage {
     cam.pitch = -p.pitch * s;
     cam.roll = 0;
   }
-  private submerged(x: number, y: number, z: number) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), v = this.get(X, Y, Z); return (v & 255) === B.WATER && y < Y + fluidLevel(this.get, X, Y, Z, v); }
+  private submerged(x: number, y: number, z: number) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), v = this.get(X, Y, Z); return B.WET[v & 255] === 1 && y < Y + fluidLevel(this.get, X, Y, Z, v); }
   private drawSelf() {
     const p = this.player, spot = this.model?.spot, b = spot ?? p.body;
     if (!this.embodied && !(spot && this.camera)) return;

@@ -12,7 +12,7 @@ function setup() {
     chunks, focusX: 0, focusZ: 0, lastKey: -1, wanted: [],
     pool: { submit: (_job: unknown, done: (r: unknown) => void) => done({ yMin: 0, yMax: 1, solid: none, fluid: none }) },
     request(cx: number, cz: number) { const k = chunkKey(cx, cz); if (!chunks.has(k)) chunks.set(k, { cx, cz, version: 1, meshed: 0, building: 0, urgent: false, touched: 0 }); },
-    build(this: World, c: Chunk) { built++; c.meshed = c.version; c.building = 0; this.onMesh(c, { yMin: 0, yMax: 1, surfaceQuads: 0, grass: detail, leaves: detail, plants: detail, emitters: new Float32Array(0), solid: none, fluid: none } as unknown as MeshResult); },
+    build(this: World, c: Chunk) { built++; c.meshed = c.version; c.building = 0; this.onMesh(c, { yMin: 0, yMax: 1, surfaceQuads: 0, grass: detail, leaves: detail, plants: detail, sea: detail, seaTop: new Uint8Array(16), emitters: new Float32Array(0), solid: none, fluid: none } as unknown as MeshResult); },
   }) as World;
   const view = new WorldView(world, {} as WebGL2RenderingContext), eye = new THREE.Vector3(0, 70, 0);
   let now = 1;

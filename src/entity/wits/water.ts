@@ -11,7 +11,7 @@ import { Swimmer, isMob, type Being } from '../wit.ts';
 import { about, woo, wooed } from './land.ts';
 
 type Spot = [number, number, number];
-const water = (g: Stage, x: number, y: number, z: number) => (g.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255) === B.WATER;
+const water = (g: Stage, x: number, y: number, z: number) => B.WET[g.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255] === 1;
 
 /** What all of them have in common. */
 abstract class Finned extends Swimmer {

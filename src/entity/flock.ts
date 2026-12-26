@@ -175,7 +175,7 @@ export class Flock {
   // ------------------------------------------------------------ places
 
   /** The ground, or the water above it. */
-  private floor(x: number, z: number): number { const { world } = this.game, X = Math.floor(x), Z = Math.floor(z); if (!world.loaded(X, Z)) return 66; let y = world.topSolid(X, Z, false); while ((world.get(X, y + 1, Z) & 255) === B.WATER) y++; return y + 1; }
+  private floor(x: number, z: number): number { const { world } = this.game, X = Math.floor(x), Z = Math.floor(z); if (!world.loaded(X, Z)) return 66; let y = world.topSolid(X, Z, false); while (B.WET[world.get(X, y + 1, Z) & 255]) y++; return y + 1; }
   /** Top of a block that something small can stand on. */
   private seat(x: number, y: number, z: number): [number, number, number] | null {
     const { get } = this.game, v = get(x, y, z), up = get(x, y + 1, z);
@@ -184,7 +184,7 @@ export class Flock {
     for (const b of pickBoxes(get, x, y, z, v)) if (!top || b[4] > top[4]!) top = b;
     return top && [x + (top[0]! + top[3]!) / 2, y + top[4]!, z + (top[2]! + top[5]!) / 2];
   }
-  private water(x: number, y: number, z: number) { return (this.game.get(x, y, z) & 255) === B.WATER; }
+  private water(x: number, y: number, z: number) { return B.WET[this.game.get(x, y, z) & 255] === 1; }
 
   /** Looks for a good spot of some sort around a place. Best are those that somebody can see. */
   find(haunt: Haunt, cx: number, cz: number, r: number, who: Person | null, k: Wild): Place | null {

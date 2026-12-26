@@ -142,7 +142,7 @@ export function facesNear(get: World['get'], x: number, y: number, z: number, r:
   const p = [x, y, z] as const;
   for (let Y = Math.floor(y - NEAR); Y <= Math.floor(y + NEAR); Y++) for (let Z = Math.floor(z - NEAR); Z <= Math.floor(z + NEAR); Z++) for (let X = Math.floor(x - NEAR); X <= Math.floor(x + NEAR); X++) {
     const v = get(X, Y, Z), id = v & 255;
-    if (id === B.WATER) { if ((get(X, Y + 1, Z) & 255) !== B.WATER && X === Math.floor(x) && Z === Math.floor(z) && y > Y + 0.3) walls.push({ away: y - Y - 0.88, axis: 1, side: 1, at: Y + 0.88 - r * 0.8 }); continue; }
+    if (B.WET[id]) { if (!B.WET[get(X, Y + 1, Z) & 255] && X === Math.floor(x) && Z === Math.floor(z) && y > Y + 0.3) walls.push({ away: y - Y - 0.88, axis: 1, side: 1, at: Y + 0.88 - r * 0.8 }); continue; }
     if (!v || !B.SOLID[id] || B.FENCES.has(id)) continue;
     for (const b of solidBoxes(get, X, Y, Z, v)) {
       const lo = [X + b[0], Y + b[1], Z + b[2]], hi = [X + b[3], Y + Math.min(1, b[4]), Z + b[5]];

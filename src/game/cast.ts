@@ -72,7 +72,7 @@ export class Cast {
     const body = g.player.body;
     if (!held || Math.hypot(m.x - body.x, m.y - body.y, m.z - body.z) > 32) { this.m = null; return; }
     m.px = m.x; m.py = m.y; m.pz = m.z;
-    const x = Math.floor(m.x), y = Math.floor(m.y), z = Math.floor(m.z), v = g.get(x, y, z), deep = (v & 255) === B.WATER ? y + fluidLevel(g.get, x, y, z, v) - m.y : 0;
+    const x = Math.floor(m.x), y = Math.floor(m.y), z = Math.floor(m.z), v = g.get(x, y, z), deep = B.WET[v & 255] ? y + fluidLevel(g.get, x, y, z, v) - m.y : 0;
     if (deep > 0) {
       if (!this.wet) { this.wet = true; g.fx.splash(m.x, m.y + deep, m.z, 0.3); g.audio.play('plop', m.x, m.y, m.z, 0.5); this.wait = this.patience(100, 520); }
       m.vx *= 0.75; m.vz *= 0.75;

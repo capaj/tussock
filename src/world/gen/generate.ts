@@ -176,7 +176,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     });
   }
 
-  decorate(t, X0, Z0, blocks, biomes, temp);
+  decorate(t, X0, Z0, blocks, biomes, temp, bed);
   for (const [at, ore] of more) if (rocky(blocks[at]!)) blocks[at] = ore;
   for (const q of nests) {
     const free = (x: number, z: number) => { if (x < 0 || z < 0 || x >= CS || z >= CS || q.y >= WORLD_H - 1) return -1; const at = cidx(x, q.y, z), id = B.idOf(blocks[at]!); return id === B.AIR || B.IS_LEAF[id] ? at : -1; };
@@ -210,7 +210,9 @@ function veins(r: Rng, list: typeof VEINS, put: (at: number, ore: number) => voi
   }
 }
 
-function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biomes: Uint8Array, temp: Float32Array) {
+const SEABED = new Set([B.SAND, B.REDSAND, B.GRAVEL, B.CLAY, B.DIRT, B.TURF, B.STONE, B.SLATE, B.MOSS]);
+
+function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biomes: Uint8Array, temp: Float32Array, bed: Float32Array) {
   const n = t.detail;
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const wx = X0 + x, wz = Z0 + z, base = cidx(x, 0, z), h = hash3(wx, 5, wz, t.seed);
@@ -224,6 +226,11 @@ function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biome
       break;
     }
     const ground = B.idOf(blocks[base + y]!), biome = biomes[z * CS + x]!;
+    if (ground === B.WATER || ground === B.ICE) {
+      const k = (z + 1) * M + x + 1;
+      decorateSea(t, wx, wz, blocks, base, y, ground === B.ICE, biome, temp[k]!, bed[k]!, h, p, q);
+      continue;
+    }
     if (blocks[base + y + 1] !== B.AIR) { decorateCaves(blocks, base, y - 6, h); continue; }
     const put = (v: number) => { blocks[base + y + 1] = v; };
     if (ground === B.TURF) {
@@ -247,6 +254,54 @@ function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biome
     else if (ground === B.SAND && y <= SEA && y >= SEA - 1 && p < 0.08 && temp[(z + 1) * M + x + 1]! > -0.2) put(B.REED);
     decorateCaves(blocks, base, y - 6, h);
   }
+}
+
+/** Seagrass meadows, kelp forests and coral gardens on river, lake and ocean beds. */
+function decorateSea(t: Terrain, wx: number, wz: number, blocks: Uint16Array, base: number, top: number, frozen: boolean, biome: number, tcol: number, riverBed: number, h: number, p: number, q: number) {
+  let y = frozen ? top - 1 : top;
+  const surface = y;
+  while (y > 1 && B.idOf(blocks[base + y]!) === B.WATER) y--;
+  const floor = y, depth = surface - floor;
+  if (depth >= 1 && blocks[base + floor + 1] === B.WATER && SEABED.has(B.idOf(blocks[base + floor]!))) {
+    const n = t.detail;
+    const meadow = n.n2(wx / 26 + 14, wz / 26 - 9) + 0.45 * n.n2(wx / 9 - 4, wz / 9 + 7);
+    const grove = n.n2(wx / 46 - 31, wz / 46 + 22) + 0.35 * n.n2(wx / 14 + 5, wz / 14 - 12);
+    const reef = n.n2(wx / 32 + 73, wz / 32 - 41) + 0.4 * n.n2(wx / 11 + 19, wz / 11 + 3);
+    const river = biome === Biome.Marsh || riverBed > 0.14;
+    let placed = false;
+    if (depth >= 4 && !frozen && tcol < 0.25 && grove > 0.18 && p < 0.08 + 0.14 * smoothstep(0.18, 0.72, grove)) {
+      const tall = Math.max(2, Math.min(depth - 1, 11, Math.floor(2 + (depth - 2) * (0.35 + 0.55 * q) + n.n2(wx / 7, wz / 7) * 1.6)));
+      let clear = true;
+      for (let k = 0; k < tall; k++) if (blocks[base + floor + 1 + k] !== B.WATER) { clear = false; break; }
+      if (clear) {
+        for (let k = 0; k < tall; k++) blocks[base + floor + 1 + k] = B.voxel(B.KELP, (k === tall - 1 ? 1 : 0) | (k === 0 ? 2 : 0) | (k === tall - 1 && q > 0.35 ? 4 : 0));
+        placed = true;
+      }
+    }
+    if (!placed && depth >= 2 && depth <= 16 && !frozen && tcol > 0.03 && reef > 0.14 && p < 0.14 + 0.24 * smoothstep(0.14, 0.68, reef)) {
+      const sp = q > 0.88 && depth >= 3 ? 5 : Math.floor(((n.n2(wx / 11 - 19, wz / 11 + 27) * 0.5 + 0.5) * 5.4 + q * 1.4) % 5);
+      blocks[base + floor + 1] = B.voxel(B.CORAL, sp);
+      placed = true;
+    }
+    if (!placed && depth >= 3 && !frozen && tcol > -0.28 && reef > 0.38 && p < 0.14 * smoothstep(0.38, 0.78, reef)) {
+      blocks[base + floor + 1] = B.voxel(B.CORAL, q > 0.78 && depth >= 4 ? 5 : q > 0.38 ? 4 : 0);
+      placed = true;
+    }
+    if (!placed && (depth >= 9 || frozen) && depth >= 2 && reef > 0.25 && q > 0.965) {
+      blocks[base + floor + 1] = B.voxel(B.CORAL, 5);
+      placed = true;
+    }
+    if (!placed) {
+      let lush = smoothstep(0.06, 0.68, meadow) * (frozen ? 0.35 : 1);
+      if (grove > 0.12 && depth >= 3 && !frozen) lush = Math.max(lush, 0.45 * smoothstep(0.12, 0.55, grove));
+      if (reef > 0.12 && tcol > 0.03 && !frozen) lush = Math.max(lush, 0.25);
+      if (lush > 0 && p > 1 - (0.08 + 0.46 * lush)) {
+        const kind = river && depth <= 4 && q > 0.38 ? 2 : depth >= 2 && (meadow > 0.36 || grove > 0.22) && q > 0.52 ? 1 : 0;
+        blocks[base + floor + 1] = B.voxel(B.SEAGRASS, kind);
+      }
+    }
+  }
+  decorateCaves(blocks, base, floor - 6, h);
 }
 
 /** Crystal clusters on cave floors. */

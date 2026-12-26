@@ -316,7 +316,7 @@ export class Things {
     const v = Math.hypot(a.vx, a.vy, a.vz), far = Math.min(1, l / (v || 1)); // no further than that
     a.vx *= far; a.vy *= far; a.vz *= far;
     a.x += a.vx; a.y += a.vy + dy * 0.015 * k; a.z += a.vz;
-    if (a.age % 2 === 0 && (this.game.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255) === B.WATER) this.game.fx.bubbles(a.x, a.y, a.z, 1);
+    if (a.age % 2 === 0 && B.WET[this.game.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255]) this.game.fx.bubbles(a.x, a.y, a.z, 1);
     return true;
   }
   /** Where an eye of ender is drawn to. */
@@ -400,7 +400,7 @@ export class Things {
         a.x += a.vx; a.y += a.vy; a.z += a.vz;
         if (a.kind === 'pearl') { const X = Math.floor(a.x), Y = Math.floor(a.y), Z = Math.floor(a.z), who = this.thrower(a); if (who && (g.get(X, Y, Z) & 255) === B.END_GATEWAY) { g.sim.gates.drawn(who, X, Y, Z); return false; } }
       }
-      const wet = (g.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255) === B.WATER, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : wet ? 0.6 : down ? 0.99 : 1;
+      const wet = B.WET[g.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255] === 1, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : wet ? 0.6 : down ? 0.99 : 1;
       if (a.fire && a.age % 5 === 0 && g.skies.at(a.x, a.y, a.z) === RAIN) delete a.fire;
       if (wet) { delete a.fire; if (a.age % 2 === 0) g.fx.bubbles(a.x, a.y, a.z, 1); if (a.kind === 'ember' || a.kind === 'fireball') { g.audio.play('hiss', a.x, a.y, a.z, 0.4); return false; } }
       a.vx *= k; a.vy = a.vy * k - down; a.vz *= k;

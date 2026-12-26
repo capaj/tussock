@@ -269,7 +269,7 @@ export class Effects implements Layer {
   sweep(x: number, y: number, z: number, yaw: number) { this.bit(Sprite.Arc, x, y + 0.08, z, { size: 1.95, life: 0.36, spin: yaw, stretch: this.rng.range(0.12, 0.30), glow: 2.4, r: 0.86, g: 0.93, b: 1 }); }
   /** Water whirls about somebody whom a harpoon drags along, in one tick in which they have come so far. */
   whirl(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
-    const r = this.rng, wet = (this.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255) === B.WATER, l = Math.hypot(vx, vy, vz) || 1, flat = Math.hypot(vx, vz) / l || 1e-3, sin = vx / l / flat, cos = vz / l / flat, up = vy / l;
+    const r = this.rng, wet = B.WET[this.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255] === 1, l = Math.hypot(vx, vy, vz) || 1, flat = Math.hypot(vx, vz) / l || 1e-3, sin = vx / l / flat, cos = vz / l / flat, up = vy / l;
     for (let i = 0; i < 14 * Math.max(0.5, this.amount); i++) { // all around the way they go
       const k = r.next(), a = r.range(0, 6.28), w = r.range(0.38, 0.72), c = Math.cos(a), s = Math.sin(a), across = (p: number, q: number): [number, number, number] => [cos * p - sin * up * q, flat * q, -sin * p - cos * up * q], [ox, oy, oz] = across(c * w, s * w), [tx, ty, tz] = across(-s * 4.2, c * 4.2);
       const go = { vx: tx + vx * 5, vy: ty + vy * 5, vz: tz + vz * 5, drag: 0.03 };
@@ -509,7 +509,7 @@ export class Effects implements Layer {
     this.wait = 0;
     const r = this.rng, e = f.eye;
     if (G.uSubmerged.value > 0.5) { // specks drifting in the light
-      for (let i = 0; i < 4 * this.amount; i++) { const x = e.x + f.look.x * 3 + r.range(-6, 6), y = e.y + f.look.y * 3 + r.range(-4, 4), z = e.z + f.look.z * 3 + r.range(-6, 6); if ((this.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255) === B.WATER) this.bit(Sprite.Mote, x, y, z, { vx: r.range(-0.09, 0.09), vy: r.range(-0.06, 0.05), vz: r.range(-0.09, 0.09), size: r.range(0.005, 0.015), life: r.range(4, 7), a: r.range(0.15, 0.5), r: 0.5, g: 0.95, b: 0.88, sky: 1 }); }
+      for (let i = 0; i < 4 * this.amount; i++) { const x = e.x + f.look.x * 3 + r.range(-6, 6), y = e.y + f.look.y * 3 + r.range(-4, 4), z = e.z + f.look.z * 3 + r.range(-6, 6); if (B.WET[this.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255]) this.bit(Sprite.Mote, x, y, z, { vx: r.range(-0.09, 0.09), vy: r.range(-0.06, 0.05), vz: r.range(-0.09, 0.09), size: r.range(0.005, 0.015), life: r.range(4, 7), a: r.range(0.15, 0.5), r: 0.5, g: 0.95, b: 0.88, sky: 1 }); }
       return;
     }
     if (G.uRealm.value) { this.adrift(e, f.look); return; }
@@ -550,9 +550,9 @@ export class Effects implements Layer {
       if (b.kind === Sprite.Firefly) { b.vx += Math.sin(b.age * 2.1 + b.seed * 30) * dt * 0.7; b.vz += Math.cos(b.age * 1.7 + b.seed * 50) * dt * 0.7; b.vy += Math.sin(b.age * 1.3 + b.seed * 9) * dt * 0.25; }
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, nz = b.z + b.vz * dt;
       if (b.kind === Sprite.Firefly && B.SOLID[this.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)) & 255]) { b.vx *= -1; b.vy = Math.abs(b.vy); b.vz *= -1; } // not through the wall into somebody's room
-      else if (b.collide) { const v = this.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)); if (v && (B.SOLID[v & 255] || (v & 255) === B.WATER)) { b.vx = b.vz = 0; b.vy = 0; b.age += dt * 2; b.collide = (v & 255) !== B.WATER; b.grav = b.collide ? b.grav : 0; } else { b.x = nx; b.y = ny; b.z = nz; } } else { b.x = nx; b.y = ny; b.z = nz; }
+      else if (b.collide) { const v = this.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)); if (v && (B.SOLID[v & 255] || B.WET[v & 255])) { b.vx = b.vz = 0; b.vy = 0; b.age += dt * 2; b.collide = !B.WET[v & 255]; b.grav = b.collide ? b.grav : 0; } else { b.x = nx; b.y = ny; b.z = nz; } } else { b.x = nx; b.y = ny; b.z = nz; }
       const t = b.age / b.life, fade = Math.min(1, (1 - t) * (b.kind === Sprite.Petal || b.kind === Sprite.Feather ? 6 : 1.6)) * Math.min(1, b.age * 14 + 0.2), pulse = b.kind === Sprite.Firefly ? Math.max(0, Math.sin(b.age * 2.6 + b.seed * 40)) * Math.min(1, b.age, b.life - b.age) : b.kind === Sprite.Mote ? Math.min(1, b.age, b.life - b.age) : fade;
-      if (b.kind === Sprite.Bubble && (this.get(Math.floor(b.x), Math.floor(b.y), Math.floor(b.z)) & 255) !== B.WATER) continue;
+      if (b.kind === Sprite.Bubble && !B.WET[this.get(Math.floor(b.x), Math.floor(b.y), Math.floor(b.z)) & 255]) continue;
       this.put(f, b.kind, b.x, b.y, b.z, b.size + b.grow * Math.sqrt(t), b.r, b.g, b.b, b.a * pulse, b.seed, t, b.spin, b.sky, b.warm, b.stretch, b.glow);
       keep.push(b);
     }

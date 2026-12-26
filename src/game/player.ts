@@ -400,7 +400,7 @@ export class Player implements Person {
   /** Water, magma, fire, walls. */
   private elements() {
     const g = this.game, b = this.body, ex = Math.floor(b.x), ey = Math.floor(this.eyeY), ez = Math.floor(b.z), v = g.get(ex, ey, ez), id = v & 255;
-    const under = id === B.WATER && this.eyeY < ey + fluidLevel(g.get, ex, ey, ez, v);
+    const under = B.WET[id] === 1 && this.eyeY < ey + fluidLevel(g.get, ex, ey, ez, v);
     this.headUnder = under;
     if (this.creative) { this.air = FULL_AIR; this.burning = 0; return; }
     if (!under && this.inv.armor[0]?.key === 'turtle_hood' && (this.effects.get('gills')?.left ?? 0) < 200) this.effects.set('gills', { level: 1, left: 200 });

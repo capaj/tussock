@@ -93,7 +93,7 @@ export function growTree(
   get: (x: number, y: number, z: number) => number, set: (x: number, y: number, z: number, v: number) => void,
 ) {
   const log = TREE_LOG[s.kind]!, leaf = TREE_LEAF[s.kind]!;
-  const soft = (v: number) => B.BLOCKS[B.idOf(v)]!.replaceable && B.idOf(v) !== B.WATER;
+  const soft = (v: number) => B.BLOCKS[B.idOf(v)]!.replaceable && !B.WET[B.idOf(v)];
   for (const b of s.blobs) {
     const x0 = Math.floor(b.x - b.rx), x1 = Math.ceil(b.x + b.rx), z0 = Math.floor(b.z - b.rz), z1 = Math.ceil(b.z + b.rz);
     const y0 = Math.max(s.kind === TreeKind.Bush ? 0 : 1, Math.floor(b.y - b.ry)), y1 = Math.ceil(b.y + b.ry);

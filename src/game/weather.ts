@@ -118,7 +118,7 @@ const lids = new Map<number, boolean>(), nothing = () => 0;
 /** Does a block keep rain and snow off whatever is below it? Fences, doors and open shutters do not. */
 export function shelters(v: number): boolean {
   const id = v & 255, kind = B.KIND[id];
-  if (kind !== 2) return !!B.SOLID[id] || !!B.IS_LEAF[id] || kind === 4;
+  if (kind !== 2) return !!B.SOLID[id] || !!B.IS_LEAF[id] || kind === 4 || !!B.WET[id];
   let is = lids.get(v);
   if (is === undefined) { let area = 0; for (const b of solidBoxes(nothing, 0, 0, 0, v)) area = Math.max(area, (b[3] - b[0]) * (b[5] - b[2])); lids.set(v, (is = area > 0.45)); }
   return is;

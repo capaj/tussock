@@ -27,6 +27,8 @@ export interface Tile {
   grass: DetailSet | null;
   leaves: DetailSet | null;
   plants: DetailSet | null;
+  sea: DetailSet | null;
+  seaTop: Uint8Array | null;
   emitters: Float32Array;
 }
 
@@ -111,7 +113,7 @@ export class WorldView {
   }
 
   private newTile(level: number, x: number, z: number): Tile {
-    return { level, x, z, span: spanOf(level), yMin: 0, yMax: 0, solid: null, shadow: null, fluid: null, surfaceQuads: 0, quads: 0, used: 0, chunk: null, grass: null, leaves: null, plants: null, emitters: new Float32Array(0) };
+    return { level, x, z, span: spanOf(level), yMin: 0, yMax: 0, solid: null, shadow: null, fluid: null, surfaceQuads: 0, quads: 0, used: 0, chunk: null, grass: null, leaves: null, plants: null, sea: null, seaTop: null, emitters: new Float32Array(0) };
   }
 
   private accept(c: Chunk, m: MeshResult) {
@@ -126,6 +128,8 @@ export class WorldView {
     t.grass = m.grass;
     t.leaves = m.leaves;
     t.plants = m.plants;
+    t.sea = m.sea;
+    t.seaTop = m.seaTop;
     t.emitters = m.emitters;
     this.fill(t, m.solid, m.fluid);
     this.onTile(t);

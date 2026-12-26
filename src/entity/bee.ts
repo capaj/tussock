@@ -210,8 +210,8 @@ export class Bee {
       for (let y = Math.floor(b.y) + 3; y > b.y - 7; y--) {
         const under = g.get(X, y - 1, Z) & 255;
         if (B.SOLID[g.get(X, y, Z) & 255]) continue;
-        if (!B.SOLID[under] && under !== B.WATER) continue;
-        this.goal = [X + 0.5, y + (under === B.WATER ? 1 : 0.5) + r.range(0, 1.9), Z + 0.5];
+        if (!B.SOLID[under] && !B.WET[under]) continue;
+        this.goal = [X + 0.5, y + (B.WET[under] ? 1 : 0.5) + r.range(0, 1.9), Z + 0.5];
         return;
       }
     }
@@ -243,7 +243,7 @@ export class Bee {
     b.vy += (dy * v + Math.sin(t * 1.7) * Math.min(0.02, d * 0.01) - b.vy) * 0.24;
     if (b.hitSide && !this.detour) b.vy += 0.03; // over it
     const ahead = g.get(Math.floor(b.x + b.vx * 8), Math.floor(b.y - 0.3), Math.floor(b.z + b.vz * 8)) & 255;
-    if (ahead === B.WATER || ahead === B.MAGMA) b.vy = Math.max(b.vy, 0.03); // never low over water
+    if (B.WET[ahead] || ahead === B.MAGMA) b.vy = Math.max(b.vy, 0.03); // never low over water
     moveBy(g.get, b, b.vx, b.vy, b.vz);
     b.fallen = b.landed = 0;
     if (Math.hypot(b.vx, b.vz) > 0.012) m.yaw += clamp(angleDelta(m.yaw, Math.atan2(b.vx, b.vz)), -0.28, 0.28);
