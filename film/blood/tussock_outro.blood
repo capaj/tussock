@@ -1,0 +1,170 @@
+/// The end of the Tussock trailer: on the last chord the stones of the logo fly together, light comes
+/// through the gaps from behind, and the date lights up. One scene unit is 10 cm, a stone half a unit.
+/// Run it from the root of the checkout; the models lie in ../model.
+namespace bloodshot.tussock_outro
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn step(a: f32, b: f32, t: f32) -> f32 {
+    let u = ui.clamp01((t - a) / (b - a))
+    u * u * (3.0 - 2.0 * u)
+}
+priv fn fade(t: f32, at: f32, half: f32) -> f32 {
+    if t < at { 0.0 } else { std.f32.exp(0.0 - (t - at) * 0.6931 / half) }
+}
+/// The same number for the same stone, between -1 and 1.
+priv fn dice(n: f32, k: f32) -> f32 {
+    let q = std.f32.sin(n * 12.9898 + k * 78.233) * 437.585
+    (q - std.f32.floor(q)) * 2.0 - 1.0
+}
+
+priv const LENGTH_MS: u64 = 7000
+
+@derive(Copy)
+priv struct Part { mesh: bloodshot.MeshId, at: bloodshot.V3, stone: bool, no: f32 }
+
+priv struct Stand {
+    parts: Vec<Part>
+    words: Vec<Part>
+    card: bloodshot.MeshId
+    stones: bloodshot.Map3D
+    grass: bloodshot.Map3D
+    rays: bloodshot.Map3D
+    spp: u32
+    steps: u32
+}
+
+priv fn camera(t: f32) -> bloodshot.Camera3D {
+    // the blow of the last chord, then a slow push
+    let u = ui.clamp01(t / 7.0)
+    let blow = fade(t, 0.0, 0.10)
+    let shake = blow * 0.10
+    let far = mix(25.0, 22.9, u * (2.0 - u)) - 1.6 * fade(t, 0.0, 0.22)
+    let eye = v(mix(2.4, -0.6, step(0.0, 7.0, t)) + shake * std.f32.sin(t * 71.0), 1.3 + shake * std.f32.sin(t * 83.0 + 1.0), far)
+    let aim = v(0.0, -0.75, 0.0)
+    bloodshot.Camera3D.photograph(eye, aim, far, 0.24, 0.35, 11.0)
+}
+
+priv fn expose(r: Stand, mut s: bloodshot.Scene3D, t: f32, open: bloodshot.Camera3D, close: bloodshot.Camera3D) {
+    let end = 1.0 - step(6.2, 6.9, t)
+    let sun = (0.55 + 0.45 * step(0.2, 2.2, t) + 1.2 * fade(t, 0.0, 0.25)) * end
+    s.begin_shutter(open, close, bloodshot.Trace3D {
+        spp: r.spp, bounces: 4u32, denoise_passes: 4u32, coverage_filter: 1.0, exposure: 1.0, filter_glossy: 1.0, firefly_limit: 4.0
+        environment: v(0.0045, 0.0058, 0.0095).mul(end)
+        air: bloodshot.Air3D {
+            bounds: .Some(bloodshot.AirBox3D { center: v(0.0, 1.0, -3.0), half_size: v(24.0, 11.0, 13.0), feather: 0.5 })
+            sigma_s: 0.0060, sigma_a: 0.0, g: 0.45, distance: 46.0, steps: r.steps
+        }
+    })
+    for p in r.parts {
+        // every stone comes from the front, turning, and sits when its time is up
+        let late = 0.30 + 0.10 * dice(p.no, 1.0) + 0.008 * std.f32.abs(p.at.x)
+        let left = 1.0 - ui.clamp01((t + 0.10) / (late + 0.10))
+        let k = left * left * left
+        let from = v(p.at.x * 0.45 + 5.0 * dice(p.no, 2.0), 5.5 * dice(p.no, 3.0) + 0.6, 11.0 + 8.0 * dice(p.no, 4.0))
+        // and gives a little when the others hit it
+        let hit = 0.10 * dice(p.no, 5.0) * std.f32.sin((t - late) * 34.0) * fade(t, late, 0.07)
+        let at = p.at.add(from.mul(k)).add(v(0.0, 0.0, hit))
+        let turn = 2.4 * k
+        let axis = v(dice(p.no, 6.0), dice(p.no, 7.0), 0.7 * dice(p.no, 8.0)).unit()
+        let wind = if p.stone { 0.0 } else { 0.022 * std.f32.sin(t * 2.3 + p.at.x * 0.55) + 0.010 * std.f32.sin(t * 5.1 + p.at.x * 1.7) + 0.14 * dice(p.no, 9.0) * fade(t, late, 0.16) * std.f32.sin((t - late) * 21.0) }
+        let sway = bloodshot.Transform3D.quaternion(v(0.0, 0.0, 1.0).mul(std.f32.sin(wind)), std.f32.cos(wind))
+        let place = bloodshot.Transform3D.at(at).compose(bloodshot.Transform3D.quaternion(axis.mul(std.f32.sin(turn)), std.f32.cos(turn))).compose(sway)
+        s.instance(p.mesh, place, if p.stone {
+            bloodshot.Material3D { albedo: v(0.92, 0.92, 0.92), albedo_map: r.stones, roughness: 0.85 }
+        } else {
+            bloodshot.Material3D { albedo: v(1.0, 1.0, 1.0), albedo_map: r.grass, roughness: 0.55, diffuse_transmission: 0.45 }
+        })
+    }
+    // the date, on the beats after the chord
+    for i in 0..r.words.len() {
+        let since = t - (0.8 + 0.4 * i.to_f32())
+        if since < -0.02 { continue }
+        let glow = step(0.0, 0.16, since) * (1.0 + 0.9 * fade(since, 0.05, 0.10)) * end
+        let ink = if i == 0 { v(1.0, 0.90, 0.76).mul(1.7) } else { v(1.0, 0.50, 0.12).mul(3.1) }
+        let there = bloodshot.Transform3D.at(v(r.words[i].at.x * 1.42, -3.35, 1.0)).scaled(1.42, 1.42, 1.42)
+        s.instance(r.words[i].mesh, there, bloodshot.Material3D { albedo: v(0.30, 0.29, 0.27), roughness: 0.4, emission: ink.mul(glow) })
+    }
+    // warm from the front on the left, cold along the edges from behind on the right
+    let up = v(0.0, 1.0, 0.0)
+    let mid = v(0.0, 0.0, 0.0)
+    s.area_light(r.card, v(-11.0, 9.0, 17.0), mid, up, 7.0, 7.0, v(4000.0, 3600.0, 2950.0).mul(end))
+    s.set_light_specular(0.0)
+    s.area_light(r.card, v(15.0, 6.0, -5.0), mid, up, 4.0, 9.0, v(500.0, 640.0, 880.0).mul(end))
+    s.set_light_specular(0.0)
+    // the light from behind: the same light that came out of the headset
+    for side in 0..2 {
+        let x = if side == 0 { -5.6 } else { 5.6 }
+        s.spot(r.card, bloodshot.Spot3D {
+            center: v(x, 1.2, -12.0), aim: v(x * 1.15, -0.2, 12.0), width: 0.7, height: 0.7
+            inner_deg: 21.0, outer_deg: 33.0, gobo: r.rays, roll: 0.3 + t * 0.05 * (x * 0.12), scatter: 1.0
+        }.irradiance_at_aim(v(1.0, 0.70, 0.36).mul(6.0 * sun)))
+    }
+}
+
+impl bloodshot.Painter for Stand {
+    fn draw(r: Stand, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("ending", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            expose(r, mut stage.scene3d, t, camera(t), camera(t + stage.shutter_s))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.04, bloom_threshold: 0.9, bloom_intensity: 0.10, bloom_radius_px: 30.0, vignette: 0.18
+            })
+        }
+    }
+}
+
+priv fn load(path: str) -> Vec<u8> needs { std.sys.Fs } fails { bloodshot.Error } {
+    try { std.sys.Fs.read(path)? } catch { _ => { fail bloodshot.Error { kind: bloodshot.ErrorKind.Io, detail: "cannot read ${path}" } } }
+}
+
+priv fn film(spp: u32, steps: u32) -> bloodshot.Scene<Stand> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let parts: Vec<Part> = []
+    let no: f32 = 0.0
+    for q in g.glb_scene(load("../model/logo.glb")?.view_of())? {
+        let stone = q.name.starts_with("stone")
+        // a tuft shares the number of the stone that it grows on
+        if stone { no += 1.0 }
+        parts.push(Part { mesh: q.part.mesh, at: q.world.origin, stone, no })
+    }
+    let words: Vec<Part> = []
+    for q in g.glb_scene(load("../model/date.glb")?.view_of())? { words.push(Part { mesh: q.part.mesh, at: q.world.origin, stone: false, no: 0.0 }) }
+    let stand = Stand {
+        parts: move parts, words: move words, card: g.add(bloodshot.Mesh3D.panel())
+        stones: g.encoded_image(load("../model/stones.png")?.view_of())?, grass: g.encoded_image(load("../model/grass.png")?.view_of())?
+        rays: g.encoded_image(load("../model/rays.png")?.view_of())?, spp, steps
+    }
+    let seq = bloodshot.Seq.new()
+    seq.seek(bloodshot.ms(800))
+    let _ = seq.beat("Date")
+    seq.seek(bloodshot.ms(LENGTH_MS))
+    bloodshot.Scene<Stand> {
+        title: "Tussock ending", duration_ns: bloodshot.ms(LENGTH_MS), rig: move stand, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let spp = params.float(bloodshot.FloatParam { name: "spp", domain: .Look, initial: 32.0, min: 1.0, max: 512.0, help: "Samples per pixel" })?
+        let steps = params.float(bloodshot.FloatParam { name: "steps", domain: .Look, initial: 96.0, min: 4.0, max: 256.0, help: "Steps through the lit air" })?
+        match params.finish()? {
+            .Some(opts) => bloodshot.run_scene_cli(film(spp.to_u32(), steps.to_u32())?, opts)
+            .None => 0u8
+        }
+    } catch {
+        e => { std.sys.Stdio.eprintln("Tussock ending: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

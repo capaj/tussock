@@ -674,6 +674,8 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `node tools/headset.mjs` | plays with a headset that is only emulated, and tries every button; needs the same and `npm install --no-save iwer`. With `picture` it takes the picture of the section on headsets anew |
 | `node tools/headset/build.mjs` | packs the app for the store of Meta into `.cache/tussock.apk`. Needs Java 17, the Android SDK and the key in `~/.config/tussock-store`: whoever loses that key can never update the app again |
 
+The sources of the launch film are in [film](film/README.md): the opening and the ending, the rig that films the game picture by picture, the cut and the sound.
+
 The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `weather` (`clear`, `rain` or `thunder`), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
 
 ## Credits

@@ -1,0 +1,5 @@
+#!/bin/sh
+# clang 19 with the headers and libraries of the workshop; blood hands its compiler no CPATH.
+F=$(dirname "$(dirname "$(readlink -f "$0")")")
+R=$F/deps/root/usr
+exec /usr/bin/clang-19 -Qunused-arguments -isystem $F/deps/wgpu-29/include -isystem $R/include -isystem $R/include/x86_64-linux-gnu -isystem $R/include/harfbuzz -isystem $R/include/fribidi -isystem $R/include/cairo -isystem /usr/include/freetype2 -isystem /usr/include/libpng16 -L$F/deps/wgpu-29/lib -L$R/lib/x86_64-linux-gnu -Wl,-rpath,$R/lib/x86_64-linux-gnu "$@"

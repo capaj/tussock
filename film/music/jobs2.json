@@ -1,0 +1,11 @@
+[
+ {"name": "drop", "seeds": [31, 32, 33], "bpm": 146, "keyscale": "E minor", "duration": 50,
+  "caption": "Explosive hard rock anthem instrumental that starts at full power on the very first beat: massive crunchy overdriven guitar riff with stops, thunderous live stadium drums, big gated snare, growling bass, cowbell. A short tense breakdown with palm mutes and a drum fill, then a soaring triumphant chorus with twin lead guitars. 80s arena rock swagger, blockbuster adventure comedy trailer. Loud, punchy, modern mix.",
+  "lyrics": "[Drop - full band riff]\n\n[Riff - stops]\n\n[Breakdown - palm mutes and tension]\n\n[Drum Fill]\n\n[Final Chorus - explosive, twin lead guitars]\n\n[Outro - big final power chord hit]"},
+ {"name": "glam", "seeds": [24, 25, 26, 27], "bpm": 150, "keyscale": "A major", "duration": 50,
+  "caption": "Explosive glam metal party rock instrumental: palm-muted power chord riffs, twin harmonized lead guitars, pounding double-kick drums, tom fills, gang shouts of hey, slap of a tambourine, growling bass. Over-the-top, heroic, joyful, action movie montage. Big stadium reverb, tight punchy production.",
+  "lyrics": "[Intro - drum fill into riff]\n\n[Riff - full band]\n\n[Chorus - power chords]\n\n[Drum Break]\n\n[Guitar Solo - shredding]\n\n[Final Chorus]\n\n[Outro - final hit]"},
+ {"name": "swagger", "seeds": [41, 42, 43], "bpm": 138, "keyscale": "A minor", "duration": 50,
+  "caption": "Gritty riff-driven stadium hard rock instrumental with comedic swagger: two fat distorted guitars in unison, pentatonic riff, pounding room drums, open hi-hats, Hammond organ stabs, fuzz bass, wailing lead guitar licks between the riffs, crowd claps. Feel-good, heroic, rowdy movie soundtrack energy. Raw, loud, live band recording.",
+  "lyrics": "[Drop - full band riff]\n\n[Verse - groove with guitar licks]\n\n[Build - snare roll]\n\n[Chorus - anthemic power chords]\n\n[Break - drums and claps]\n\n[Final Chorus - lead guitar solo]\n\n[Outro - big final hit]"}
+]

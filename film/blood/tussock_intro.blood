@@ -1,0 +1,274 @@
+/// The opening of the Tussock trailer. A headset far away in the dark, a question that lights up
+/// word by word, then the lenses come on, and the camera goes over the top and into their light.
+/// One scene unit is 10 cm. Run it from the root of the checkout; the models lie in ../model.
+namespace bloodshot.tussock_intro
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn step(a: f32, b: f32, t: f32) -> f32 {
+    let u = ui.clamp01((t - a) / (b - a))
+    u * u * (3.0 - 2.0 * u)
+}
+/// What is left of a jolt that came at `at`.
+priv fn fade(t: f32, at: f32, half: f32) -> f32 {
+    if t < at { 0.0 } else { std.f32.exp(0.0 - (t - at) * 0.6931 / half) }
+}
+
+priv const LENGTH_MS: u64 = 14200
+/// The drums come in here, at 150 beats a minute, four bars before the first picture of the game.
+priv const DRUMS: f32 = 7.6
+priv const GAME: f32 = 14.0
+
+@derive(Copy)
+priv struct Key { t: f32, eye: bloodshot.V3, aim: bloodshot.V3 }
+priv fn key(t: f32, a: f32, b: f32, c: f32, x: f32, y: f32, z: f32) -> Key { Key { t, eye: v(a, b, c), aim: v(x, y, z) } }
+
+/// The flight: from the end of the approach, over the right arm, under the top strap, into the light.
+priv fn flight() -> [Key; 9] {
+    [
+        key(7.7, 0.0, 0.62, 6.5, 0.0, 1.10, -2.0)
+        key(8.5, 0.80, 1.35, 5.6, 0.0, 0.66, -1.4)
+        key(9.3, 2.35, 2.75, 3.7, 0.0, 0.24, -0.9)
+        key(10.1, 3.40, 3.95, 0.7, 0.0, 0.05, -0.8)
+        key(10.9, 2.80, 4.00, -2.2, 0.0, 0.0, -0.75)
+        key(11.6, 1.45, 3.15, -3.50, 0.0, 0.0, -0.7)
+        key(12.1, 0.66, 1.90, -2.76, 0.0, 0.0, -0.66)
+        key(12.6, 0.26, 0.74, -1.98, 0.0, 0.01, -0.62)
+        key(14.2, 0.0, 0.04, -1.26, 0.0, 0.01, -0.5)
+    ]
+}
+
+priv fn spline(a: f32, b: f32, ma: f32, mb: f32, h: f32, u: f32) -> f32 {
+    let q = u * u
+    let w = q * u
+    (2.0*w - 3.0*q + 1.0) * a + (w - 2.0*q + u) * h * ma + (3.0*q - 2.0*w) * b + (w - q) * h * mb
+}
+priv fn slope(k: [Key; 9], i: u64) -> Key {
+    if i == 0 || i == 8 { return key(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) }
+    let d = 1.0 / (k[i + 1].t - k[i - 1].t)
+    Key { t: 0.0, eye: k[i + 1].eye.sub(k[i - 1].eye).mul(d), aim: k[i + 1].aim.sub(k[i - 1].aim).mul(d) }
+}
+
+@derive(Copy)
+priv struct View { eye: bloodshot.V3, aim: bloodshot.V3 }
+
+priv fn look(t: f32) -> View {
+    if t <= 7.7 {
+        // equal times, equal shares of the way that is left
+        let u = ui.clamp01((t - 0.6) / 7.1)
+        let e = bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.32, y1: 0.0, x2: 0.42, y2: 1.0 }, u)
+        let z = std.f32.exp(mix(4.02, 1.8718, e))
+        return View { eye: v(0.0, mix(0.95, 0.62, e), z), aim: v(0.0, mix(0.45, 1.10, step(0.25, 1.0, e)), -2.0) }
+    }
+    let k = flight()
+    let i = 0u64
+    while i < 7 && t > k[i + 1].t { i += 1 }
+    let a = k[i]
+    let b = k[i + 1]
+    let ma = slope(k, i)
+    let mb = slope(k, i + 1)
+    let h = b.t - a.t
+    let u = ui.clamp01((t - a.t) / h)
+    View {
+        eye: v(spline(a.eye.x, b.eye.x, ma.eye.x, mb.eye.x, h, u), spline(a.eye.y, b.eye.y, ma.eye.y, mb.eye.y, h, u), spline(a.eye.z, b.eye.z, ma.eye.z, mb.eye.z, h, u))
+        aim: v(spline(a.aim.x, b.aim.x, ma.aim.x, mb.aim.x, h, u), spline(a.aim.y, b.aim.y, ma.aim.y, mb.aim.y, h, u), spline(a.aim.z, b.aim.z, ma.aim.z, mb.aim.z, h, u))
+    }
+}
+
+priv fn camera(t: f32) -> bloodshot.Camera3D {
+    let q = look(t)
+    let ahead = q.aim.sub(q.eye).unit()
+    // sharp on the visor while it comes nearer, on the letters while they are read, then on the lenses
+    let visor = v(0.0, 0.1, 0.0).sub(q.eye).dot(ahead)
+    let words = v(0.0, 2.6, -5.0).sub(q.eye).dot(ahead)
+    let lens = v(0.0, 0.0, -0.66).sub(q.eye).dot(ahead)
+    let near = mix(mix(visor, words, step(3.0, 5.6, t)), mix(visor, lens, step(8.8, 10.4, t)), step(7.6, 8.6, t))
+    bloodshot.Camera3D.photograph(q.eye, q.aim, near, 0.24, 0.35, mix(8.0, 5.6, step(10.0, 12.0, t)))
+}
+
+/// When every word comes on.
+priv fn spoken() -> [f32; 15] { [2.30, 2.48, 2.64, 2.86, 3.50, 3.66, 3.80, 4.00, 4.20, 4.36, 4.56, 5.20, 5.36, 5.54, 5.78] }
+
+@derive(Copy)
+priv struct Piece { mesh: bloodshot.MeshId, kind: u8 }
+
+@derive(Copy)
+priv struct Word { mesh: bloodshot.MeshId, at: bloodshot.V3 }
+
+priv struct Stand {
+    pieces: Vec<Piece>
+    words: Vec<Word>
+    floor: bloodshot.MeshId
+    card: bloodshot.MeshId
+    rays: bloodshot.Map3D
+    world: bloodshot.Map3D
+    spp: u32
+    bounces: u32
+    steps: u32
+}
+
+/// How bright the lenses are: two false starts on the drums, then for good.
+priv fn lit(t: f32) -> f32 {
+    let start = 0.55 * fade(t, DRUMS, 0.09) + 0.75 * fade(t, DRUMS + 0.4, 0.11)
+    start * (1.0 - step(DRUMS + 0.8, DRUMS + 0.9, t)) + step(DRUMS + 0.8, DRUMS + 1.15, t)
+}
+
+priv fn expose(r: Stand, mut s: bloodshot.Scene3D, t: f32, open: bloodshot.Camera3D, close: bloodshot.Camera3D) {
+    let on = lit(t)
+    let blind = step(12.7, 14.0, t)
+    s.begin_shutter(open, close, bloodshot.Trace3D {
+        spp: if t > 11.4 && t < 13.4 { r.spp * 2u32 } else { r.spp }, bounces: r.bounces, denoise_passes: 4u32, coverage_filter: 1.0
+        exposure: 1.0 + 24.0 * blind * blind * blind * blind, filter_glossy: 1.0, firefly_limit: 2.5
+        environment: v(0.0006, 0.0008, 0.0012)
+        air: bloodshot.Air3D {
+            bounds: if on > 0.004 { .Some(bloodshot.AirBox3D { center: v(0.0, 0.9, -7.4), half_size: v(5.5, 3.4, 6.9), feather: 0.35 }) } else { .None }
+            sigma_s: if on > 0.004 { mix(0.034, 0.017, step(11.4, 12.5, t)) } else { 0.0 }, sigma_a: 0.0, g: 0.35, distance: 24.0, steps: if t > 11.4 { 256u32 } else { r.steps }
+        }
+    })
+    let world = bloodshot.Transform3D {}
+    let ivory = v(0.76, 0.74, 0.71)
+    for p in r.pieces {
+        let m = match p.kind {
+            0u8 => bloodshot.Material3D { albedo: ivory, roughness: 0.42 }
+            1u8 => bloodshot.Material3D { albedo: v(0.70, 0.68, 0.64), roughness: 0.92 }
+            2u8 => bloodshot.Material3D { albedo: v(0.014, 0.014, 0.016), roughness: 0.46 }
+            3u8 => bloodshot.Material3D { albedo: v(0.011, 0.011, 0.012), roughness: 0.95 }
+            4u8 => bloodshot.Material3D { albedo: v(0.004, 0.004, 0.005), roughness: 0.07, clearcoat: 1.0, coat_roughness: 0.03 }
+            5u8 => bloodshot.Material3D { albedo: v(0.05, 0.055, 0.065), roughness: 0.3 }
+            _ => bloodshot.Material3D {
+                albedo: v(0.004, 0.005, 0.007), roughness: 0.05, clearcoat: 1.0, coat_roughness: 0.02
+                emission: v(1.0, 1.0, 1.0).mul(on * mix(2.4, 5.0, step(12.6, 13.6, t))), emissive_map: r.world
+            }
+        }
+        s.instance(p.mesh, world, m)
+    }
+    s.instance(r.floor, bloodshot.Transform3D.at(v(0.0, -0.492, 0.0)), bloodshot.Material3D {
+        albedo: v(0.017, 0.018, 0.021), roughness: 0.17, clearcoat: 0.6, coat_roughness: 0.10
+    })
+    // the question; the first beat of the drums puts it out, and the light blows it away
+    let said = spoken()
+    let gone = 1.0 - step(DRUMS - 0.02, DRUMS + 0.05, t)
+    if t < 9.6 {
+        for i in 0..r.words.len() {
+            let since = t - said[i]
+            if since < -0.02 { continue }
+            let glow = step(0.0, 0.16, since) * (1.0 + 0.9 * fade(since, 0.05, 0.10)) * gone
+            let ink = if i == 10 { v(1.0, 0.50, 0.12).mul(3.1) } else { v(1.0, 0.90, 0.76).mul(1.7) }
+            let n = i.to_f32()
+            let place = r.words[i].at.add(v(0.0, 2.02, -5.0))
+            let push = std.num.max<f32>(t - DRUMS - 0.012 * std.f32.abs(place.x) - 0.02, 0.0)
+            let way = place.sub(v(0.0, 0.3, 3.0)).unit()
+            let spin = push * (1.1 + 0.5 * std.f32.sin(n * 2.4))
+            let axis = v(std.f32.sin(n * 1.7), std.f32.cos(n * 2.9), 0.55 * std.f32.sin(n * 4.1)).unit().mul(std.f32.sin(spin))
+            let turn = bloodshot.Transform3D.quaternion(axis, std.f32.cos(spin))
+            let there = bloodshot.Transform3D.at(place.add(way.mul(3.0 * push + 34.0 * push * push))).compose(turn)
+            s.instance(r.words[i].mesh, there, bloodshot.Material3D {
+                albedo: v(0.30, 0.29, 0.27), roughness: 0.4, emission: ink.mul(glow)
+            })
+        }
+    }
+    // a lamp high above it, a long one behind that draws its outline, and next to nothing from the front
+    let day = step(0.9, 2.6, t)
+    let up = v(0.0, 1.0, 0.0)
+    let mid = v(0.0, 0.1, -0.6)
+    s.area_light(r.card, v(-4.4, 4.2, -4.0), mid, up, 1.4, 3.6, v(118.0, 142.0, 180.0).mul(day))
+    s.set_light_specular(0.0)
+    s.area_light(r.card, v(5.2, 4.1, 2.6), mid, up, 2.2, 2.2, v(112.0, 101.0, 84.0).mul(day))
+    s.set_light_specular(0.0)
+    s.area_light(r.card, v(-3.0, 2.4, 7.5), mid, up, 3.0, 3.0, v(11.0, 13.0, 17.0).mul(day))
+    s.set_light_specular(0.0)
+    s.spot(r.card, bloodshot.Spot3D {
+        center: v(0.4, 9.0, 1.4), aim: v(0.0, -0.49, -0.6), width: 0.5, height: 0.5, inner_deg: 6.0, outer_deg: 17.0, scatter: 0.0
+    }.irradiance_at_aim(v(3.6, 3.8, 4.2).mul(day)))
+    if on > 0.004 {
+        for side in 0..2 {
+            let x = if side == 0 { -0.32 } else { 0.32 }
+            s.spot(r.card, bloodshot.Spot3D {
+                center: v(x, 0.012, -0.70), aim: v(x * 1.9, 0.62, -8.0), width: 0.30, height: 0.30
+                inner_deg: 15.0, outer_deg: 25.0, gobo: r.rays, roll: t * 0.05 * (x * 3.0), scatter: 1.0
+            }.irradiance_at_aim(v(1.0, 0.82, 0.56).mul(80.0 * on)))
+        }
+    }
+}
+
+impl bloodshot.Painter for Stand {
+    fn draw(r: Stand, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("opening", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            expose(r, mut stage.scene3d, t, camera(t), camera(t + stage.shutter_s))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.04, bloom_threshold: 0.9, bloom_intensity: 0.10, bloom_radius_px: 30.0, vignette: 0.18
+            })
+        }
+    }
+}
+
+priv fn kind(name: str) -> u8 {
+    if name.starts_with("lens") { 6u8 }
+    else if name.starts_with("glass") || name.starts_with("side") || name.starts_with("hole") { 4u8 }
+    else if name.starts_with("eyering") { 5u8 }
+    else if name.starts_with("eye") { 4u8 }
+    else if name.starts_with("cloth") || name.starts_with("band") || name.starts_with("topband") { 1u8 }
+    else if name.starts_with("body") || name.starts_with("barrels") { 2u8 }
+    else if name.starts_with("cushion") { 3u8 }
+    else { 0u8 }
+}
+
+priv fn load(path: str) -> Vec<u8> needs { std.sys.Fs } fails { bloodshot.Error } {
+    try { std.sys.Fs.read(path)? } catch { _ => { fail bloodshot.Error { kind: bloodshot.ErrorKind.Io, detail: "cannot read ${path}" } } }
+}
+
+priv fn film(model: str, words: str, spp: u32, bounces: u32, steps: u32) -> bloodshot.Scene<Stand> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let pieces: Vec<Piece> = []
+    for q in g.glb_scene(load(model)?.view_of())? { pieces.push(Piece { mesh: q.part.mesh, kind: kind(q.name) }) }
+    let said: Vec<Word> = []
+    for q in g.glb_scene(load(words)?.view_of())? { said.push(Word { mesh: q.part.mesh, at: q.world.origin }) }
+    let stand = Stand {
+        pieces: move pieces, words: move said
+        floor: g.add(bloodshot.Mesh3D.cyclorama(260.0, 90.0, -120.0, 6.0, 8.0)), card: g.add(bloodshot.Mesh3D.panel())
+        rays: g.encoded_image(load("../model/rays.png")?.view_of())?, world: g.encoded_image(load("../model/world.jpg")?.view_of())?
+        spp, bounces, steps
+    }
+    let seq = bloodshot.Seq.new()
+    seq.seek(bloodshot.ms(2300))
+    let _ = seq.beat("Question")
+    seq.seek(bloodshot.ms(7600))
+    let _ = seq.beat("Drums")
+    seq.seek(bloodshot.ms(12400))
+    let _ = seq.beat("Dive")
+    seq.seek(bloodshot.ms(LENGTH_MS))
+    bloodshot.Scene<Stand> {
+        title: "Tussock opening", duration_ns: bloodshot.ms(LENGTH_MS), rig: move stand, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let spp = params.float(bloodshot.FloatParam { name: "spp", domain: .Look, initial: 32.0, min: 1.0, max: 512.0, help: "Samples per pixel" })?
+        let bounces = params.float(bloodshot.FloatParam { name: "bounces", domain: .Look, initial: 4.0, min: 1.0, max: 12.0, help: "Bounces of light" })?
+        let steps = params.float(bloodshot.FloatParam { name: "steps", domain: .Look, initial: 64.0, min: 4.0, max: 256.0, help: "Steps through the lit air" })?
+        let fine = params.float(bloodshot.FloatParam { name: "fine", domain: .Look, initial: 0.0, min: 0.0, max: 1.0, help: "1 takes the fine model of the headset" })?
+        let verbatim = params.float(bloodshot.FloatParam { name: "verbatim", domain: .Look, initial: 0.0, min: 0.0, max: 1.0, help: "1 takes the first wording of the question" })?
+        let model = if fine > 0.5 { "../model/quest-fine.glb" } else { "../model/quest.glb" }
+        let words = if verbatim > 0.5 { "../model/words-verbatim.glb" } else { "../model/words.glb" }
+        match params.finish()? {
+            .Some(opts) => bloodshot.run_scene_cli(film(model, words, spp.to_u32(), bounces.to_u32(), steps.to_u32())?, opts)
+            .None => 0u8
+        }
+    } catch {
+        e => { std.sys.Stdio.eprintln("Tussock opening: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

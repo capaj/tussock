@@ -1,0 +1,8 @@
+[
+ {"name": "arena", "seeds": [11, 12, 13], "bpm": 144, "keyscale": "E minor", "duration": 60,
+  "caption": "High-energy arena hard rock instrumental with 80s swagger: crunchy overdriven electric guitars play a catchy swaggering riff, huge live stadium drums with a big gated snare, driving bass guitar, cowbell, screaming lead guitar solo with bends. Fun, triumphant, adventurous, blockbuster adventure comedy trailer. Punchy, loud, polished modern mix.",
+  "lyrics": "[Intro - guitar riff]\n\n[Verse - full band hard rock groove]\n\n[Build - drum fill]\n\n[Chorus - anthemic power chords]\n\n[Guitar Solo]\n\n[Final Chorus - explosive]\n\n[Outro - big final power chord hit]"},
+ {"name": "glam", "seeds": [21, 22, 23], "bpm": 150, "keyscale": "A major", "duration": 60,
+  "caption": "Explosive glam metal party rock instrumental: palm-muted power chord riffs, twin harmonized lead guitars, pounding double-kick drums, tom fills, gang shouts of hey, slap of a tambourine, growling bass. Over-the-top, heroic, joyful, action movie montage. Big stadium reverb, tight punchy production.",
+  "lyrics": "[Intro - drum fill into riff]\n\n[Riff - full band]\n\n[Chorus - power chords]\n\n[Drum Break]\n\n[Guitar Solo - shredding]\n\n[Final Chorus]\n\n[Outro - final hit]"}
+]
