@@ -148,7 +148,7 @@ const yours = h('div', 'places'), yourPart = h('section', 'part', h('header', ''
 const invitation = invited ? new Invitation() : null, me = self('You play as');
 yourPart.hidden = lost.hidden = true;
 document.body.prepend(invitation?.el ?? welcome(), h('main', 'wide', yourPart, lost, h('section', 'part', h('header', '', h('h2', '', invited ? 'Other open servers' : 'Open servers'), count, invited ? null : me), blank, open)),
-  h('footer', 'end', h('div', 'wide', h('p', '', 'A server sleeps while nobody is on it, and its world waits. One that nobody visits for a month leaves this list, but its link still works.'), h('p', '', 'Surface scans by Poly Haven (CC0).'))));
+  h('footer', 'end', h('div', 'wide', h('p', '', 'A server sleeps while nobody is on it, and its world waits. One that nobody visits for a month leaves this list, but its link still works.'), h('p', '', 'Surface scans by Poly Haven (CC0). ', Object.assign(h('a', 'link', 'Privacy policy and help'), { href: '/privacy' })))));
 
 let timer = 0, busy = false, last = 0;
 async function renew() {

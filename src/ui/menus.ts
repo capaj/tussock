@@ -2,6 +2,7 @@ import { seedFromText } from '../core/math.ts';
 import { plugged } from '../game/controller.ts';
 import { KEYS, PRESSES, TOUCHES, hands } from '../game/controls.ts';
 import type { Door } from '../game/door.ts';
+import { RAISED, launch } from '../game/launch.ts';
 import type { Fitting } from '../game/fitting.ts';
 import type { Mode } from '../game/player.ts';
 import type { WorldInfo } from '../game/save.ts';
@@ -174,7 +175,7 @@ export function titleMenu(host: Host, news = ''): HTMLElement {
 /** The way into the world with a headset on, or out of it again. */
 function gateway(door: Door): HTMLButtonElement {
   const b = button('', 'btn', () => void (door.state === 'on' ? door.leave() : door.enter()));
-  const tell = () => { const { state, share } = door; b.classList.toggle('main', door.here && state !== 'on'); b.hidden = state === 'shut'; b.disabled = state === 'warm'; b.textContent = state === 'on' ? 'Leave VR' : state === 'warm' ? `Getting ready for VR, ${Math.round(share * 100)} %` : 'Play in VR'; if (state === 'open' && door.last) b.append(h('small', '', door.last)); };
+  const tell = () => { const { state, share } = door; b.classList.toggle('main', door.here && state !== 'on'); b.hidden = state === 'shut' || (state === 'on' && launch.app); b.disabled = state === 'warm'; b.textContent = state === 'on' ? 'Leave VR' : state === 'warm' ? `Getting ready for VR, ${Math.round(share * 100)} %` : 'Play in VR'; if (state === 'open' && door.last) b.append(h('small', '', door.last)); };
   door.onChange = tell;
   tell();
   void door.look();
@@ -286,9 +287,9 @@ export class Loading {
   private readonly bar = h('b');
   private readonly step = h('p');
   constructor() { this.el = h('div', 'load', logo(), h('div', 'line', this.bar), this.step, h('p', 'hint', pick(TIPS))); }
-  set(share: number, text: string) { this.bar.style.width = `${Math.round(share * 100)}%`; this.step.textContent = text; }
+  set(share: number, text: string) { launch.room?.tell(share * RAISED, text); this.bar.style.width = `${Math.round(share * 100)}%`; this.step.textContent = text; }
   finish() { this.el.classList.add('out'); setTimeout(() => this.el.remove(), 800); }
   /** Leaves only the backdrop. */
   clear() { this.el.replaceChildren(); }
-  fail(text: string) { this.step.textContent = text; }
+  fail(text: string) { launch.room?.fail(text); this.step.textContent = text; }
 }

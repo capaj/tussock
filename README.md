@@ -455,6 +455,8 @@ Put on a Meta Quest 3, open [a public server](https://tussock.capaj.workers.dev)
 
 The headset shows 72 pictures a second, each of them once for every eye. When it cannot keep up, the world first gets a little coarser at the edge of the view, then grass, leaves and fur thin out, and only then the whole picture loses sharpness. If it is the processor that cannot keep up, the picture stays sharp and only has less in it. Whoever does not get a new picture in time feels sick, so that is what the game avoids first of all. Afterwards the button in the menu tells how many pictures a second it was.
 
+**As an app.** `tools/headset` packs the game for the store of Meta. The app opens this very site, only without a browser around it: you put it on and stand in front of a board that lets you go on in your last world, begin a new one, or join one of the public servers. When you leave a world you are back there. Whatever it has fetched once it keeps, so your own worlds open without a network, too. It has no voice chat, because it never asks for the microphone.
+
 A headset on a computer (through SteamVR, for example, with Chrome or Edge) shows the same button and gets a finer picture. Others that have a browser with WebXR and two controllers should work, too. So far most of this has only been tried with a simulated Quest 3 and its controllers.
 
 ## Playing together
@@ -564,6 +566,8 @@ Everything for headsets (`src/headset`) is only loaded where there is one. A chi
 
 Browsers do not let a page show its windows in VR. The satchel, the menu and all the others are therefore copied onto a canvas as they stand on the page (`src/headset/print.ts`), only what has changed since the last time, and a hand that points at that picture moves a mouse over the real window (`src/headset/page.ts`). So every window there is works in VR as well, and nothing has to be built twice. What has to be there at once and all the time, such as the display on the wrist, the ring and the keyboard, paints itself.
 
+As an app the page begins with `?app`, and there is nobody to press a button: it asks for the headset before it has loaded anything else. The first thing it shows is a small room of its own (`src/headset/lobby.ts`), there long before the first world is. It draws with the same renderer as the game, gives the page its beat while the world is being raised, shows how far that is, and hands the headset over in the middle of it all. `public/sw.js` keeps the files for when there is no network: the page itself is always asked for first, so nobody plays an old version while online.
+
 ### The public servers
 
 They run on Cloudflare (`src/cloud`, `wrangler.jsonc`). Each one is a Durable Object: a single thread with 128 MB and a small database of its own, which runs the same world as a server in the local network. Land is therefore raised in small bits between two ticks, kept folded together (`src/world/fold.ts`), and at most 440 pieces of it are awake at a time. The clock there stands still while something is being done, and may fall behind by a second or two. So the ticks go by what the pages report, each of them exactly once in a twentieth of a second (`src/cloud/clockwork.ts`). Another object knows all servers, counts the hours and lets no more of them be awake than the limits allow. The page with the list (`src/site`) and the game lie next to each other on the same site.
@@ -616,6 +620,7 @@ cd ../.. && npm run wasm      # needs Rust; rustup adds the wasm32 target by its
 | `node tools/pictures.mjs 0 4 7` | paints some or all of the pictures for the walls anew, needs a running server and Chrome |
 | `node tools/stage.mjs` | photographs the deck at the lake anew, on which people stand while they choose a look on the page with the public servers; needs the same |
 | `node tools/headset.mjs` | plays with a headset that is only emulated, and tries every button; needs the same and `npm install --no-save iwer`. With `picture` it takes the picture of the section on headsets anew |
+| `node tools/headset/build.mjs` | packs the app for the store of Meta into `.cache/tussock.apk`. Needs Java 17, the Android SDK and the key in `~/.config/tussock-store`: whoever loses that key can never update the app again |
 
 The address takes parameters for jumping straight into a throwaway world: `?play=survival` or `creative`, `seed`, `time` (0 to 1), `weather` (`clear`, `rain` or `thunder`), `x`, `y`, `z`, `yaw`, `pitch`, `peaceful`, and `q=low|medium|high|ultra|auto`.
 

@@ -1,13 +1,9 @@
 import type { Headset, Lent } from '../headset/headset.ts';
+import { ASKS, RAISED, granted, inHeadset, launch } from './launch.ts';
 import { look } from '../net/join.ts';
 
-/** Is this the browser of a headset? There the page hangs in front of the player like a screen, until they ask for more. */
-export const inHeadset = () => typeof navigator !== 'undefined' && /OculusBrowser|PicoBrowser|Wolvic|Quest \d/i.test(navigator.userAgent);
 /** The public servers, for whoever needs a page with https. */
 const PUBLIC = 'tussock.capaj.workers.dev';
-/** They were in VR when the page before this one led here, as it does after a server has started over. Some headsets then let them go on without a click. */
-let granted = false;
-if (inHeadset()) navigator.xr?.addEventListener('sessiongranted', () => { granted = true; });
 
 /**
  * The way into the world with a headset on. Hardly anybody has one, so everything behind this door is only loaded where there is a chance that somebody wants to go through it.
@@ -49,9 +45,11 @@ export class Door {
       const { Headset } = await import('../headset/headset.ts');
       this.head ??= new Headset({ ...this.o, here: this.here, changed: () => { this.set(this.head!.on ? 'on' : 'open'); if (!this.head!.on) this.offer(); } });
       // on a headset that takes a while, and while somebody waits for a picture is no time for it
-      if (this.here) { this.set('warm', 0); await this.head.prepare((k) => this.set('warm', k)); }
+      if (this.here) { this.set('warm', 0); await this.head.prepare((k) => { this.set('warm', k); launch.room?.tell(RAISED + (1 - RAISED) * k, 'Opening your eyes'); }); }
       this.set('open', 1);
-      if (granted && !(await this.head.enter())) return;
+      const { room } = launch, worn = room?.hand();
+      launch.room = null;
+      if ((worn || granted.yes) && !(await this.head.enter(worn ?? undefined))) return;
       this.offer();
     } catch (e) { console.error('headset:', e); this.set('shut'); } finally { this.asked = false; }
   }
@@ -59,7 +57,7 @@ export class Door {
   private offer() {
     const xr = navigator.xr as (XRSystem & { offerSession?(mode: XRSessionMode, o?: XRSessionInit): Promise<XRSession> }) | undefined;
     if (!xr?.offerSession) return;
-    void import('../headset/headset.ts').then(({ ASKS }) => xr.offerSession!('immersive-vr', ASKS)).then((s) => this.enter(s), () => { /* somebody has pressed our button instead */ });
+    void xr.offerSession('immersive-vr', ASKS).then((s) => this.enter(s), () => { /* somebody has pressed our button instead */ });
   }
 
   /** Straight out of a click. */

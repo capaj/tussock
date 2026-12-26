@@ -4,6 +4,7 @@ import { lightOn } from '../entity/body.ts';
 import type { Controls } from '../game/controls.ts';
 import type { Game } from '../game/game.ts';
 import type { Governor } from '../game/governor.ts';
+import { ASKS } from '../game/launch.ts';
 import { rayBox, raycast, solids } from '../game/physics.ts';
 import type { Input } from '../game/player.ts';
 import type { Settings } from '../game/settings.ts';
@@ -25,8 +26,6 @@ import { Rig, facing } from './rig.ts';
 import { Touches } from './touches.ts';
 import { SIGNS, type Spoke } from './wheel.ts';
 
-/** What the browser is asked for: a room whose floor is known, and to draw straight into the pictures of the headset. */
-export const ASKS: XRSessionInit = { requiredFeatures: ['local-floor'], optionalFeatures: ['layers'] };
 /** Pictures a second for a headset with the chip of a phone. It would like more, but there is a whole world to be drawn. */
 const RATE = 72;
 /** How far away the mark hangs while the hand points at nothing, and while it draws a bow, in metres. */

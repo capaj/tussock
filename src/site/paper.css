@@ -1,0 +1,8 @@
+/* a page that is only there to be read */
+.paper { max-width: 44rem; padding: 2.5rem 0 5rem; }
+.paper h1 { font: 500 2.6rem/1.15 var(--serif); margin: 1.2rem 0 .4rem; }
+.paper h2 { font: 500 1.45rem/1.25 var(--serif); margin: 2.2rem 0 .5rem; }
+.paper p, .paper li { line-height: 1.65; }
+.paper li { margin: .5rem 0; }
+.paper ul { padding-left: 1.2rem; }
+.paper .when { opacity: .7; }

@@ -2,10 +2,11 @@ import { Sound } from './audio/audio.ts';
 import { damp, lerp, seedFromText } from './core/math.ts';
 import { pack } from './entity/look.ts';
 import { Controls } from './game/controls.ts';
-import { Door, inHeadset } from './game/door.ts';
+import { Door } from './game/door.ts';
 import { Fitting } from './game/fitting.ts';
 import { Game } from './game/game.ts';
 import { Governor, judge } from './game/governor.ts';
+import { between, homeOf, inHeadset, launch } from './game/launch.ts';
 import type { Mode } from './game/player.ts';
 import { applyEdits, createWorld, deleteWorld, listWorlds, loadWorld, saveWorld, type Saved, type WorldInfo } from './game/save.ts';
 import { loadSettings, lookOf, storeSettings, wear } from './game/settings.ts';
@@ -53,6 +54,7 @@ async function boot() {
       voice?.stop();
       link?.close();
       loading.clear();
+      launch.room?.fail(why);
       ui.lost({ why, where: pass.host, shown, title: leave, again: (away, page) => (page ? start : move)({ ...pass, tries: away ? 0 : pass.tries! }) });
     };
     addEventListener('pagehide', () => { if (strand && !over) { pass.tries = 0; book(pass); } }); // a page that falls over does not get to do this
@@ -69,7 +71,8 @@ async function boot() {
       if (kind === 'version' && pass.tries < TRIES) { over = true; move(pass); return; }
       if (kind === 'away' && returning) { strand(message); return; }
       tear();
-      if (pass.home) { sessionStorage.setItem(NEWS, message); location.replace(pass.host.slice(pass.host.indexOf('/'))); return; } // the page they came from can ask for what was missing
+      const home = homeOf(pass);
+      if (home) { over = true; sessionStorage.setItem(NEWS, message); location.replace(home); return; } // the page they came from can ask for what was missing
       news = message;
     }
     if (!link) strand = null;
@@ -79,7 +82,7 @@ async function boot() {
   let saved: Saved | null = null;
   if (!auto && !link) try { const id = wanted ?? (await listWorlds())[0]?.id; if (id) saved = await loadWorld(id); } catch (e) { console.warn('Saved worlds are not available:', e); }
 
-  const phone = matchMedia('(pointer: coarse)').matches, engine = new Engine(canvas, PRESETS.high), verdict = judge(engine.gpuName, phone);
+  const phone = matchMedia('(pointer: coarse)').matches, engine = new Engine(canvas, PRESETS.high, launch.room?.renderer), verdict = judge(engine.gpuName, phone);
   const governor = new Governor(engine, settings, verdict.tier, () => storeSettings(settings));
   if (q.has('q')) { settings.quality = q.get('q') as typeof settings.quality; governor.tier = settings.quality === 'auto' ? verdict.tier : (settings.quality as typeof governor.tier); }
   // a page on a headset is only the way in, so it is drawn like the world behind it from the start, and nothing has to be built again in between
@@ -88,7 +91,8 @@ async function boot() {
   engine.quality = { ...(onHead ? WORN : PRESETS[governor.tier]) };
   engine.timer.enabled = true;
   let door: Door | null = null;
-  const fit = () => { if (!door?.on) engine.resize(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio); };
+  // nobody sees the page while they wait in the headset
+  const fit = () => { if (launch.room) engine.resize(320, 180); else if (!door?.on) engine.resize(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio); };
   fit();
   addEventListener('resize', fit);
   loading.set(0.08, 'Unpacking stone, bark and turf');
@@ -106,7 +110,8 @@ async function boot() {
   useCamera((keys, large) => photograph(engine.renderer, keys, lens(large)), (keys, large) => photographLater(engine.renderer, keys, lens(large)));
 
   const audio = new Sound(), game = new Game(world, engine, audio, ui, link);
-  voice = link && pass && new VoiceChat(link, pass.host, audio, world, (text) => ui.say(text));
+  // the app of the store does not ask for the microphone
+  voice = link && pass && !launch.app ? new VoiceChat(link, pass.host, audio, world, (text) => ui.say(text)) : null;
   const controls = new Controls(canvas, game, ui, settings, auto !== null || q.has('free'), voice);
   // whichever was chosen last counts, here or on another machine they play on
   if (link && link.welcome.since >= settings.since) { settings.look = pack(link.look); settings.since = link.welcome.since; storeSettings(settings); }
@@ -167,7 +172,7 @@ async function boot() {
 
   // ------------------------------------------------------------ menus
 
-  const reopen = (id: string | null) => { if (id) sessionStorage.setItem(START, id); location.replace(location.pathname); };
+  const reopen = (id: string | null) => { if (id) sessionStorage.setItem(START, id); location.replace(launch.app ? between() : location.pathname); };
   let studio: Studio | null = null, stage: Fitting | null = null;
   const host: Host = {
     settings, current: info, away: link?.welcome.world ?? null, voice,
@@ -185,7 +190,7 @@ async function boot() {
     remove: async (id) => { await deleteWorld(id); if (id === info?.id) { host.current = info = null; } },
     resume: () => { audio.resume(); ui.resume(); },
     parley: () => { audio.resume(); ui.resume(); ui.parley(); },
-    quit: () => { void Promise.resolve(door?.leave()).then(() => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); }); },
+    quit: () => { void Promise.resolve(launch.app ? null : door?.leave()).then(() => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); }); },
     tier: () => governor.tier,
   };
   ui.attach(game, controls, host);

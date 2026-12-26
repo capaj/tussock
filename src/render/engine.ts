@@ -15,6 +15,7 @@ import { Cords } from './cords.ts';
 import type { Eyes } from './eyes.ts';
 import { FurRenderer } from './fur.ts';
 import { Mirrors } from './mirrors.ts';
+import { painter } from './painter.ts';
 import { FAR, lens, sight, type Sight } from './sight.ts';
 import { Wings } from './wings.ts';
 import { bindFluid, fluidMaterial } from './water.ts';
@@ -131,13 +132,9 @@ export class Engine {
   underground = false;
   onFrame: (f: FrameInfo) => void = () => {};
 
-  constructor(canvas: HTMLCanvasElement, quality: Quality) {
+  constructor(canvas: HTMLCanvasElement, quality: Quality, renderer = painter(canvas)) {
     this.quality = { ...quality };
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-    this.renderer.autoClear = false;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setClearColor(0, 0);
-    this.renderer.info.autoReset = false;
+    this.renderer = renderer;
     this.gl = this.renderer.getContext() as WebGL2RenderingContext;
     this.timer = new GpuTimer(this.gl);
   }

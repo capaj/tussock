@@ -42,6 +42,7 @@ async function stacks(r: THREE.WebGLRenderer, size: number, lists: readonly Stac
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, j[1]);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, j[2], size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      r.resetState(); // somebody may draw before the next one is there
       b.close();
       progress(++done / all);
     }
