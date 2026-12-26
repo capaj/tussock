@@ -1,4 +1,4 @@
-import { LONGEST_NAME, LONGEST_WORD, SEATS, type Change, type Entry, type Founded, type Wish } from '../cloud/api.ts';
+import { LONGEST_NAME, LONGEST_WORD, SEATS, type Change, type Crowd, type Entry, type Founded, type Order, type Wish } from '../cloud/api.ts';
 import { seedFromText } from '../core/math.ts';
 import { forget, keep, type Mine } from '../net/keys.ts';
 import { button, choice, h, someLand } from '../ui/h.ts';
@@ -109,22 +109,63 @@ function ready(m: Mine, view: string, kept: boolean, done: (id: string, enter: b
 export function manage(e: Entry, m: Mine, done: (e: Entry | null) => void) {
   const c: Change = {}, name = field(e.name, LONGEST_NAME), password = secret(e.locked ? 'Stays as it is' : 'None, everybody may come in'), note = h('p', 'note'), save = go('Save'), word = h('div', 'pair', password);
   if (e.locked) { const off = button('Remove', 'btn', () => { password.value = ''; password.placeholder = 'None, everybody may come in'; c.password = ''; off.remove(); }); word.append(off); }
-  let sure = 0;
+  let sure = 0, settled = false, moderated = false;
   const bin = button('Delete this server', 'link bad', () => {
     if (!sure) { bin.textContent = 'Really delete? Its world is gone for good'; sure = window.setTimeout(() => { sure = 0; bin.textContent = 'Delete this server'; }, 4000); return; }
     clearTimeout(sure);
     bin.disabled = true; bin.textContent = 'Deleting';
-    void ask(`/${e.id}`, 'DELETE', undefined, m.key).then((a) => { if ('error' in a && a.status !== 404) { sure = 0; bin.disabled = false; bin.textContent = 'Delete this server'; say(note, a.error, true); return; } forget(e.id); d.close(); done(null); });
+    void ask(`/${e.id}`, 'DELETE', undefined, m.key).then((a) => { if ('error' in a && a.status !== 404) { sure = 0; bin.disabled = false; bin.textContent = 'Delete this server'; say(note, a.error, true); return; } settled = true; forget(e.id); d.close(); done(null); });
   });
-  const form = h('form', '', invitation(e.id, e.name), row('Name', name), group('Room for', seats(e.most, (n) => { c.most = n; })), group('Who finds it', finding(e.listed, (l) => { c.listed = l; })), group('Voice chat', voices(e.voice !== false, (v) => { c.voice = v; })), row('Password', word), note, h('div', 'acts', button('Close', 'btn', () => d.close()), save),
-    h('hr'), h('p', 'note', 'In the game, /kick and a name in the chat sends somebody away, and /ban keeps them out.'), h('p', 'last', copier('Copy the link for owners', 'link', () => ownerLink(m)), bin));
-  const d = sheet(e.name, form);
+  const crowdBox = h('div', 'crowd', h('h3', '', 'Players'), h('p', 'note', 'Looking who is here')), crowdNote = h('p', 'note');
+  let acting = false, confirm: { btn: HTMLButtonElement; label: string; timer: number } | null = null;
+  const calm = () => { if (!confirm) return; clearTimeout(confirm.timer); confirm.btn.textContent = confirm.label; confirm.btn.classList.remove('sure'); confirm = null; };
+  const askConfirm = (btn: HTMLButtonElement, label: string, run: () => void) => {
+    if (confirm?.btn === btn) { calm(); run(); return; }
+    calm();
+    btn.textContent = `${label}?`;
+    btn.classList.add('sure');
+    confirm = { btn, label, timer: window.setTimeout(calm, 4000) };
+  };
+  const act = async (o: Order, after?: () => void) => {
+    if (acting) return;
+    acting = true;
+    say(crowdNote, '');
+    const a = await ask<Crowd>(`/${e.id}/people`, 'POST', o, m.key);
+    acting = false;
+    if ('error' in a) { say(crowdNote, a.error, true); return; }
+    moderated = true;
+    after?.();
+    say(crowdNote, o.act === 'kick' ? `${o.name} was sent away.` : o.act === 'ban' ? `${o.name} cannot come back.` : `${o.name} may come back.`);
+    render(a);
+  };
+  const render = (crowd: Crowd) => {
+    calm();
+    const who = crowd.online.length
+      ? crowd.online.map((p) => {
+        if (p.owner) return h('div', 'person', h('b', '', p.name), h('small', '', 'owner'));
+        const k = button('Kick', 'btn', () => askConfirm(k, 'Kick', () => void act({ act: 'kick', name: p.name }))), b = button('Ban', 'btn ban', () => askConfirm(b, 'Ban', () => void act({ act: 'ban', name: p.name })));
+        return h('div', 'person', h('b', '', p.name), k, b);
+      })
+      : [h('p', 'note', 'Nobody is here right now.')];
+    const barred = crowd.banned.length
+      ? [h('h3', '', 'Banned'), ...crowd.banned.map((n) => h('div', 'person', h('b', '', n), button('Unban', 'btn', () => void act({ act: 'pardon', name: n }))))]
+      : [];
+    const whom = field('', 20, 'Name of somebody who was here');
+    const banBtn = button('Ban', 'btn ban', () => { const n = whom.value.trim(); if (!n) { whom.focus(); return; } void act({ act: 'ban', name: n }, () => { whom.value = ''; }); });
+    whom.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); banBtn.click(); } });
+    crowdBox.replaceChildren(h('h3', '', 'Players'), ...who, ...barred, h('div', 'pair', whom, banBtn), crowdNote);
+  };
+  const form = h('form', '', invitation(e.id, e.name), row('Name', name), group('Room for', seats(e.most, (n) => { c.most = n; })), group('Who finds it', finding(e.listed, (l) => { c.listed = l; })), group('Voice chat', voices(e.voice !== false, (v) => { c.voice = v; })), row('Password', word), note, h('div', 'acts', button('Close', 'btn', () => d.close()), save));
+  const d = sheet(e.name, form, h('hr'), crowdBox, h('hr'), h('p', 'note', 'In the game, open the player list (Tab) to kick, ban or unban, or type /kick, /ban, /pardon or /bans in the chat.'), h('p', 'last', copier('Copy the link for owners', 'link', () => ownerLink(m)), bin));
+  d.addEventListener('close', () => { calm(); clearTimeout(sure); if (moderated && !settled) done(e); });
+  void ask<Crowd>(`/${e.id}/people`, 'GET', undefined, m.key).then((a) => { if (!d.isConnected) return; if ('error' in a) { say(crowdNote, a.error, true); crowdBox.replaceChildren(h('h3', '', 'Players'), crowdNote); } else render(a); });
   submit(form, save, note, 'Saving', async () => {
     if (name.value.trim() !== e.name) c.name = name.value;
     if (password.value) c.password = password.value;
     if (!Object.keys(c).length) { d.close(); return ''; }
     const a = await ask<Entry>(`/${e.id}`, 'PATCH', c, m.key);
     if ('error' in a) return a.error;
+    settled = true;
     keep({ ...m, name: a.name });
     d.close();
     done(a);

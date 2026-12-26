@@ -2,7 +2,7 @@ import { seedFromText } from '../core/math.ts';
 import { greeting } from '../server/greeting.ts';
 import { Realm, type RealmSave } from '../server/realm.ts';
 import { Solo } from '../server/solo.ts';
-import { LONGEST_WORD, named, type Change, type Entry, type Founded, type Trouble, type Wish } from './api.ts';
+import { LONGEST_WORD, named, type Change, type Crowd, type Entry, type Founded, type Order, type Trouble, type Wish } from './api.ts';
 import { Clockwork, type Works } from './clockwork.ts';
 import { start } from './hills.ts';
 import { Keep, type Plan } from './keep.ts';
@@ -38,7 +38,7 @@ const LAND = 440;
 const CHANGES = 400000, ASLEEP = 9000, NAMES = 500;
 /** A world whose text is longer than that goes to sleep for a moment, so that what nobody needs any more is left out. It does so at most this often, in ms. */
 const HEAVY = 10e6, REFRESH = 6 * 3600000;
-const HELP = '/kick name, /ban name, /pardon name, /free name (whoever comes next gets the name and what belongs to it), /list', GONE = 'There is no server at this address any more', NOT_YOURS = 'Only the owner of a server may do that';
+const HELP = '/kick name, /ban name, /pardon name, /bans, /free name (whoever comes next gets the name and what belongs to it), /list', GONE = 'There is no server at this address any more', NOT_YOURS = 'Only the owner of a server may do that';
 
 const awake = new Set<House>();
 function share() {
@@ -150,12 +150,12 @@ export class House implements Works {
     if (!o) { w.end(1000, 'No greeting'); return; }
     if ('no' in o) { w.refuse(o.no, o.what); return; }
     if (!plan) { w.refuse(GONE); return; }
-    const [who, where] = await Promise.all([o.me ? digest(plan.salt, o.me) : '', digest(plan.salt, from)]);
+    const [who, where] = await Promise.all([o.me ? digest(plan.salt, o.me) : '', from ? digest(plan.salt, from) : '']);
     w.me = o.me;
     w.from = where;
     w.owner = await this.owns(o.key);
     if (!w.owner) {
-      if (this.keep.barred([who, where])) { w.refuse('The owner of this server does not let you in'); return; }
+      if (this.keep.barred([who, where], o.name)) { w.refuse('The owner of this server does not let you in'); return; }
       if (plan.lock && !alike(await locked(plan.salt, o.password.slice(0, LONGEST_WORD)), plan.lock)) { w.refuse(o.password ? 'That is not the password' : 'This server asks for a password'); return; }
     }
     // here a name belongs to whoever came with it first, or anybody could take what somebody else has gathered. An owner could free it anyway, so they get it at once
@@ -182,22 +182,61 @@ export class House implements Works {
   /** What its owner says with a stroke in front is for the house, not for the others. */
   private order(w: Wire, text: string): boolean {
     if (!text.startsWith('["say","/')) return false;
-    const [, line] = JSON.parse(text) as [string, string], [, what = '', whom = ''] = /^\/(\S*)\s*(.*?)\s*$/.exec(line) ?? [], say = (t: string) => w.tell(['say', null, t]), there = [...this.wires].find((q) => q.guest?.name.toLowerCase() === whom.toLowerCase());
+    const [, line] = JSON.parse(text) as [string, unknown];
+    if (typeof line !== 'string') return false;
+    const [, what = '', whom = ''] = /^\/(\S*)\s*(.*?)\s*$/.exec(line) ?? [], say = (t: string) => w.tell(['say', null, t]), there = this.find(whom);
     if (what === 'weather') return false; // the world itself looks after that
-    if (what === 'list') say([...this.wires].flatMap((q) => (q.guest ? [q.guest.name] : [])).join(', '));
-    else if (!whom || !['kick', 'ban', 'pardon', 'free'].includes(what)) say(HELP);
-    else if (what === 'pardon') say(this.keep.pardon(whom) ? `${whom} may come back` : `${whom} was never sent away for good`);
+    if (what === 'list') say([...this.wires].flatMap((q) => (q.guest ? [q.guest.name] : [])).join(', ') || 'Nobody is here');
+    else if (what === 'bans') { const all = this.keep.banned(); say(all.length ? all.join(', ') : 'Nobody is banned'); }
+    else if (!whom || !['kick', 'ban', 'pardon', 'unban', 'free'].includes(what)) say(HELP);
+    else if (what === 'pardon' || what === 'unban') say(this.pardonPlayer(whom).text);
     else if (what === 'free') say(this.keep.free(whom) ? `Whoever comes next as ${whom} gets the name` : `Nobody has the name ${whom}`);
     else if (there === w) say('That is you');
-    else if (what === 'kick') { if (there) this.realm!.leave(there.guest!, 'The owner of this server has sent you away'); else say(`Nobody here is called ${whom}`); }
-    else {
-      const who = this.keep.whose(whom);
-      if (!who && !there) { say(`Nobody called ${whom} was ever here`); return true; }
-      this.keep.bar(whom, [who ?? '', there?.from ?? '']);
-      if (there) this.realm!.leave(there.guest!, 'The owner of this server does not let you in any more');
-      say(`${whom} cannot come back. /pardon ${whom} undoes that`);
-    }
+    else if (what === 'kick') say(this.kickPlayer(whom, there).text);
+    else { const res = this.banPlayer(whom, there); say(res.ok ? `${res.text}. /pardon ${res.name} undoes that` : res.text); }
     return true;
+  }
+  private find(name: string) { const key = name.toLowerCase(); return key ? [...this.wires].find((q) => q.guest?.name.toLowerCase() === key) : undefined; }
+  private tellOwners() { const barred = this.keep.banned(); for (const w of this.wires) if (w.owner && w.guest) w.tell(['barred', barred]); }
+  private kickPlayer(name: string, there = this.find(name)): { ok: boolean; text: string } {
+    if (!there?.guest || !this.realm) return { ok: false, text: `Nobody here is called ${name}` };
+    if (there.owner) return { ok: false, text: 'An owner of this server cannot be sent away' };
+    const shown = there.guest.name;
+    this.realm.leave(there.guest, 'The owner of this server has sent you away');
+    return { ok: true, text: `${shown} was sent away` };
+  }
+  private banPlayer(name: string, there = this.find(name)): { ok: boolean; name: string; text: string } {
+    if (there?.owner) return { ok: false, name, text: 'An owner of this server cannot be banned' };
+    const shown = there?.guest?.name ?? name, who = this.keep.whose(shown);
+    if (who === null && !there) return { ok: false, name: shown, text: `Nobody called ${shown} was ever here` };
+    this.keep.bar(shown, [who ?? '', there?.from ?? '']);
+    if (there?.guest && this.realm) this.realm.leave(there.guest, 'The owner of this server does not let you in any more');
+    this.tellOwners();
+    return { ok: true, name: shown, text: `${shown} cannot come back` };
+  }
+  private pardonPlayer(name: string): { ok: boolean; text: string } {
+    const ok = this.keep.pardon(name);
+    if (ok) this.tellOwners();
+    return { ok, text: ok ? `${name} may come back` : `${name} was never sent away for good` };
+  }
+  private roster(): Crowd {
+    return {
+      online: [...this.wires].flatMap((w) => (w.guest ? [{ name: w.guest.name, ...(w.owner ? { owner: true } : {}) }] : [])).sort((a, b) => Number(!!b.owner) - Number(!!a.owner) || a.name.localeCompare(b.name)),
+      banned: this.keep.banned(),
+    };
+  }
+  /** Who is here right now, and who is banned — for its owner. */
+  async people(key: string): Promise<Crowd | Trouble> {
+    if (!this.plan) return { error: GONE };
+    if (!(await this.owns(key))) return { error: NOT_YOURS };
+    return this.roster();
+  }
+  /** Kicks, bans or unbans somebody from outside the game, for its owner. */
+  async rule(key: string, o: Order): Promise<Crowd | Trouble> {
+    if (!this.plan) return { error: GONE };
+    if (!(await this.owns(key))) return { error: NOT_YOURS };
+    const res = o.act === 'kick' ? this.kickPlayer(o.name) : o.act === 'ban' ? this.banPlayer(o.name) : this.pardonPlayer(o.name);
+    return res.ok ? this.roster() : { error: res.text };
   }
 
   // ------------------------------------------------------------ awake and asleep
@@ -212,6 +251,24 @@ export class House implements Works {
     for (const [k, m] of edits) realm.world.edits.set(k, m);
     if (save) realm.restore(this.fitted(thin(save, realm.world.terrain, (k) => edits.has(k), ASLEEP)));
     realm.onLeave = () => { this.stir = true; this.soon = Math.min(this.soon, Date.now() + this.pace.soon); };
+    realm.ruler = {
+      barred: () => this.keep.banned(),
+      kick: (by, target) => {
+        const w = [...this.wires].find((q) => q.guest === by), there = [...this.wires].find((q) => q.guest === target);
+        if (!w?.owner || !there || there === w) return;
+        w.tell(['say', null, this.kickPlayer(target.name, there).text]);
+      },
+      ban: (by, target) => {
+        const w = [...this.wires].find((q) => q.guest === by), there = [...this.wires].find((q) => q.guest === target);
+        if (!w?.owner || !there || there === w) return;
+        w.tell(['say', null, this.banPlayer(target.name, there).text]);
+      },
+      pardon: (by, name) => {
+        const w = [...this.wires].find((q) => q.guest === by);
+        if (!w?.owner) return;
+        w.tell(['say', null, this.pardonPlayer(name).text]);
+      },
+    };
     this.realm = realm; this.pool = pool;
     this.saved = this.looked = this.alone = this.risen = now;
     this.told = this.failed = this.troubles = 0; this.soon = Infinity; this.changed = false; this.stir = true;

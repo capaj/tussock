@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MobSave } from '../src/entity/mobs.ts';
-import { addressed, changes, isAddress, named, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
+import { addressed, changes, isAddress, named, orders, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
 import { handOut } from '../src/cloud/files.ts';
 import { House, type Pace, type Town } from '../src/cloud/house.ts';
 import { Keep } from '../src/cloud/keep.ts';
@@ -216,6 +216,63 @@ describe('a public server', () => {
     owner.say(['say', '/list']);
     expect(owner.got('say').at(-1)![2].split(', ').sort()).toEqual(['Fern', 'Heron', 'Moss']);
     expect(a.got('say').some((m) => m[2].startsWith('/') && m[1] === 'Heron')).toBe(false);
+  });
+
+  it('lets the owner kick, ban and unban straight from the player list and through the site', async () => {
+    const { h, key } = await found();
+    const owner = new Page(h, 'Heron', { key, from: '9.9.9.9' }), a = new Page(h, 'Fern', { from: '5.5.5.5' }), b = new Page(h, 'Moss', { from: '6.6.6.6' });
+    await until(() => owner.welcome && a.welcome && b.welcome);
+    expect([owner.welcome!.owner, owner.welcome!.barred, a.welcome!.owner, a.welcome!.barred]).toEqual([true, [], undefined, undefined]);
+    // nobody else may kick or ban
+    a.say(['kick', b.welcome!.id]);
+    a.say(['ban', b.welcome!.id]);
+    expect(b.code).toBe(0);
+    // the owner cannot kick or ban themselves or another owner
+    const co = new Page(h, 'Lark', { key, from: '8.8.8.8' });
+    await until(() => co.welcome);
+    owner.say(['kick', owner.welcome!.id]);
+    owner.say(['ban', co.welcome!.id]);
+    expect([owner.code, co.code]).toEqual([0, 0]);
+    // kicking and banning through the player list
+    owner.say(['kick', b.welcome!.id]);
+    expect([b.code, b.why]).toEqual([4000, expect.stringContaining('sent you away')]);
+    const back = new Page(h, 'Moss', { from: '6.6.6.6' });
+    await until(() => back.welcome);
+    owner.say(['ban', back.welcome!.id]);
+    expect([back.code, back.why]).toEqual([4000, expect.stringContaining('does not let you in')]);
+    expect(owner.got('barred').at(-1)![1]).toEqual(['Moss']);
+    expect(co.got('barred').at(-1)![1]).toEqual(['Moss']);
+    owner.say(['say', '/bans']);
+    expect(owner.got('say').at(-1)![2]).toBe('Moss');
+    // even from a brand new browser and address, a banned name is kept out until pardoned
+    const alias = new Page(h, 'moss', { from: '7.7.7.7', me: 'brand new' });
+    await until(() => alias.no);
+    expect(alias.no).toContain('does not let you in');
+    owner.say(['pardon', 'Moss']);
+    expect(owner.got('barred').at(-1)![1]).toEqual([]);
+    const ok = new Page(h, 'Moss', { from: '6.6.6.6' });
+    await until(() => ok.welcome);
+    // and through the HTTP endpoints of the owner
+    expect(await h.people('wrong')).toEqual({ error: expect.stringContaining('owner') });
+    expect(await h.rule('wrong', { act: 'kick', name: 'Fern' })).toEqual({ error: expect.stringContaining('owner') });
+    expect(await h.people(key)).toEqual({ online: [{ name: 'Heron', owner: true }, { name: 'Lark', owner: true }, { name: 'Fern' }, { name: 'Moss' }], banned: [] });
+    expect(await h.rule(key, { act: 'kick', name: 'Fern' })).toEqual({ online: [{ name: 'Heron', owner: true }, { name: 'Lark', owner: true }, { name: 'Moss' }], banned: [] });
+    expect(a.code).toBe(4000);
+    // banning somebody who has already left works too, even without a browser id
+    const ghost = new Page(h, 'Wren', { me: '', from: '' });
+    await until(() => ghost.welcome);
+    ghost.hang();
+    expect(await h.rule(key, { act: 'ban', name: 'Wren' })).toEqual({ online: [{ name: 'Heron', owner: true }, { name: 'Lark', owner: true }, { name: 'Moss' }], banned: ['Wren'] });
+    expect(owner.got('barred').at(-1)![1]).toEqual(['Wren']);
+    // empty address on one banned player must not ban everybody else without an address
+    const innocent = new Page(h, 'Robin', { me: '', from: '' });
+    await until(() => innocent.welcome);
+    // unbanning works even while the server sleeps, without waking it
+    for (const p of [owner, co, ok, innocent]) p.hang();
+    await until(() => asleep(h));
+    expect(await h.people(key)).toEqual({ online: [], banned: ['Wren'] });
+    expect(await h.rule(key, { act: 'pardon', name: 'Wren' })).toEqual({ online: [], banned: [] });
+    expect(asleep(h)).toBe(true);
   });
 
   it('is full when it is full, and does not wake up when the register says no', async () => {
@@ -476,6 +533,9 @@ describe('what somebody asks for', () => {
     expect(wishes({ name: 'A', mode: 'god', most: 5000, password: 7, seed: { a: 1 } })).toEqual({ name: 'A', mode: 'survival', peaceful: false, duel: false, most: 8, listed: true, voice: true, password: '', seed: '' });
     expect(changes({ most: 99, listed: 'no', password: 'x' })).toEqual({ password: 'x' });
     expect(changes({ name: '   ' })).toEqual({ error: expect.any(String) });
+    expect(orders({ act: 'ban', name: '  Moss  ' })).toEqual({ act: 'ban', name: 'Moss' });
+    expect(orders({ act: 'drop', name: 'Moss' })).toEqual({ error: expect.any(String) });
+    expect(orders({ act: 'kick', name: '   ' })).toEqual({ error: expect.any(String) });
   });
   it('shows the same hills for the same seed, and others for another', () => {
     const of = (seed: number) => start(seed).view, a = of(7), cells = read(a)!, things = new Set([...cells].map((v) => v >> 3));

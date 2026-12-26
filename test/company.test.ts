@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLOTHS, COLOURS, stranger } from '../src/entity/look.ts';
 import { Peers } from '../src/net/peers.ts';
 import { beside, type Host } from '../src/game/landing.ts';
 import { Mover, free, sense } from '../src/game/physics.ts';
 import { depth } from '../src/ui/heading.ts';
+import { Roll } from '../src/ui/roll.ts';
 import { lineOf, metres, northOf, sizeAt, wayTo, yonder } from '../src/ui/way.ts';
 import * as B from '../src/world/blocks.ts';
 import { END, HUB, NETHER } from '../src/world/realms.ts';
+import { type El, openPage } from './page.ts';
 import { Sandbox } from './sandbox.ts';
 
 const here = { x: 10, y: 64, z: -20 }, by = (x: number, y: number, z: number) => ({ x: here.x + x, y: here.y + y, z: here.z + z });
@@ -173,5 +175,61 @@ describe('a place beside somebody', () => {
     const low = new Sandbox();
     box(low, -6, 12, -6, 6, 12, -1, B.STONE); // in front one could only crawl
     expect(beside(low.get, host())![2]).toBeGreaterThan(0);
+  });
+});
+
+describe('the list of players', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const fake = (owner: boolean, barred: string[] = []) => {
+    const peers = new Peers(), acts: [string, unknown][] = [];
+    peers.greet(1, 'Heron', stranger(0));
+    peers.greet(2, 'Moss', stranger(1));
+    const link = {
+      id: 1, owner, barred, peers, pings: new Map([[1, 12], [2, 24]]), welcome: { world: 'Hollow Hill' },
+      kick: (id: number) => acts.push(['kick', id]),
+      ban: (id: number) => acts.push(['ban', id]),
+      pardon: (name: string) => acts.push(['pardon', name]),
+    };
+    const game = { link, player: { body: { x: 0, y: 64, z: 0 } }, engine: { cam: { yaw: 0 } }, use: { gamepad: false, touch: false } };
+    return { game, link, acts };
+  };
+
+  it('shows kick, ban and unban only to the owner, with confirmation before acting', () => {
+    openPage();
+    const guest = fake(false, ['Ash']);
+    const guestRoll = new Roll(guest.game as never, null, () => {}, () => {});
+    const gEl = guestRoll.el as unknown as El;
+    expect([gEl.querySelectorAll('.kick').length, gEl.querySelectorAll('.ban').length, (gEl.querySelector('.barred') as El).hidden]).toEqual([0, 0, true]);
+    guestRoll.dispose();
+
+    const owned = fake(true, ['Ash']), visited: number[] = [];
+    const roll = new Roll(owned.game as never, null, (id) => visited.push(id), () => {});
+    const el = roll.el as unknown as El;
+    const kicks = el.querySelectorAll('.kick:not(.hide)'), bans = el.querySelectorAll('.ban:not(.hide)'), pardons = el.querySelectorAll('.pardon');
+    expect([kicks.length, bans.length, pardons.length]).toEqual([1, 1, 1]);
+    // first click asks, clicking ban cancels kick, second click acts
+    kicks[0]!.click();
+    expect([kicks[0]!.textContent, owned.acts]).toEqual(['Kick?', []]);
+    bans[0]!.click();
+    expect([kicks[0]!.textContent, bans[0]!.textContent, owned.acts]).toEqual(['Kick', 'Ban?', []]);
+    bans[0]!.click();
+    expect(owned.acts).toEqual([['ban', 2]]);
+    // unban acts immediately
+    pardons[0]!.click();
+    expect(owned.acts).toEqual([['ban', 2], ['pardon', 'Ash']]);
+    // keyboard navigation reaches kick, ban and unban, and ignores key repeat on Enter
+    roll.key('ArrowDown');
+    roll.key('ArrowRight');
+    roll.key('Enter', true);
+    expect([kicks[0]!.textContent, owned.acts.length]).toEqual(['Kick', 2]);
+    roll.key('Enter');
+    expect([kicks[0]!.textContent, owned.acts.length]).toEqual(['Kick?', 2]);
+    roll.key('Enter');
+    expect(owned.acts.at(-1)).toEqual(['kick', 2]);
+    roll.key('ArrowDown');
+    roll.key('Enter');
+    expect(owned.acts.at(-1)).toEqual(['pardon', 'Ash']);
+    expect(visited).toEqual([]);
+    roll.dispose();
   });
 });

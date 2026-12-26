@@ -245,14 +245,14 @@ export class Ui {
   /** One step back: out of a window, or to the page of a menu that was there before. */
   back() { if (!this.window?.uncover?.(true) && !this.away()) this.menu?.dispatchEvent(new Event('back')); }
   /** The same keys as on a keyboard, for the list of people. */
-  pick(code: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'KeyX') { this.roll?.key(code); }
+  pick(code: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Enter' | 'KeyX') { this.roll?.key(code); }
 
   /** Keys while something is open. Returns true when the game should not see them. */
   key(e: KeyboardEvent): boolean {
     if (this.talk.open) { this.talk.key(e); return true; }
     if (this.roll) {
       const { code } = e, out = code === 'Tab' || code === 'Escape' || code === 'KeyE' || code === 'KeyI';
-      if (!out && code !== 'KeyT' && code !== 'KeyV' && !this.roll.key(code)) return false;
+      if (!out && code !== 'KeyT' && code !== 'KeyV' && !this.roll.key(code, e.repeat)) return false;
       e.preventDefault();
       if (!e.repeat) { if (out) this.list(false); else if (code === 'KeyT') this.speak(); else if (code === 'KeyV') this.parley(); }
       return true;
@@ -298,6 +298,7 @@ export class Ui {
       this.root.append(this.roll.el);
       this.controls.letGo(true);
     } else if (this.roll) {
+      this.roll.dispose();
       this.roll.el.remove();
       this.roll = null;
       if (capture) this.controls.capture();

@@ -28,6 +28,9 @@ export class Link {
   /** Changes made to the world before we came. */
   readonly edits: Map<number, Map<number, number>>;
   readonly peers = new Peers();
+  /** Whether this player owns the server, and who they do not let in. */
+  readonly owner: boolean;
+  barred: string[];
   /** Set once the connection is gone, with the reason. */
   lost: string | null = null;
   /** The server ended it on purpose, for instance by showing the player the door. */
@@ -56,6 +59,8 @@ export class Link {
 
   private constructor(ws: WebSocket, welcome: Welcome, edits: Link['edits']) {
     this.ws = ws; this.welcome = welcome; this.edits = edits;
+    this.owner = welcome.owner === true;
+    this.barred = [...(welcome.barred ?? [])];
     for (const [id, name, look] of welcome.people) this.peers.greet(id, name, unpack(look));
     ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => { try { this.receive(e.data); } catch (err) { console.error('message from the server:', err); } };
     ws.onclose = (e) => { this.shown = e.code === 4000; this.drop(e.reason || 'The connection to the server was lost'); };
@@ -96,6 +101,9 @@ export class Link {
   dress(look: Look, since: number) { this.peers.dress(this.id, look); this.send(['look', pack(look), since]); }
   /** How many are in the world. */
   get crowd() { return this.peers.names.size; }
+  kick(id: number) { if (this.owner) this.send(['kick', id]); }
+  ban(id: number) { if (this.owner) this.send(['ban', id]); }
+  pardon(name: string) { if (this.owner) this.send(['pardon', name]); }
 
   send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'rocket' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private drop(reason: string) { if (this.lost !== null) return; this.lost = reason; this.onLost(reason); }
@@ -173,6 +181,7 @@ export class Link {
       case 'note': g.ui.say(m[1]); break;
       case 'voice': this.onVoice(m[1]); break;
       case 'voices': this.onVoices(m[1]); break;
+      case 'barred': this.barred = m[1]; break;
       case 'whisk': if (m[6]) g.whisk([m[1], m[2], m[3]], m[4], m[5], m[6], null, m[7]); else p.whisk(m[1], m[2], m[3]); break;
       case 'home': g.homeward(); break;
       case 'pings': this.pings.clear(); for (let i = 0; i + 1 < m[1].length; i += 2) this.pings.set(m[1][i]!, m[1][i + 1]!); break;

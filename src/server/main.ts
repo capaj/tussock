@@ -28,7 +28,7 @@ const HELP = `Tussock server
   --hidden            do not appear in the list of servers nearby
   --help
 
-While it runs: list, say <text>, kick <name>, save, stop`;
+While it runs: list, say <text>, kick <name>, ban <name>, pardon <name>, bans, save, stop`;
 
 const wrong = (text: string): never => { console.error(`${text}\nTry --help.`); process.exit(1); };
 const time = () => new Date().toTimeString().slice(0, 8);
@@ -79,7 +79,9 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   const keep = setInterval(() => { if (changed) save().catch((e: Error) => { changed = true; log(`Saving failed: ${e.message}`); }); }, 30000);
   // whoever leaves finds everything as it was, even if this computer goes down a moment later
   let soon: NodeJS.Timeout | null = null;
-  realm.onLeave = () => { soon ??= setTimeout(() => { soon = null; if (!ending) save().catch((e: Error) => { changed = true; log(`Saving failed: ${e.message}`); }); }, 1000); };
+  const saveSoon = () => { changed = true; soon ??= setTimeout(() => { soon = null; if (!ending) save().catch((e: Error) => { changed = true; log(`Saving failed: ${e.message}`); }); }, 1000); };
+  realm.onLeave = saveSoon;
+  door.onBan = saveSoon;
   let ending = false;
   const stop = async (code = 0) => {
     if (ending) return;
@@ -95,12 +97,15 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, () => void stop());
   process.on('uncaughtException', (e) => { console.error(e); void stop(1); });
 
-  const find = (n: string) => [...realm.guests.values()].find((g) => g.name.toLowerCase() === n.toLowerCase());
   const commands: Record<string, (rest: string) => void> = {
-    help: () => console.log('list, say <text>, kick <name>, save, stop'),
+    help: () => console.log('list, say <text>, kick <name>, ban <name>, pardon <name>, bans, save, stop'),
     list: () => console.log(realm.guests.size ? [...realm.guests.values()].map((g) => `${g.name} at ${[g.body.x, g.body.y, g.body.z].map(Math.round).join(' ')}${g.ping < 0 ? '' : `, ${g.ping} ms away`}${g.here ? '' : ', still arriving'}`).join('\n') : 'Nobody is here'),
     say: (t) => { if (t) { realm.shout(['say', null, t.slice(0, 200)]); log(`Told everybody: ${t}`); } },
-    kick: (n) => { const g = find(n); if (g) realm.leave(g, 'You were shown the door'); else console.log(`Nobody here is called ${n}`); },
+    kick: (n) => { if (!n) console.log('kick <name>'); else console.log(door.kick(n).text); },
+    ban: (n) => { if (!n) console.log('ban <name>'); else { const r = door.ban(n); console.log(r.ok ? `${r.text}. "pardon ${r.name}" undoes that` : r.text); } },
+    pardon: (n) => { if (!n) console.log('pardon <name>'); else console.log(door.pardon(n).text); },
+    unban: (n) => commands.pardon!(n),
+    bans: () => { const all = realm.bans.list(); console.log(all.length ? all.join(', ') : 'Nobody is banned'); },
     save: () => void save().then(() => log(`Saved to ${path}`), (e: Error) => log(`Saving failed: ${e.message}`)),
     stop: () => void stop(),
   };

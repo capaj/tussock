@@ -15,6 +15,10 @@ export interface Wish { name: string; mode: 'survival' | 'creative'; peaceful: b
 export interface Founded { id: string; key: string }
 /** What its owner may change later. An empty password takes the lock off, and without one everything stays as it is. */
 export interface Change { name?: string; most?: number; listed?: boolean; voice?: boolean; password?: string }
+/** Who is on a public server right now, and who its owner does not let in. */
+export interface Crowd { online: { name: string; owner?: boolean }[]; banned: string[] }
+/** Something an owner asks a server to do about somebody. */
+export interface Order { act: 'kick' | 'ban' | 'pardon'; name: string }
 export interface Trouble { error: string }
 
 export const SEATS: readonly number[] = [4, 8, 16], LONGEST_NAME = 32, LONGEST_WORD = 64;
@@ -45,4 +49,10 @@ export function changes(v: unknown): Change | Trouble {
   if (typeof o.voice === 'boolean') c.voice = o.voice;
   if (typeof o.password === 'string') c.password = word(o.password);
   return c;
+}
+export function orders(v: unknown): Order | Trouble {
+  const o = record(v), name = named(o.name).slice(0, 20);
+  if (o.act !== 'kick' && o.act !== 'ban' && o.act !== 'pardon') return { error: 'That is not possible' };
+  if (!name) return { error: 'Choose somebody first' };
+  return { act: o.act, name };
 }

@@ -77,9 +77,24 @@ export class Keep {
   count(): number { return this.ask('SELECT COUNT(*) AS n FROM people')[0]!.n as number; }
   forget(names: readonly string[]) { for (const n of names) this.ask('DELETE FROM people WHERE name = ?', n); }
 
-  bar(name: string, who: readonly string[]) { for (const w of who) if (w) this.ask('INSERT INTO barred (who, name) VALUES (?1, ?2) ON CONFLICT (who) DO UPDATE SET name = ?2', w, name.toLowerCase()); }
-  barred(who: readonly string[]): boolean { return who.some((w) => w !== '' && this.ask('SELECT name FROM barred WHERE who = ?', w).length > 0); }
-  pardon(name: string): boolean { const had = this.ask('SELECT who FROM barred WHERE name = ?', name.toLowerCase()).length > 0; this.ask('DELETE FROM barred WHERE name = ?', name.toLowerCase()); return had; }
+  bar(name: string, who: readonly string[]) {
+    const shown = name.trim();
+    if (!shown) return;
+    for (const w of new Set([...who.filter(Boolean), `name:${shown.toLowerCase()}`])) this.ask('INSERT INTO barred (who, name) VALUES (?1, ?2) ON CONFLICT (who) DO UPDATE SET name = ?2', w, shown);
+  }
+  barred(who: readonly string[], name = ''): boolean {
+    const key = name.trim().toLowerCase();
+    return who.some((w) => w !== '' && this.ask('SELECT name FROM barred WHERE who = ?', w).length > 0) || (key !== '' && this.ask('SELECT who FROM barred WHERE LOWER(name) = ?', key).length > 0);
+  }
+  pardon(name: string): boolean {
+    const key = name.trim().toLowerCase();
+    if (!key) return false;
+    const had = this.ask('SELECT who FROM barred WHERE LOWER(name) = ?', key).length > 0;
+    this.ask('DELETE FROM barred WHERE LOWER(name) = ?', key);
+    return had;
+  }
+  /** Everybody who is not let in, by name. */
+  banned(): string[] { return this.ask('SELECT MIN(name) AS name FROM barred GROUP BY LOWER(name) ORDER BY LOWER(name)').map((r) => r.name as string); }
 
   wipe(): Promise<void> { return this.store.deleteAlarm().then(() => this.store.deleteAll()); }
 }

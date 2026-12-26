@@ -191,6 +191,7 @@ async function boot() {
     remove: async (id) => { await deleteWorld(id); if (id === info?.id) { host.current = info = null; } },
     resume: () => { audio.resume(); ui.resume(); },
     parley: () => { audio.resume(); ui.resume(); ui.parley(); },
+    people: () => { audio.resume(); ui.resume(); ui.list(true); },
     quit: () => { void Promise.resolve(launch.app ? null : door?.leave()).then(() => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); }); },
     tier: () => governor.tier,
   };

@@ -26,12 +26,20 @@ import * as B from '../world/blocks.ts';
 import { COVERS, UNDER } from '../world/covers.ts';
 import type { WorkerPool } from '../world/pool.ts';
 import { World, chunkKey } from '../world/world.ts';
+import { Bans } from './bans.ts';
 import { Earshot } from './earshot.ts';
 import { Guest, num, proper, slotOf, spot, tidy, triple, voxelOk, whole, type Line } from './guest.ts';
 
 export interface RealmSave {
   name: string; seed: number; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
-  sim: Omit<SimSave, 'time'>; weather?: WeatherSave; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; laid?: [number, number[]][]; slept?: [string, number][];
+  sim: Omit<SimSave, 'time'>; weather?: WeatherSave; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; laid?: [number, number[]][]; slept?: [string, number][]; barred?: [string, string[]][];
+}
+/** What the owner of a server may do with its guests. Without one, nobody has such powers. */
+export interface Ruler {
+  barred(): string[];
+  kick(by: Guest, target: Guest): void;
+  ban(by: Guest, target: Guest): void;
+  pardon(by: Guest, name: string): void;
 }
 /** What somebody who knocks says about their looks. */
 export interface Likeness { look?: unknown; since?: unknown }
@@ -103,6 +111,8 @@ export class Realm extends Stage {
   readonly fx: Fx;
   readonly audio: Noises;
   readonly earshot: Earshot;
+  readonly bans = new Bans();
+  ruler: Ruler | null = null;
   log: (text: string) => void = () => {};
   onLeave: () => void = () => {};
   /** Set while something happens that the people themselves already show each other. */
@@ -184,6 +194,7 @@ export class Realm extends Stage {
       id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], stones: this.sim.stones.of(g).map(([k, s]) => [k, s.name, this.sim.stones.owns(g, k)]), fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
       without: [...this.world.terrain.without], laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
+      ...(line.owner ? { owner: true, barred: this.ruler?.barred() ?? [] } : {}),
     };
     g.tell(['welcome', w]);
     line.send(putEdits(this.world.edits));
@@ -346,6 +357,9 @@ export class Realm extends Stage {
       case 'forget': if (spot(m[1], m[2], m[3])) this.sim.stones.forget(g, pos(m[1], m[2], m[3])); return;
       case 'warp': if (spot(m[1], m[2], m[3]) && g.here && !g.dead && this.tick - g.went >= 10) this.warp(g, pos(m[1], m[2], m[3])); return;
       case 'visit': { const to = this.guests.get(m[1]); if (to && to !== g && g.here && !g.dead && this.tick - g.went >= 10) this.visit(g, to); return; }
+      case 'kick': { if (!g.line.owner || !this.ruler || !whole(m[1], 1, NUMBERS)) return; const to = this.guests.get(m[1]); if (to && to !== g) this.ruler.kick(g, to); return; }
+      case 'ban': { if (!g.line.owner || !this.ruler || !whole(m[1], 1, NUMBERS)) return; const to = this.guests.get(m[1]); if (to && to !== g) this.ruler.ban(g, to); return; }
+      case 'pardon': { if (!g.line.owner || !this.ruler || typeof m[1] !== 'string') return; const who = m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 20); if (who) this.ruler.pardon(g, who); return; }
       case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
       case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (this.asked(g, text)) return; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
       case 'voice': g.tell(['voice', this.earshot.word(g)]); return;
@@ -636,7 +650,7 @@ export class Realm extends Stage {
 
   save(): RealmSave {
     for (const g of this.guests.values()) this.store(g);
-    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, weather: this.weather.save(), spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept] };
+    return { name: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, weather: this.weather.save(), spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept], ...(this.bans.size ? { barred: this.bans.save() } : {}) };
   }
   restore(s: RealmSave) {
     this.world.layOut(s.laid ?? []);
@@ -648,5 +662,6 @@ export class Realm extends Stage {
     for (const name of this.belongings.keys()) this.number(name); // from before numbers were kept
     for (const [name, day] of s.slept ?? []) if (typeof name === 'string' && whole(day, 0, 1e9)) this.slept.set(name, day);
     for (const [name, look, since] of s.looks ?? []) if (typeof name === 'string') this.looks.set(name, { look: unpack(look), since: whole(since, 0, EVER) ? since : 0 });
+    this.bans.restore(s.barred);
   }
 }

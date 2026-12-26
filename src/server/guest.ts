@@ -15,7 +15,7 @@ import type { FromClient, FromServer, PersonState } from '../net/wire.ts';
 /** The wire to one player's computer. */
 export interface Line { send(data: string | Uint8Array): void; close(reason: string): void; /** Bytes not yet delivered. */ readonly backlog: number;
   /** How many ms the way there and back takes, -1 = not known yet. */ readonly ping: number;
-  /** Does somebody still answer at the other end? */ probe(): Promise<boolean>; /** Which browser it is. */ readonly me: string }
+  /** Does somebody still answer at the other end? */ probe(): Promise<boolean>; /** Which browser it is, and where it connected from. */ readonly me: string; readonly from?: string; /** Whether the server belongs to them. */ readonly owner?: boolean }
 
 /** How many reports of somebody may wait for their turn, and for how many ticks one of them has to be left over all the time until it is dropped. With two or three of them that goes faster. */
 const WAITING = 3, SPARE = 100;

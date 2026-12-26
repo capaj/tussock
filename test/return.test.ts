@@ -10,6 +10,7 @@ import { abroad, address, book, doorOf, lineTo, move, over, start, tear, ticket,
 import { forget, keep, keyTo, mine } from '../src/net/keys.ts';
 import { Link, Refusal } from '../src/net/link.ts';
 import { DIALECT, type FromServer } from '../src/net/wire.ts';
+import { Bans } from '../src/server/bans.ts';
 import { hire } from '../src/server/hire.ts';
 import { Realm } from '../src/server/realm.ts';
 import { seal } from '../src/server/seal.ts';
@@ -239,5 +240,68 @@ describe('the door of a server', () => {
     expect(await why(`127.0.0.1:${port(old)}`)).toBe('version');
     expect(await why(`127.0.0.1:${port(stops)}`)).toBe('away');
     old.close(); stops.close();
+  });
+  it('lets the local owner kick, ban and pardon players, and keeps bans with the world', async () => {
+    const b = new Bans();
+    b.bar('Moss', ['browser-m', '192.168.1.9']);
+    expect([b.has(['browser-m'], 'Other'), b.has(['x', '192.168.1.9'], 'Other'), b.has([], 'MOSS'), b.has(['x', '192.168.1.8'], 'Fern'), b.list()]).toEqual([true, true, true, false, ['Moss']]);
+    const copy = new Bans();
+    copy.restore(b.save());
+    expect([copy.list(), copy.has(['browser-m']), copy.pardon('moss'), copy.list()]).toEqual([['Moss'], true, true, []]);
+    copy.restore([null, [5, []], ['  ', ['x']], ['Ash', ['m1', 7]]] as unknown);
+    expect([copy.list(), copy.has(['m1'])]).toEqual([['Ash'], true]);
+
+    const open = (name: string, me: string, headers: Record<string, string> = {}) => new Promise<{ ws: Line; heard: FromServer[]; closed: Promise<[number, string]> }>((ok, bad) => {
+      const ws = new Line(`ws://${at}/play`, { headers }), heard: FromServer[] = [];
+      let done!: (v: [number, string]) => void;
+      const closed = new Promise<[number, string]>((r) => { done = r; });
+      ws.on('close', (code, r) => done([code, r.toString()]));
+      ws.on('open', () => ws.send(JSON.stringify(['hello', { dialect: DIALECT, name, password: 'moss', me }])));
+      ws.on('message', (d, binary) => {
+        if (binary) return;
+        const m = JSON.parse(String(d)) as FromServer;
+        heard.push(m);
+        if (m[0] === 'welcome' || m[0] === 'no') ok({ ws, heard, closed });
+      });
+      ws.on('error', bad);
+    });
+    const host = await open('Heron', 'host-browser'), guest = await open('Moss', 'guest-browser', { 'x-forwarded-for': '192.168.1.25' });
+    expect([host.heard[0]![0], (host.heard[0] as Extract<FromServer, ['welcome', unknown]>)[1]]).toEqual(['welcome', expect.objectContaining({ owner: true, barred: [] })]);
+    const gw = (guest.heard[0] as Extract<FromServer, ['welcome', unknown]>)[1];
+    expect(gw.owner).toBeUndefined();
+    // a remote guest cannot kick or ban
+    guest.ws.send(JSON.stringify(['ban', (host.heard[0] as Extract<FromServer, ['welcome', unknown]>)[1].id]));
+    guest.ws.send(JSON.stringify(['kick', (host.heard[0] as Extract<FromServer, ['welcome', unknown]>)[1].id]));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(host.ws.readyState).toBe(Line.OPEN);
+    // the local owner kicks and then bans the guest
+    host.ws.send(JSON.stringify(['kick', gw.id]));
+    expect(await guest.closed).toEqual([4000, expect.stringContaining('sent you away')]);
+    const back = await open('Moss', 'guest-browser', { 'x-forwarded-for': '192.168.1.25' });
+    expect(back.heard[0]![0]).toBe('welcome');
+    host.ws.send(JSON.stringify(['ban', (back.heard[0] as Extract<FromServer, ['welcome', unknown]>)[1].id]));
+    expect(await back.closed).toEqual([4000, expect.stringContaining('does not let you in')]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(host.heard.filter((m) => m[0] === 'barred').at(-1)).toEqual(['barred', ['Moss']]);
+    // banned guest cannot come back with another name in the same browser or the same name in another browser
+    const refused1 = await open('Mole', 'guest-browser', { 'x-forwarded-for': '192.168.1.25' });
+    const refused2 = await open('Moss', 'other-browser', { 'x-forwarded-for': '192.168.1.26' });
+    expect([refused1.heard[0], refused2.heard[0]]).toEqual([['no', expect.stringContaining('does not let you in')], ['no', expect.stringContaining('does not let you in')]]);
+    // bans survive world save and restore
+    const saved = JSON.parse(JSON.stringify(realm.save())), fresh = new Realm(pool, { name: 'Testing', seed: 7, mode: 'survival', peaceful: true, duel: true, most: 4 });
+    fresh.restore(saved);
+    expect(fresh.bans.list()).toEqual(['Moss']);
+    // pardoning through the player list or terminal lets them back in
+    host.ws.send(JSON.stringify(['pardon', 'Moss']));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(host.heard.filter((m) => m[0] === 'barred').at(-1)).toEqual(['barred', []]);
+    const allowed = await open('Moss', 'guest-browser', { 'x-forwarded-for': '192.168.1.25' });
+    expect(allowed.heard[0]![0]).toBe('welcome');
+    // terminal ban & pardon work too
+    expect(door.ban('Moss').ok).toBe(true);
+    expect(await allowed.closed).toEqual([4000, expect.stringContaining('does not let you in')]);
+    expect(door.pardon('Moss').ok).toBe(true);
+    host.ws.close();
+    await host.closed;
   });
 });

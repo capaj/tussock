@@ -408,6 +408,8 @@ export class Controls {
     else if (c.hit('X')) ui.pick('KeyX');
     else if (c.again('Up', now)) ui.pick('ArrowUp');
     else if (c.again('Down', now)) ui.pick('ArrowDown');
+    else if (c.again('Left', now)) ui.pick('ArrowLeft');
+    else if (c.again('Right', now)) ui.pick('ArrowRight');
   }
   /** Through windows and menus. */
   private browse(now: number) {

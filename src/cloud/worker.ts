@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Lan } from '../net/wire.ts';
-import { addressed, changes, isAddress, wishes, type Change, type Entry, type Founded, type Listing, type Trouble, type Wish } from './api.ts';
+import { addressed, changes, isAddress, orders, wishes, type Change, type Crowd, type Entry, type Founded, type Listing, type Order, type Trouble, type Wish } from './api.ts';
 import { handOut } from './files.ts';
 import type { House, Town } from './house.ts';
 import { Keep } from './keep.ts';
@@ -50,6 +50,8 @@ export class HouseObject extends DurableObject<Env> {
     return (await this.open()).found(id, w);
   }
   async change(key: string, c: Change): Promise<Entry | Trouble> { return (await this.open()).change(key, c); }
+  async people(key: string): Promise<Crowd | Trouble> { return (await this.open()).people(key); }
+  async rule(key: string, o: Order): Promise<Crowd | Trouble> { return (await this.open()).rule(key, o); }
   async remove(key: string): Promise<Trouble | null> { return (await this.open()).remove(key); }
   async health(key: string) { return (await this.open()).health(key); }
   /** Two days after it was founded: if nobody has been there it goes again. */
@@ -114,10 +116,12 @@ async function api(r: Request, env: Env, [what, id, more]: string[]): Promise<Re
   if (!isAddress(id)) return trouble(NONE, 404);
   if (r.method === 'GET' && more === undefined) { const e = await register(env).one(id); return e ? json(e, 200, OPEN) : trouble(NONE, 404); }
   if (r.method === 'GET' && more === 'view') { const v = await register(env).view(id); return v ? new Response(v, { headers: { ...OPEN, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' } }) : trouble(NONE, 404); }
-  if (!(await env.WISHES.limit({ key: from(r) })).success) return trouble(BUSY, 429);
+  if (!(await (more === 'people' ? env.KNOCKS : env.WISHES).limit({ key: from(r) })).success) return trouble(BUSY, 429);
   if (!(await register(env).one(id))) return trouble(NONE, 404);
   if (r.method === 'GET' && more === 'health') { const h = await house(env, id).health(keyOf(r)); return h ? json({ ...h, hours: await register(env).hours() }) : trouble('It sleeps, or it is not yours', 404); }
+  if (r.method === 'GET' && more === 'people') { const p = await house(env, id).people(keyOf(r)); return 'error' in p ? trouble(p.error, 403) : json(p); }
   seen = null;
+  if (r.method === 'POST' && more === 'people') { const o = orders(await body(r)), done = 'error' in o ? o : await house(env, id).rule(keyOf(r), o); return 'error' in done ? trouble(done.error, done.error.startsWith('Only the owner') ? 403 : 400) : json(done); }
   if (r.method === 'PATCH') { const c = changes(await body(r)), done = 'error' in c ? c : await house(env, id).change(keyOf(r), c); return 'error' in done ? trouble(done.error, 403) : json(done); }
   if (r.method === 'DELETE') { const no = await house(env, id).remove(keyOf(r)); return no ? trouble(no.error, 403) : json({}); }
   return trouble('That is not possible', 405);
