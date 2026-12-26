@@ -2,6 +2,7 @@ import { clamp } from '../core/math.ts';
 import type { Peer, Peers } from '../net/peers.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { h, svg } from './dom.ts';
+import { NETHER, realmOf } from '../world/realms.ts';
 import { northOf, sizeAt, wayTo, type Spot } from './way.ts';
 
 /** Whoever sneaks does not want to be found, and the fallen are nowhere. */
@@ -27,8 +28,8 @@ const along = (off: number) => `translateX(${(across(off) * 100).toFixed(2)}%)`;
 
 /** From here down somebody on foot is below ground, and from there on where most of the diamonds are. */
 const BELOW = 56, RICH = 20;
-/** What stands beside the compass at that height, or nothing in the open. */
-export const depth = (y: number): { text: string; rich: boolean } | null => { const at = Math.floor(y + 0.01); return at < BELOW ? { text: `Height ${at}`, rich: at <= RICH } : null; };
+/** What stands beside the compass at that height, or nothing in the open. In the Nether it always does, because of the magma, and nobody finds diamonds there. */
+export const depth = (y: number, x = 0): { text: string; rich: boolean } | null => { const at = Math.floor(y + 0.01), realm = realmOf(x); return realm === NETHER || (!realm && at < BELOW) ? { text: `Height ${at}`, rich: !realm && at <= RICH } : null; };
 
 /** The compass above the slots: which way the player looks, a house where they wake up, and a dot for everybody else. Below ground it also tells how high they are. */
 export class Heading {
@@ -61,13 +62,13 @@ export class Heading {
     const turned = `translateX(${((-northOf(yaw) / LONG) * 100).toFixed(3)}%)`, here = new Set<number>();
     if (turned !== this.turned) this.scale.style.transform = this.turned = turned;
     if (leap !== this.drawn) { this.drawn = leap; this.leap.style.width = `${(leap * 100).toFixed(1)}%`; }
-    const deep = depth(feet), shown = deep ? `${deep.text}${deep.rich ? '!' : ''}` : '';
+    const deep = depth(feet, from.x), shown = deep ? `${deep.text}${deep.rich ? '!' : ''}` : '';
     if (shown !== this.shown) { this.shown = shown; this.level.textContent = deep?.text ?? ''; this.level.classList.toggle('rich', !!deep?.rich); }
-    const way = wayTo(from, yaw, home), homeAt = along(way.off), homeCls = `home${way.away < THERE ? ' here' : Math.abs(way.off) > HALF ? ' aside' : ''}`;
+    const way = wayTo(from, yaw, home), homeAt = along(way.off), homeCls = `home${way.away < THERE || way.away === Infinity ? ' here' : Math.abs(way.off) > HALF ? ' aside' : ''}`;
     if (homeAt !== this.homeAt) this.house.style.transform = this.homeAt = homeAt;
     if (homeCls !== this.homeCls) this.house.className = this.homeCls = homeCls;
     for (const p of peers?.all.values() ?? []) {
-      if (!seen(p)) continue;
+      if (!seen(p) || realmOf(p.at.x) !== realmOf(from.x)) continue;
       here.add(p.id);
       let m = this.marks.get(p.id);
       if (!m) { m = { el: h('div'), badge: '', at: '', cls: '-', size: '', rank: '' }; this.marks.set(p.id, m); this.el.append(m.el); }

@@ -70,9 +70,10 @@ vec3 agx(vec3 c) {
   return mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c; }
 `;
 const FINAL_FS = AGX + /* glsl */ `
-in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uMeter; uniform vec2 uPx; uniform float uSharp, uSubmerged, uHurt, uFade, uExposure, uNight, uCave;
+in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uMeter; uniform vec2 uPx; uniform float uSharp, uSubmerged, uHurt, uFade, uExposure, uNight, uCave; uniform vec2 uDaze; // how far a portal has taken hold, and how much of that may sway
 void main() {
   vec2 uv = vUv; if (uSubmerged > 0.5) uv += vec2(sin(uv.y * 14.0 + uTime * 1.6), cos(uv.x * 12.0 + uTime * 1.3)) * 0.0016;
+  if (uDaze.y > 0.0) uv = clamp((uv - 0.5) * (1.0 - 0.05 * uDaze.y) + 0.5 + vec2(sin(uv.y * 7.0 + uTime * 2.7) + 0.5 * sin(uv.y * 15.0 - uTime * 3.9), cos(uv.x * 6.0 + uTime * 2.3) + 0.5 * cos(uv.x * 13.0 - uTime * 3.3)) * 0.013 * uDaze.y, vec2(0.001), vec2(0.999));
   float e = texelFetch(uMeter, ivec2(0), 0).r * uExposure; vec3 c = textureLod(uTex, uv, 0.0).rgb;
   // contrast adaptive sharpening
   vec3 n = textureLod(uTex, uv + vec2(0, uPx.y), 0.0).rgb, s = textureLod(uTex, uv - vec2(0, uPx.y), 0.0).rgb, w = textureLod(uTex, uv - vec2(uPx.x, 0), 0.0).rgb, x = textureLod(uTex, uv + vec2(uPx.x, 0), 0.0).rgb;
@@ -83,6 +84,9 @@ void main() {
   vec2 q = vUv - 0.5; float vig = 1.0 - dot(q, q) * 0.42; c *= vig; c = agx(c);
   c = mix(c, c * vec3(1.03, 1.0, 0.955), 0.8); float l = luma(c); c = mix(c, c * mix(vec3(0.94, 0.985, 1.07), vec3(1.0), smoothstep(0.0, 0.42, l)), 0.7);
   if (uHurt > 0.0) { float v = smoothstep(0.12, 0.62, dot(q, q) * 1.9); c = mix(c, vec3(0.45, 0.02, 0.01), v * uHurt); }
+  if (uDaze.x > 0.0) { // violet light closes in from the sides
+    vec2 p = q * vec2(uPx.y / uPx.x, 1.0) * 2.6; float t = uTime * 0.35, w = vnoise(p + vec2(t, -t * 0.7)), a = vnoise(p * 2.3 + w * 2.0 - t * 1.6), v = (0.22 + 0.62 * smoothstep(0.02, 0.36, dot(q, q))) * uDaze.x;
+    c = mix(c, mix(vec3(0.13, 0.02, 0.27), vec3(0.62, 0.28, 0.95), smoothstep(0.30, 0.80, a)), v); }
   vec4 b = blueNoise(ivec2(gl_FragCoord.xy)); c += (b.rgb - 0.5) * (0.0085 + 0.012 * (1.0 - sat(l * 2.0)) ) ; o = vec4(sat(c) * uFade, 1.0);
 }`;
 
@@ -114,7 +118,7 @@ export class Post {
     this.downPass = new Pass('bloom down', DOWN_FS, { uTex: t(), uPx: v(), uFirst: { value: 0 } });
     this.upPass = new Pass('bloom up', UP_FS, { uTex: t(), uBase: t(), uPx: v(), uMix: { value: 0.6 } });
     this.meterPass = new Pass('meter', METER_FS, { uTex: t(), uPrev: t(), uDt: { value: 0.016 }, uReset: { value: 1 } });
-    this.final = new Pass('grade', FINAL_FS, { uTex: t(), uBloom: t(), uMeter: t(), uPx: v(), uSharp: { value: 0.75 }, uHurt: { value: 0 }, uFade: { value: 1 }, uExposure: { value: 1 } });
+    this.final = new Pass('grade', FINAL_FS, { uTex: t(), uBloom: t(), uMeter: t(), uPx: v(), uSharp: { value: 0.75 }, uHurt: { value: 0 }, uDaze: { value: new THREE.Vector2() }, uFade: { value: 1 }, uExposure: { value: 1 } });
   }
 
   resize(w: number, h: number) {

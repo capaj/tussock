@@ -6,6 +6,7 @@ import { Terrain, WORLD_H } from './gen/terrain.ts';
 import { sameLight, type Lit } from './light.ts';
 import type { MeshResult } from './mesher.ts';
 import type { WorkerPool } from './pool.ts';
+import { END, realmOf } from './realms.ts';
 import { Shades } from './shade.ts';
 import { packVolume } from './volume.ts';
 
@@ -107,6 +108,8 @@ export class World {
   focusZ = 0;
   /** On a server: everybody's place instead of the camera's. */
   crowd: readonly { x: number; z: number }[] | null = null;
+  /** Places that somebody is about to go to, although nobody is near them yet, see game/gates.ts. */
+  wanted: readonly { x: number; z: number }[] = [];
   /** A server needs light to reckon with, but no pictures, and has the surroundings of many people to keep. */
   dark = false;
   /** Where time is short: new land comes first, and for so many seconds the light may be out of date after something has changed. */
@@ -131,7 +134,7 @@ export class World {
   /** Voxel at integer world coordinates. Unloaded space reads as solid rock so nothing falls out of the world. */
   get(x: number, y: number, z: number): number {
     if (y >= WORLD_H) return 0;
-    if (y < 0) return B.ROOTROCK;
+    if (y < 0) return realmOf(x) === END ? 0 : B.ROOTROCK; // there is nothing at all below the End
     const c = this.chunk(x >> 5, z >> 5);
     return c ? c.at(cidx(x & 31, y, z & 31)) : B.STONE;
   }
@@ -238,8 +241,10 @@ export class World {
 
   private rank(cx: number, cz: number) {
     const x = cx * CS + 16, z = cz * CS + 16;
-    if (this.crowd) return this.crowd.reduce((d, p) => Math.min(d, (x - p.x) ** 2 + (z - p.z) ** 2), Infinity);
-    return (x - this.focusX) ** 2 + (z - this.focusZ) ** 2;
+    let d = this.crowd ? Infinity : (x - this.focusX) ** 2 + (z - this.focusZ) ** 2;
+    for (const p of this.crowd ?? []) d = Math.min(d, (x - p.x) ** 2 + (z - p.z) ** 2);
+    for (const p of this.wanted) d = Math.min(d, (x - p.x) ** 2 + (z - p.z) ** 2);
+    return d;
   }
 
   request(cx: number, cz: number) {
@@ -247,7 +252,7 @@ export class World {
     if (this.chunks.has(k) || this.loading.has(k)) return;
     this.loading.add(k);
     this.pool.submit<GenResult>(
-      () => ({ job: { type: 'gen', seed: this.seed, cx, cz }, transfer: [] }),
+      () => ({ job: { type: 'gen', seed: this.seed, cx, cz, ...(this.terrain.without.size ? { without: [...this.terrain.without] } : {}) }, transfer: [] }),
       (g) => {
         this.loading.delete(k);
         const c = this.dark ? new SmallChunk(cx, cz, g) : new Chunk(cx, cz, g);

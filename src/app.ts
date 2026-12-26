@@ -26,6 +26,7 @@ import { isSky } from './game/weather.ts';
 import * as B from './world/blocks.ts';
 import { BIOME_NAMES } from './world/gen/terrain.ts';
 import { WorkerPool } from './world/pool.ts';
+import { REALM_NAMES, local, realmOf } from './world/realms.ts';
 import { World } from './world/world.ts';
 
 /**
@@ -101,7 +102,7 @@ async function boot() {
   const seedText = q.get('seed'), seed = link?.welcome.seed ?? saved?.info.seed ?? (seedText ? seedFromText(seedText) : TITLE_SEED);
   const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool);
   if (saved) applyEdits(world, saved.edits);
-  if (link) for (const [k, m] of link.edits) world.edits.set(k, m);
+  if (link) { for (const [k, m] of link.edits) world.edits.set(k, m); world.terrain.refuse(link.welcome.without); }
   loading.set(0.52, 'Raising the hills');
   await new Promise(requestAnimationFrame);
   engine.attach(world);
@@ -308,10 +309,10 @@ async function boot() {
       engine.gpuName.replace(/^ANGLE \(|\)$/g, '').slice(0, 78),
       `graphics ${t.total.toFixed(1)} ms   ${[...t.ms].map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ')}`,
       `${r.calls} draws  ${(r.triangles / 1e6).toFixed(2)} M triangles  ${engine.view.visible.length}/${engine.view.active.length} tiles  ${pool.pending} jobs`,
-      `at ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}   ${BIOME_NAMES[world.biomeAt(x, z)]}   seed ${world.seed}`,
+      `at ${local(p.x).toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}   ${realmOf(p.x) ? `${REALM_NAMES[realmOf(p.x)]}, ` : ''}${BIOME_NAMES[world.biomeAt(x, z)]}   seed ${world.seed}`,
       `light ${l.sky} sky ${l.block} block   day ${game.days + 1}, ${String(Math.floor(game.day * 24)).padStart(2, '0')}:${String(Math.floor((game.day * 1440) % 60)).padStart(2, '0')}   ${game.mobs.list.length} creatures   ${game.weather.wild ? 'thunderstorm' : game.weather.wet ? 'rain' : game.weather.closed > 0 ? 'clouds' : 'clear'}`,
       link ? `${link.welcome.world}: ${link.crowd} here   ping ${(link.pings.get(link.id) ?? -1) < 0 ? 'not known yet' : `${link.pings.get(link.id)} ms`}` : '',
-      h ? `facing ${B.BLOCKS[h.v & 255]!.name} (${h.x} ${h.y} ${h.z})` : '',
+      h ? `facing ${B.nameOf(h.v)} (${Math.floor(local(h.x))} ${h.y} ${h.z})` : '',
     ].filter(Boolean).join('\n');
   };
 

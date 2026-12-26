@@ -7,6 +7,7 @@ import type { Peer } from '../net/peers.ts';
 import * as B from '../world/blocks.ts';
 import { PIECE } from '../world/furniture.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
+import { realmOf } from '../world/realms.ts';
 import type { Game } from './game.ts';
 import type { Slot, Stack } from './inventory.ts';
 import { Circuits } from './circuits.ts';
@@ -21,6 +22,7 @@ import { FACING, SIDE_OF, heading, pos } from './places.ts';
 import { crippled, edge, rune, sweeps, swept } from './runes.ts';
 import { isRail, layRail } from './rails.ts';
 import { hold } from './sim.ts';
+import { VIOLET } from './violet.ts';
 import { HERE, WARM, WARPS, away } from './waystones.ts';
 import type { Names } from './wearer.ts';
 
@@ -479,6 +481,7 @@ export class Use {
     if (held.key === 'bucket' && this.scoop()) { this.wave(); return true; }
     if (held.key === 'vial' && this.dip()) { this.wave(); return true; }
     if (held.key === 'rocket') { if (p.gliding ? fresh || !p.boosts.length : fresh && h) { this.light(held, h); this.wave(); return true; } return false; }
+    if (held.key === 'ender_eye' && h && (h.v & 255) === B.END_FRAME) { if (fresh && !((h.v >> 8) & 4)) this.stare(h); return true; }
     if (lobbed(held.key)) { if (fresh) this.lob(held); return true; }
     if (hatches(held.key)) { if (fresh && this.release(held)) this.wave(); return true; }
     if (held.key === 'goat_horn') { if (fresh) this.toot(); return true; }
@@ -571,6 +574,7 @@ export class Use {
       case B.WAYSTONE: g.touchStone(x, s & 8 ? y - 1 : y, z); return true;
       case B.CAMPFIRE: { const q = g.player.inv.held; if (!q || !hangs(q.key)) return false; if (q.key === SKULL && (g.link?.welcome.peaceful ?? g.peaceful)) { g.ui.say('It is far too peaceful here for that'); return true; } if (!g.hang(x, y, z, q.key)) return false; if (!g.player.creative) g.player.inv.spend(); g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.3); return true; }
       case B.BED: g.lieDown(x, y, z, s); return true;
+      case B.DRAGON_EGG: return fresh && g.spark(x, y, z);
       case B.BEE_NEST: case B.HIVE: { // honeycomb with shears, honey with a vial
         const q = g.player.inv.held?.key;
         if (B.honeyIn(h.v) < B.BRIM || (q !== 'shears' && q !== 'vial')) return false;
@@ -583,10 +587,20 @@ export class Use {
     return false;
   }
 
+  /** Puts an eye of ender into the frame of an end portal. Nobody gets it out again. */
+  private stare(h: Hit) {
+    const g = this.game, p = g.player;
+    g.world.set(h.x, h.y, h.z, h.v | (4 << 8));
+    g.audio.play('eyeSet', h.x + 0.5, h.y + 0.9, h.z + 0.5, 0.8);
+    g.fx.sparkle(h.x + 0.5, h.y + 1, h.z + 0.5, 12, [0.4, 1.5, 0.9]);
+    if (!p.creative) p.inv.spend();
+    this.wave();
+  }
   /** Tools and materials used on a block, then plain building. */
   private apply(h: Hit, held: Stack, def: ItemDef, fresh: boolean): boolean {
     const g = this.game, p = g.player, id = h.v & 255, { x, y, z } = h, above = g.get(x, y + 1, z);
     if (def.tool?.kind === 'steel') { if (!g.spark(x, y, z)) return false; g.audio.play('strikeSteel', x + 0.5, y + 0.5, z + 0.5, 0.7); g.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 8, [1.8, 1.0, 0.3]); this.wear(1); return true; }
+    if (held.key === 'fire_charge') { if (!g.spark(x, y, z)) return false; g.audio.play('ember', x + 0.5, y + 0.5, z + 0.5, 0.9); g.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 12, [1.8, 0.8, 0.2]); if (!p.creative) p.inv.spend(); return true; }
     if (def.tool?.kind === 'shovel' && id === B.CAMPFIRE && !((h.v >> 8) & 4)) { g.world.set(x, y, z, h.v | (4 << 8)); g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.6); g.fx.smoke(x + 0.5, y + 0.6, z + 0.5, 8); this.wear(1); return true; }
     if (def.tool?.kind === 'hoe' && h.face !== 3 && TILLABLE.has(id) && !B.SOLID[above & 255]) {
       if (above) g.breakBlock(x, y + 1, z, { drops: true, quiet: true });
@@ -653,6 +667,7 @@ export class Use {
     if (this.heave) return;
     const g = this.game, p = g.player, from = this.line, { d } = from, r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge');
     this.heave = wait;
+    if (s.key === 'ender_eye' && realmOf(p.body.x)) { g.ui.say('It lies in your hand and does not stir. Only in the Overworld does it know where to go'); return; }
     if (uses && !p.creative && (s.wear ?? 0) + 1 >= uses) { g.ui.say(`Your ${item(s.key).name.toLowerCase()} is too worn to be thrown`); return; }
     if (surge) { this.surge(surge, d); return; }
     this.wave();
@@ -714,17 +729,19 @@ export class Use {
     if (id === B.CARPET && this.house.spread(h, voxel)) return true;
     let { x, y, z, face } = h;
     const whole = WHOLE.get(id), half = h.v >> 8;
-    if (whole !== undefined && (h.v & 255) === id && ((half === 0 && face === 2) || (half === 1 && face === 3))) return this.commit(x, y, z, whole, id);
+    // two halves of the same make a whole; what they are made of is in the other bits
+    const same = (v: number) => (v & 255) === id && v >> 9 === voxel >> 9, all = whole === undefined ? 0 : id === (B.NETHER_SLAB & 255) && voxel >> 9 ? B.voxel(B.BRICK, 1) : whole;
+    if (whole !== undefined && same(h.v) && (((half & 1) === 0 && face === 2) || ((half & 1) === 1 && face === 3))) return this.commit(x, y, z, all, id);
     if (B.BLOCKS[h.v & 255]!.replaceable && (h.v & 255) !== id) face = 2; else { const f = FACES[face]!; x += f[0]; y += f[1]; z += f[2]; }
     if (y < 1 || y >= WORLD_H) { if (y >= WORLD_H) g.ui.say('The sky is the limit here'); return false; }
     const there = g.get(x, y, z);
-    if (whole !== undefined && (there & 255) === id) return this.commit(x, y, z, whole, id);
+    if (whole !== undefined && same(there)) return this.commit(x, y, z, all, id);
     if (!g.sim.passable(there) || !g.world.loaded(x, z)) return false;
     const upper = face === 3 || (face !== 2 && h.fy > 0.5);
     let v = voxel;
     if (B.TREE_TRUNKS.has(id)) v = B.voxel(id, face < 2 ? 1 : face > 3 ? 2 : 0);
-    else if (whole !== undefined) v = B.voxel(id, upper ? 1 : 0);
-    else if (B.STAIRS.includes(id)) v = B.voxel(id, toward | (upper ? 4 : 0));
+    else if (whole !== undefined) v = B.voxel(id, (upper ? 1 : 0) | (voxel >> 8));
+    else if (B.STAIRS.includes(id)) v = B.voxel(id, toward | (upper ? 4 : 0) | (voxel >> 8));
     else if (id === B.WORKBENCH || B.KILNS.has(id) || id === B.CRATE || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
     else if (id === B.ANVIL) v = B.voxel(id, ((away + 1) & 3) | (voxel >> 8));
     else if (id === B.BARREL) v = B.voxel(id, side(look) ^ 1);
@@ -747,7 +764,8 @@ export class Use {
       return true;
     }
     else if (id === B.LADDER) { if (face === 2 || face === 3) return false; const f = FACES[face]!; v = B.voxel(id, heading(f[0], f[2])); }
-    else if (id === B.LANTERN) v = B.voxel(id, face === 3 ? 1 : 0);
+    else if (id === B.LANTERN) v = B.voxel(id, (face === 3 ? 1 : 0) | (voxel >> 8));
+    else if (id === B.END_FRAME) v = B.voxel(id, toward);
     else if (id === B.REED) { const low = (g.get(x, y - 1, z) & 255) === B.REED; if (!low && !this.bank(x, y - 1, z)) return false; v = B.voxel(id, low ? 1 : 3); }
     else if (id === B.WHEAT && face !== 2) return false;
     else if (B.DOORS.has(id)) return this.placeTall(x, y, z, away, id);
@@ -820,10 +838,27 @@ export class Use {
     for (const d of def.dose ?? []) p.dose(d);
     if (held.key === 'milk_bucket') p.cure();
     if (held.key === 'honey') p.effects.delete('venom');
+    if (held.key === 'chorus_fruit') this.astray();
     if (!def.drink) g.audio.play('burp', p.body.x, p.eyeY, p.body.z, 0.4);
     if (p.creative) return;
     p.inv.spend();
     if (food.leaves) { const s = { key: food.leaves, n: 1 }; if (!p.inv.held) p.inv.held = s; else if (p.inv.add(s)) g.toss(s); }
+  }
+
+  /** Whoever eats chorus fruit is all at once somewhere else, up to eight blocks away. */
+  private astray() {
+    const g = this.game, b = g.player.body, r = g.rng, m = { x: b.x, y: b.y, z: b.z };
+    for (let i = 0; i < 16; i++) {
+      const x = Math.floor(b.x + r.range(-8, 8)) + 0.5, z = Math.floor(b.z + r.range(-8, 8)) + 0.5;
+      let y = Math.floor(b.y) + r.int(-8, 8);
+      if (!g.world.loaded(Math.floor(x), Math.floor(z))) continue;
+      for (let k = 0; k < 16 && y > 1 && !B.SOLID[g.get(Math.floor(x), y - 1, Math.floor(z)) & 255]; k++) y--;
+      const under = g.get(Math.floor(x), y - 1, Math.floor(z)) & 255, at = g.get(Math.floor(x), y, Math.floor(z)) & 255;
+      if (!B.SOLID[under] || B.KIND[at] === 4 || !free(g.get, x, y, z, 0.6, 1.8)) continue;
+      g.player.whisk(x, y, z);
+      for (const q of [m, b]) { g.fx.sparkle(q.x, q.y + 0.9, q.z, 16, VIOLET); g.audio.play('vanish', q.x, q.y + 1, q.z, 0.5); }
+      return;
+    }
   }
 
   /** Warms up what carries the player to a waystone. Then they choose where to, or go to the closest one at once. */
@@ -860,7 +895,7 @@ export class Use {
     const g = this.game, p = g.player;
     if (!h) return;
     const id = h.v & 255, s = h.v >> 8, named = B.BLOCKS[id]!.drops(s)[0]?.[0];
-    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.BLOCKS[id]!.key);
+    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.guiseOf(h.v)?.key ?? (id === B.LANTERN && s & 2 ? 'soul_lantern' : id === B.CHORUS_PLANT && s & 1 ? 'chorus_flower' : B.PASSAGES.has(id) ? null : B.BLOCKS[id]!.key));
     if (!key) return;
     const inv = p.inv, at = inv.slots.findIndex((q) => q?.key === key);
     if (at >= 0 && at < 9) inv.selected = at;

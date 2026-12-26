@@ -72,16 +72,17 @@ export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 
 
 /** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
 const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST]);
-const intact = (b: B.BlockDef) => ((b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(b.key) ? b.key : null);
+const intact = (b: B.BlockDef, v: number) => { const key = B.guiseOf(v)?.key ?? b.key; return (b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(key) ? key : null; };
 /** Experience in a vein, and those a good hand gets many times as much from. The others give a few pieces more. */
 const VEINS: Record<number, [number, number]> = { [B.COAL_ORE]: [0, 2], [B.THRUM_ORE]: [1, 5], [B.AURORITE_ORE]: [3, 7], [B.LAPIS_ORE]: [2, 5], [B.GLOWCRYSTAL]: [0, 1] };
 const RICH = new Set([B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE]);
 /** How well each block stands up to a blast, as in the original: ores come loose easily, masonry hardly, and nothing moves an anvil. */
-const WITHSTANDS: Record<string, number> = { anvil: 1200, rune_table: 1200, waystone: 1200, iron_door: 5, iron_trapdoor: 5, hopper: 4.8, lantern: 3.5, kiln: 3.5, forge: 3.5, dispenser: 3.5, dropper: 3.5, watcher: 3, piston: 1.5, sticky_piston: 1.5, piston_head: 1.5 };
+const WITHSTANDS: Record<string, number> = { obsidian: 1200, reinforced_slate: 1200, end_stone: 9, dragon_egg: 9, anvil: 1200, rune_table: 1200, waystone: 1200, iron_door: 5, iron_trapdoor: 5, hopper: 4.8, lantern: 3.5, kiln: 3.5, forge: 3.5, dispenser: 3.5, dropper: 3.5, watcher: 3, piston: 1.5, sticky_piston: 1.5, piston_head: 1.5 };
 const TOUGH = Float32Array.from({ length: 256 }, (_, id) => {
   const b = B.BLOCKS[id];
   if (!b) return 0;
   if (b.kind === 'fluid') return 100;
+  if (id === B.NETHER_PORTAL) return 0; // a mere film of light
   if (!Number.isFinite(b.hardness)) return 3.6e6;
   return WITHSTANDS[b.key] ?? (b.key.endsWith('_ore') ? 3 : b.key.endsWith('_planks') ? 3 : b.tool === 'pick' && b.hardness >= 1 ? Math.min(6, b.hardness * 4) : b.hardness);
 });
@@ -156,6 +157,10 @@ export abstract class Stage {
   marked(_at: number, _who: readonly string[]) {}
   /** Puts paper, paint or a floor on a side of a block, or a rug under furniture. */
   clad(x: number, y: number, z: number, side: number, v: number) { this.world.cover(x, y, z, side, v); }
+  /** Takes somebody through a portal: to another place, or with null to wherever they wake up. `along`: animals that will follow, so they stay on their ropes. */
+  ferry(p: Person, to: readonly [number, number, number] | null, _yaw: number, _where: string, _along: readonly Mob[]) { if (to) p.whisk(...to); }
+  /** Where people come into the world. */
+  get cradle(): readonly [number, number, number] | null { return null; }
   /** By lower-case name: the day on which somebody last had a proper sleep. Whoever is new here has just had one. */
   readonly slept = new Map<string, number>();
   rest(p: Person) { this.slept.set(p.name.toLowerCase(), this.days); }
@@ -193,6 +198,8 @@ export abstract class Stage {
   breakBlock(x: number, y: number, z: number, o: Breaking) {
     const v = this.get(x, y, z), id = v & 255;
     if (!v || !Number.isFinite(B.BLOCKS[id]!.hardness)) return;
+    if (id === B.END_CRYSTAL) { this.sim.gates.crack(x, y, z, this.nearest({ x, y, z })); return; }
+    if (id === B.DRAGON_EGG && !this.creative && this.sim.gates.hop(x, y, z)) return;
     const sheets: string[] = [];
     this.sheets = sheets;
     this.sim.hives.gently = !!o.skill?.gentle;
@@ -235,7 +242,7 @@ export abstract class Stage {
     if (!quiet) audio.shatter(b.sound, x + 0.5, y + 0.5, z + 0.5); else if (d < 16) audio.dig(b.sound, x + 0.5, y + 0.5, z + 0.5);
   }
   dropBlock(x: number, y: number, z: number, v: number, { gentle = false, bounty = 0 }: Skill = {}) {
-    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b) : null, rich = RICH.has(b.id), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && b.id in VEINS;
+    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b, v) : null, rich = RICH.has(b.id), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && b.id in VEINS;
     for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 && !rich ? Math.min(1, chance * (1 + bounty * 0.9)) : chance)) this.strew(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) });
   }
 
@@ -326,6 +333,7 @@ export abstract class Stage {
     for (const key of all) {
       const [bx, by, bz] = key.split(',').map(Number) as [number, number, number], v = this.get(bx, by, bz);
       if (!v) continue;
+      if ((v & 255) === B.END_CRYSTAL) { this.sim.gates.crack(bx, by, bz, null); continue; }
       this.world.set(bx, by, bz, B.AIR);
       if ((v & 255) === B.BLAST_KEG) { this.things.prime(bx, by, bz, r.int(10, 30)); continue; }
       if (!this.creative || !B.HALVED.has(v & 255)) this.dropBlock(bx, by, bz, v);

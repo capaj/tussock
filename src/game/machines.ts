@@ -124,7 +124,9 @@ export class Machines {
     const { game: g } = this, v = g.get(x, y, z), id = v & 255;
     if (id === B.BLAST_KEG) { this.light(x, y, z); return true; }
     if (id === B.CAMPFIRE && (v >> 8) & 4) { g.world.set(x, y, z, B.voxel(id, (v >> 8) & 3)); return true; }
-    return false;
+    if (B.BEDS.has(id)) return this.sim.gates.slumber(x, y, z);
+    if (id === B.DRAGON_EGG) return this.sim.gates.hop(x, y, z);
+    return this.sim.gates.kindle(x, y, z);
   }
 
   fire(x: number, y: number, z: number, v: number) {
@@ -177,6 +179,7 @@ export class Machines {
       }
       if (s.key === 'bone_meal' && this.sim.hungry(fx, fy, fz)) { this.sim.nourish(fx, fy, fz); spend(); return; }
       if (s.key === 'blast_keg' && this.sim.passable(front)) { g.things.prime(fx, fy, fz, 80); spend(); return; }
+      if (s.key === 'fire_charge') { if (this.ignite(fx, fy, fz) || this.ignite(fx, fy - 1, fz)) spend(); return; }
       if (s.key === 'firesteel') { if (this.ignite(fx, fy, fz)) { s.wear = (s.wear ?? 0) + 1; if (s.wear >= item(s.key).tool!.uses) slots[at] = null; } return; }
       if (s.key.endsWith('_boat') && this.sim.passable(front)) { const wet = [front, g.get(fx, fy - 1, fz)].findIndex((q) => (q & 255) === B.WATER); if (wet >= 0) { g.rides.launch(s.key, fx + 0.5, fy - wet + 0.8, fz + 0.5, Math.atan2(-dx, -dz)); spend(); return; } }
       if ((s.key === 'cart' || s.key.endsWith('_cart'))) for (const q of [fy, fy - 1]) if (isRail(g.get(fx, q, fz))) { g.rides.launch(s.key, fx + 0.5, q + 0.2, fz + 0.5, 0); spend(); return; }

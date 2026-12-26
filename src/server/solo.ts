@@ -26,6 +26,7 @@ export class Solo extends WorkerPool {
     if (j.type === 'light') return lightChunk(j, light);
     if (j.type !== 'gen') throw new Error(`A server has no use for a ${j.type}`);
     if (this.terrain?.seed !== j.seed) this.terrain = new Terrain(j.seed);
+    this.terrain.refuse(j.without);
     return generateChunk(this.terrain, j.cx, j.cz, blocks);
   }
 }

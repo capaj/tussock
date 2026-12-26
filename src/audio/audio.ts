@@ -1,6 +1,7 @@
 import { Rng, clamp, damp, smoothstep } from '../core/math.ts';
 import type { SoundKind } from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
+import { realmOf } from '../world/realms.ts';
 import { Bench } from './bench.ts';
 import { Music } from './music.ts';
 import { DULL, lasts, score, type Note } from './records.ts';
@@ -303,8 +304,8 @@ export class Sound {
     const near = (name: string, vol: number, lo: number, hi: number, up: number) => { const a = r.range(0, 6.28), d = r.range(lo, hi), high = r.range(0.95, 1.06); this.bench.ask(name, (b) => this.emit(b, s.x + Math.cos(a) * d, s.y + up, s.z + Math.sin(a) * d, vol, high, this.ambient, 9), 2000); };
     if ((this.choir -= dt) <= 0) { this.choir = r.range(5, 16) / (0.3 + wood); if (day > 0.6 && s.open > 0.4 && wood > 0.2 && (calm || r.chance(0.25))) { const id = r.int(0, 8) + s.biome * 3; near(`song:${id}`, 0.4, 34, 60, 7); } else if (day < 0.3 && s.open > 0.4 && wood > 0.5 && r.chance(0.12)) near(`owl:${s.biome}`, 0.5, 20, 40, 9); }
     if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2 && calm) { const id = r.int(0, 3); near(`cricket:${id}`, 0.5, 5, 16, 0); } if (s.biome === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(`frog:${id}`, 0.6, 6, 20, 0); } }
-    if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged) near(`drip:${r.int(0, 3)}`, 0.7, 4, 16, 2); }
-    this.music!.update(dt, { night: s.night, under: 1 - s.open, other: this.discs.size > 0 });
+    if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged && s.biome <= Biome.Marsh) near(`drip:${r.int(0, 3)}`, 0.7, 4, 16, 2); }
+    this.music!.update(dt, { night: s.night, under: realmOf(s.x) ? 1 : 1 - s.open, other: this.discs.size > 0 });
   }
 }
 type Loop = { gain: GainNode; tone: BiquadFilterNode };

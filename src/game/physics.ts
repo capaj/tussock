@@ -77,6 +77,10 @@ function solidShape(v: number): Box[] {
   if (id === B.WHETSTONE) return [turn(px(1.6, 0, 3, 14.4, 15.8, 13), s & 3)];
   if (id === B.STILL) return [px(1, 0, 1, 15, 2, 15), px(4.6, 2, 4.6, 11.4, 15, 11.4)];
   if (id === B.CACTUS) return [px(2, 0, 2, 14, 16, 14)];
+  if (id === B.END_FRAME) return s & 4 ? [px(0, 0, 0, 16, 13, 16), px(4, 13, 4, 12, 16, 12)] : [px(0, 0, 0, 16, 13, 16)];
+  if (id === B.DRAGON_EGG) return [px(1, 0, 1, 15, 16, 15)];
+  if (id === B.CHORUS_PLANT) return [s & 1 ? px(1, 1, 1, 15, 15, 15) : px(3, 0, 3, 13, 16, 13)];
+  if (id === B.END_CRYSTAL) return [px(2, 0, 2, 14, 15, 14)];
   if (B.SLABS.includes(id)) return [s & 1 ? px(0, 8, 0, 16, 16, 16) : px(0, 0, 0, 16, 8, 16)];
   if (B.STAIRS.includes(id)) return s & 4 ? [px(0, 8, 0, 16, 16, 16), turn(px(0, 0, 0, 16, 8, 8), s & 3)] : [px(0, 0, 0, 16, 8, 16), turn(px(0, 8, 0, 16, 16, 8), s & 3)];
   return FULL;
@@ -173,6 +177,7 @@ export function pickBoxes(get: Get, x: number, y: number, z: number, v: number):
   const id = v & 255, k = B.KIND[id];
   if (k === 0 || k === 4) return NONE;
   if (k === 1 || k === 5) return FULL;
+  if (B.PASSAGES.has(id)) return NONE; // one reaches through it
   if (B.FENCES.has(id)) return fence(get, x, y, z, 1);
   if (B.WALLS.has(id)) return wall(get, x, y, z, 1);
   if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
@@ -489,7 +494,7 @@ export function travel(get: Get, m: Mover, d: Drive): number {
     return m.hitSide ? Math.max(0, fast - Math.hypot(m.vx, m.vz)) : 0;
   }
   const under = get(Math.floor(m.x), Math.floor(m.y - 0.2), Math.floor(m.z)) & 255, slip = m.onGround ? B.BLOCKS[under]!.slip || 0.6 : 1;
-  const accel = m.onGround ? (d.speed * 0.21600002) / (slip * slip * slip) : d.air;
+  const accel = m.onGround ? (d.speed * 0.21600002 * B.BLOCKS[under]!.mire) / (slip * slip * slip) : d.air;
   m.vx += d.wx * accel; m.vz += d.wz * accel;
   if (m.ladder) {
     m.vx = Math.max(-0.15, Math.min(0.15, m.vx)); m.vz = Math.max(-0.15, Math.min(0.15, m.vz));

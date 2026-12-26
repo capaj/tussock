@@ -89,6 +89,8 @@ uniform vec4 uPalette[${PALETTE.length}]; // see data/palette.ts
 #define L_PAPER ${mat('wallpaper')}
 #define L_RUG ${mat('rug_oriental')}
 #define L_KILIM ${mat('rug_kilim')}
+#define L_GLOWSTONE ${mat('glowstone')}
+#define L_SCULK ${mat('sculk')}
 const vec3 NRM[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 TNG[6] = vec3[6](vec3(0,0,-1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(1,0,0), vec3(-1,0,0));
 const vec3 BTG[6] = vec3[6](vec3(0,1,0), vec3(0,1,0), vec3(0,0,-1), vec3(0,0,1), vec3(0,1,0), vec3(0,1,0));
@@ -146,6 +148,21 @@ vec3 burning(vec2 p, float hgt, float up) {
 vec3 coals(vec2 p, float hgt) { float e = sat(vnoise(p * 23.0 + 5.0) * 0.75 + vnoise(p * 7.0 + vec2(uTime * 0.35, -uTime * 0.2)) * 0.55 + (hgt - 0.5) * 0.5 - 0.22); return vec3(4.6, 1.15 * e, 0.12 * e * e) * e * e; }
 // lamp glass: the flame behind it is brightest in the middle (m = -1..1)
 vec3 lampGlass(vec2 m, float hgt) { float k = exp(-dot(m * vec2(1.5, 1.1), m * vec2(1.5, 1.1))); return mix(vec3(1.3, 0.42, 0.08), vec3(6.5, 3.9, 1.5), k * k) * (0.75 + 0.5 * hgt); }
+
+// The night behind a portal: sheets of stars at different depths, which slide past each other as one moves. p: place on the surface in metres, v: towards the eye in its frame
+vec3 starfield(vec2 p, vec3 v) {
+  vec3 c = vec3(0.002, 0.004, 0.006); vec2 go = -v.xy / max(v.z, 0.18); float px = length(fwidth(p));
+  for (int i = 0; i < 8; i++) {
+    float k = float(i), deep = 0.35 + k * 0.55 + k * k * 0.16, a = k * 2.4, s = 2.3 - k * 0.10; vec2 q = (p + go * deep) * s / (1.0 + deep * 0.10); q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) + vec2(k * 7.3, uTime * (0.05 + 0.012 * k));
+    vec4 h = hashCell(vec3(floor(q), k + 60.0)); vec2 f = fract(q) - 0.2 - 0.6 * h.xy; float r = 0.035 + 0.085 * h.z * h.z, l = length(f), wide = max(px * s, 0.004), star = smoothstep(r + wide, r * 0.4, l) + 0.16 * exp(-l * l * 60.0);
+    vec3 hue = h.w < 0.45 ? vec3(0.16, 0.75, 0.70) : h.w < 0.75 ? vec3(0.18, 0.38, 0.95) : h.w < 0.90 ? vec3(0.55, 0.22, 0.90) : vec3(0.75, 0.95, 0.90);
+    c += hue * star * step(0.35, h.x + 0.3 * h.y) * (0.9 / (1.0 + k * 0.30)) * (0.7 + 0.3 * sin(uTime * (0.7 + h.y) + h.z * 30.0));
+    c += vec3(0.010, 0.040, 0.046) * vnoise(q * 0.55 + k) / (1.0 + k); }
+  return c; }
+// obsidian that weeps: violet runs that well up and trickle down. p in metres
+vec3 tears(vec2 p, float hgt) {
+  vec2 q = p + (vec2(vnoise(p * 3.1), vnoise(p * 3.1 + 19.0)) - 0.5) * 0.30; float run = 1.0 - abs(vnoise(q * vec2(6.5, 2.1)) * 2.0 - 1.0), well = smoothstep(0.52, 0.78, vnoise(q * vec2(4.0, 2.6) + 31.0)), drop = 0.55 + 0.45 * vnoise(vec2(q.x * 7.0, q.y * 2.5 + uTime * 0.22));
+  float k = (smoothstep(0.86, 0.985, run) * 0.75 + smoothstep(0.93, 1.0, run)) * well * drop; return vec3(0.46, 0.085, 1.25) * k * 2.1 + vec3(0.050, 0.008, 0.13) * well * (1.2 - hgt); }
 
 // thrum: violet splinters that hum with the signal they carry (k = 0..1)
 vec3 humming(vec3 alb, vec2 p, float hgt, float k) {
@@ -251,7 +268,7 @@ void main() {
   if (vGlow == 6) { // a picture: painted canvas behind a little varnish
     // several frames show one picture together: which part this is, and how many there are; what does not fit is cut off at the sides
     vec2 whole = vec2(((piece >> 4) & 3) + 1, (piece >> 6) + 1); float large = max(whole.x, whole.y); vec2 at = (vec2(piece & 3, (piece >> 2) & 3) + vEdge / 16.0 + (large - whole) * 0.5) / large; at.y = 1.0 - at.y; alb = texture(uPics, vec3(at, tint)).rgb * mix(0.86, 1.10, hgt); nt *= 0.55; rough = 0.42 + 0.2 * hgt; ao = 1.0; pal = vec4(1.0); tint = 0;
-  } else if (layer >= L_PAPER) {
+  } else if (layer >= L_PAPER && layer <= L_KILIM) {
     vec2 hem = vec2(9.0); if (layer >= L_RUG) { vec2 far = vec2(((vFace >> 16) & 15u) + 1u, ((vFace >> 20) & 15u) + 1u) / 16.0, at = vEdge / 16.0; uint out4 = (vFace >> 8) & 15u; hem = vec2(min((out4 & 1u) != 0u ? at.x : 9.0, (out4 & 2u) != 0u ? far.x - at.x : 9.0), min((out4 & 4u) != 0u ? at.y : 9.0, (out4 & 8u) != 0u ? far.y - at.y : 9.0)); }
     float edge = min(hem.x, hem.y); vec3 orn = textureGrad(uMatA, vec3(uv * 2.0, L_RUG), dx * 2.0, dy * 2.0).rgb;
     alb = printed(layer, vGlow - 8, alb, pal.rgb * 0.72, st, edge, vec2(orn.r, orn.b)) * (layer >= L_RUG ? 0.62 + 0.62 * hgt : 0.94 + 0.12 * hgt);
@@ -270,7 +287,7 @@ void main() {
   if (loose && cvx != 0u) { // round: the slope turns from side to side, and along the line where it swells
     vec2 a = (e0 / size * 2.0 - 1.0) * vec2(float(cvx) * curl, (float(ccv) - 8.0) * 0.0698) * (hollow ? -1.0 : 1.0); nt += sin(a); cvx = ccv = 0u;
   } else if (cut || loose) { if (loose) cvx = ccv < 15u ? 15u : 0u; plump = int(ccv); r = plump == 0 ? min(0.014, min(size.x, size.y) * 0.25) : min(float(plump) * 0.0125, min(size.x, size.y) * 0.49); ccv = 0u; }
-  if (vGlow == 9 && layer < L_PAPER) ao *= tufted(vEdge / 4.0, nt); else if (plump > 4 && !(loose && plump > 14)) nt += (vec2(vnoise(st * 5.0 + wp.xz * 0.7), vnoise(st * 5.0 + wp.zx * 0.7 + 17.0)) - 0.5) * 0.30; // nobody plumps a cushion up perfectly
+  if (vGlow == 9 && (layer < L_PAPER || layer > L_KILIM)) ao *= tufted(vEdge / 4.0, nt); else if (plump > 4 && !(loose && plump > 14)) nt += (vec2(vnoise(st * 5.0 + wp.xz * 0.7), vnoise(st * 5.0 + wp.zx * 0.7 + 17.0)) - 0.5) * 0.30; // nobody plumps a cushion up perfectly
   float soft = min(1.0, 0.035 / max(fwidth(e0.x) + fwidth(e0.y), 1e-4)); // fades before the bevel gets thinner than a pixel
 #ifdef LEAN
   { // all four at a time
@@ -304,13 +321,17 @@ void main() {
     else if (vGlow == 2) { float e = vnoise(wp.xz * 9.0 + vec2(uTime * 0.25, 0.0)) * 0.6 + hgt * 0.5; shine = FIRE * (0.35 + 6.0 * smoothstep(0.45, 0.8, e)) * fl; }
     else if (vGlow == 3) shine = (loose ? lampGlass(vec2(1.05 - 1.05 * abs(dot(n, V)), 0.0), 0.5) : lampGlass(N.y > 0.5 ? vec2(0.0) : face * 2.0 - 1.0, hgt)) * (0.7 + 0.3 * fl);
     else if (vGlow == 7) shine = alb * vec3(7.0, 4.1, 1.75) * (0.30 + 0.85 * exp(-3.2 * (face.y - 0.42) * (face.y - 0.42)) * (hollow ? 1.5 : 1.0)); // a shade with a light in it
+    else if (vGlow == 32) { shine = starfield(vec2(dot(wp, T), dot(wp, B)), vec3(dot(V, T), dot(V, B), dot(V, N))) * (1.0 + 5.0 * luma(skyLight(vec3(0.0, 1.0, 0.0))) * vLight.r); alb = vec3(0.004); rough = 0.9; nt = vec2(0.0); n = N; ao = 1.0; }
+    else if (vGlow == 33) shine = tears(vec2(dot(wp, T) + dot(wp, N) * 3.0, dot(wp, B)), hgt) * (1.0 + 2.5 * luma(skyLight(vec3(0.0, 1.0, 0.0))) * vLight.r);
     else if (vGlow >= 16) shine = humming(alb, st, hgt, float(vGlow - 16) / 15.0);
     else if (vGlow == 5) { shine = magma(st, abs(N.y) < 0.5, hgt, alb, nt, rough); n = normalize(N * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + T * nt.x + B * nt.y); }
   }
   if (layer == L_CRYSTAL && vGlow != 3) {
     vec3 deep = inside(uv, rotTurn(vec2(-dot(V, T), dot(V, B)), turned) * vec2(mirror, 1.0), tile, dx, dy); float breath = 0.82 + 0.18 * sin(uTime * 1.3 + cell.x * 2.0 + cell.z);
     shine = deep * deep * 2.3 * breath + alb * rim * 0.9; alb *= 0.45;
-  } else if (layer == L_THRUM && vGlow == 0) shine = humming(alb, st, hgt, 0.30);
+  } else if (layer == L_GLOWSTONE) { float g = smoothstep(0.10, 0.62, luma(alb)); shine = alb * vec3(1.0, 0.82, 0.52) * (0.35 + 6.5 * g * g); }
+  else if (layer == L_SCULK) { float g = smoothstep(0.02, 0.13, alb.b - alb.r * 1.5) * smoothstep(0.35, 0.75, vnoise(st * 0.9 + 3.0) * 0.7 + 0.5 * vnoise(st * 2.1 + uTime * 0.12)); shine = vec3(0.02, 0.55, 0.66) * g * (0.35 + 0.35 * sin(uTime * 0.9 + dot(cell, vec3(0.7, 1.1, 0.9)))); }
+  else if (layer == L_THRUM && vGlow == 0) shine = humming(alb, st, hgt, 0.30);
   else if (layer == L_THRUMORE) shine = humming(alb, st, hgt, 0.12) * smoothstep(0.06, 0.22, alb.b - alb.g * 1.6);
   else if (layer == L_AURORITE) { float g = smoothstep(0.10, 0.34, max(alb.b, alb.g) - alb.r * 1.1); shine = alb * alb * g * 2.2 * (0.75 + 0.25 * sin(uTime * 1.1 + dot(cell, vec3(1.3, 2.1, 0.7)))); }
 

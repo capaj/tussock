@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { LodResult } from '../world/lod.ts';
 import { GRID, MARGIN, type DetailSet, type MeshResult, type QuadMesh } from '../world/mesher.ts';
+import { OVERWORLD, realmOf } from '../world/realms.ts';
+import { ruinsIn } from '../world/gen/ruins.ts';
 import { chunkKey, type Chunk, type World } from '../world/world.ts';
 import { boxInside, frustumPlanes, inMirror, inSight, type Watched } from './planes.ts';
 import { disposeQuads, quadGeometry, SHADOW_VP, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
@@ -214,6 +216,8 @@ export class WorldView {
   cull(planes: Float64Array, origin: THREE.Vector3, eye: THREE.Vector3, underground: boolean) {
     for (const s of [this.solidScene, this.fluidScene]) for (const o of s.children) o.visible = false;
     this.visible.length = 0;
+    // in the Nether and the End everything is a cave, or a rim over the void
+    const within = realmOf(eye.x) !== OVERWORLD ? Infinity : underground && this.hall(eye) ? 170 : this.spare ? (underground ? 40 : 24) : underground ? 90 : 42;
     for (const t of this.active) {
       if (!boxInside(planes, t.x - 1 - origin.x, t.yMin - 1 - origin.y, t.z - 1 - origin.z, t.x + t.span + 1 - origin.x, t.yMax + 1 - origin.y, t.z + t.span + 1 - origin.z)) continue;
       this.visible.push(t);
@@ -221,11 +225,20 @@ export class WorldView {
       e(t.solid);
       e(t.fluid);
       if (t.solid && t.level === 0) {
-        const near = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - 32), Math.max(t.z - eye.z, 0, eye.z - t.z - 32)) < (this.spare ? (underground ? 40 : 24) : underground ? 90 : 42);
+        const near = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - 32), Math.max(t.z - eye.z, 0, eye.z - t.z - 32)) < within;
         t.solid.geometry.setDrawRange(0, (near ? t.quads : t.surfaceQuads) * 6);
       }
     }
   }
+
+  /** Is there a city of the deep around somebody? Its hall is so wide that one would look out of the world at the other end of it. */
+  private hall({ x, y, z }: THREE.Vector3): boolean {
+    const X = x >> 4, Z = z >> 4, { terrain } = this.world, key = X * 65536 + Z;
+    if (key !== this.asked) { this.asked = key; this.wide = !!terrain && ruinsIn(terrain, X * 16 - 24, Z * 16 - 24, X * 16 + 40, Z * 16 + 40, 'city').length > 0; }
+    return this.wide && y < 60;
+  }
+  private asked = NaN;
+  private wide = false;
 
   /** Shows exactly the tiles a shadow cascade can see. */
   shadowTiles(center: THREE.Vector3, radius: number, dir: THREE.Vector3, origin: THREE.Vector3, minLevel: number, maxLevel: number): number {

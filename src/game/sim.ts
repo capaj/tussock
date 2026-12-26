@@ -1,12 +1,15 @@
 import { hash3, Rng } from '../core/math.ts';
 import * as B from '../world/blocks.ts';
 import { homesteadAt } from '../world/gen/structures.ts';
+import { NETHER, realmOf } from '../world/realms.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
 import { growTree, treeShape, type TreeKindId } from '../world/gen/trees.ts';
 import type { Chunk } from '../world/world.ts';
 import { clean, newKiln, portion, stow, type KilnState, type Slot, type Stack } from './inventory.ts';
 import { Circuits, type CircuitSave } from './circuits.ts';
 import { Hives, type HiveSave } from './hives.ts';
+import { hoardAt, stocked } from './loot.ts';
+import { Gates, type GateSave } from './gates.ts';
 import { Waystones, type StoneSave } from './waystones.ts';
 import { SKULL, bakeTime, bakes, hangs, item, lesson, rots, smelted } from './items.ts';
 import { BREW_TICKS, PER_COAL, brewed } from './potions.ts';
@@ -25,7 +28,7 @@ const AROUND = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 
 const SOIL = new Set([B.TURF, B.DIRT, B.SNOWTURF, B.LITTER, B.MOSS, B.TILLED]);
 const SAND = new Set([B.SAND, B.REDSAND]);
 
-export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][]; stones?: StoneSave }
+export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][]; stones?: StoneSave; gates?: GateSave }
 /** Everything one can look into. Those on wheels go by their number instead of a place. */
 export type BoxKind = 'crate' | 'kiln' | 'dispenser' | 'dropper' | 'hopper' | 'crate_cart' | 'hopper_cart' | 'crate_boat' | 'packs' | 'barrel' | 'forge' | 'smoker' | 'still' | Cupboard;
 /** Furniture with something inside. */
@@ -58,13 +61,14 @@ export class Sim {
   readonly circuits: Circuits;
   readonly hives: Hives;
   readonly stones: Waystones;
+  readonly gates: Gates;
   private readonly game: Stage;
   private dirty: number[] = [];
   private readonly due = new Map<number, number[]>();
   private readonly waiting = new Map<number, number>();
   private now = 0;
 
-  constructor(game: Stage) { this.game = game; this.machines = new Machines(game, this); this.circuits = new Circuits(game, this.machines); this.hives = new Hives(game); this.stones = new Waystones(game); }
+  constructor(game: Stage) { this.game = game; this.machines = new Machines(game, this); this.circuits = new Circuits(game, this.machines); this.hives = new Hives(game); this.stones = new Waystones(game); this.gates = new Gates(game); }
 
   // -------------------------------------------------------------- reacting to change
 
@@ -75,6 +79,7 @@ export class Sim {
     this.circuits.touch(x, y, z, now, before);
     this.hives.changed(x, y, z, now, before);
     this.stones.changed(x, y, z, now, before);
+    this.gates.changed(x, y, z, now, before);
     if (was !== is) {
       if (was in B.ROOM && !upper(before)) this.spillCrate(x, y, z);
       if (PIECE[was]?.show) { const l = this.shown.get(pos(x, y, z)); if (l) { this.shown.delete(pos(x, y, z)); this.scatter(x, y, z, l); this.game.exhibited(x, y, z); } }
@@ -120,6 +125,7 @@ export class Sim {
     this.circuits.tick();
     this.hives.tick();
     this.stones.tick();
+    this.gates.tick();
     this.grow();
     this.cook();
     this.roast();
@@ -156,6 +162,8 @@ export class Sim {
       case B.REED: return bid === B.REED || ((SOIL.has(bid) || SAND.has(bid) || bid === B.CLAY || bid === B.GRAVEL) && (g.get(x, y, z) & 255) === B.REED);
       case B.CACTUS: return bid === B.CACTUS || SAND.has(bid);
       case B.MUSHROOM: return B.OPAQUE[bid] === 1;
+      case B.CHORUS_PLANT: return bid === B.END_STONE || bid === B.CHORUS_PLANT || SIDE.some(([dx, dz]) => { const n = g.get(x + dx, y, z + dz) & 255, u = g.get(x + dx, y - 1, z + dz) & 255; return n === B.CHORUS_PLANT && (u === B.CHORUS_PLANT || u === B.END_STONE); });
+      case B.END_CRYSTAL: return bid === B.OBSIDIAN || bid === B.ROOTROCK;
       case B.DRYGRASS: return SAND.has(bid) || SOIL.has(bid) || bid === B.REDROCK || bid === B.OCHRE;
       case B.SNOW_LAYER: return !!top || !!B.IS_LEAF[bid];
       case B.CAKE: case B.GLOWCRYSTAL: return B.SOLID[bid] === 1;
@@ -167,9 +175,9 @@ export class Sim {
     const g = this.game, v = g.get(x, y, z), id = v & 255;
     if (!v || !g.world.loaded(x, z)) return;
     const b = B.BLOCKS[id]!;
-    if (id === B.WATER) this.schedule(x, y, z, 5);
+    if (id === B.WATER) { if (realmOf(x) === NETHER) this.boil(x, y, z); else this.schedule(x, y, z, 5); }
     else if (id === B.REED && this.supported(x, y, z, v)) { const ends = ((g.get(x, y + 1, z) & 255) === B.REED ? 0 : 1) | ((g.get(x, y - 1, z) & 255) === B.REED ? 0 : 2); if (ends !== v >> 8) g.world.set(x, y, z, B.voxel(B.REED, ends)); }
-    else if (id === B.MAGMA) { if (!this.quench(x, y, z, v)) this.schedule(x, y, z, 20); }
+    else if (id === B.MAGMA) { if (!this.quench(x, y, z, v)) this.schedule(x, y, z, realmOf(x) === NETHER ? 7 : 20); }
     else if (b.falls) this.schedule(x, y, z, 2);
     else if (id === B.COMPOSTER) { if (v >> 8 === 7) this.schedule(x, y, z, 20); }
     else if ((id === B.TILLED || id === B.PATH) && B.OPAQUE[g.get(x, y + 1, z) & 255]) g.world.set(x, y, z, B.DIRT);
@@ -189,10 +197,17 @@ export class Sim {
 
   // -------------------------------------------------------------- fluids
 
+  /** Water is gone at once in the heat of the Nether. */
+  private boil(x: number, y: number, z: number) {
+    const g = this.game;
+    g.world.set(x, y, z, B.AIR);
+    g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.7);
+    g.fx.smoke(x + 0.5, y + 0.6, z + 0.5, 8);
+  }
   private quench(x: number, y: number, z: number, v: number): boolean {
     const g = this.game, wet = SIDE.some(([dx, dz]) => (g.get(x + dx, y, z + dz) & 255) === B.WATER) || (g.get(x, y + 1, z) & 255) === B.WATER;
     if (!wet) return false;
-    g.world.set(x, y, z, v >> 8 === 0 ? B.BASALT : B.RUBBLE);
+    g.world.set(x, y, z, v >> 8 === 0 ? B.OBSIDIAN : B.RUBBLE);
     g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.7);
     g.fx.smoke(x + 0.5, y + 1, z + 0.5, 6);
     return true;
@@ -207,7 +222,7 @@ export class Sim {
     const g = this.game, n = g.get(x, y, z), nid = n & 255;
     if (nid === id) { const a = n >> 8; if (a === 0 || a === state || (a & 8 && !(state & 8)) || (!(state & 8) && (a & 7) <= state)) return; }
     else if (B.KIND[nid] === 4) { // water meets magma
-      g.world.set(x, y, z, nid === B.MAGMA ? (n >> 8 === 0 ? B.BASALT : B.RUBBLE) : B.STONE);
+      g.world.set(x, y, z, nid === B.MAGMA ? (n >> 8 === 0 ? B.OBSIDIAN : B.RUBBLE) : B.STONE);
       g.audio.play('hiss', x + 0.5, y + 0.5, z + 0.5, 0.7);
       g.fx.smoke(x + 0.5, y + 1, z + 0.5, 6);
       return;
@@ -215,7 +230,7 @@ export class Sim {
     g.world.set(x, y, z, B.voxel(id, state));
   }
   private flow(x: number, y: number, z: number, v: number) {
-    const g = this.game, id = v & 255, loss = id === B.WATER ? 1 : 2;
+    const g = this.game, id = v & 255, swift = id === B.WATER || realmOf(x) === NETHER, loss = swift ? 1 : 2;
     let s = v >> 8;
     if (s !== 0) {
       let low = 99, springs = 0;
@@ -233,7 +248,7 @@ export class Sim {
     const next = (s & 8 ? 0 : s & 7) + loss;
     if (next > 7) return;
     // run towards the nearest drop if there is one close by
-    const far = id === B.WATER ? 4 : 2;
+    const far = swift ? 4 : 2;
     let best = 99;
     const cost = SIDE.map(([dx, dz]) => {
       if (!this.open(g.get(x + dx, y, z + dz), id)) return 99;
@@ -369,6 +384,8 @@ export class Sim {
   private loot(x: number, y: number, z: number): Slot[] {
     const id = this.game.get(x, y, z) & 255, slots: Slot[] = Array(B.ROOM[id] ?? 27).fill(null), t = this.game.world.terrain;
     if (id !== B.CRATE || !t) return slots;
+    const old = hoardAt(t, x, y, z);
+    if (old) return stocked(old, new Rng(hash3(x, y, z, t.seed)), slots);
     const i = Math.floor(x / 224), j = Math.floor(z / 224), h = homesteadAt(t, i, j);
     if (!h || h.x + h.w - 2 !== x || h.y !== y || h.z + h.d - 3 !== z) return slots;
     const r = new Rng(hash3(x, y, z, t.seed));
@@ -520,7 +537,7 @@ export class Sim {
   /** Puts something into a container as far as it fits. */
   store(slots: Slot[], s: Stack): number { return stow(slots, s); }
 
-  save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save(), shown: [...this.shown], stones: this.stones.save() }; }
+  save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save(), shown: [...this.shown], stones: this.stones.save(), gates: this.gates.save() }; }
   restore(s: Omit<SimSave, 'time'>) {
     for (const [k, c] of s.crates) this.crates.set(k, clean(c));
     for (const [k, c] of s.kilns) this.kilns.set(k, { ...c, slots: clean(c.slots) });
@@ -530,5 +547,6 @@ export class Sim {
     for (const [k, l] of s.shown ?? []) this.shown.set(k, clean(l));
     this.hives.restore(s.hives ?? []);
     this.stones.restore(s.stones ?? []);
+    this.gates.restore(s.gates);
   }
 }

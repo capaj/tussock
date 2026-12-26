@@ -5,7 +5,7 @@ import { meshLod } from './lod.ts';
 import { meshChunk, type DetailSet, type QuadMesh } from './mesher.ts';
 
 export type Job =
-  | { type: 'gen'; id: number; seed: number; cx: number; cz: number }
+  | { type: 'gen'; id: number; seed: number; cx: number; cz: number; /** Ruins that are not there, see `Terrain.without`. */ without?: readonly string[] }
   | { type: 'mesh' | 'light'; id: number; seed: number; cx: number; cz: number; H: number; blocks: Uint16Array; climate: Uint8Array; laid?: Int32Array | undefined }
   | { type: 'lod'; id: number; seed: number; x: number; z: number; size: number };
 
@@ -17,7 +17,7 @@ const lightBuffers = (r: { light: Uint8Array; cool: Uint8Array | null }) => (r.c
 /** Does one piece of work; also returns which buffers may be handed over instead of copied, and the room that the blocks were in, for the next ones. */
 export function work(j: Job): { r: unknown; transfer: ArrayBufferLike[]; room?: Uint16Array } {
   if (!terrain || terrain.seed !== j.seed >>> 0) terrain = new Terrain(j.seed);
-  if (j.type === 'gen') { const r = generateChunk(terrain, j.cx, j.cz); return { r, transfer: [r.blocks.buffer, r.biomes.buffer, r.climate.buffer] }; }
+  if (j.type === 'gen') { terrain.refuse(j.without); const r = generateChunk(terrain, j.cx, j.cz); return { r, transfer: [r.blocks.buffer, r.biomes.buffer, r.climate.buffer] }; }
   if (j.type === 'light') { const r = lightChunk(j); return { r, room: j.blocks, transfer: [j.blocks.buffer, ...lightBuffers(r)] }; }
   if (j.type === 'mesh') { const r = meshChunk(j); return { r, room: j.blocks, transfer: [j.blocks.buffer, ...quadBuffers(r.solid), ...quadBuffers(r.fluid), ...detailBuffers(r.grass), ...detailBuffers(r.leaves), ...detailBuffers(r.plants), r.emitters.buffer, ...lightBuffers(r)] }; }
   const { x, z, size } = j as Extract<Job, { type: 'lod' }>, r = meshLod(terrain, x, z, size);

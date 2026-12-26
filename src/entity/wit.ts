@@ -5,6 +5,7 @@ import type { Dose } from '../game/potions.ts';
 import type { Harm, Person, Stage, Steer } from '../game/stage.ts';
 import type { Job, Trade } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
+import { realmOf } from '../world/realms.ts';
 import { Airway } from './airway.ts';
 import type { Berth } from './berth.ts';
 import type { Deed, Mob } from './mobs.ts';
@@ -392,7 +393,7 @@ export abstract class Flyer extends Rover {
   }
   /** Only comes for the night. */
   protected readonly nightly: boolean = false;
-  override get afield() { return this.nightly && this.g.sunny && !this.stays; }
+  override get afield() { return this.nightly && this.g.sunny && !this.stays && !realmOf(this.m.body.x); }
   /** Where it makes for once it has set off. */
   private exit: Spot | null = null;
   /** When the sun is up, those that only come for the night mind nobody any more and fly off: away from whoever is nearest then, and straight on from there. */

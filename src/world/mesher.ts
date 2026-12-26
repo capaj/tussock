@@ -319,9 +319,9 @@ export function meshChunk(job: MeshJob): MeshResult {
         if (y > yMax) yMax = y;
       } else if (kind === 4) fluids.push(x, y, z);
       else if (kind === 5) glass.push(x, y, z);
-      if (id >= B.JOINERY) { if (B.LIVELY.has(id)) flare(x, y, z, val, B.AT_HOME + val); else if (id === B.WAYSTONE && !(val >> 8 & 8)) emit.push(x, y, z, B.AT_HOME + val); } else if (id === B.TORCH) flare(x, y, z, val, B.stateOf(val));
+      if (id >= B.JOINERY) { if (B.LIVELY.has(id)) flare(x, y, z, val, B.AT_HOME + val); else if ((id === B.WAYSTONE && !(val >> 8 & 8)) || id === B.END_CRYSTAL || B.PASSAGES.has(id)) emit.push(x, y, z, B.AT_HOME + val); } else if (id === B.TORCH) flare(x, y, z, val, B.stateOf(val));
       else if (B.KILNS.has(id) && B.stateOf(val) & B.KILN_LIT_STATE) emit.push(x, y, z, 16 + (B.stateOf(val) & 3));
-      else if (id === B.LANTERN) flare(x, y, z, val, 32);
+      else if (id === B.LANTERN) { if (!(val >> 8 & 2)) flare(x, y, z, val, 32); }
       else if (id === B.THRUM_TORCH && !(val >> 8 & 8)) flare(x, y, z, val, 64 + (val >> 8));
       else if (id === B.LAMP && val >> 8 & 1) emit.push(x, y, z, 80);
       else if (id === B.CAMPFIRE && !(val >> 8 & 4)) emit.push(x, y, z, 96);
@@ -350,13 +350,14 @@ export function meshChunk(job: MeshJob): MeshResult {
         if (!(d === 2 && top) && B.OPAQUE[v[i + fo + s]! & 255]) concave |= 1 << e;
         else if (!B.OPAQUE[v[i + s]! & 255]) convex |= 1 << e;
       }
-      let layer = B.FACE_TEX[id * 6 + d]!, fringe = 0;
+      const guise = B.DISGUISED[id] ? B.guiseOf(val) : undefined;
+      let layer = guise ? guise.tex[d]! : B.FACE_TEX[id * 6 + d]!, fringe = 0;
       if ((id === B.TURF || id === B.SNOWTURF || id === B.LITTER) && d !== 2 && d !== 3 && !top && !B.OPAQUE[v[i + 1]! & 255]) fringe = id === B.TURF ? 1 : id === B.SNOWTURF ? 2 : 3;
       if (d === 2 && id === B.TURF && (get(i + 1, y + 1) & 255) === B.SNOW_LAYER) layer = B.FACE_TEX[B.SNOW * 6]!;
       const dressed = cover?.get(p * 8 + d), on = dressed ? COVERS[dressed] : null, isLog = !on && B.TREE_TRUNKS.has(id) && B.stateOf(val) !== 0;
       if (on) { layer = on.tex; fringe = 0; } else if (isLog) layer = logFace(id, B.stateOf(val), d);
       const face = packFace(layer, convex, concave, 16, 16, d, fringe) | (isLog && logTurn(B.stateOf(val), d) ? 1 << 29 : 0);
-      quad(out, ctx, d, x, y, z, face >>> 0, on ? on.tint : B.cubeTint(val), climate[z * 32 + x]!, on ? on.glow : 0);
+      quad(out, ctx, d, x, y, z, face >>> 0, on ? on.tint : B.cubeTint(val, d), climate[z * 32 + x]!, on ? on.glow : guise?.glow ?? 0);
       if (on) { // panels stand out from the wall, and a papered one gets a skirting board and a cornice
         const s: Site = { ctx, x, y, z, out, clim: climate[z * 32 + x]!, front: 1, corners: unknown() };
         if (on.kind === 'panelling') for (const bx of panels(on.tint, d)) parts(s, bx, () => false, d);
@@ -583,7 +584,7 @@ function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) 
     if (frame) { P = P.map((p) => B.placed(frame, p[0], p[1], p[2])); const lean = normal(P); dir = facing(lean); N = [lean, lean, lean, lean]; }
     const layer = typeof bx.tex === 'number' ? bx.tex : bx.tex[d]!;
     let face: number;
-    if (bx.glass) face = packFace(1, 12, 0, 16, 16, dir, 0);
+    if (bx.glass) face = packFace(bx.veil ? 2 : 1, 12, 0, 16, 16, dir, 0);
     else if (bx.fluid) face = packFace(0, 0, 0, 16, 16, dir, 0);
     else if (bx.bend !== undefined && d > 3) { const e = Math.abs(bx.bend), far = e > 30, c = Math.min(15, Math.round(e / (far ? 4 : 2))); face = packFace(layer, c, c ? belly(bx) : 15, w16, h16, dir, (c && (bx.bend < 0) === (d === 4) ? 1 : 0) | (far ? 2 : 0)) | (grain === ba ? TURNED : 0) | CUT | LOOSE; }
     else if (!fine) face = packFace(layer, bent ? 0 : 15, 0, w16, h16, dir, 0) | (bx.upright && axis !== 1 ? TURNED : 0) | (bent ? LOOSE : 0);
@@ -597,7 +598,7 @@ function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) 
   }
 }
 
-/** Fluids and glass. The fluid mesh reuses the quad layout; its layer byte is 0 water, 1 glass. Magma goes to the solid mesh. */
+/** Fluids and glass. The fluid mesh reuses the quad layout; its layer byte is 0 water, 1 glass, 2 the light in a portal. Magma goes to the solid mesh. */
 function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y: number, z: number) => number, climate: Uint8Array, OFF: number[]) {
   const { v, H } = ctx, i = at(x, y, z), val = v[i]!, id = val & 255;
   const magma = id === B.MAGMA, glass = id === B.GLASS;

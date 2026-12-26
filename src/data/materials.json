@@ -830,5 +830,122 @@
    0.1719
   ],
   "rough": 0.9
+ },
+ {
+  "name": "obsidian",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.02,
+  "metal": 0,
+  "mean": [
+   0.0123,
+   0.0071,
+   0.0241
+  ],
+  "rough": 0.166
+ },
+ {
+  "name": "netherrack",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.0973,
+   0.0105,
+   0.0092
+  ],
+  "rough": 0.931
+ },
+ {
+  "name": "nether_quartz",
+  "tile": 1,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.2654,
+   0.1789,
+   0.1643
+  ],
+  "rough": 0.718
+ },
+ {
+  "name": "nether_brick",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.019,
+   0.0045,
+   0.0054
+  ],
+  "rough": 0.975
+ },
+ {
+  "name": "soul_sand",
+  "tile": 3,
+  "perBlock": 0,
+  "parallax": 0.05,
+  "metal": 0,
+  "mean": [
+   0.0531,
+   0.0302,
+   0.019
+  ],
+  "rough": 0.964
+ },
+ {
+  "name": "glowstone",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.6203,
+   0.3364,
+   0.093
+  ],
+  "rough": 0.383
+ },
+ {
+  "name": "end_stone",
+  "tile": 2,
+  "perBlock": 1,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.6045,
+   0.6079,
+   0.3246
+  ],
+  "rough": 0.849
+ },
+ {
+  "name": "sculk",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.04,
+  "metal": 0,
+  "mean": [
+   0.0045,
+   0.0376,
+   0.0482
+  ],
+  "rough": 0.469
+ },
+ {
+  "name": "wart",
+  "tile": 2,
+  "perBlock": 0,
+  "parallax": 0.06,
+  "metal": 0,
+  "mean": [
+   0.4233,
+   0.4233,
+   0.4233
+  ],
+  "rough": 0.555
  }
 ]

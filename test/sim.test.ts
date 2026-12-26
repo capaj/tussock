@@ -39,7 +39,7 @@ describe('water', () => {
     w.set(0, 11, 0, B.MAGMA);
     w.set(1, 11, 0, B.WATER);
     w.run(10);
-    expect(w.get(0, 11, 0)).toBe(B.BASALT);
+    expect(w.get(0, 11, 0)).toBe(B.OBSIDIAN);
   });
 });
 

@@ -1,0 +1,63 @@
+import { CHORUS, BLOOM, IRIS, JADE, SHELL, WARDED } from '../data/palette.ts';
+import { box, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
+
+/** What the ways into other worlds are made of, and what stands about there. Numbers of `glow` from here on are pictures that move, see render/terrain.ts. */
+export const STARS = 32, TEARS = 33, BEACON = 34;
+
+/** A sheet of light in the middle of its cell. State bit 0: which way the frame runs, 0 along x, 1 along z. */
+export const veil = (s: number): ModelBox[] => [{ ...(s & 1 ? box([6, 0, 0], [10, 16, 16], 'ice') : box([0, 0, 6], [16, 16, 10], 'ice')), glass: true, veil: true }];
+
+/** The night behind an end portal lies a little below the rim, and fills all of a gateway. */
+export const NIGHT: ModelBox[] = [box([0, 0, 0], [16, 12, 16], 'obsidian', { glow: STARS })];
+export const VOID: ModelBox[] = [box([0, 0, 0], [16, 16, 16], 'obsidian', { glow: STARS })];
+
+/** Where the eye sits in a frame, in sixteenths. */
+const SOCKET = { a: 4, b: 12, top: 13 } as const;
+/** Frame state: bits 0-1 the side it faces, bit 2 an eye in it. */
+export function endFrame(s: number): ModelBox[] {
+  const { a, b, top } = SOCKET, j = { tint: JADE }, d = { tint: SHELL }, lid = 13.05;
+  const out: ModelBox[] = [
+    box([0, 0, 0], [16, top - 1, 16], 'end_stone'),
+    // a lid of green stone with a dark socket in its middle, and claws at the corners that reach down
+    box([0, top - 1, 0], [16, top, a], 'end_stone', j), box([0, top - 1, b], [16, top, 16], 'end_stone', j), box([0, top - 1, a], [a, top, b], 'end_stone', j), box([b, top - 1, a], [16, top, b], 'end_stone', j),
+    box([a, top - 1, a], [b, top - 0.7, b], 'obsidian', d),
+    ...[0, 12.6].flatMap((x) => [0, 12.6].map((z) => ({ ...box([x, top - 3.4, z], [x + 3.4, top + 0.05, z + 3.4], 'end_stone', j), from: [x - 0.08, top - 3.4, z - 0.08] as V3, to: [x + 3.48, lid, z + 3.48] as V3 }))),
+    // the side that looks at the portal has a step cut into it
+    box([5, 3, 15.9], [11, 8, 16.06], 'end_stone', j), box([6.6, 4.4, 15.95], [9.4, 6.6, 16.12], 'obsidian', d),
+  ];
+  if (s & 4) {
+    const eye = { tint: IRIS };
+    out.push(box([a + 0.2, top - 0.8, a + 0.2], [b - 0.2, top + 2.2, b - 0.2], 'crystal', eye), box([a + 1.2, top + 2.2, a + 1.2], [b - 1.2, top + 2.9, b - 1.2], 'crystal', eye), box([7, top + 2.8, a + 1.6], [9, top + 3.04, b - 1.6], 'obsidian', d));
+  }
+  return rotateBoxes(out, s & 3);
+}
+
+/** Width of the egg on its way up: from, to, how far from its middle. */
+const EGG = [[0, 1, 5], [1, 3, 6.4], [3, 8, 7], [8, 11, 6], [11, 13, 5], [13, 14, 4], [14, 15, 2.8], [15, 16, 1.6]] as const;
+export const EGG_BOXES: ModelBox[] = EGG.flatMap(([y0, y1, r]) => [box([8 - r, y0, 8 - r * 0.72], [8 + r, y1, 8 + r * 0.72], 'obsidian', { tint: SHELL }), box([8 - r * 0.72, y0, 8 - r], [8 + r * 0.72, y1, 8 + r], 'obsidian', { tint: SHELL })]);
+
+/** Chorus state: 0 a stem, 1 its flower. It holds on to what is next to it. */
+export const CHORUS_ARMS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
+export function chorus(s: number, holds: (v: number, down: boolean) => boolean, link: Link): ModelBox[] {
+  const p = { tint: CHORUS }, q = { tint: BLOOM };
+  if (s & 1) return [box([2, 2, 2], [14, 14, 14], 'wart', q), ...[[0, 4, 4, 2, 12, 12], [14, 4, 4, 16, 12, 12], [4, 14, 4, 12, 16, 12], [4, 0, 4, 12, 2, 12], [4, 4, 0, 12, 12, 2], [4, 4, 14, 12, 12, 16]].map((b) => box(b.slice(0, 3) as V3, b.slice(3) as V3, 'wart', p))];
+  const [e, w, u, d, f, b] = CHORUS_ARMS.map(([x, y, z]) => holds(link(x, y, z), y < 0)), out = [box([4, 4, 4], [12, 12, 12], 'wart', p)];
+  const arm = (on: boolean | undefined, from: V3, to: V3, k0: V3, k1: V3) => out.push(on ? box(from, to, 'wart', p) : box(k0, k1, 'wart', p));
+  arm(e, [12, 4, 4], [16, 12, 12], [12, 5.5, 5.5], [13, 10.5, 10.5]); arm(w, [0, 4, 4], [4, 12, 12], [3, 5.5, 5.5], [4, 10.5, 10.5]);
+  arm(u, [4, 12, 4], [12, 16, 12], [5.5, 12, 5.5], [10.5, 13, 10.5]); arm(d, [4, 0, 4], [12, 4, 12], [5.5, 3, 5.5], [10.5, 4, 10.5]);
+  arm(f, [4, 4, 12], [12, 12, 16], [5.5, 5.5, 12], [10.5, 10.5, 13]); arm(b, [4, 4, 0], [12, 12, 4], [5.5, 5.5, 3], [10.5, 10.5, 4]);
+  return out;
+}
+
+/** Slate in a cage of dark iron, that nobody has ever been able to break. */
+export const REINFORCED: ModelBox[] = (() => {
+  const m = { tint: WARDED }, lit = { glow: 4 }, out: ModelBox[] = [box([0.6, 0.6, 0.6], [15.4, 15.4, 15.4], 'slate')];
+  for (const x of [0, 13.4]) for (const y of [0, 13.4]) out.push(box([x, y, 0], [x + 2.6, y + 2.6, 16], 'metal', m), box([x, 2.6, y], [x + 2.6, 13.4, y + 2.6], 'metal', m), box([2.6, x, y], [13.4, x + 2.6, y + 2.6], 'metal', m));
+  // a cold light in the middle of each side
+  for (const [a, b] of [[[0.35, 6.6, 6.6], [15.65, 9.4, 9.4]], [[6.6, 0.35, 6.6], [9.4, 15.65, 9.4]], [[6.6, 6.6, 0.35], [9.4, 9.4, 15.65]]] as [V3, V3][]) out.push(box(a, b, 'crystal', lit));
+  for (const [a, b] of [[[0.2, 5.4, 7.2], [15.8, 6.6, 8.8]], [[0.2, 9.4, 7.2], [15.8, 10.6, 8.8]], [[7.2, 5.4, 0.2], [8.8, 6.6, 15.8]], [[7.2, 9.4, 0.2], [8.8, 10.6, 15.8]]] as [V3, V3][]) out.push(box(a, b, 'metal', m));
+  return out;
+})();
+
+/** The foot of an end crystal. What floats above it moves, so somebody else draws it. */
+export const CRYSTAL_FOOT: ModelBox[] = [box([2, 0, 2], [14, 2.6, 14], 'basalt'), box([3.4, 2.6, 3.4], [12.6, 3.6, 12.6], 'obsidian', { tint: SHELL }), box([5.6, 3.6, 5.6], [10.4, 3.9, 10.4], 'crystal', { glow: 4 })];

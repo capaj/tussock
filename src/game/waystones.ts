@@ -4,6 +4,7 @@ import * as B from '../world/blocks.ts';
 import { cidx } from '../world/gen/generate.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import { SEA, WORLD_H, type Terrain } from '../world/gen/terrain.ts';
+import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { before } from './landing.ts';
 import { FACING, pos, unX, unY, unZ } from './places.ts';
@@ -63,6 +64,7 @@ function homely(t: Terrain, i: number, j: number): Site | null {
 function besideHome(t: Terrain, cx: number, cz: number): Site | null { const s = homely(t, Math.floor(cx / HOME), Math.floor(cz / HOME)); return s && s.x >> 5 === cx && s.z >> 5 === cz ? s : null; }
 /** Is this the piece of land in which one stands in the open, and with which dice? Never at the edge of its cell, where it might meet the next one. */
 function inTheOpen(seed: number, cx: number, cz: number): number | null {
+  if (realmOf(cx * 32) || realmOf(cx * 32 + 31)) return null;
   const i = Math.floor(cx / WILD), j = Math.floor(cz / WILD), h = hash3(i, 7411, j, seed), at = (v: number) => 2 + (v & 255) % (WILD - 4);
   return cx - i * WILD === at(h) && cz - j * WILD === at(h >>> 8) ? hash3(cx, 7412, cz, seed) : null;
 }

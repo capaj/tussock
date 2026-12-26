@@ -10,8 +10,10 @@ import { CS } from '../world/gen/generate.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import { Biome, SEA, newColumn } from '../world/gen/terrain.ts';
 import { PIECE } from '../world/furniture.ts';
+import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
+import { Outland } from './outland.ts';
 import { SPECIES, type MobKey } from './species.ts';
 import { lure } from './wits/land.ts';
 import { Pegasus, meadow } from './wits/pegasus.ts';
@@ -81,10 +83,13 @@ const AIRY = new Set<number>([Biome.Meadow, Biome.Blossom, Biome.Alpine]);
 export class Comers {
   private readonly g: Stage;
   private readonly m: Mobs;
-  constructor(g: Stage, m: Mobs) { this.g = g; this.m = m; }
+  /** Who turns up in the Nether, in the End, and within old walls. */
+  private readonly out: Outland;
+  constructor(g: Stage, m: Mobs) { this.g = g; this.m = m; this.out = new Outland(g, m, this); }
 
   /** A moment in the life of somebody, five times a second. */
   tick(p: Person) {
+    if (realmOf(p.body.x)) { this.out.tick(p); return; } // nothing of the Overworld lives there
     this.bats(p);
     this.shoals(p);
     this.m.raids.morning(p);
@@ -101,12 +106,13 @@ export class Comers {
     this.omen(p);
     this.wails(p);
     this.hush(p);
+    this.out.nests(p);
   }
 
   pick(who: Weights): MobKey { let roll = this.g.rng.next() * who.reduce((s, w) => s + w[1], 0); for (const [key, w] of who) { roll -= w; if (roll <= 0) return key; } return who[0]![0]; }
-  private around(p: Person, who: (m: Mob) => boolean) { const b = p.body; return this.m.list.reduce((k, m) => k + (who(m) && !m.dead && Math.abs(m.body.x - b.x) < 128 && Math.abs(m.body.z - b.z) < 128 ? 1 : 0), 0); }
+  around(p: Person, who: (m: Mob) => boolean) { const b = p.body; return this.m.list.reduce((k, m) => k + (who(m) && !m.dead && Math.abs(m.body.x - b.x) < 128 && Math.abs(m.body.z - b.z) < 128 ? 1 : 0), 0); }
   /** A place some way off, or null where nothing is loaded. */
-  private aside(p: Person, near: number, far: number): [number, number] | null {
+  aside(p: Person, near: number, far: number): [number, number] | null {
     const r = this.g.rng, a = r.range(0, Math.PI * 2), d = r.range(near, far), x = Math.floor(p.body.x + Math.cos(a) * d), z = Math.floor(p.body.z + Math.sin(a) * d);
     return this.g.world.loaded(x, z) ? [x, z] : null;
   }
@@ -120,7 +126,7 @@ export class Comers {
     const [x, z] = at;
     let y = r.int(Math.max(4, Math.floor(Y) - 24), Math.max(6, Math.min(g.world.topSolid(x, z) + 1, Math.floor(Y) + 20)));
     while (y > 3 && !B.SOLID[g.get(x, y - 1, z) & 255]) y--;
-    if (Math.abs(y - Y) > 40 || !this.dark(x, y, z, y < 27 ? 7 : 0)) return;
+    if (Math.abs(y - Y) > 40 || !this.dark(x, y, z, y < 27 ? 7 : 0) || (y < 45 && this.out.within(x, y, z, 'city'))) return; // nobody but one dares to walk about in a city of the deep
     if (g.murk > g.dim && g.world.lightAt(x, y, z).sky - g.dim >= 4 && !r.chance(BOLDER)) return;
     const kind = this.whom(x, y, z);
     if (!BOLD.has(kind) && !this.dark(x, y, z)) return;
@@ -129,7 +135,7 @@ export class Comers {
   /** Which kind belongs to a dark place. */
   whom(x: number, y: number, z: number): MobKey {
     const g = this.g, r = g.rng, open = g.world.lightAt(x, y, z).sky >= 7 || y > 58, biome = g.world.biomeAt(x, z);
-    let kind = this.pick(open ? (biome === Biome.Marsh ? BOG : NIGHTLY) : y < 27 ? EMBERS : y < 42 ? DEPTHS : HOLLOWS);
+    let kind = this.pick(open ? (biome === Biome.Marsh ? BOG : NIGHTLY) : y < 60 && this.out.within(x, y, z, 'hold') ? HOLLOWS : y < 27 ? EMBERS : y < 42 ? DEPTHS : HOLLOWS);
     if (kind === 'lankin' && g.skies.over(x, y, z) === RAIN) kind = 'zombie'; // rain burns it
     if (!open) return kind;
     // the dry, the cold and the wet lands have their own
@@ -155,7 +161,7 @@ export class Comers {
     return null;
   }
   /** Some do not come on their own feet. */
-  private seat(m: Mob, kind: MobKey) {
+  seat(m: Mob, kind: MobKey) {
     const g = this.g, b = m.body, s = SPECIES[kind];
     if (!free(g.get, b.x, b.y, b.z, s.w, s.h + 1)) return;
     const q = this.m.add(kind, b.x, b.y, b.z);
@@ -394,7 +400,7 @@ export class Comers {
     if (b.y > 40 || p.dead || p.creative) return;
     const far = was ? Math.hypot(b.x - was[0], b.z - was[1]) : 0;
     if (far > 0.45 && far < 4 && b.onGround && !p.sneaking) g.din(b.x, b.y, b.z, far > 1 ? 1.2 : 1, p);
-    if (b.y > 26 || !this.hushed(b.x, b.z)) return;
+    if ((b.y > 26 || !this.hushed(b.x, b.z)) && !this.out.within(b.x, b.y, b.z, 'city')) return;
     const w = this.woken.get(key) ?? { n: 0, at: -1e6 };
     if (r.chance(0.12)) g.fx.sparkle(b.x + r.range(-7, 7), b.y + r.range(0.2, 2.5), b.z + r.range(-7, 7), 1, [0.2, 1.1, 1.0]);
     if (g.tick - w.at < 160 || this.m.list.some((m) => m.kind === 'delver' && !m.dead && m.near(b) < 64)) return;

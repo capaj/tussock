@@ -1,5 +1,8 @@
 import { Noise } from '../../core/noise.ts';
 import { clamp, lerp, saturate, smoothstep } from '../../core/math.ts';
+import { NETHER, ROOF, realmOf } from '../realms.ts';
+import { island } from './end.ts';
+import { netherBiome } from './nether.ts';
 
 export const SEA = 64;
 export const WORLD_H = 256;
@@ -18,12 +21,20 @@ export const Biome = {
   Dunes: 10,
   Canyon: 11,
   Marsh: 12,
+  // under the roof of the Nether, and at the End
+  Wastes: 13,
+  Crimson: 14,
+  Warped: 15,
+  Souls: 16,
+  Deltas: 17,
+  End: 18,
 } as const;
 export type BiomeId = (typeof Biome)[keyof typeof Biome];
 
 export const BIOME_NAMES = [
   'Open Water', 'Shoreline', 'Wind Meadow', 'Broadleaf Forest', 'Birchwood', 'Blossom Terraces', 'Maple Hollow',
   'Pine Reach', 'Snowfields', 'High Fells', 'Dunes', 'Red Canyon', 'Reed Marsh',
+  'Nether Wastes', 'Crimson Forest', 'Warped Forest', 'Soul Sand Valley', 'Basalt Deltas', 'The End',
 ];
 
 /** Everything the generator knows about one column of the world. */
@@ -68,6 +79,9 @@ export class Terrain {
   private readonly b: Noise;
   private readonly c: Noise;
   readonly detail: Noise;
+  /** Ruins that are not there in this world, because people had already built where they would be, see ruins.ts. */
+  without: ReadonlySet<string> = new Set();
+  refuse(keys: readonly string[] = []) { if (keys.length !== this.without.size || keys.some((k) => !this.without.has(k))) this.without = new Set(keys); }
 
   constructor(seed: number) {
     this.seed = seed >>> 0;
@@ -98,6 +112,12 @@ export class Terrain {
   }
 
   sample(x: number, z: number, out: Column): Column {
+    const realm = realmOf(x);
+    if (realm) {
+      Object.assign(out, newColumn());
+      if (realm === NETHER) { out.h = ROOF; out.biome = netherBiome(this, x, z); out.temp = 1; out.moist = -1; } else { out.h = island(this, x, z).top; out.biome = Biome.End; }
+      return out;
+    }
     const a = this.a, b = this.b, c = this.c;
     const wx = x + 58 * a.n2(x / 340, z / 340) + 13 * a.n2(x / 88 + 9.2, z / 88);
     const wz = z + 58 * a.n2(x / 340 + 31.7, z / 340 + 11.3) + 13 * a.n2(x / 88 - 4.1, z / 88 + 7.7);

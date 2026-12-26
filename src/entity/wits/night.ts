@@ -3,6 +3,7 @@ import { free, sense, travel } from '../../game/physics.ts';
 import type { Dose } from '../../game/potions.ts';
 import type { Harm, Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
+import { realmOf } from '../../world/realms.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import type { MobKey } from '../species.ts';
 import type { Shot } from '../things.ts';
@@ -461,7 +462,7 @@ class Lankin extends Wit {
     if (!foe) {
       if (this.stared > 5 && this.from) { m.foe = this.from; m.anger = 900; m.say('alert'); return 0; }
       if (this.beat) { const mite = g.mobs.list.find((q) => q.kind === 'glimmermite' && !q.dead && m.near(q.body) < 24); if (mite) { m.foe = mite; m.anger = 400; } }
-      if (g.dim < 3 && b.y > 60 && r.chance(0.004)) this.blink(null); // it does not like the day
+      if (g.dim < 3 && b.y > 60 && !realmOf(b.x) && r.chance(0.004)) this.blink(null); // it does not like the day
       return this.idle();
     }
     const d = this.dist(foe), f = foe.body;

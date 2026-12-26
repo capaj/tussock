@@ -14,7 +14,7 @@ export const KEYS: [string, string][] = [
   ['F', 'Swap your hands. What the left one holds goes on working: a torch gives light, a shield guards. In the satchel: put what is under the pointer into the left hand'],
   ['E', 'Satchel and crafting. The list beside it knows every recipe'], ['Recipes', 'With the pointer over something, in any window: R shows how it is made, U what it is good for, A keeps it at hand. Ctrl and F searches the list, Ctrl and O puts it away'],
   ['In a window', 'Shift and a click sends across. Draw with the right button held to put one into every slot you cross, with the left one to share out what you hold or to gather more of it, with Shift and the left one to send all of them across. The wheel moves them one by one'],
-  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
+  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Nether portal', 'A frame of obsidian, at least 4 wide and 5 high. Light it inside with a firesteel, then stand in it'], ['Q', 'Drop one, with Ctrl all'], ['Space twice', 'Fly (creative)'],
   ['Elytra', 'Wear them, jump, and press Space once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and the right mouse button pull you along'], ['F1', 'Hide the interface'], ['F2', 'Save a picture'], ['F3', 'Numbers'], ['F5', 'See yourself from behind, from the front'], ['T', 'Write to everybody (with others)'], ['V', 'Voice chat: turn it on, choose the microphone, make somebody louder or mute them (when playing together)'], ['C, X', 'Hold to talk, hold to whisper, once voice chat is on'], ['M, N', 'Mute yourself, turn voice chat off and on'], ['Tab', 'Who is here, how far off and how good their line is. Click somebody to go there (with others)'], ['Esc', 'Close a window, pause'],
 ];
 
@@ -25,6 +25,7 @@ export const TOUCHES: [string, string][] = [
   ['In the satchel', 'Tap to take and put. Drag to move. Twice to send across. Keep a finger down for half, or to put one by one'],
   ['Recipes', 'The magnifier in the satchel, and in every window with slots, opens the list of all things. Tap one to see how it is made, keep a finger on it to see what it is good for'],
   ['Waystone', 'Tap it once to remember it. From then on, tap any of them to travel to the others, or to give one of your own another name'],
+  ['Nether portal', 'A frame of obsidian, at least 4 wide and 5 high. Tap it inside with a firesteel in your hand, then stand in it'],
 ];
 
 export const PRESSES: [string, string][] = [
@@ -34,7 +35,7 @@ export const PRESSES: [string, string][] = [
   ['Elytra', 'Wear them, jump, and press A once more in the air. Look down to gain speed, up to climb. A firework rocket in your hand and LT pull you along'],
   ['In the satchel', 'Go from slot to slot with the cross or the left stick, and on to the next group with LT and RT. A takes and puts, X does so with half or with one, Y sends across, LB and RB turn the pages, the right stick scrolls, B closes'],
   ['Recipes', 'The list of all things lies beside the satchel, a few groups on with RT. A shows how something is made, X what it is good for, Y keeps it at hand, B goes back'],
-  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'],
+  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Nether portal', 'A frame of obsidian, at least 4 wide and 5 high. Light it inside with a firesteel, then stand in it'],
 ];
 
 /** With a headset on. For those who play with the left hand the two change places. */
@@ -45,7 +46,7 @@ const HANDS: [string, string][] = [
   ['Grips', 'Choose what to hold'], ['Your arms', 'Strike a creature with what is in your hand, and you hit it. Crouch down to sneak, hop to jump'], ['Your wrist', 'Look at the back of the left one: it shows what you carry, how you are, and the way home'],
   ['Meta button', 'Hold it to begin anew where you stand: which way is ahead, and how tall you are'], ['In a window', 'Point with the right hand. The trigger clicks and draws like the left mouse button, A like the right mouse button. Hold the left grip to send things across. The right stick scrolls, or moves what is in a slot across one by one. B closes'],
   ['Recipes', 'In the list beside the satchel the trigger shows how something is made, A what it is good for. The star keeps it at hand'],
-  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'],
+  ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Nether portal', 'A frame of obsidian, at least 4 wide and 5 high. Light it inside with a firesteel, then stand in it'],
 ];
 const ACROSS: Record<string, string> = { left: 'right', right: 'left', Left: 'Right', Right: 'Left', A: 'X', X: 'A', B: 'Y', Y: 'B' };
 /** For those who dig with their left hand the two controllers have changed places. */

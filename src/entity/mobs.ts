@@ -15,6 +15,7 @@ import type { FurRenderer, PartLight } from '../render/fur.ts';
 import type { Wings } from '../render/wings.ts';
 import * as B from '../world/blocks.ts';
 import { Biome } from '../world/gen/terrain.ts';
+import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
 import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plumage, plump, type BodyKey, type Motion } from './body.ts';
@@ -703,7 +704,7 @@ export class Mob {
   }
 
   /** The sun shines on it: above it there is nothing but air and glass, and there is no water around it and no rain. */
-  get sunlit(): boolean { const g = this.game, b = this.body; return g.sunny && b.wet < 0.2 && !this.drenched && g.world.lightAt(Math.floor(b.x), Math.floor(b.y + b.h), Math.floor(b.z)).sky >= 15; }
+  get sunlit(): boolean { const g = this.game, b = this.body; return g.sunny && !realmOf(b.x) && b.wet < 0.2 && !this.drenched && g.world.lightAt(Math.floor(b.x), Math.floor(b.y + b.h), Math.floor(b.z)).sky >= 15; }
   /** The sun sets fire to it, and feeds that fire for as long as it stands there. */
   private scorch() {
     const g = this.game, b = this.body;

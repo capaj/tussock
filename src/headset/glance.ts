@@ -139,10 +139,10 @@ class Wrist implements Part {
   private compass() {
     const { game, voice, panel: { g } } = this, p = game.player, { pos, yaw } = game.engine.cam, peers = game.link?.peers ?? null, from = { x: pos.x, y: pos.y - 1.6, z: pos.z }, north = Math.round(northOf(yaw) * 2) / 2;
     const home = wayTo(from, yaw, p.home ? { x: p.home[0] + 0.5, y: p.home[1], z: p.home[2] + 0.5 } : { x: p.spawn[0], y: p.spawn[1], z: p.spawn[2] });
-    const deep = depth(p.body.y), leap = p.ride instanceof Steed && p.ride.mob.kind === 'horse' && p.ride.mob.guided ? p.charge : 0, y = compassAt(p.creative);
+    const deep = depth(p.body.y, p.body.x), leap = p.ride instanceof Steed && p.ride.mob.kind === 'horse' && p.ride.mob.guided ? p.charge : 0, y = compassAt(p.creative);
     // the nearest on top
-    const all = [...(peers?.all.values() ?? [])].filter(seen).map((q) => { const { off, away, rise } = wayTo(from, yaw, q.at); return { badge: peers!.badge(q.id), off, away, rise, speaks: !!voice?.speaks(q.id) }; }).sort((a, b) => b.away - a.away);
-    const now = [north, leap.toFixed(2), deep?.text, home.away < THERE, Math.round(home.off * 2), ...all.map((q) => [q.badge, Math.round(q.off * 2), Math.round(sizeAt(q.away) * 16), q.rise, q.speaks])].join();
+    const all = [...(peers?.all.values() ?? [])].filter(seen).map((q) => { const { off, away, rise } = wayTo(from, yaw, q.at); return { badge: peers!.badge(q.id), off, away, rise, speaks: !!voice?.speaks(q.id) }; }).filter((q) => q.away < Infinity).sort((a, b) => b.away - a.away);
+    const now = [north, leap.toFixed(2), deep?.text, home.away < THERE || home.away === Infinity, Math.round(home.off * 2), ...all.map((q) => [q.badge, Math.round(q.off * 2), Math.round(sizeAt(q.away) * 16), q.rise, q.speaks])].join();
     if (!this.fresh('compass', now)) return;
     part(g, PAD - 8, y - 17, IN + 16, STRIP + 33, () => {
       this.face();
@@ -160,7 +160,7 @@ class Wrist implements Part {
       g.restore();
       box(g, PAD, y, w, STRIP, 14, 'rgba(0, 0, 0, 0)', LINE);
       if (deep) { g.textAlign = 'right'; words(g, deep.text, W - PAD, down + 1, deep.rich ? '#8fe9f2' : BONE); }
-      if (home.away >= THERE) { // on a ground of its own, or it would run into a letter behind it
+      if (home.away >= THERE && home.away < Infinity) { // on a ground of its own, or it would run into a letter behind it
         const x = at(home.off);
         g.beginPath(); g.arc(x, down, STRIP / 2 - 1, 0, Math.PI * 2); g.fillStyle = '#14180f'; g.fill();
         sign(g, HOUSE, x, down, STRIP * 0.84, Math.abs(home.off) > HALF ? '#85816f' : BONE, [], 0, 16);

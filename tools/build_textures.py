@@ -538,6 +538,78 @@ PINE = [(0.13, 0.27, 0.13), (0.17, 0.32, 0.15), (0.10, 0.22, 0.12), (0.21, 0.36,
 BLOSSOM = [(0.95, 0.62, 0.72), (0.98, 0.76, 0.82), (0.88, 0.48, 0.62), (0.99, 0.87, 0.89)]
 MAPLE = [(0.80, 0.30, 0.07), (0.88, 0.44, 0.08), (0.68, 0.18, 0.06), (0.92, 0.58, 0.12)]
 
+# ---------------------------------------------------------------- beyond the portals
+
+def ramp(m, stops, flat=0.5, contrast=1.0):
+    """Gives a scan other colours: from the darkest to the lightest of its shades, one after the other through the stops (sRGB)."""
+    L = lum(m['c']); L = L * (1 - flat + flat * L.mean() / np.maximum(blur(L, 90), 1e-3)); t = np.clip((norm01(L, 2, 98) - 0.5) * contrast + 0.5, 0, 1) * (len(stops) - 1)
+    c = np.zeros((SIZE, SIZE, 3))
+    for i in range(len(stops) - 1): k = ((t >= i) & ((t < i + 1) | (i == len(stops) - 2)))[..., None]; c = np.where(k, mix(solid(stops[i]), solid(stops[i + 1]), (t - i)[..., None]), c)
+    m['c'] = np.clip(c, 0, 1); return m
+
+def bend(m, seed, amount, freq=4):
+    """Pulls a pattern out of shape, so that its lines are no longer straight."""
+    S = SIZE; dx = (noise(S, freq, seed, 5) - 0.5) * amount * S; dy = (noise(S, freq, seed + 1, 5) - 0.5) * amount * S; Y, X = np.meshgrid(np.arange(S), np.arange(S), indexing='ij'); at = [Y + dy, X + dx]
+    f = lambda a: ndi.map_coordinates(a, at, order=1, mode='grid-wrap') if a.ndim == 2 else np.stack([ndi.map_coordinates(a[..., i], at, order=1, mode='grid-wrap') for i in range(a.shape[2])], -1)
+    for k in m: m[k] = f(m[k])
+    m['n'] /= np.linalg.norm(m['n'], axis=-1, keepdims=True); return m
+
+def obsidian(seed=221):
+    """Volcanic glass: shell-shaped fractures one inside the other, sharp edges between them, and a violet sheen where it is thin."""
+    S = SIZE; f1, f2, i, vx, vy = voronoi(S, 5, seed, 1.0); g1, g2, j, wx, wy = voronoi(S, 14, seed + 1, 1.0); a = noise(S, 3, seed + 2, 5); w = noise(S, 6, seed + 3, 4) - 0.5; fine = noise(S, 80, seed + 4, 3)
+    ring = np.sin((f1 * 9 + i * 6 + w * 3.4) * 2 * np.pi) * smooth(0.05, 0.4, f1); edge = smooth(0.05, 0.0, f2 - f1 + w * 0.05); chip = smooth(0.04, 0.0, g2 - g1) * smooth(0.5, 0.7, noise(S, 5, seed + 5, 4))
+    side = np.clip(0.5 + 0.9 * (vx * np.cos(i * 40) + vy * np.sin(i * 40)) + 0.25 * (wx * np.cos(j * 40) + wy * np.sin(j * 40)), 0, 1); k = np.clip(0.16 + 0.55 * side * (0.4 + a) + 0.07 * ring + 0.05 * (fine - 0.5), 0, 1)
+    c = mix(solid((0.040, 0.030, 0.060)), solid((0.215, 0.150, 0.31)), (k ** 1.7 * (0.5 + a))[..., None]) + solid((0.50, 0.42, 0.66)) * ((edge * 0.10 + chip * 0.10) * smooth(0.3, 0.6, noise(S, 7, seed + 6, 4)))[..., None]
+    n = np.stack([np.cos(i * 40) * 0.20 + np.cos(j * 40) * 0.10, np.sin(i * 40) * 0.20 + np.sin(j * 40) * 0.10, np.ones((S, S))], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); h = np.clip(0.45 + 0.35 * side + 0.05 * ring - 0.3 * edge - 0.2 * chip, 0, 1)
+    return bend(dict(c=np.clip(c, 0, 1), n=combine_normals(n, normal_from_height(blur(h, 1.8), 6)), r=np.clip(0.13 + 0.30 * edge + 0.25 * chip + 0.16 * (a - 0.4), 0.05, 1), ao=np.clip(1 - 0.35 * edge, 0, 1), h=h), seed + 7, 0.34)
+
+def pits(m, seed, n, depth, share=0.6, tint=0.55):
+    """Bubbles that have burst in the rock."""
+    f1, f2, i, _, _ = voronoi(SIZE, n, seed, 0.9); w = noise(SIZE, 24, seed + 1, 3) - 0.5; hole = smooth(0.46, 0.30, f1 / (0.45 + 0.75 * i) + w * 0.35) * (i < share); rim = np.clip(blur(hole, 5) * 2 - hole * 2, 0, 1)
+    m['h'] = np.clip(m['h'] * (1 - 0.8 * hole) - 0.1 * hole + 0.10 * rim, 0, 1); m['c'] = np.clip(m['c'] * (1 - tint * hole + 0.16 * rim)[..., None], 0, 1); m['n'] = combine_normals(m['n'], normal_from_height(blur(-hole, 2.2), depth)); m['ao'] = np.clip(m['ao'] * (1 - 0.55 * hole), 0, 1); return m
+
+def netherrack():
+    m = ramp(scan('cliff_side'), [(0.12, 0.022, 0.022), (0.31, 0.075, 0.070), (0.46, 0.145, 0.135), (0.60, 0.25, 0.225)], contrast=1.05); m = pits(m, 231, 11, 9, 0.55); m['r'] = np.clip(m['r'] * 0.5 + 0.5, 0, 1); return m
+
+def nether_quartz(seed=241):
+    """Needles of milky quartz that have grown out of the red rock in bundles."""
+    m = netherrack(); S = SIZE; f1, f2, i, vx, vy = voronoi(S, (30, 12), seed, 0.95); g1, g2, j, wx, wy = voronoi(S, 26, seed + 1, 1.0); w = noise(S, 5, seed + 2, 4) - 0.5; v = noise(S, 3, seed + 3, 4); vein = 1 - np.abs(v + w * 0.3 - 0.5) * 2; fine = noise(S, 60, seed + 4, 3)
+    k = np.maximum(smooth(0.915, 0.955, vein + (i - 0.5) * 0.14) * smooth(0.02, 0.10, f2 - f1), smooth(0.90, 0.94, vein + (j - 0.5) * 0.22) * smooth(0.06, 0.12, g2 - g1) * (j > 0.55)); side = np.clip(0.5 + 0.9 * (vx * np.cos(i * 40) + vy * 0.4 * np.sin(i * 40)), 0, 1)
+    c = mix(solid((0.70, 0.58, 0.55)), solid((0.95, 0.92, 0.89)), np.clip(0.15 + 0.9 * side + 0.3 * (fine - 0.5), 0, 1)[..., None]); halo = np.clip(blur(k, 9) * 1.5, 0, 1); m['c'] = mix(m['c'] * (1 - 0.4 * halo)[..., None], c, k[..., None]); m['h'] = np.clip(mix(m['h'] * 0.6, 0.7 + 0.3 * i, k), 0, 1); m['r'] = mix(m['r'], np.full((S, S), 0.18), k)
+    facet = np.stack([np.cos(i * 40) * 0.4, np.sin(i * 40) * 0.2, np.ones((S, S))], -1); facet /= np.linalg.norm(facet, axis=-1, keepdims=True); m['n'] = combine_normals(mix(m['n'], facet, k[..., None]), normal_from_height(blur(k, 1.6), 5)); return m
+
+def soul_sand(seed=251):
+    """Brown sand that has sunk in here and there, two hollows and a wider one below them, and one sees faces."""
+    m = ramp(scan('brown_mud'), [(0.115, 0.080, 0.062), (0.27, 0.200, 0.155), (0.40, 0.310, 0.245)], contrast=0.95); S = SIZE; rng = np.random.default_rng(seed); c = (np.arange(S) + 0.5) / S * 3; X, Y = np.meshgrid(c, c); w1 = noise(S, 7, seed + 1, 4) - 0.5; w2 = noise(S, 8, seed + 2, 4) - 0.5; hole = np.zeros((S, S)); dx, dy, big = rng.uniform(-0.14, 0.14, (3, 3)), rng.uniform(-0.14, 0.14, (3, 3)), rng.uniform(0.75, 1.15, (3, 3))
+    for j in range(3):
+        for i in range(3):
+            ux = (X - i - 0.5 - dx[j, i] + 1.5) % 3 - 1.5 + w1 * 0.26; uy = (Y - j - 0.5 - dy[j, i] + 1.5) % 3 - 1.5 + w2 * 0.26; ux /= big[j, i]; uy /= big[j, i]
+            for ex, ey, rx, ry in ((-0.17, -0.12, 0.095, 0.115), (0.17, -0.12, 0.095, 0.115), (0.0, 0.17, 0.115, 0.17)): hole = np.maximum(hole, smooth(1.25, 0.55, np.sqrt(((ux - ex) / rx) ** 2 + ((uy - ey) / ry) ** 2)))
+    m['c'] = np.clip(m['c'] * (1 - 0.72 * hole)[..., None], 0, 1); m['h'] = np.clip(m['h'] * 0.35 + 0.55 - 0.55 * hole, 0, 1); m['n'] = combine_normals(m['n'], normal_from_height(blur(-hole, 4), 13)); m['ao'] = np.clip(m['ao'] * (1 - 0.5 * hole), 0, 1); return m
+
+def glowstone(seed=261):
+    """Lumps of mineral that shine from inside, brightest in their middle, with dark crusts between them."""
+    S = SIZE; f1, f2, i, vx, vy = voronoi(S, 7, seed, 1.0); g1, g2, j, wx, wy = voronoi(S, 19, seed + 1, 1.0); a = noise(S, 4, seed + 2, 5); fine = noise(S, 60, seed + 3, 3)
+    seam = np.maximum(smooth(0.11, 0.0, f2 - f1), 0.55 * smooth(0.09, 0.0, g2 - g1)); side = np.clip(0.5 + 0.8 * (wx * np.cos(j * 40) + wy * np.sin(j * 40)), 0, 1); k = np.clip(0.30 + 0.45 * smooth(0.75, 0.0, f1) + 0.35 * side + 0.45 * (a - 0.5) + 0.12 * (fine - 0.5) - 0.62 * seam, 0, 1)
+    c = np.where((k < 0.5)[..., None], mix(solid((0.27, 0.135, 0.045)), solid((0.80, 0.50, 0.16)), np.clip(k * 2, 0, 1)[..., None]), mix(solid((0.80, 0.50, 0.16)), solid((1.0, 0.90, 0.58)), np.clip(k * 2 - 1, 0, 1)[..., None])); n = np.stack([np.cos(j * 40) * 0.36, np.sin(j * 40) * 0.36, np.ones((S, S))], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); h = np.clip(0.2 + 0.7 * k, 0, 1)
+    return dict(c=np.clip(c, 0, 1), n=combine_normals(n, normal_from_height(blur(h, 1.5), 7)), r=np.clip(0.30 + 0.45 * seam, 0, 1), ao=np.clip(1 - 0.4 * seam, 0, 1), h=h)
+
+def end_stone():
+    m = ramp(scan('worn_rock_natural_01'), [(0.62, 0.61, 0.43), (0.84, 0.845, 0.625), (0.935, 0.935, 0.76)], contrast=0.95); m = pits(m, 271, 9, 10, 0.75, 0.34); return pits(m, 281, 25, 6, 0.35, 0.26)
+
+def sculk(seed=291):
+    """Something dark that spreads over the stone and listens: folds of it, and in them points of cold light."""
+    S = SIZE; f1, f2, i, vx, vy = voronoi(S, 9, seed, 1.0); g1, g2, j, _, _ = voronoi(S, 22, seed + 1, 1.0); a = noise(S, 4, seed + 2, 5); w = noise(S, 10, seed + 3, 4) - 0.5; fine = noise(S, 70, seed + 4, 3)
+    fold = smooth(0.16, 0.0, np.abs(f2 - f1 - 0.10 + w * 0.12)); swell = smooth(0.8, 0.0, f1); dot = smooth(0.19, 0.08, g1) * (j > 0.72); veil = smooth(0.42, 0.10, g1) * (j > 0.72); k = np.clip(0.15 + 0.45 * swell + 0.35 * (a - 0.5) + 0.16 * (fine - 0.5), 0, 1)
+    c = mix(solid((0.018, 0.052, 0.075)), solid((0.045, 0.165, 0.205)), k[..., None]) + solid((0.10, 0.36, 0.42)) * (fold * 0.30 + veil * 0.22)[..., None]; c = mix(c, solid((0.30, 0.93, 0.95)), dot[..., None]); h = np.clip(0.3 + 0.45 * swell + 0.2 * fold + 0.25 * dot, 0, 1)
+    return bend(dict(c=np.clip(c, 0, 1), n=normal_from_height(blur(h, 2.2), 11), r=np.clip(0.55 - 0.25 * fold - 0.2 * dot, 0.1, 1), ao=ao_from_height(h, 12, 1.4), h=h), seed + 5, 0.30, 5)
+
+def wart(seed=301):
+    """Swollen skin of a giant fungus, lump next to lump, without a colour of its own. Tinted where it is used."""
+    S = SIZE; w = noise(S, 5, seed, 4) - 0.5; f1, f2, i, vx, vy = voronoi(S, 8, seed + 1, 1.0); g1, g2, j, _, _ = voronoi(S, 24, seed + 2, 1.0); a = noise(S, 3, seed + 3, 5); fine = noise(S, 90, seed + 4, 3)
+    dome = np.sqrt(np.clip(1 - (f1 * 1.15) ** 2, 0, 1)) * smooth(0.0, 0.10, f2 - f1); small = np.sqrt(np.clip(1 - (g1 * 1.25) ** 2, 0, 1)) * (j > 0.4); h = np.clip(0.10 + 0.62 * dome + 0.22 * small + 0.10 * (fine - 0.5) + 0.12 * w, 0, 1); c = solid((0.80, 0.80, 0.80)) * np.clip(0.30 + 0.62 * h + 0.35 * (a - 0.5) + 0.14 * (i - 0.5), 0.05, 1.2)[..., None]
+    return bend(dict(c=np.clip(c, 0, 1), n=normal_from_height(blur(h, 2.0), 11), r=np.clip(0.72 - 0.22 * dome + 0.1 * (fine - 0.5), 0.2, 1), ao=ao_from_height(h, 11, 1.7), h=h), seed + 5, 0.22)
+
 MATERIALS = [
     ('grass_ground', lambda: grade(scan('forrest_ground_01'), mean=(0.31, 0.365, 0.145), sat=1.0, contrast=1.25, flat=0.6), 2, dict(p=0.03)),
     ('dirt', lambda: grade(scan('brown_mud_dry'), mean=(0.43, 0.315, 0.21), sat=0.92, contrast=1.05, flat=0.5), 2, dict(p=0.05)),
@@ -603,6 +675,15 @@ MATERIALS = [
     ('wallpaper', wallpaper, 1, dict()),
     ('rug_oriental', rug_oriental, 2, dict()),
     ('rug_kilim', rug_kilim, 2, dict()),
+    ('obsidian', obsidian, 2, dict(p=0.02)),
+    ('netherrack', netherrack, 2, dict(b=1, p=0.06)),
+    ('nether_quartz', nether_quartz, 1, dict(p=0.04)),
+    ('nether_brick', lambda: ramp(scan('castle_brick_02_red'), [(0.055, 0.022, 0.028), (0.165, 0.062, 0.072), (0.265, 0.115, 0.125)], flat=0.3), 2, dict(p=0.05)),
+    ('soul_sand', soul_sand, 3, dict(p=0.05)),
+    ('glowstone', glowstone, 2, dict(p=0.04)),
+    ('end_stone', end_stone, 2, dict(b=1, p=0.04)),
+    ('sculk', sculk, 2, dict(p=0.04)),
+    ('wart', wart, 2, dict(p=0.06)),
 ]
 
 def save(name, m):

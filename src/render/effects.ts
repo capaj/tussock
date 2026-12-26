@@ -6,6 +6,7 @@ import type { Box, Get } from '../game/physics.ts';
 import { solidBoxes } from '../game/physics.ts';
 import { FACING } from '../game/sim.ts';
 import * as B from '../world/blocks.ts';
+import { Biome } from '../world/gen/terrain.ts';
 import type { World } from '../world/world.ts';
 import type { BoxRenderer } from './boxes.ts';
 import type { Deferred } from './deferred.ts';
@@ -16,7 +17,7 @@ import { shader } from './gfx.ts';
 import { G } from './globals.ts';
 import { DEPTH } from './deferred.ts';
 import { MATERIALS } from '../data/materials.ts';
-import { itemModel, tone, type ItemBox } from './models.ts';
+import { TINT, itemModel, tone, type ItemBox } from './models.ts';
 import { Bursts } from './bursts.ts';
 import { unpacked } from '../game/fireworks.ts';
 
@@ -130,15 +131,15 @@ const chipCache = new Map<number, ItemBox[][]>();
 function crumbs(v: number): ItemBox[][] {
   let c = chipCache.get(v);
   if (c) return c;
-  const b = B.BLOCKS[v & 255]!, tint = B.cubeTint(v), tex = b.model ? b.model(v >> 8, () => 0).slice(0, 3).map((q) => (typeof q.tex === 'number' ? q.tex : q.tex[0]!)) : [b.tex[3]!, b.tex[0]!, b.id === B.TURF ? b.tex[3]! : b.tex[2]!];
-  const color = b.id === B.BLAST_KEG ? tone('plaster', 0.5, 0.04, 0.024).color : tint >= 10 ? ([0, 1, 2].map((i) => (B.DYES[tint - 10]![2 + i] as number) / 0.72) as [number, number, number]) : undefined;
+  const b = B.BLOCKS[v & 255]!, tint = B.cubeTint(v), tex = b.model ? b.model(v >> 8, () => 0).slice(0, 3).map((q) => (typeof q.tex === 'number' ? q.tex : q.tex[0]!)) : [B.faceTex(v, 3), B.faceTex(v, 0), b.id === B.TURF ? b.tex[3]! : B.faceTex(v, 2)];
+  const color = b.id === B.BLAST_KEG ? tone('plaster', 0.5, 0.04, 0.024).color : tint >= 10 ? TINT[tint] : undefined;
   c = tex.map((t, i) => [{ from: [-8, -8, -8], to: [8, 8, 8], tex: t, color: b.id === B.BLAST_KEG && i === 1 ? undefined : color, scale: 0.09 } satisfies ItemBox]);
   chipCache.set(v, c);
   return c;
 }
 const morsels = new Map<ItemBox, ItemBox[]>();
 const crumbOf = (b: ItemBox): ItemBox[] => { let c = morsels.get(b); if (!c) morsels.set(b, (c = [{ from: [-8, -8, -8], to: [8, 8, 8], tex: b.tex, color: b.color, scale: 0.09 }])); return c; };
-const hue = (v: number): [number, number, number] => { const b = B.BLOCKS[v & 255]!, m = MATERIALS[b.tex[3]!]!.mean; return [m[0]!, m[1]!, m[2]!]; };
+const hue = (v: number): [number, number, number] => { const m = MATERIALS[B.faceTex(v, 3)]!.mean, t = B.guiseOf(v) ? TINT[B.cubeTint(v, 3)]! : [1, 1, 1]; return [m[0]! * t[0]!, m[1]! * t[1]!, m[2]! * t[2]!]; };
 const mtx = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), ps = new THREE.Vector3(), sc = new THREE.Vector3();
 
 /** Short lived things: crumbs, dust, flames, spray, petals; plus the outline and cracks of the targeted block. */
@@ -511,6 +512,7 @@ export class Effects implements Layer {
       for (let i = 0; i < 4 * this.amount; i++) { const x = e.x + f.look.x * 3 + r.range(-6, 6), y = e.y + f.look.y * 3 + r.range(-4, 4), z = e.z + f.look.z * 3 + r.range(-6, 6); if ((this.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255) === B.WATER) this.bit(Sprite.Mote, x, y, z, { vx: r.range(-0.09, 0.09), vy: r.range(-0.06, 0.05), vz: r.range(-0.09, 0.09), size: r.range(0.005, 0.015), life: r.range(4, 7), a: r.range(0.15, 0.5), r: 0.5, g: 0.95, b: 0.88, sky: 1 }); }
       return;
     }
+    if (G.uRealm.value) { this.adrift(e, f.look); return; }
     for (let i = 0; i < 26 * this.amount; i++) {
       const x = Math.floor(e.x + r.range(-26, 26) - f.look.x * -8), y = Math.floor(e.y + r.range(-3, 16)), z = Math.floor(e.z + r.range(-26, 26) - f.look.z * -8), v = this.get(x, y, z), id = v & 255;
       if (!B.IS_LEAF[id] || this.get(x, y - 1, z)) continue;
@@ -522,6 +524,19 @@ export class Effects implements Layer {
       const y = this.world.topSolid(Math.floor(x), Math.floor(z), false) + r.range(1.2, 2.8), g = this.get(Math.floor(x), Math.floor(y) - 1, Math.floor(z)) & 255;
       if ((g === B.TURF || B.KIND[g] === 3 || g === 0) && this.world.lightAt(Math.floor(x), Math.floor(y), Math.floor(z)).sky > 10 && ![7, 8, 9, 10, 11].includes(this.world.biomeAt(Math.floor(x), Math.floor(z)))) this.bit(Sprite.Firefly, x, y, z, { vx: r.range(-0.4, 0.4), vy: r.range(-0.1, 0.15), vz: r.range(-0.4, 0.4), size: 0.09, life: r.range(3, 6), r: 0.75, g: 1, b: 0.25 });
     } else if (this.night < 0.2 && r.chance(0.5)) this.bit(Sprite.Mote, x * 0.5 + e.x * 0.5, e.y + r.range(-1.4, 2.4), z * 0.5 + e.z * 0.5, { vx: r.range(-0.1, 0.1), vy: r.range(-0.04, 0.06), vz: r.range(-0.1, 0.1), size: r.range(0.004, 0.008), life: r.range(3, 6), a: 0.8, r: 1, g: 0.95, b: 0.8 });
+  }
+
+  /** What hangs in the air of the Nether, which is something else in each of its parts, and in that of the End. */
+  private adrift(e: THREE.Vector3, look: THREE.Vector3) {
+    const r = this.rng, biome = this.world.biomeAt(Math.floor(e.x), Math.floor(e.z)), some = (n: number, wide: number, go: (x: number, y: number, z: number) => void) => { for (n *= this.amount; n > 0; n--) if (n >= 1 || r.chance(n)) { const x = e.x + look.x * wide * 0.5 + r.range(-wide, wide), y = e.y + look.y * wide * 0.3 + r.range(-wide * 0.5, wide * 0.6), z = e.z + look.z * wide * 0.5 + r.range(-wide, wide); if (!this.get(Math.floor(x), Math.floor(y), Math.floor(z))) go(x, y, z); } };
+    const w = (k: number) => r.range(-k, k), ash = (g: number, down: number) => (x: number, y: number, z: number) => this.bit(Sprite.Mote, x, y, z, { vx: 0.12 + w(0.18), vy: -down * r.range(0.6, 1.3), vz: w(0.18), size: r.range(0.006, 0.016), life: r.range(4, 8), a: 0.9, r: g, g: g * 0.96, b: g, warm: 0.7 });
+    const spore = (c: readonly [number, number, number]) => (x: number, y: number, z: number) => this.bit(Sprite.Ember, x, y, z, { vx: w(0.22), vy: w(0.16) - 0.05, vz: w(0.22), size: r.range(0.008, 0.017), life: r.range(4, 8), glow: 1.5, r: c[0], g: c[1], b: c[2] });
+    if (biome === Biome.Crimson) some(3, 11, spore([1.5, 0.10, 0.08]));
+    else if (biome === Biome.Warped) some(3, 11, spore([0.10, 1.05, 0.95]));
+    else if (biome === Biome.Souls) { some(3, 12, ash(0.40, 0.30)); some(0.05, 14, (x, y, z) => this.bit(Sprite.Puff, x, y, z, { vy: 0.5, size: 0.10, grow: 0.35, life: 3, a: 0.20, r: 0.25, g: 0.75, b: 0.85 })); }
+    else if (biome === Biome.Deltas) some(9, 13, ash(0.62, 0.55));
+    else if (biome === Biome.End) some(0.5, 14, spore([0.62, 0.36, 1.15]));
+    else some(0.7, 14, (x, y, z) => this.bit(Sprite.Ember, x, y - 2, z, { vx: w(0.35), vy: r.range(0.25, 0.8), vz: w(0.35), size: r.range(0.007, 0.015), life: r.range(3, 6), glow: 4, r: 1.7, g: 0.42, b: 0.06 }));
   }
 
   private step(f: FrameInfo, dt: number) {

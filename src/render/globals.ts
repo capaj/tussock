@@ -37,6 +37,12 @@ export const G = {
   uSunDir: u(new THREE.Vector3(0.4, 0.7, 0.3)),
   uMoonDir: u(new THREE.Vector3(-0.4, -0.7, -0.3)),
   uNight: u(0),
+  /** Which world this is: 0 the one with a sun, 1 the Nether, 2 the End. See world/realms.ts. */
+  uRealm: u(0),
+  /** Light that is everywhere, also where none comes from. Next to nothing at home, but nobody has to grope about in the Nether. */
+  uDeep: u(new THREE.Vector3(0.0035, 0.004, 0.006)),
+  /** The colour of the light that does not come from fire: that of crystals, but violet around a portal. */
+  uCool: u(new THREE.Vector3(0.22, 0.80, 1.0)),
   uAmbient: u<THREE.Texture | null>(null),
   uBlue: u<THREE.Texture | null>(null),
   /** 256 x 256 random values behind the smooth noise of all shaders. */

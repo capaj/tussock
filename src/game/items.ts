@@ -45,8 +45,8 @@ const add = (key: string, name: string, tab: Tab, o: Partial<ItemDef> = {}) => {
 
 // ------------------------------------------------------------------ things that can be placed
 
-const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SNOW_LAYER, B.BEE_NEST]);
-const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING]);
+const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SNOW_LAYER, B.BEE_NEST, B.OBSIDIAN, B.NETHERRACK, B.SOUL_SAND, B.GLOWSTONE, B.END_STONE, B.CHORUS_PLANT, B.DRAGON_EGG]);
+const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS]);
 /** Signals, machines and everything that moves. */
 const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
 const FUEL: Record<string, number> = { ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
@@ -63,11 +63,15 @@ const HINTS: Record<string, string> = {
   aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20', lapis_ore: 'Lies deep below ground, most of it between a height of 16 and 44. Takes a stone pick',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
   path: 'Use a shovel on turf to tread one', waystone: 'Touch it once and you remember it. From then on any waystone brings you to any other you know. That costs experience, more for a longer way',
+  obsidian: 'Where water runs over still magma. Only a diamond pick takes it. Build a frame of it, at least 4 wide and 5 high, and light it inside: that is the way to the Nether',
+  soul_sand: 'Whoever walks on it is slow', glowstone: 'Hangs from the ceilings of the Nether', end_portal_frame: 'Twelve of them stand around the way to the End. Each wants an eye of ender', dragon_egg: 'It does not like to be touched. Let it fall onto a torch, and it is yours', chorus: 'Grows on the outer islands of the End. Break it at the foot, and all of it comes down',
+  end_crystal: 'Goes off at a touch. Four of them, one at each side of the portal that leads out of the End, call the dragon back. It stands on obsidian only', reinforced_slate: 'Nobody knows what the frame in the deepest cities was for',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
 };
 const ALSO: Record<string, string> = {
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'blast keg explosive bomb dynamite', drive_rail: 'powered golden booster', sensor_rail: 'detector',
   barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'rune table runes enchantment magic', anvil: 'repair rename smith enchanting', whetstone: 'whetstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
+  obsidian: 'nether portal frame', end_portal_frame: 'ender eye stronghold', end_crystal: 'ender dragon', reinforced_slate: 'ancient city warden portal', dragon_egg: 'ender', glowstone: 'lamp light', soul_sand: 'nether slow', chorus: 'end plant',
   mirror: 'looking glass skin clothes hair wardrobe avatar character', waystone: 'teleport teleporter warp portal fast travel way stone', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', lapis_ore: 'blue', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
 for (const b of B.BLOCKS) {
@@ -79,6 +83,14 @@ B.DYES.forEach(([k, n], i) => add(`wool_${k}`, `${n} Wool`, 'build', { voxel: B.
 B.DYES.forEach(([k, n], i) => add(`carpet_${k}`, `${n} Carpet`, 'build', { voxel: B.voxel(B.CARPET, i), fuel: 3 }));
 B.FLOWERS.forEach((n, i) => add(`flower_${i}`, n, 'nature', { voxel: B.voxel(B.FLOWER, i) }));
 B.SAPLING_KINDS.forEach((k, i) => add(`${k}_sapling`, `${k[0]!.toUpperCase()}${k.slice(1)} Sapling`, 'nature', { voxel: B.voxel(B.SAPLING, i), fuel: 5 }));
+// and the states of blocks that go by a name of their own
+const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
+  crying_obsidian: { tab: 'nature', hint: 'Shines, but no portal holds in it' }, crimson_nylium: { tab: 'nature', also: 'nether grass' }, warped_nylium: { tab: 'nature', also: 'nether grass' }, crimson_stem: { tab: 'nature', also: 'nether wood log fungus' }, warped_stem: { tab: 'nature', also: 'nether wood log fungus' },
+  crimson_cap: { tab: 'nature', also: 'fungus' }, warped_cap: { tab: 'nature', also: 'fungus' }, quartz_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it' }, sculk: { tab: 'nature', hint: 'Spreads where it is dark and quiet. Take it with a gentle hand', also: 'ancient city deep dark' }, end_bricks: { also: 'ender' },
+};
+for (const [key, v] of B.ALIASES) add(key, B.nameOf(v), ALIAS[key]?.tab ?? 'build', { voxel: v, hint: ALIAS[key]?.hint, also: ALIAS[key]?.also });
+add('soul_lantern', 'Soul Lantern', 'build', { voxel: B.voxel(B.LANTERN, 2), hint: 'Burns with a cold light' });
+add('chorus_flower', 'Chorus Flower', 'nature', { voxel: B.voxel(B.CHORUS_PLANT, 1), also: 'end plant' });
 add('seeds', 'Wheat Seeds', 'nature', { voxel: B.WHEAT, hint: 'Sow on tilled soil near water, or feed hens with them' });
 
 // ------------------------------------------------------------------ furniture, and what one puts on walls and floors
@@ -121,10 +133,10 @@ add('feather', 'Feather', 'goods', { hint: 'Steadies an arrow' });
 add('egg', 'Egg', 'goods', { stack: 16, hint: 'Hens lay them. Bake with it, roast it, or throw it and with some luck a chick comes out', also: 'chicken' });
 add('honeycomb', 'Honeycomb', 'goods', { hint: 'Cut from a full nest with shears. A hive takes three', also: 'wax bee' });
 add('snowball', 'Snowball', 'goods', { stack: 16, hint: 'Throw it. A lilt likes to eat them' });
-add('flicker_pearl', 'Flicker Pearl', 'goods', { stack: 16, hint: 'Throw it, and you are where it lands', also: 'ender pearl teleport' });
+add('flicker_pearl', 'Ender Pearl', 'goods', { stack: 16, hint: 'Throw it, and you are where it lands. With blaze powder it turns into an eye of ender', also: 'flicker teleport' });
 add('gust', 'Bottled Gust', 'goods', { hint: 'Throw it. It knocks everybody back, and carries you up when it bursts at your feet', also: 'wind charge' });
 add('kite_membrane', 'Kite Membrane', 'goods', { hint: 'Stir it into a brew for drifting, or mend an elytra with it on an anvil', also: 'phantom' });
-add('ember_rod', 'Ember Rod', 'goods', { fuel: 120, hint: 'Burns for a long time, and brews might', also: 'blaze' });
+add('ember_rod', 'Blaze Rod', 'goods', { fuel: 120, hint: 'Burns for a long time, brews might, and makes blaze powder', also: 'ember rod' });
 add('magma_cream', 'Magma Cream', 'goods', { hint: 'Stir it into a brew for fireproofing' });
 add('tear', "Dirge's Tear", 'goods', { hint: 'Brews renewal. Four of them around some moss make a dry lilt', also: 'ghast' });
 add('soot_skull', 'Soot Skull', 'goods', { hint: 'Hang three of them over a campfire, and be ready for what comes', also: 'wither skeleton boss' });
@@ -138,6 +150,12 @@ add('penny', 'Silver Penny', 'goods', { hint: 'Settlers and pedlars trade for it
 add('goat_horn', 'Goat Horn', 'goods', { stack: 1, hint: 'Blow it, and everybody hears it far away. Look up for a higher note' });
 add('dry_lilt', 'Dry Lilt', 'goods', { stack: 1, hint: 'Put it into water', also: 'dried ghast' });
 add('dragon_heart', "Dragon's Heart", 'goods', { stack: 1, hint: 'Lights the way in the left hand, and whoever carries it there falls softly', also: 'egg' });
+add('blaze_powder', 'Blaze Powder', 'goods', { hint: 'Turns an ender pearl into an eye of ender', also: 'ember' });
+add('ender_eye', 'Eye of Ender', 'goods', { hint: 'Throw it, and it flies towards the nearest stronghold. Twelve of them open the portal that stands there', also: 'end portal find stronghold' });
+add('fire_charge', 'Fire Charge', 'goods', { hint: 'Lights a fire, a portal or TNT, once', also: 'flint steel fireball' });
+add('glowstone_dust', 'Glowstone Dust', 'goods', { hint: 'Four heaps make a block of light. Stirred into a potion it makes it stronger' });
+add('quartz', 'Nether Quartz', 'goods', { hint: 'As good as crystal shards in anything that watches or reckons' });
+add('nether_brick', 'Nether Brick', 'goods', { hint: 'Baked from netherrack' });
 add('star', 'Firework Star', 'goods', { hint: 'Put up to seven of them into a rocket. Mix one with a dye, and that is the colour it turns to', also: 'fireworks' });
 add('bowl', 'Wooden Bowl', 'goods', { fuel: 5 });
 add('chipped_anvil', 'Chipped Anvil', 'build', { voxel: B.voxel(B.ANVIL, 4), hint: 'It has seen better days' });
@@ -174,6 +192,7 @@ food('honey', 'Vial of Honey', 6, 1.2, { stack: 16, always: true, drink: true, h
 add('cake', 'Cream Cake', 'food', { voxel: B.CAKE, stack: 1, hint: HINTS.cake });
 add('milk_bucket', 'Bucket of Milk', 'food', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'bucket' }, always: true, drink: true, hint: 'Ends every effect, good or bad. Use a bucket on a shagbrow' });
 food('aurora_apple', 'Aurora Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 100 }, { effect: 'stout', level: 1, ticks: 2400 }], hint: 'Heals quickly and gives two extra hearts for a while', also: 'golden apple' });
+food('chorus_fruit', 'Chorus Fruit', 4, 2.4, { always: true, hint: 'Whoever eats it finds themselves a few steps away', also: 'end teleport' });
 food('sky_apple', 'Sky Apple', 4, 9.6, { always: true, dose: [{ effect: 'drift', level: 1, ticks: 1200 }], hint: 'The only thing a pegasus cannot resist. Whoever eats it falls softly for a minute', also: 'pegasus winged horse' });
 
 // ------------------------------------------------------------------ brews
@@ -268,6 +287,9 @@ export const TAGS: Record<string, (key: string) => boolean> = {
   '#log': (k) => k.endsWith('_log'),
   '#wool': (k) => k.startsWith('wool_'),
   '#stone': (k) => k === 'rubble' || k === 'mossy_rubble' || k === 'slate' || k === 'basalt',
+  '#basalt': (k) => k === 'basalt' || k === 'obsidian',
+  '#crystal': (k) => k === 'crystal_shard' || k === 'quartz',
+  '#glow': (k) => k === 'glowcrystal' || k === 'glowstone',
   '#coal': (k) => k === 'coal' || k === 'charcoal',
   '#sand': (k) => k === 'sand' || k === 'redsand',
   '#dye': isDye,
@@ -358,16 +380,16 @@ shaped('wood_plate', 1, ['PP'], { P: '#planks' });
 shaped('copper_plate', 1, ['CC'], { C: 'copper_ingot' });
 shaped('iron_plate', 1, ['II'], { I: 'iron_ingot' });
 shaped('repeater', 1, ['TDT', 'SSS'], { T: 'thrum_torch', D: 'thrum_dust', S: 'stone' });
-shaped('comparator', 1, [' T ', 'TCT', 'SSS'], { T: 'thrum_torch', C: 'crystal_shard', S: 'stone' });
-shaped('thrum_lamp', 1, [' D ', 'DGD', ' D '], { D: 'thrum_dust', G: 'glowcrystal' });
+shaped('comparator', 1, [' T ', 'TCT', 'SSS'], { T: 'thrum_torch', C: '#crystal', S: 'stone' });
+shaped('thrum_lamp', 1, [' D ', 'DGD', ' D '], { D: 'thrum_dust', G: '#glow' });
 shaped('piston', 1, ['PPP', 'RIR', 'RDR'], { P: '#planks', R: '#stone', I: 'iron_ingot', D: 'thrum_dust' });
 shaped('sticky_piston', 1, ['R', 'P'], { R: 'resin', P: 'piston' });
-shaped('watcher', 1, ['RRR', 'DDC', 'RRR'], { R: '#stone', D: 'thrum_dust', C: 'crystal_shard' });
+shaped('watcher', 1, ['RRR', 'DDC', 'RRR'], { R: '#stone', D: 'thrum_dust', C: '#crystal' });
 shaped('dispenser', 1, ['RRR', 'RBR', 'RDR'], { R: '#stone', B: 'bow', D: 'thrum_dust' });
 shaped('dropper', 1, ['RRR', 'R R', 'RDR'], { R: '#stone', D: 'thrum_dust' });
 shaped('hopper', 1, ['I I', 'ICI', ' I '], { I: 'iron_ingot', C: 'crate' });
 shaped('chime_block', 1, ['PPP', 'PDP', 'PPP'], { P: '#planks', D: 'thrum_dust' });
-shaped('daylight_plate', 1, ['GGG', 'CCC', 'SSS'], { G: 'glass', C: 'crystal_shard', S: '#woodslab' });
+shaped('daylight_plate', 1, ['GGG', 'CCC', 'SSS'], { G: 'glass', C: '#crystal', S: '#woodslab' });
 shaped('blast_keg', 1, ['DSD', 'SDS', 'DSD'], { D: 'spore_dust', S: '#sand' });
 // the shortest ways to a rocket; what else goes into one, and what comes out then, is up to pyrotechnics()
 for (const flight of [1, 2, 3]) mix('rocket', 3, ['paper', ...Array<string>(flight).fill('spore_dust')], rocket({ flight, stars: [] }));
@@ -393,7 +415,7 @@ shaped('barrel', 1, ['PSP', 'P P', 'PSP'], { P: '#planks', S: '#woodslab' });
 shaped('forge', 1, ['III', 'IKI', 'SSS'], { I: 'iron_ingot', K: 'kiln', S: 'stone' });
 shaped('smoker', 1, [' L ', 'LKL', ' L '], { L: '#log', K: 'kiln' });
 shaped('composter', 1, ['S S', 'S S', 'SSS'], { S: '#woodslab' });
-shaped('rune_table', 1, [' B ', 'ASA', 'SSS'], { B: 'book', A: 'aurorite', S: 'basalt' });
+shaped('rune_table', 1, [' B ', 'ASA', 'SSS'], { B: 'book', A: 'aurorite', S: '#basalt' });
 shaped('anvil', 1, ['BBB', ' I ', 'III'], { B: 'iron_block', I: 'iron_ingot' });
 shaped('whetstone', 1, ['SWS', 'P P'], { S: 'stick', W: 'stone_slab', P: '#planks' });
 shaped('still', 1, [' G ', 'CGC', 'SSS'], { G: 'crystal_shard', C: 'copper_ingot', S: '#stone' });
@@ -405,7 +427,7 @@ shaped('glass_pane', 16, ['GGG', 'GGG'], { G: 'glass' });
 shaped('iron_bars', 16, ['III', 'III'], { I: 'iron_ingot' });
 shaped('mirror', 1, ['PGP', 'PGP', 'PCP'], { P: '#planks', G: 'glass', C: 'copper_ingot' });
 // from one waystone to another
-shaped('waystone', 1, [' S ', 'SWS', 'OOO'], { S: 'ashlar', W: 'warp_stone', O: 'basalt' });
+shaped('waystone', 1, [' S ', 'SWS', 'OOO'], { S: 'ashlar', W: 'warp_stone', O: '#basalt' });
 shaped('warp_stone', 1, ['CPC', 'PMP', 'CPC'], { C: 'crystal_shard', P: 'flicker_pearl', M: 'penny' });
 shaped('warp_scroll', 3, ['CIC', ' F ', 'PPP'], { C: 'copper_ingot', I: 'ink', F: 'flicker_pearl', P: 'paper' });
 shaped('return_scroll', 3, ['CIC', 'PPP'], { C: 'copper_ingot', I: 'ink', P: 'paper' });
@@ -433,6 +455,20 @@ mix('wool_teal', 1, ['#wool', 'flower_1', 'fern']);
 mix('wool_rose', 1, ['#wool', 'flower_4']);
 mix('wool_charcoal', 1, ['#wool', 'ink']);
 mix('wool_indigo', 1, ['#wool', 'lapis']);
+// what the Nether and the End are good for
+mix('blaze_powder', 2, ['ember_rod']);
+mix('ender_eye', 1, ['blaze_powder', 'flicker_pearl']);
+mix('fire_charge', 3, ['blaze_powder', '#coal', 'spore_dust']);
+shaped('end_crystal', 1, ['GGG', 'GEG', 'GTG'], { G: 'glass', E: 'ender_eye', T: 'tear' });
+shaped('glowstone', 1, ['DD', 'DD'], { D: 'glowstone_dust' });
+shaped('nether_bricks', 1, ['BB', 'BB'], { B: 'nether_brick' });
+shaped('nether_brick_slab', 6, ['MMM'], { M: 'nether_bricks' });
+shaped('nether_brick_stairs', 4, ['M  ', 'MM ', 'MMM'], { M: 'nether_bricks' });
+shaped('nether_brick_wall', 6, ['MMM', 'MMM'], { M: 'nether_bricks' });
+shaped('end_bricks', 4, ['SS', 'SS'], { S: 'end_stone' });
+mix('soul_lantern', 1, ['lantern', 'soul_sand']);
+mix('blossom_planks', 4, ['crimson_stem']);
+mix('pine_planks', 4, ['warped_stem']);
 mix('snowball', 4, ['snow']);
 shaped('snow', 1, ['SS', 'SS'], { S: 'snowball' });
 shaped('lantern', 1, ['C', 'G', 'C'], { C: 'copper_ingot', G: 'glow_ink' });
@@ -504,6 +540,7 @@ export const leftover = (key: string): string | null => (key.endsWith('_bucket')
 
 export const SMELT: Record<string, string> = {
   raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', copper_ore: 'copper_ingot', iron_ore: 'iron_ingot', coal_ore: 'coal', aurorite_ore: 'aurorite', thrum_ore: 'thrum_dust', lapis_ore: 'lapis',
+  netherrack: 'nether_brick', quartz_ore: 'quartz',
   sand: 'glass', redsand: 'glass', rubble: 'stone', clay_lump: 'fired_brick', clay: 'plaster', cactus: 'wool_moss',
   raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char',
 };

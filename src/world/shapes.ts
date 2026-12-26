@@ -9,6 +9,8 @@ export interface ModelBox {
   glow?: number;
   /** Clear like a window. */
   glass?: boolean;
+  /** Not glass but the light in a portal. */
+  veil?: boolean;
   /** Water that stands still in something. */
   fluid?: boolean;
   /** Wood of which the grain runs from the bottom to the top. */

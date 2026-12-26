@@ -4,7 +4,7 @@ import { unX, unY, unZ } from '../game/places.ts';
 import { DEAREST, HERE, LONGEST, PER_POINT, WARPS, away } from '../game/waystones.ts';
 import { button, grow, h, svg } from './dom.ts';
 import { choice, headset } from './h.ts';
-import { metres, wayTo, type Spot } from './way.ts';
+import { metres, wayTo, yonder, type Spot } from './way.ts';
 import type { Sheet } from './windows.ts';
 
 const ARROW = '<path d="M12 3l7.500 17L12 16.200 4.500 20z"/>', CROSS = '<path d="M6 6l12 12M18 6L6 18"/>', PEN = '<path d="M4 20l1-4.500L16.500 4a2 2 0 013 0l.5.500a2 2 0 010 3L8.500 19z"/>';
@@ -115,12 +115,13 @@ export class Stones implements Sheet {
     const have = p.points, free = p.creative || !!WARPS[this.by ?? '']?.free;
     this.note.textContent = free ? '' : `You have ${have} XP. Every ${PER_POINT} blocks cost 1 XP, and no way costs more than ${DEAREST}.`;
     for (const r of this.rows) {
-      const w = wayTo(b, g.engine.cam.yaw, place(r.k)), cost = g.price(r.k, this.by), open = cost <= have, seen = `${Math.round(w.off)}/${metres(w.away)}/${cost}/${open}`;
+      const w = wayTo(b, g.engine.cam.yaw, place(r.k)), cost = g.price(r.k, this.by), open = cost <= have, there = w.away < Infinity, far = there ? metres(w.away) : yonder(unX(r.k)), seen = `${Math.round(w.off)}/${far}/${cost}/${open}`;
       if (seen === r.seen) continue;
       r.seen = seen;
       r.open = open;
       r.arrow.style.transform = `rotate(${Math.round(w.off)}deg)`;
-      r.far.textContent = metres(w.away);
+      r.arrow.style.visibility = there ? '' : 'hidden';
+      r.far.textContent = far;
       r.cost.textContent = cost ? `${cost} XP` : 'Free';
       r.to.classList.toggle('shut', !open);
     }

@@ -20,6 +20,7 @@ import { ASIDE, UNDER, coverOf } from '../src/world/covers.ts';
 import { ID, PIECE } from '../src/world/furniture.ts';
 import { homesteadAt } from '../src/world/gen/structures.ts';
 import { WorkerPool } from '../src/world/pool.ts';
+import { local, realmOf } from '../src/world/realms.ts';
 import { hire } from '../src/server/hire.ts';
 
 const options: RealmOptions = { name: 'Testing', seed: 7, mode: 'survival', peaceful: true, duel: true, most: 4 };
@@ -484,6 +485,39 @@ describe('the server world', () => {
     say(r, c, ['visit', a.g.id]);
     expect(Math.hypot(whisked(c).x - x + 14.5, whisked(c).z - z - 0.5)).toBeLessThan(3.6);
   });
+  it('takes somebody through a portal into the Nether once the land there has come up, and back again', async () => {
+    flat(12);
+    for (let i = -1; i <= 2; i++) for (let h = 0; h <= 4; h++) r.world.set(x + 4 + i, y + h, z + 5, i < 0 || i > 1 || !h || h > 3 ? B.OBSIDIAN : 0);
+    say(r, a, ['spark', x + 4, y, z + 5]);
+    await steps(r, 2);
+    expect(r.get(x + 4, y + 1, z + 5) & 255).toBe(B.NETHER_PORTAL);
+    const through = async (who: Someone, px: number, py: number, pz: number) => {
+      const n = who.got('whisk').length;
+      stand(r, who, px, py, pz);
+      for (let i = 0; i < 900 && who.got('whisk').length === n; i++) { stand(r, who, px, py, pz); await steps(r, 1); await new Promise((ok) => setTimeout(ok, 3)); }
+      expect(who.got('whisk')).toHaveLength(n + 1);
+      const m = who.got('whisk').at(-1)!;
+      expect([m[5], m[7]]).toEqual([false, true]);
+      return m;
+    };
+    const there = await through(a, x + 5, y + 1, z + 5.5);
+    expect([realmOf(there[1]), there[6]]).toEqual([1, 'the Nether']);
+    expect(Math.abs(local(there[1]) - x / 8)).toBeLessThan(18);
+    expect(r.get(Math.floor(there[1]), Math.floor(there[2]), Math.floor(there[3])) & 255).toBe(B.NETHER_PORTAL);
+    // their computer puts them down over there; they step out of it, and in again
+    stand(r, a, there[1], there[2], there[3]);
+    await steps(r, 20);
+    expect(a.g.goal).toBeNull();
+    stand(r, a, there[1] + 4, there[2], there[3] + 4);
+    await steps(r, 20);
+    const back = await through(a, there[1], there[2], there[3]);
+    expect([Math.floor(back[1]) - x, back[2], Math.floor(back[3]) - z, back[6]]).toEqual([5, y + 1, 5, 'the Overworld']);
+    // the way out of the End is up to their own computer, which knows where their bed is
+    stand(r, a, x + 0.5, y, z + 0.5);
+    await steps(r, 2);
+    r.ferry(a.g, null, 0, 'the Overworld', []);
+    expect(a.got('home')).toHaveLength(1);
+  }, 60_000);
   it('does not wait forever for somebody who never arrives', async () => {
     flat(20);
     stand(r, a, x - 14.5, y, z + 0.5); stand(r, b, x + 15.5, y, z + 0.5);

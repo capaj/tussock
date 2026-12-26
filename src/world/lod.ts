@@ -1,10 +1,12 @@
 import { hash3, smoothstep } from '../core/math.ts';
 import { mat } from '../data/materials.ts';
 import * as B from './blocks.ts';
+import { island } from './gen/end.ts';
 import { climateByte, strata } from './gen/generate.ts';
 import { Biome, SEA, newColumn, type Terrain } from './gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TreeKind, newSite, treeShape, treeSite } from './gen/trees.ts';
 import { BIT, DIRS, TAN, packFace, type QuadMesh } from './mesher.ts';
+import { END, NETHER, pillars, realmOf } from './realms.ts';
 
 export const LOD_CELLS = 32;
 export interface LodResult { solid: QuadMesh; fluid: QuadMesh; yMin: number; yMax: number }
@@ -45,8 +47,44 @@ function rect(d: number, x0: number, y0: number, z0: number, x1: number, y1: num
   }
 }
 
+/** The islands of the End from afar. Nothing is under them, so they have an underside too. */
+function isles(t: Terrain, X0: number, Z0: number, size: number): LodResult {
+  const k = 128 / size, W = LOD_CELLS + 2, top = new Float32Array(W * W), low = new Float32Array(W * W), stone = B.FACE_TEX[B.END_STONE * 6]!, glass = B.FACE_TEX[B.OBSIDIAN * 6]!;
+  let yMin = 255, yMax = 0;
+  nq = 0;
+  for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) { const q = island(t, X0 + (x - 0.5) * size, Z0 + (z - 0.5) * size); if (q.top > q.bottom) { top[z * W + x] = q.top; low[z * W + x] = q.bottom; } }
+  for (let z = 0; z < LOD_CELLS; z++) for (let x = 0; x < LOD_CELLS; x++) {
+    const i = (z + 1) * W + x + 1, h = top[i]!, l = low[i]!;
+    if (!h) continue;
+    yMin = Math.min(yMin, l); yMax = Math.max(yMax, h);
+    const x0 = x * size, x1 = x0 + size, z0 = z * size, z1 = z0 + size;
+    rect(2, x0, h, z0, x1, h, z1, stone, 1, 1, 128, 0, k);
+    rect(3, x0, l, z0, x1, l, z1, stone, 0.25, 0.25, 128, 0, k);
+    for (const d of [0, 1, 4, 5]) {
+      const n = DIRS[d]!, ni = i + n[2] * W + n[0], nh = top[ni]!, nl = low[ni]!, X = d === 0 ? x1 : x0, X2 = d === 1 ? x0 : x1, Z = d === 4 ? z1 : z0, Z2 = d === 5 ? z0 : z1;
+      const wall = (a: number, b: number) => { if (b > a) rect(d, X, a, Z, X2, b, Z2, stone, 0.3, 0.75, 128, 0, k); };
+      if (!nh) wall(l, h); else { wall(Math.max(l, nh), h); wall(l, Math.min(h, nl)); }
+    }
+  }
+  const span = size * LOD_CELLS;
+  for (const p of pillars(t.seed)) {
+    const x = p.x - X0, z = p.z - Z0, r = p.r + 0.3;
+    if (x < 0 || z < 0 || x >= span || z >= span) continue;
+    const x0 = Math.max(0, x + 0.5 - r), x1 = x + 0.5 + r, z0 = Math.max(0, z + 0.5 - r), z1 = z + 0.5 + r;
+    rect(2, x0, p.top, z0, x1, p.top, z1, glass, 1, 1, 128, 0, k);
+    for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, 50, d === 4 ? z1 : z0, d === 1 ? x0 : x1, p.top, d === 5 ? z0 : z1, glass, 0.7, 0.9, 128, 0, k);
+    yMin = Math.min(yMin, 50); yMax = Math.max(yMax, p.top);
+  }
+  const solid = cut();
+  nq = 0;
+  return { solid, fluid: cut(), yMin: Math.max(0, Math.min(yMin, yMax) - 2), yMax: yMax + 2 };
+}
+
 /** Builds distant terrain straight from the height function. Tile origin and cell size in blocks. */
 export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodResult {
+  const realm = realmOf(X0);
+  if (realm === END) return isles(t, X0, Z0, size);
+  if (realm === NETHER) { nq = 0; return { solid: cut(), fluid: cut(), yMin: 0, yMax: 2 }; } // there one never sees that far
   const c = newColumn(), n = t.detail, k = 128 / size;
   const H = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), moist = new Float32Array(M * M), forest = new Float32Array(M * M);
   nq = 0;

@@ -244,6 +244,7 @@ export class Downpour {
     const { closed, black } = this.heaven, falls = smoothstep(0.42, 1, closed), W = G.uWeather.value, land = G.uGround.value, { here } = this;
     W.set(closed, falls, black, 0.9 * closed + 1.5 * black);
     G.uWind.value.z = 1 + 0.25 * closed + 0.8 * black;
+    if (G.uRealm.value) { this.soak = -1; land.set(0, 0, 0, land.w); here.rain = here.snow = 0; this.fall(dt, eye, 0, 0); this.flicker(dt, eye, 0, 0); return; } // nothing of that reaches the Nether or the End
     // whoever comes into a world where it has been raining for long finds it wet
     if (this.soak < 0) { this.soak = closed > 0.9 ? 1 : 0; this.white = closed > 0.9 ? 0.85 : 0; }
     this.soak = clamp(this.soak + (falls > 0 ? (falls * dt) / 40 : -dt / 150), 0, 1);

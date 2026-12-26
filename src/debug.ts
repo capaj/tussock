@@ -8,10 +8,13 @@ import type { PartLight } from './render/fur.ts';
 import type { HandState } from './render/hand.ts';
 import { Hand } from './render/hand.ts';
 import { Engine, PRESETS } from './render/engine.ts';
+import { G } from './render/globals.ts';
 import { pickBoxes } from './game/physics.ts';
 import { iconSheet } from './render/icons.ts';
 import { WorkerPool } from './world/pool.ts';
 import { World } from './world/world.ts';
+import { NETHER, realmOf } from './world/realms.ts';
+import { Airs } from './render/airs.ts';
 
 /**
  * Inspection view for the tools in /tools: puts the camera anywhere without starting a game.
@@ -84,6 +87,7 @@ if (q.has('icons')) {
   Object.assign(c.style, { position: 'fixed', inset: '0', background: '#2b2a26', zIndex: '9' });
   document.body.append(c);
 }
+const airs = new Airs();
 let last = performance.now(), frames = 0;
 const loop = (now: number) => {
   requestAnimationFrame(loop);
@@ -91,6 +95,10 @@ const loop = (now: number) => {
   last = now;
   pool.pump(8);
   if (above >= 0) { const p = engine.cam.pos, g = world.topSolid(Math.floor(p.x), Math.floor(p.z), false); if (g > 0) { p.y = g + 1 + above; above = -1; } }
+  airs.update(dt, world, engine.sky, engine.cam.pos.x, engine.cam.pos.z, false);
+  engine.sky.setTime(num('time', 0.4));
+  G.uCave.value = realmOf(engine.cam.pos.x) === NETHER ? 1 : num('cave', 0);
+  engine.underground = num('cave', 0) > 0;
   engine.render(dt, now / 1000);
   if (++frames % 120 === 0) engine.view.collect();
 };

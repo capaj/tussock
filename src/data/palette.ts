@@ -18,7 +18,7 @@ export type Shade = [r: number, g: number, b: number, sheen: number];
  * Sheen 0 leaves it as the material is, up to 1 it is polished or varnished to that roughness, above 1 it is painted and only a hint of the grain is left, or glazed (up to GLOSSY above 1) and hardly anything is.
  */
 export const PAINTED = 0.3, GLAZED = 0.12, GLOSSY = 0.25;
-export const PALETTE: Shade[] = Array.from({ length: 64 }, () => [1, 1, 1, 0]);
+export const PALETTE: Shade[] = Array.from({ length: 77 }, () => [1, 1, 1, 0]);
 const set = (i: number, r: number, g: number, b: number, sheen = 0) => { PALETTE[i] = [r, g, b, sheen]; };
 /** The same for a colour one wants to end up with on a certain material. */
 const onto = (i: number, material: string, r: number, g: number, b: number, sheen = 0) => {
@@ -81,3 +81,20 @@ onto(WRAPPER, 'plaster', 0.50, 0.040, 0.024, 0.52);
 /** Tanned and dyed leather, eight in a row like the cloth, but darker as hides are. */
 export const HIDE = 56;
 ([[0.56, 0.49, 0.38], [0.36, 0.165, 0.050], [0.175, 0.034, 0.022], [0.40, 0.15, 0.15], [0.048, 0.098, 0.034], [0.018, 0.092, 0.104], [0.024, 0.032, 0.110], [0.022, 0.020, 0.020]] as const).forEach((c, i) => onto(HIDE + i, 'leather', c[0], c[1], c[2], 0.46));
+/** What grows in the Nether: crimson and warped, each on the ground, as a trunk and as a cap. */
+export const CRIMSON = 64, WARPED = 65, STEMS = 66, CAPS = 68;
+onto(CRIMSON, 'moss', 0.300, 0.018, 0.022);
+onto(WARPED, 'moss', 0.022, 0.215, 0.190);
+onto(STEMS, 'pine_bark', 0.175, 0.040, 0.062);
+onto(STEMS + 1, 'pine_bark', 0.030, 0.165, 0.160);
+onto(CAPS, 'wart', 0.330, 0.010, 0.012);
+onto(CAPS + 1, 'wart', 0.012, 0.250, 0.235);
+/** Of the End: bricks of its stone, the plants on its islands, the trim and the eyes of the frames, and what the dragon leaves behind. */
+export const PALE = 70, CHORUS = 71, BLOOM = 72, JADE = 73, IRIS = 74, SHELL = 75, WARDED = 76;
+onto(PALE, 'ashlar', 0.690, 0.700, 0.430);
+onto(CHORUS, 'wart', 0.215, 0.095, 0.235);
+onto(BLOOM, 'wart', 0.560, 0.420, 0.590);
+onto(JADE, 'end_stone', 0.060, 0.215, 0.165);
+onto(IRIS, 'crystal', 0.070, 0.300, 0.190);
+onto(SHELL, 'obsidian', 0.010, 0.006, 0.016, 0.30);
+onto(WARDED, 'metal', 0.105, 0.112, 0.122, 0.42);

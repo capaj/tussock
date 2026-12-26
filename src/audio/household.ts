@@ -46,6 +46,8 @@ const DRONES: Record<string, () => Wave> = {
     return even(add(even(a, 0.35), bits, 1), 0.5);
   },
   tap: () => { const r = new Rng(82), s = 3, a = loop(s, r, (q) => { const hiss = filter(q.slice() as Wave, 'band', 3400, 0.5), body = filter(q, 'band', 760, 0.8); return add(body, hiss, 0.45); }); const drops = silence(s); for (let i = 0; i < 60; i++) add(drops, bubble(r, r.range(420, 1050), 0.07), 0.25 * r.next(), r.next() * (s - 0.1)); return even(add(even(a, 0.4), drops, 1), 0.4); },
+  // the air in a portal: it breathes, and several low tones rub against each other
+  gate: () => { const r = new Rng(86), s = 8, a = loop(s, r, (q) => filter(filter(q, 'band', 520, 1.6), 'low', 1500, 0.7)); for (let i = 0; i < a.length; i++) { const u = (TAU * i) / a.length; a[i] = a[i]! * (0.5 + 0.5 * Math.sin(u * 3) * Math.sin(u * 5 + 1)) + 0.07 * Math.sin(u * 8 * 87) + 0.06 * Math.sin(u * 8 * 130 + 2 * Math.sin(u * 7)) + 0.035 * Math.sin(u * 8 * 196 + 3 * Math.sin(u * 4)); } return even(a, 0.5); },
   // the pump of a tank
   tank: () => { const r = new Rng(83), s = 6, a = silence(s); let at = 0.02; while (at < s - 0.2) { add(a, bubble(r, r.range(260, 620), r.range(0.07, 0.13)), r.range(0.3, 1), at); at += r.range(0.03, 0.16); } for (let i = 0; i < a.length; i++) a[i]! += 0.05 * Math.sin((TAU * 100 * i) / RATE); return even(a, 0.35); },
   // dust in the groove

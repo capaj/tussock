@@ -2,6 +2,7 @@ import { free } from '../game/physics.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { Biome, newColumn } from '../world/gen/terrain.ts';
+import { END_DRAGON, realmOf } from '../world/realms.ts';
 import { chunkKey } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
 import { SPECIES } from './species.ts';
@@ -74,7 +75,7 @@ export class Giants {
   /** Whoever comes close to a high summit sees what circles around it. A little of the world is looked at every time, so that nobody has to wait for it. */
   near(p: Person) {
     const { g } = this, { x, y, z } = p.body, { terrain } = g.world;
-    if (!terrain || y < 45) return;
+    if (!terrain || y < 45 || realmOf(x)) return;
     const squares = [...this.around(x, z)];
     for (const [i, j] of squares) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!this.summits.has(`${i + a},${j + b}`)) { this.summit(i + a, j + b); return; }
     for (const [i, j] of squares) {
@@ -96,7 +97,7 @@ export class Giants {
     return m;
   }
   /** The one that lived there is dead. */
-  fallen(key: string) { this.tales.set(key, { fell: this.g.days, hp: 0 }); }
+  fallen(key: string) { if (key === END_DRAGON) this.g.sim.gates.fight.fell(); else this.tales.set(key, { fell: this.g.days, hp: 0 }); }
   /** Too far from everybody to matter. */
   away(m: Mob) { return this.g.distance(m.body.x, m.body.z) > GONE; }
   /** Summits around which the world has to be there although nobody may be close. */
@@ -140,7 +141,7 @@ export class Giants {
 
   tick() {
     const { g } = this;
-    if (g.tick % 40 === 0) for (const m of this.m.list) if (m.wit instanceof Dragon && m.wit.eyrie && !m.dead) this.tales.set(m.wit.eyrie, { fell: -1, hp: m.hp });
+    if (g.tick % 40 === 0) for (const m of this.m.list) if (m.wit instanceof Dragon && m.wit.eyrie && m.wit.eyrie !== END_DRAGON && !m.dead) this.tales.set(m.wit.eyrie, { fell: -1, hp: m.hp });
     if (!this.clouds.length) return;
     this.clouds = this.clouds.filter((c) => {
       c.left--;

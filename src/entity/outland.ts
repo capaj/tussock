@@ -1,0 +1,149 @@
+import { free } from '../game/physics.ts';
+import type { Person, Stage } from '../game/stage.ts';
+import * as B from '../world/blocks.ts';
+import { findings, ruinsIn, type Mark, type Ruin, type RuinKind } from '../world/gen/ruins.ts';
+import { Biome } from '../world/gen/terrain.ts';
+import { END, LAVA, NETHER, ROOF, realmOf } from '../world/realms.ts';
+import type { Comers } from './comers.ts';
+import type { Mobs } from './mobs.ts';
+import { SPECIES, type MobKey } from './species.ts';
+
+type Weights = readonly (readonly [MobKey, number])[];
+/** Who is at home in which part of the Nether, and in its fortresses, and how often one meets them: numbers of the original. */
+const HOMES: Partial<Record<number, Weights>> = {
+  [Biome.Wastes]: [['hollow_brock', 100], ['brock', 15], ['magma_slime', 2], ['lankin', 1]],
+  [Biome.Crimson]: [['razorback', 9], ['brock', 5], ['hollow_brock', 1]],
+  [Biome.Warped]: [['lankin', 1]],
+  [Biome.Souls]: [['skeleton', 20], ['lankin', 1]],
+  [Biome.Deltas]: [['magma_slime', 1]],
+};
+const GARRISON: Weights = [['kindler', 10], ['sootbones', 8], ['hollow_brock', 5], ['magma_slime', 3], ['skeleton', 2]];
+/** How many come at once, and how brightly it may be lit by fire where they do. */
+const BANDS: Partial<Record<MobKey, readonly [least: number, most: number, lit: number]>> = {
+  hollow_brock: [2, 4, 11], brock: [2, 4, 11], razorback: [2, 4, 11], lankin: [1, 3, 7], skeleton: [2, 4, 7], magma_slime: [1, 3, 15], kindler: [1, 3, 11], sootbones: [2, 4, 7],
+};
+/** How many there may be around somebody: of all together, and of some kinds. What flies does not count with the others. */
+const CROWD = 17, MOST: Partial<Record<MobKey, number>> = { lankin: 9, skeleton: 8, kindler: 6, razorback: 7 };
+/** The dirges wail in these parts, no more of them at a time around somebody. */
+const WAILING: Partial<Record<number, number>> = { [Biome.Wastes]: 3, [Biome.Souls]: 3, [Biome.Deltas]: 2 };
+/** What comes out of an old place again and again while somebody is near, how many there may be around it, and how many come at once. */
+const NESTS: Partial<Record<Mark, { kind: MobKey; most: number; band: readonly [number, number] }>> = { blaze: { kind: 'kindler', most: 5, band: [1, 3] }, nest: { kind: 'silverfish', most: 6, band: [2, 4] } };
+/** How close somebody has to be to it, how far around it they come, and one in how many looks they do: five times a second. */
+const NEAR = 16, AROUND = 4, SELDOM = 80;
+
+/** Who turns up in the Nether, in the End, and within old walls. */
+export class Outland {
+  private readonly g: Stage;
+  private readonly m: Mobs;
+  private readonly c: Comers;
+  constructor(g: Stage, m: Mobs, c: Comers) { this.g = g; this.m = m; this.c = c; }
+
+  /** The old walls around a place, if there are any. */
+  within(x: number, y: number, z: number, kind: RuinKind): Ruin | null {
+    const { terrain } = this.g.world, X = Math.floor(x), Z = Math.floor(z), q = terrain ? ruinsIn(terrain, X, Z, X, Z, kind)[0] : undefined;
+    return q && y >= q.y0 - 1 && y <= q.y1 + 1 ? q : null;
+  }
+
+  /** A moment in the life of somebody who is not in the Overworld. */
+  tick(p: Person) {
+    const g = this.g, realm = realmOf(p.body.x);
+    if (realm === NETHER) this.waders(p);
+    if (g.peaceful) return;
+    if (realm === END) { this.strangers(p); return; }
+    this.gather(p);
+    this.wails(p);
+    this.nests(p);
+  }
+
+  /** Somewhere around somebody there is a floor on which one of a kind could stand. */
+  private stands(kind: MobKey, x: number, y: number, z: number, lit: number, coat = 0): number | null {
+    const g = this.g, s = SPECIES[kind], k = s.sizes?.[coat] ?? 1;
+    for (let dy = 2; dy >= -3; dy--) {
+      const Y = y + dy, under = g.get(x, Y - 1, z) & 255, at = g.get(x, Y, z) & 255;
+      if (B.OPAQUE[under] !== 1 || !B.SOLID[under] || under === B.ROOTROCK || under === B.FUNGUS || B.SOLID[at] || B.KIND[at] === 4 || Y >= ROOF) continue;
+      if (g.world.lightAt(x, Y, z).block <= lit && free(g.get, x + 0.5, Y, z + 0.5, s.w * k, s.h * k)) return Y;
+    }
+    return null;
+  }
+  private bring(p: Person, kind: MobKey, x: number, y: number, z: number, away = 24): number {
+    const g = this.g, r = g.rng, [least, most, lit] = BANDS[kind] ?? [1, 1, 7];
+    let here = this.c.around(p, (m) => m.kind === kind), came = 0;
+    for (let i = r.int(least, most), k = 0; i > 0 && k < 14 && here < (MOST[kind] ?? CROWD); k++) {
+      const X = k ? x + r.int(-5, 5) : x, Z = k ? z + r.int(-5, 5) : z;
+      if (!g.world.loaded(X, Z) || g.distance(X, Z) < away) continue;
+      const coat = this.m.colour(kind, X, Z), Y = this.stands(kind, X, y, Z, lit, coat);
+      if (Y === null) continue;
+      const m = this.m.add(kind, X + 0.5, Y, Z + 0.5, kind === 'hollow_brock' && r.chance(0.05), coat);
+      if (kind === 'hollow_brock' && !m.grow && y < LAVA + 4 && r.chance(0.05)) this.c.seat(m, 'ember_heron');
+      here++; came++; i--;
+    }
+    return came;
+  }
+
+  private gather(p: Person) {
+    const g = this.g, r = g.rng, py = p.body.y;
+    if (!r.chance(0.6) || this.c.around(p, (m) => (m.spec.hostile || !!m.spec.passing) && !m.spec.flies && m.kind !== 'ember_heron') >= CROWD) return;
+    const at = this.c.aside(p, 24, 68);
+    if (!at) return;
+    const [x, z] = at;
+    let y = r.int(Math.max(LAVA, Math.floor(py) - 26), Math.min(ROOF - 6, Math.floor(py) + 26));
+    while (y > LAVA && !B.SOLID[g.get(x, y - 1, z) & 255]) y--;
+    const fort = this.within(x, y, z, 'fort'), who = fort ? GARRISON : HOMES[g.world.biomeAt(x, z)];
+    // a wide place comes up more often than its share, because every column has several floors
+    if (who) this.bring(p, this.c.pick(who), x, y, z);
+  }
+  /** Large pale things drift about where there is room for them, and wail. */
+  private wails(p: Person) {
+    const g = this.g, r = g.rng, py = p.body.y;
+    if (!r.chance(1 / 45)) return;
+    const at = this.c.aside(p, 34, 66), most = at && WAILING[g.world.biomeAt(...at)];
+    if (!at || !most || this.c.around(p, (m) => m.kind === 'dirge') >= most) return;
+    const [x, z] = at;
+    for (let i = 0; i < 8; i++) { const y = r.int(Math.max(LAVA + 6, Math.floor(py) - 18), Math.min(ROOF - 12, Math.floor(py) + 30)); if (free(g.get, x + 0.5, y, z + 0.5, 6, 6)) { this.m.add('dirge', x + 0.5, y, z + 0.5); return; } }
+  }
+  /** Herons wade through the magma everywhere along its shores. They mind nobody, so they are there in peaceful worlds as well. */
+  private waders(p: Person) {
+    const g = this.g, r = g.rng, Y = p.body.y;
+    if (Y > LAVA + 34 || !r.chance(0.2) || this.c.around(p, (m) => m.kind === 'ember_heron' && !m.saddled) >= 6) return;
+    const at = this.c.aside(p, 18, 60);
+    if (at) for (let i = r.int(1, 3); i > 0; i--) {
+      const x = at[0] + r.int(-3, 3), z = at[1] + r.int(-3, 3);
+      let y = LAVA + 4;
+      while (y > LAVA - 4 && !g.get(x, y - 1, z)) y--;
+      if ((g.get(x, y - 1, z) & 255) !== B.MAGMA || !g.world.loaded(x, z) || g.distance(x, z) < 16 || !free(g.get, x + 0.5, y, z + 0.5, 0.9, 1.8)) continue;
+      this.m.add('ember_heron', x + 0.5, y, z + 0.5, r.chance(0.1));
+    }
+  }
+  /** Tall strangers stand about all over the End. */
+  private strangers(p: Person) {
+    const g = this.g, r = g.rng;
+    if (!r.chance(0.35) || this.c.around(p, (m) => m.kind === 'lankin') >= 14) return;
+    const at = this.c.aside(p, 24, 72);
+    if (!at) return;
+    const [x, z] = at, y = g.world.topSolid(x, z) + 1;
+    if (y > 4 && Math.abs(y - p.body.y) < 60) for (let i = r.int(1, 4), k = 0; i > 0 && k < 10; k++) {
+      const X = x + (k ? r.int(-5, 5) : 0), Z = z + (k ? r.int(-5, 5) : 0), Y = g.world.loaded(X, Z) && g.distance(X, Z) >= 24 ? this.stands('lankin', X, y, Z, 0) : null;
+      if (Y !== null) { this.m.add('lankin', X + 0.5, Y, Z + 0.5); i--; }
+    }
+  }
+
+  /** Some places never run out of them: the fires on the platforms of a fortress, and the hall of the portal in a stronghold. */
+  nests(p: Person) {
+    const g = this.g, { terrain } = g.world, r = g.rng, b = p.body, q = this.within(b.x, b.y, b.z, realmOf(b.x) === NETHER ? 'fort' : 'hold');
+    if (!q || !terrain || p.dead) return;
+    for (const { what, x, y, z } of findings(terrain, q).marks) {
+      const n = NESTS[what];
+      if (!n || !r.chance(1 / SELDOM) || Math.hypot(x + 0.5 - b.x, y - b.y, z + 0.5 - b.z) > NEAR) continue;
+      let here = this.m.list.reduce((k, m) => k + (m.kind === n.kind && !m.dead && Math.hypot(m.body.x - x, m.body.z - z) < 14 ? 1 : 0), 0);
+      const s = SPECIES[n.kind];
+      for (let i = r.int(...n.band), k = 0; i > 0 && k < 30 && here < n.most; k++) {
+        const X = x + 0.5 + r.range(-AROUND, AROUND), Y = y + r.int(-1, 1), Z = z + 0.5 + r.range(-AROUND, AROUND), cell = [Math.floor(X), Math.floor(Y), Math.floor(Z)] as const;
+        if (g.world.lightAt(...cell).block > 11 && n.kind !== 'kindler') continue; // torches keep them away
+        if (Math.hypot(X - b.x, Z - b.z) < 2 || (!s.flies && !B.SOLID[g.get(cell[0], cell[1] - 1, cell[2]) & 255]) || !free(g.get, X, Y, Z, s.w, s.h)) continue;
+        this.m.add(n.kind, X, Y, Z);
+        g.fx.poof(X, Y, Z, s.w * 0.5, s.h * 0.6, 0.5);
+        here++; i--;
+      }
+    }
+  }
+}

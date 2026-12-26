@@ -2,6 +2,7 @@ import { Rng, clamp, lerp, smoothstep } from '../core/math.ts';
 import type { Mob } from '../entity/mobs.ts';
 import * as B from '../world/blocks.ts';
 import { Biome, newColumn, type Terrain } from '../world/gen/terrain.ts';
+import { realmOf } from '../world/realms.ts';
 import { chunkKey, type World } from '../world/world.ts';
 import { solidBoxes, type Mover } from './physics.ts';
 import type { Person, Stage } from './stage.ts';
@@ -110,7 +111,7 @@ export class Climes {
     return temp < FROST ? -1 : t.snowline(x, z, temp);
   }
   /** What would come down there, if the sky was closed. */
-  kind(x: number, y: number, z: number, biome: number): Fall { return biome === Biome.Dunes || biome === Biome.Canyon ? DRY : y >= this.snowline(x, z, biome) ? SNOW : RAIN; }
+  kind(x: number, y: number, z: number, biome: number): Fall { return biome === Biome.Dunes || biome === Biome.Canyon || realmOf(x) ? DRY : y >= this.snowline(x, z, biome) ? SNOW : RAIN; }
 }
 
 const lids = new Map<number, boolean>(), nothing = () => 0;

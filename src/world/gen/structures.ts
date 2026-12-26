@@ -1,5 +1,6 @@
 import { Rng, hash3 } from '../../core/math.ts';
 import * as B from '../blocks.ts';
+import { realmOf } from '../realms.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 
 const CELL = 224; // one possible homestead per cell of this size
@@ -14,6 +15,7 @@ export function homesteadAt(t: Terrain, i: number, j: number): Homestead | null 
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   let found: Homestead | null = null;
+  if (realmOf(i * CELL - CELL) || realmOf(i * CELL + 2 * CELL)) return null;
   const seed = hash3(i, 909, j, t.seed), r = new Rng(seed);
   if (r.chance(0.7)) for (let k = 0; k < 14 && !found; k++) {
     const x = i * CELL + r.int(20, CELL - 34), z = j * CELL + r.int(20, CELL - 34), w = r.int(7, 9), d = r.int(8, 11);

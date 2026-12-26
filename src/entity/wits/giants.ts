@@ -4,6 +4,7 @@ import { clear, free, rayBox, raycast } from '../../game/physics.ts';
 import type { Harm, Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { SEA, newColumn } from '../../world/gen/terrain.ts';
+import { END_DRAGON } from '../../world/realms.ts';
 import { crest } from '../bodies/giants.ts';
 import type { Mob } from '../mobs.ts';
 import { called } from '../species.ts';
@@ -145,6 +146,8 @@ const AHEAD = [0, 5, 11, 18, 27];
 /** Eight places around it that should not be much lower or higher where it sits down. */
 const FEET = [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, 2], [2, -2], [-2, -2]] as const;
 const ground = newColumn();
+/** The one in the End goes round wider and higher than any other, because of the pillars there; it minds whoever comes, and never lets them out of its sight. */
+const END_ROUND = 62, END_HIGH = 34, END_GUARD = 130, END_CHASE = 170;
 /** Colour of what it breathes. */
 const ROSE: [number, number, number] = [2.0, 0.35, 1.2];
 
@@ -184,6 +187,8 @@ export class Dragon extends Wit {
   /** The names of all who have struck it, so that whoever has to come back from afar still counts. */
   private readonly brave = new Set<string>();
 
+  /** Is it the one that nobody gets past who wants to leave the End? */
+  get last() { return this.eyrie === END_DRAGON; }
   get asleep() { return this.mode === 'perch' && !this.m.foe && this.m.graze > 0.5; }
   get perched() { return this.mode === 'perch'; }
   override get hushed() { return this.mode === 'perch' && this.m.graze > 0.2; }
@@ -284,12 +289,12 @@ export class Dragon extends Wit {
   /** Wants to be alone up there, and says so before it does anything about it. */
   private mind() {
     const { m, g } = this, [hx, hy, hz] = this.home!, { foe } = m, far = (q: Being) => Math.hypot(q.body.x - hx, q.body.z - hz);
-    if (foe) { if (!this.fair(foe) || far(foe) > CHASE) { m.appease(); this.warned = 0; } else m.anger = 200; return; }
+    if (foe) { if (!this.fair(foe) || far(foe) > (this.last ? END_CHASE : CHASE)) { m.appease(); this.warned = 0; } else m.anger = 200; return; }
     if (!this.beat) return;
     let best = Infinity, who: Person | null = null;
-    for (const p of g.people) { const d = far(p); if (this.fair(p) && d < GUARD && d < best && p.body.y > hy - 45 && (!this.asleep || m.near(p.body) < (p.sneaking ? TIPTOE : LIGHT))) { best = d; who = p; } }
+    for (const p of g.people) { const d = far(p); if (this.fair(p) && d < (this.last ? END_GUARD : GUARD) && d < best && p.body.y > hy - 45 && (!this.asleep || m.near(p.body) < (p.sneaking ? TIPTOE : LIGHT))) { best = d; who = p; } }
     if (!who) { this.warned = Math.max(0, this.warned - 5); return; }
-    if (!this.warned) { this.wake(); this.roar(); who.hear('The dragon has seen you. This summit is its home, and it does not like visitors'); }
+    if (!this.warned) { this.wake(); this.roar(); who.hear(this.last ? 'The dragon of the End has seen you. The crystals on the pillars heal it' : 'The dragon has seen you. This summit is its home, and it does not like visitors'); }
     if ((this.warned += 10) > 150) { m.foe = who; m.anger = 200; this.left = Math.min(this.left, 20); }
   }
   private roar() { const { m } = this; m.begin(30); m.say('alert'); }
@@ -317,13 +322,13 @@ export class Dragon extends Wit {
 
   /** Goes round its summit, and thinks about what to do next. */
   private circle() {
-    const { m, g } = this, b = m.body, r = g.rng, [hx, hy, hz] = this.home!, a = Math.atan2(b.x - hx, b.z - hz) + 0.55 * this.round, wide = ROUND + 6 * Math.sin(g.tick * 0.004 + m.seed * 9);
-    this.fly(hx + Math.sin(a) * wide, hy + 16 + 6 * Math.sin(g.tick * 0.007 + m.seed * 20), hz + Math.cos(a) * wide, m.spec.walk);
+    const { m, g } = this, b = m.body, r = g.rng, [hx, hy, hz] = this.home!, a = Math.atan2(b.x - hx, b.z - hz) + 0.55 * this.round, { last } = this, wide = (last ? END_ROUND : ROUND) + 6 * Math.sin(g.tick * 0.004 + m.seed * 9);
+    this.fly(hx + Math.sin(a) * wide, hy + (last ? END_HIGH : 16) + 6 * Math.sin(g.tick * 0.007 + m.seed * 20), hz + Math.cos(a) * wide, m.spec.walk);
     if (--this.left > 0) return;
     if (r.chance(0.3)) this.round *= -1;
     const { foe } = m, ledge = this.seat();
     if (!foe) { if (ledge && (g.isNight || r.chance(0.6))) { this.naps = r.chance(0.4); this.turn('near', 700); } else this.left = ledge || !g.isNight ? r.int(400, 900) : 60; return; }
-    const seen = this.sees(foe), k = r.next(), close = ledge && Math.hypot(foe.body.x - ledge[0], foe.body.z - ledge[2]) < 34;
+    const seen = this.sees(foe), k = r.next(), close = ledge && Math.hypot(foe.body.x - ledge[0], foe.body.z - ledge[2]) < (last ? 50 : 34);
     if (!seen) { this.left = 30; return; }
     if (k > 0.76 && close) { this.turn('near', 500); return; }
     const what = k < 0.38 ? 'spit' : 'rush';
@@ -362,6 +367,7 @@ export class Dragon extends Wit {
   /** The best place to sit: as high as possible, and level enough for all four feet. */
   seat(): Spot | null {
     const { g } = this, [hx, , hz] = this.home!;
+    if (this.last) return (this.ledge ??= [hx, this.top(hx, hz), hz]); // on the pillar in the middle of the way home
     if (this.ledge || g.tick - this.sought < 200) return this.ledge;
     this.sought = g.tick;
     if ([[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([i, k]) => !g.world.loaded(Math.floor(hx + i! * 26), Math.floor(hz + k! * 26)))) return null;
@@ -476,7 +482,7 @@ export class Dragon extends Wit {
     if (tick % 16 === 0) { const [x, y, z] = at(); g.fx.burst(x, y, z, [1.0, 0.30, 0.70]); g.audio.play('boom', x, y, z, 0.35 + 0.4 * (tick / last)); }
     if (tick % 60 === 20) m.say('death');
     const who = this.victor && !this.victor.dead && m.near(this.victor.body) < 120 ? this.victor.body : null, [lx, ly, lz] = who ? [who.x, who.y, who.z] : this.ledge ?? [b.x, this.top(b.x, b.z), b.z];
-    if (tick > last - 66 && tick % 6 === 0) g.things.shed(lx + r.range(-2, 2), ly + 4, lz + r.range(-2, 2), 100);
+    if (tick > last - 66 && tick % 6 === 0) g.things.shed(lx + r.range(-2, 2), ly + 4, lz + r.range(-2, 2), this.last ? Math.round(g.sim.gates.fight.reward / 11) : 100);
     if (tick !== last - 4) return;
     g.fx.blast(b.x, b.y + 1.5, b.z, 3);
     g.audio.play('blast', b.x, b.y, b.z, 1);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng, clamp, lerp, saturate, smoothstep } from '../core/math.ts';
 import { G } from './globals.ts';
 import { Pass, target } from './gfx.ts';
+import { END, NETHER, OVERWORLD, type Realm } from '../world/realms.ts';
 
 /** Physical constants in kilometres, after Hillaire 2020. */
 const AIR = /* glsl */ `
@@ -74,9 +75,10 @@ vec3 applyAir(vec3 c, vec3 p, vec3 v, float dist) { vec3 t = airTransmittance(p,
 `;
 
 const SKY_FS = AIR + /* glsl */ `
-in vec2 vUv; out vec4 o; uniform sampler2D uT, uMS; uniform vec3 uSunDir, uMoonDir; uniform vec3 uSunI, uMoonI; uniform vec4 uVeil; // how bright a closed sky is overhead, and how far it has closed
+in vec2 vUv; out vec4 o; uniform sampler2D uT, uMS; uniform vec3 uSunDir, uMoonDir; uniform vec3 uSunI, uMoonI; uniform vec4 uVeil, uMurk; // how bright a closed sky is overhead, and how far it has closed; the colour of the haze where there is no sky at all, and 1 there
 float hg(float c, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 void main() {
+  if (uMurk.a > 0.5) { o = vec4(uMurk.rgb, 1.0); return; }
   float az = (vUv.x - 0.5) * 2.0 * PI, m = vUv.y * 2.0 - 1.0, e = sign(m) * m * m * 0.5 * PI; vec3 d = vec3(cos(az) * cos(e), sin(e), sin(az) * cos(e));
   float r = RG + EYE; bool g = hitsGround(r, d.y); float L = g ? -r * d.y - sqrt(r * r * (d.y * d.y - 1.0) + RG * RG) : raySphere(r, d.y, RT);
   const int N = 32; vec3 thr = vec3(1.0), sum = vec3(0.0); float cs = dot(d, uSunDir), cm = dot(d, uMoonDir), t0 = 0.0;
@@ -104,7 +106,7 @@ void main() {
   up /= wu; side /= ws;
   // sunlit clouds lift and whiten the ambient light
   vec3 cloud = uLightColor / PI * (0.35 + 0.4 * max(uLightDir.y, 0.0)) * 0.55 + up * 0.5;
-  up = mix(up, cloud, uCover * 0.42); side = mix(side, cloud, uCover * 0.34);
+  float cover = max(uCover, 0.0); up = mix(up, cloud, cover * 0.42); side = mix(side, cloud, cover * 0.34);
   up = mix(up, vec3(luma(up)), 0.22); side = mix(side, vec3(luma(side)), 0.18); // haze and light scattered between surfaces take some blue out
   up += uGlow; side += uGlow * 0.6;
   vec3 ground = uLightColor * max(uLightDir.y, 0.0) / PI * 0.55 + up * 0.7;
@@ -230,6 +232,9 @@ export class Atmosphere {
   private readonly bare = new THREE.Vector3();
   private readonly air = new THREE.Vector4();
   private readonly veil = { value: new THREE.Vector4() };
+  /** Where it is, and the haze there. */
+  private realm: Realm = OVERWORLD;
+  private readonly murk = { value: new THREE.Vector4() };
   /** How closed the sky was when the last panorama was made. */
   private shut = 0;
 
@@ -245,7 +250,7 @@ export class Atmosphere {
     for (let i = 0; i < 64; i++) { z.value = (i + 0.5) / 64; dp.render(r, detail as unknown as THREE.WebGLRenderTarget, i); }
     const grid = cloudGrid(seed), cover = (this.clouds = { value: this.cover });
     const vol = { uShape: { value: grid }, uDetail: { value: detail.texture }, uCloudWind: this.u.uCloudWind, uCover: cover, uEye: { value: this.shadeAt } };
-    this.skyPass = new Pass('sky', SKY_FS, { uT: { value: this.tLut.texture }, uMS: { value: this.msLut.texture }, uSunI: { value: this.sunI }, uMoonI: { value: this.moonI }, uVeil: this.veil });
+    this.skyPass = new Pass('sky', SKY_FS, { uT: { value: this.tLut.texture }, uMS: { value: this.msLut.texture }, uSunI: { value: this.sunI }, uMoonI: { value: this.moonI }, uVeil: this.veil, uMurk: this.murk });
     this.ambPass = new Pass('ambient', AMB_FS, { uCover: cover, uAir: this.u.uAir, uGlow: { value: this.glow } });
     this.panoPass = new Pass('clouds', PANO_FS, { ...vol, uEye: { value: this.eye }, uCloudWind: { value: this.panoWind }, uAir: this.u.uAir, uCycle: { value: 0 } });
     this.shadePass = new Pass('cloud shade', SHADE_FS, vol);
@@ -298,7 +303,30 @@ export class Atmosphere {
     const dawn = Math.exp(-(((day - 0.275) / 0.04) ** 2)), dusk = Math.exp(-(((day - 0.735) / 0.04) ** 2));
     const open = 1 - G.uCave.value;
     this.air.set(3.0e-4 * (1 + 0.5 * dawn + 0.35 * dusk) * open, (1.7e-3 * dawn + 3.5e-4 * dusk + 2.5e-4 * night) * open, 68, open);
+    if (this.realm) this.elsewhere(this.realm);
     this.u.uAir.value.copy(this.air);
+  }
+
+  /** Which world to show, and for the Nether the colour and the thickness of its haze, which are not the same everywhere. */
+  enter(realm: Realm, haze?: { color: readonly [number, number, number]; thick: number; deep: readonly [number, number, number] }) {
+    if (realm !== this.realm) { this.fresh = false; if (realm === OVERWORLD) { this.ready = false; this.at = this.leap = 0; this.was.set(0, 0, 0); } } // there the clouds have moved on meanwhile
+    this.realm = realm;
+    G.uRealm.value = realm;
+    if (realm === NETHER && haze) { this.murk.value.set(...haze.color, 1); this.thick = haze.thick; G.uDeep.value.set(...haze.deep); }
+    else if (realm === END) { this.murk.value.set(0.0100, 0.0070, 0.0145, 1); G.uDeep.value.set(0.020, 0.0165, 0.026); }
+    else { this.murk.value.w = 0; G.uDeep.value.set(0.0035, 0.004, 0.006); }
+  }
+  private thick = 0.016;
+  /** Whether the shadows of the clouds, or that there are none, are those of the world that is shown. */
+  private fresh = true;
+  /** Neither the Nether nor the End has a sun, a night or clouds. In the End a pale light without a source falls from above. */
+  private elsewhere(realm: Realm) {
+    const L = G.uLightColor.value, end = realm === END;
+    G.uNight.value = 0;
+    if (end) { G.uLightDir.value.set(0.36, 0.86, 0.34).normalize(); L.set(0.86, 0.78, 0.82); } else L.set(0, 0, 0);
+    this.bare.copy(L);
+    this.glow.set(0.125, 0.098, 0.150).multiplyScalar(end ? 1 : 0);
+    if (end) this.air.set(0, 1.5e-3, 400, 0); else this.air.set(0, this.thick, 400, 0);
   }
 
   /** What clouds, rain and snow make of the light: next to nothing comes straight from the sun, and a grey sky lights everything from above. */
@@ -309,7 +337,7 @@ export class Atmosphere {
     const E = (c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722) * Math.max(G.uLightDir.value.y, 0.05) + 3.2 * day, k = lerp(0.20, 0.085, black) * lerp(1.9, 1, smoothstep(-0.05, 0.12, sun)), L = (E * k * 9) / (7 * Math.PI) + 0.012;
     this.veil.value.set(L * 0.95, L * 0.985, L * 1.06, smoothstep(0.05, 0.9, closed));
     this.u.uAir.value.set(air.x + 3.0e-4 * (1.6 * closed + 3.4 * falls + 2.2 * black) * open, air.y + 3.0e-4 * falls * open, air.z, open * (1 - 0.9 * closed));
-    this.clouds.value = lerp(this.cover, 0.52, smoothstep(0, 0.8, closed));
+    this.clouds.value = this.realm ? -1 : lerp(this.cover, 0.52, smoothstep(0, 0.8, closed));
   }
 
   /** Splits the panorama into bands that take equally long: rays just above the haze cross the most cloud, those overhead the least. */
@@ -329,6 +357,7 @@ export class Atmosphere {
     this.wind.z -= G.uWind.value.y * dt * pace;
     if (!this.thrift || !this.ready || this.beat++ % 4 === 0) { this.skyPass.render(r, this.sky); this.ambPass.render(r, this.amb); }
     const shade = () => { this.shadeAt.copy(eye); this.shadeWind.copy(this.wind); this.shadePass.render(r, this.shade); };
+    if (this.realm) { if (!this.fresh) { this.fresh = true; shade(); } return; }
     // every panorama is rendered for one fixed place and wind, then shifted into the present while it is shown
     const start = (p: Pano) => { this.eye.set(eye.x, clamp(eye.y, 0, 300), eye.z); this.panoWind.copy(this.wind); p.eye.copy(this.eye); p.wind.copy(this.wind); };
     if (!this.ready) {
@@ -372,7 +401,15 @@ export class Atmosphere {
 
 /** Composites sky, sun, moon, stars and clouds for a view direction. */
 export const SKY_VIEW = /* glsl */ `
-uniform sampler2D uCloudA, uCloudB; uniform float uCloudMix; uniform vec3 uMoonDir, uCloudOfsA, uCloudOfsB; uniform float uNight;
+uniform sampler2D uCloudA, uCloudB; uniform float uCloudMix; uniform vec3 uMoonDir, uCloudOfsA, uCloudOfsB; uniform float uNight, uRealm;
+// the sky of the End: a violet dark with threads of light in it, and what may be stars; towards the void it is nothing but haze
+float murmur(vec3 p) { return (vnoise(p.xy + p.z * 2.31) + vnoise(p.yz * 1.07 + p.x * 1.83 + 17.0) + vnoise(p.zx * 0.94 + p.y * 2.07 + 41.0)) / 3.0; } // without a seam all around
+vec3 endless(vec3 d) {
+  vec3 c = skyColor(d); float up = smoothstep(-0.05, 0.42, d.y), t = uTime * 0.004, w = murmur(d * 1.9 + t), f = murmur(d * 3.4 + w * 2.2 - t), g = murmur(d * 9.0 + f * 1.5 + t * 2.0);
+  float cloud = smoothstep(0.40, 0.72, w) * (0.45 + 0.9 * smoothstep(0.32, 0.66, g)), thread = pow(sat(1.0 - abs(f - 0.5) * 9.0), 3.0) * smoothstep(0.42, 0.62, w) * (0.4 + g);
+  c += (vec3(0.0125, 0.0052, 0.0220) * cloud + vec3(0.0260, 0.0105, 0.0430) * thread) * up;
+  vec3 q = d * 150.0, id = floor(q); vec4 h = hashCell(id); float star = smoothstep(0.30, 0.0, length(fract(q) - 0.5 - (h.xyz - 0.5) * 0.5)) * step(0.980, h.w) * (0.15 + 2.2 * pow(h.x, 7.0)) * (0.75 + 0.25 * sin(uTime * (1.0 + 3.0 * h.y) + h.z * 40.0));
+  return c + mix(vec3(0.55, 0.40, 0.95), vec3(0.85, 0.80, 1.0), h.z) * star * 0.22 * up; }
 vec2 panoUv(vec3 d) { return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, sqrt(sat(asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI)))); }
 vec4 cloudsAt(vec3 d) {
   if (d.y < 0.004) return vec4(0.0, 0.0, 0.0, 1.0);
@@ -383,6 +420,7 @@ float craters(vec2 p) { float s = 0.0; for (int i = 0; i < 9; i++) { vec4 h = ha
 // a closed sky is not of one piece: a second, higher sheet of clouds shows where the lower ones leave gaps
 float sheet(vec3 d) { vec2 q = d.xz / (max(d.y, 0.0) + 0.06) * 2.1 + uWind.xy * uTime * 0.012; return (vnoise(q) * 0.5 + vnoise(q * 2.3 + 4.0) * 0.3 + vnoise(q * 5.1 + 9.0) * 0.2 - 0.5) * smoothstep(0.0, 0.18, d.y); }
 vec3 skyView(vec3 d, bool discs) {
+  if (uRealm > 0.5) return uRealm > 1.5 ? endless(d) : skyColor(d);
   vec3 c = skyColor(d); vec4 cl = cloudsAt(d); float veil = smoothstep(0.05, 0.9, uWeather.x), hidden = 1.0 - smoothstep(0.0, 0.6, uWeather.x);
   if (veil > 0.0) c *= 1.0 + veil * 0.75 * sheet(d);
   if (discs && hidden > 0.0) {

@@ -11,6 +11,7 @@ import { meshChunk, type MeshResult } from '../src/world/mesher.ts';
 import { WorkerPool, type Helper } from '../src/world/pool.ts';
 import { Shades } from '../src/world/shade.ts';
 import { packVolume } from '../src/world/volume.ts';
+import { HUB } from '../src/world/realms.ts';
 import { Chunk, World } from '../src/world/world.ts';
 
 const terrain = new Terrain(7), made = new Map<string, GenResult>();
@@ -42,9 +43,9 @@ describe('the world', () => {
     for (let z = 2; z < 190; z += 5) { let x = 1; while (x < 190 && ![[0, -1], [0, 2], [-1, 0], [-1, 1], [1, 0], [1, 1], [0, 0], [0, 1]].some(([c, y]) => (at(x, 12 + y!, z + c!) & 255) === B.AURORITE_ORE)) x++; far.push(x); }
     expect(far.sort((a, b) => a - b)[far.length >> 1]).toBeLessThan(60);
   });
-  it('has every biome within a long walk', () => {
+  it('has every biome within a long walk, in its own world', () => {
     const seen = new Set<number>(), c = newColumn();
-    for (let z = -4000; z <= 4000; z += 80) for (let x = -4000; x <= 4000; x += 80) seen.add(terrain.sample(x, z, c).biome);
+    for (const hub of HUB) for (let z = -4000; z <= 4000; z += 80) for (let x = -4000; x <= 4000; x += 80) seen.add(terrain.sample(hub + x, z, c).biome);
     expect([...BIOME_NAMES.keys()].filter((b) => !seen.has(b)).map((b) => BIOME_NAMES[b])).toEqual([]);
   });
   it('has bees in some of its trees: every nest hangs on a trunk and has a free way out, also where chunks meet', { timeout: 30_000 }, () => {

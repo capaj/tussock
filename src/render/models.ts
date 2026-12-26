@@ -50,7 +50,7 @@ const wood = { tex: mat('pine_planks') }, pale = { tex: mat('birch_planks') }, i
 const leather = tone('leather', 0.17, 0.08, 0.035), cream = tone('plaster', 0.8, 0.7, 0.5);
 
 /** Colours of the shared palette, as the block shader applies them. */
-const TINT: V3[] = PALETTE.map((p) => [p[0], p[1], p[2]]);
+export const TINT: V3[] = PALETTE.map((p) => [p[0], p[1], p[2]]);
 
 const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {
   wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, aurorite: { tex: mat('ice'), color: [0.42, 1.0, 1.08], scale: 1.2 },
@@ -396,6 +396,23 @@ Object.assign(special, {
   },
   warp_scroll: () => scroll(tone('wool', 0.24, 0.05, 0.42), { tex: mat('crystal'), glow: 7 }), return_scroll: () => scroll(tone('wool', 0.03, 0.22, 0.17), copper),
 } satisfies Record<string, () => ItemBox[]>);
+/** A loose heap of something. */
+const heap = (look: Look): ItemBox[] => [box([4, 3, 4], [12, 5.2, 12], look), box([5.2, 5, 5.4], [10.6, 7.4, 10.8], look), box([7, 7.2, 6.6], [9.4, 9.2, 9.2], look), box([2.6, 3, 9], [4.6, 4.2, 11], look), box([11, 3, 3.6], [13.2, 4.4, 6], look), box([9.6, 3, 11.4], [11.4, 4, 13], look)];
+// what the Nether and the End have to offer
+Object.assign(special, {
+  blaze_powder: () => heap(plain(1, 0.42, 0.04, { glow: 3 })), glowstone_dust: () => heap(plain(1, 0.66, 0.24, { glow: 3 })),
+  ender_eye: () => [...ball(8, 7.8, 8, 4.7, 4.7, glassy(0.05, 0.30, 0.17)), ...ball(8, 7.8, 9.1, 3.9, 3.9, glassy(0.26, 0.72, 0.30)), box([7.1, 4.6, 12.2], [8.9, 11, 13.3], plain(0.01, 0.03, 0.02)), box([6.6, 5.8, 12.1], [9.4, 9.8, 13.2], plain(0.01, 0.03, 0.02)), box([5.6, 9.4, 12.2], [6.8, 10.6, 13], plain(0.9, 1, 0.8))],
+  fire_charge: () => { const c = tone('basalt', 0.13, 0.085, 0.07), g = glassy(1, 0.34, 0.04, { glow: 5 }); return [...ball(8, 7.6, 8, 4.7, 4.7, c), ...ball(8, 7.6, 8, 4.35, 4.35, g).map((b) => ({ ...b, rot: [0.5, 0.6, 0.2] as V3 })), box([4.2, 8.4, 11.6], [7, 11.2, 12.6], c), box([9.2, 4.4, 11.4], [11.8, 7.4, 12.6], c)]; },
+  quartz: () => { const q: Look = { tex: mat('marble'), color: [1.2, 1.17, 1.12], scale: 1 }; return [box([6, 2, 6], [10, 11.4, 10], q, [0, 0.4, 0.14]), box([6.6, 11, 6.8], [9, 13.6, 9.2], q, [0, 0.4, 0.14]), box([3.4, 2, 7], [6.6, 8, 10], q, [0, 0.2, 0.44]), box([9.6, 2, 6], [12.4, 7, 9], q, [0.1, 0.5, -0.42]), box([4.6, 1.4, 4.6], [11.4, 3.4, 11.4], q)]; },
+  nether_brick: () => [box([1.6, 5, 5], [14.4, 10.4, 11], { tex: mat('nether_brick'), scale: 1, color: [1.5, 1.4, 1.4] })],
+  chorus_fruit: () => { const p = tone('wart', 0.30, 0.12, 0.32), d = tone('wart', 0.2, 0.08, 0.23); return [...ball(8, 7.4, 8, 4.4, 4.2, p), box([6.4, 11, 6.4], [9.6, 13, 9.6], d), box([7.2, 12.8, 7.2], [8.8, 14.4, 8.8], d), box([3.4, 6, 6.6], [4.6, 9, 9.4], d), box([11.4, 5.4, 6], [12.6, 8, 8.8], d), box([6, 5.4, 11.4], [9.4, 8.6, 12.7], d)]; },
+  end_crystal: () => {
+    const g = glassy(0.86, 0.8, 0.92), r = 3.9, w = 0.42, edges = [-r, r].flatMap((a) => [-r, r].flatMap((b): ItemBox[] => [{ from: [-r - w, a - w, b - w], to: [r + w, a + w, b + w], ...g }, { from: [a - w, -r - w, b - w], to: [a + w, r + w, b + w], ...g }, { from: [a - w, b - w, -r - w], to: [a + w, b + w, r + w], ...g }]));
+    // it stands on one of its corners
+    const k = 1 / Math.sqrt(3), a = 1 / Math.sqrt(2), b = 1 / Math.sqrt(6), up: Frame = [a, 0, -a, 8, k, k, k, 10.6, b, -2 * b, b, 8];
+    return [...mini(voxelBoxes(B.END_CRYSTAL), 0.8, [1.6, 0, 1.6]), ...edges.map((q) => ({ ...q, frame: up })), { from: [-2, -2, -2], to: [2, 2, 2], ...plain(1, 0.3, 0.78, { glow: 5 }), frame: up }];
+  },
+} satisfies Record<string, () => ItemBox[]>);
 for (const k of Object.keys(SPECIES) as MobKey[]) special[`egg_${k}`] = () => spawnEgg(k);
 
 const cache = new Map<string, ItemModel>();
@@ -439,6 +456,10 @@ function looseParts(q: ModelBox, hollow = false): ItemBox[] {
 export function voxelBoxes(v: number): ItemBox[] {
   const b = B.BLOCKS[v & 255]!, s = v >> 8;
   if (b.model) { const all = b.model(s, () => 0).filter((q) => !q.glass || b.id !== B.HIVE), open = all.filter(dish); return all.flatMap((q) => looseParts(q, open.some((d) => d === q || holds(q, d)))); }
+  if (B.guiseOf(v)) { // grass of the Nether hangs down over the rim of its stone
+    const tex = [0, 1, 2, 3, 4, 5].map((d) => B.faceTex(v, d)), lid = B.cubeTint(v, 0) !== B.cubeTint(v), whole: ItemBox = { from: [0, 0, 0], to: [16, 16, 16], tex, color: TINT[lid ? 0 : B.cubeTint(v)] }, rim = (from: V3, to: V3): ItemBox => ({ from, to, tex: tex[2]!, color: TINT[B.cubeTint(v)] });
+    return lid ? [whole, rim([-0.3, 13.2, -0.3], [16.3, 16.25, 16.3]), rim([-0.25, 11.6, 1], [5, 13.4, 16.25]), rim([7, 10.8, 9], [11, 13.4, 16.25]), rim([12.4, 12.3, 3], [16.25, 13.4, 16.25]), rim([-0.25, 11.8, -0.25], [6, 13.4, 5])] : [whole];
+  }
   const cube: ItemBox = { from: [0, 0, 0], to: [16, 16, 16], tex: b.tex, color: TINT[B.cubeTint(v)] };
   if (b.id === B.TURF || b.id === B.SNOWTURF || b.id === B.LITTER) { // the cover hangs over the rim a little
     const t = b.tex[2]!, rim = (from: V3, to: V3): ItemBox => ({ from, to, tex: t });
@@ -479,6 +500,6 @@ function build(key: string): ItemModel {
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }
   const p = PIECE[(d?.voxel ?? 0) & 255];
   if (d?.voxel !== undefined && p) return { boxes: carried(d.voxel), pose: p.kinds || p.key === 'display_frame' || p.key === 'wall_clock' ? 'flat' : 'block' }; // what hangs on a wall is seen from the front
-  if (d?.voxel !== undefined) return { boxes: voxelBoxes(d.voxel), pose: key === 'lantern' ? 'lamp' : key === 'torch' || key === 'thrum_torch' || key === 'glowcrystal' ? 'plant' : 'block' };
+  if (d?.voxel !== undefined) return { boxes: voxelBoxes(d.voxel), pose: key === 'lantern' || key === 'soul_lantern' ? 'lamp' : key === 'torch' || key === 'thrum_torch' || key === 'glowcrystal' ? 'plant' : 'block' };
   return { boxes: [box([4, 4, 4], [12, 12, 12], { tex: mat('wool') })], pose: 'flat' };
 }

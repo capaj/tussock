@@ -10,8 +10,8 @@ export const STRENGTH = 12;
 
 /** 0 nothing there, 1 gives way and breaks, 2 can be moved, 3 stays where it is. */
 const NONE = 0, FRAIL = 1, LOOSE = 2, FIRM = 3;
-const FIXED = new Set([B.ROOTROCK, B.MOVING, B.PISTON_HEAD, ...B.KILNS, B.RUNE_TABLE, B.ANVIL, B.STILL, B.WAYSTONE, ...B.HOMES, ...Object.keys(B.ROOM).map(Number)]);
-const DELICATE = new Set([B.TORCH, B.LADDER, B.LANTERN, ...B.TALL, B.BED, B.CAKE, B.POT, B.CACTUS, B.SNOW_LAYER, B.GLOWCRYSTAL, B.CARPET, B.CAMPFIRE, B.SIGN, B.DUST, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, B.REPEATER, B.COMPARATOR, ...B.PLATES, ...B.RAIL_KINDS]);
+const FIXED = new Set([B.ROOTROCK, B.MOVING, B.PISTON_HEAD, ...B.KILNS, B.RUNE_TABLE, B.ANVIL, B.STILL, B.WAYSTONE, B.OBSIDIAN, B.REINFORCED, B.END_CRYSTAL, ...B.GATEWORK, ...B.HOMES, ...Object.keys(B.ROOM).map(Number)]);
+const DELICATE = new Set([B.TORCH, B.LADDER, B.LANTERN, ...B.TALL, B.BED, B.CAKE, B.POT, B.CACTUS, B.SNOW_LAYER, B.GLOWCRYSTAL, B.CARPET, B.CAMPFIRE, B.SIGN, B.DUST, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, B.REPEATER, B.COMPARATOR, B.DRAGON_EGG, B.CHORUS_PLANT, ...B.PLATES, ...B.RAIL_KINDS]);
 /** Furniture that does not simply stand there but hangs, lies, is one half of something, or has things on it. */
 for (const p of PIECES) { const id = ID[p.key]!; if (!FIXED.has(id) && (p.small || p.put !== 'floor' || p.show || B.HALVED.has(id) || !B.SOLID[id])) DELICATE.add(id); }
 export function hold(v: number): number {

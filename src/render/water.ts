@@ -49,6 +49,15 @@ void main() {
   ivec2 px = ivec2(gl_FragCoord.xy); float dz = texelFetch(uSceneDepth, px, 0).r; if (gl_FragCoord.z > dz) discard;
   vec3 eye = vPos - uCam; float dist = length(eye); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd]; vec4 bn = blueNoise(px); vec2 uv = gl_FragCoord.xy / uRes; float fade, sky = vLight.r;
   vec3 up = skyLight(vec3(0.0, 1.0, 0.0)) * sky;
+  if ((vFace & 255u) == 2u) { // the veil of light in a nether portal: violet currents that turn in and out of each other. From within there is nothing to see of it
+    if (dot(dir, N) > 0.0) discard;
+    vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); if (fd == 1 || fd == 5) q.x = -q.x; float t = uTime * 0.16;
+    vec2 w = vec2(vnoise(q * 1.3 + vec2(t, -t * 0.8)), vnoise(q * 1.3 + vec2(23.0 - t * 0.9, t))) - 0.5, p = q + w * 1.5; vec2 u = vec2(vnoise(p * 2.7 - t * 1.4), vnoise(p * 2.7 + vec2(41.0, 7.0) + t * 1.7)) - 0.5; p += u * 0.55;
+    float a = vnoise(p * 3.1 + t), b = vnoise(p * 6.3 - t * 2.0), thread = pow(sat(1.0 - abs(a - b) * 2.6), 9.0), deep = smoothstep(0.25, 0.85, a * 0.7 + b * 0.3), facing = abs(dot(dir, N)), by = 0.55 + 3.0 * (luma(up) + 0.12 * luma(uLightColor) * sky);
+    vec3 c = mix(vec3(0.075, 0.006, 0.22), vec3(0.34, 0.045, 0.92), deep) + vec3(0.95, 0.42, 1.75) * thread * (0.25 + 0.75 * deep); float cover = mix(0.94, 0.62 + 0.26 * deep, facing);
+    vec2 off = w * 0.05 / max(dist * 0.35, 1.0); vec3 behind = textureLod(uLit, clamp(uv + off, vec2(0.001), vec2(0.999)), 0.0).rgb, air = airTransmittance(vPos, dir, dist); // the world beyond it swims
+    o = vec4(((c * by * cover) + behind * (1.0 - cover) * vec3(0.72, 0.42, 1.0)) * air + airLight(dir) * (1.0 - air), 1.0); return;
+  }
   if ((vFace & 255u) == 1u) { // window glass: streaked, slightly green, bright rims
     float edge = 0.0; uint cvx = (vFace >> 8) & 15u; vec4 e = vec4(vEdge.x, 1.0 - vEdge.x, vEdge.y, 1.0 - vEdge.y); for (int i = 0; i < 4; i++) if ((cvx & (1u << uint(i))) != 0u) edge = max(edge, smoothstep(0.045, 0.028, e[i]));
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;
@@ -104,6 +113,14 @@ vec2 slope(vec2 p, float dist) {
 void lay(vec3 c, float a) { float k = clamp(a, 0.08, 1.0); o = vec4(shown(c / k) * k, a); }
 void main() {
   vec3 eye = vPos - uCam; float dist = length(eye); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd], L = uLightDir; float fade, sky = vLight.r; vec3 up = skyLight(vec3(0.0, 1.0, 0.0)) * sky;
+  if ((vFace & 255u) == 2u) { // the veil of light in a nether portal: violet currents that turn in and out of each other. From within there is nothing to see of it
+    if (dot(dir, N) > 0.0) discard;
+    vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); if (fd == 1 || fd == 5) q.x = -q.x; float t = uTime * 0.16;
+    vec2 w = vec2(vnoise(q * 1.3 + vec2(t, -t * 0.8)), vnoise(q * 1.3 + vec2(23.0 - t * 0.9, t))) - 0.5, p = q + w * 1.5; vec2 u = vec2(vnoise(p * 2.7 - t * 1.4), vnoise(p * 2.7 + vec2(41.0, 7.0) + t * 1.7)) - 0.5; p += u * 0.55;
+    float a = vnoise(p * 3.1 + t), b = vnoise(p * 6.3 - t * 2.0), thread = pow(sat(1.0 - abs(a - b) * 2.6), 9.0), deep = smoothstep(0.25, 0.85, a * 0.7 + b * 0.3), facing = abs(dot(dir, N)), by = 0.55 + 3.0 * (luma(up) + 0.12 * luma(uLightColor) * sky);
+    vec3 c = mix(vec3(0.075, 0.006, 0.22), vec3(0.34, 0.045, 0.92), deep) + vec3(0.95, 0.42, 1.75) * thread * (0.25 + 0.75 * deep); float cover = mix(0.94, 0.62 + 0.26 * deep, facing);
+    lay(c * by * cover, cover); return;
+  }
   if ((vFace & 255u) == 1u) { // window glass: streaked, slightly green, bright rims
     float edge = 0.0; uint cvx = (vFace >> 8) & 15u; vec4 e = vec4(vEdge.x, 1.0 - vEdge.x, vEdge.y, 1.0 - vEdge.y); for (int i = 0; i < 4; i++) if ((cvx & (1u << uint(i))) != 0u) edge = max(edge, smoothstep(0.045, 0.028, e[i]));
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;

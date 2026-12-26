@@ -50,7 +50,7 @@ void main() {
 #endif
   if (ELSEWHERE) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   int f = gl_VertexID / 6; vec2 q = QUAD[gl_VertexID - f * 6]; vec3 p = (NRM[f] + TNG[f] * q.x + BTG[f] * q.y) * aHalf.xyz; vec2 lean = aHalf.xz * (1.0 - aForm.xy) / (2.0 * aHalf.y); p.xz *= mix(vec2(1.0), aForm.xy, p.y / aHalf.y * 0.5 + 0.5); vQ = q; vForm = aForm; vec4 h = vec4(p, 1.0); vec3 w = vec3(dot(aR0, h), dot(aR1, h), dot(aR2, h));
-  float pack = f < 3 ? aTex.x : aTex.y; int k = f < 3 ? f : f - 3; vL = int(mod(floor(pack / pow(64.0, float(k)) + 0.001), 64.0)); vF = f; vLoc = p; vHalf = aHalf; vUv = aUv; vCol = aColor.rgb; vAmb = aAmb.xyz; vBounce = aBounce.rgb; vGlow = int(aTex.z + 0.5); vMisc = vec3(aTex.w, aColor.a, aBounce.a);
+  float pack = f < 3 ? aTex.x : aTex.y; int k = f < 3 ? f : f - 3; vL = (int(pack + 0.5) >> (7 * k)) & 127; vF = f; vLoc = p; vHalf = aHalf; vUv = aUv; vCol = aColor.rgb; vAmb = aAmb.xyz; vBounce = aBounce.rgb; vGlow = int(aTex.z + 0.5); vMisc = vec3(aTex.w, aColor.a, aBounce.a);
   vN = turn(f < 2 ? normalize(NRM[f] + vec3(0.0, lean.x, 0.0)) : f > 3 ? normalize(NRM[f] + vec3(0.0, lean.y, 0.0)) : NRM[f]); vT = turn(TNG[f]); vB = turn(BTG[f]);
 #if defined(VIEW)
   vN = viewToWorld(vN); vT = viewToWorld(vT); vB = viewToWorld(vB); gl_Position = projectView(w);
@@ -80,7 +80,7 @@ void main() {
   if (vL >= L_LEAF0 && vL <= L_CLOTH) cls = C_FOLIAGE; if (vL == L_SNOW) cls = C_SNOW; if (vL == L_ICE) rough *= 0.6;
   vec2 half2 = vec2(dot(abs(T), vHalf.xyz), dot(abs(B), vHalf.xyz)), l = vQ * half2, e = half2 - abs(l);
   if (vGlow == 6) { alb = texture(uPics, vec3(vQ.x * 0.5 + 0.5, 0.5 - vQ.y * 0.5, vCol.r)).rgb; nt *= 0.4; rough = 0.5; ao = 1.0; }
-  else if (vL >= L_PAPER) { vec3 orn = texture(uMatA, vec3(uv * 2.0, L_RUG)).rgb; alb = printed(vL, vGlow - 8, alb, vCol * 0.72, st, vL >= L_RUG ? min(e.x, e.y) * 1.6 : 9.0, vec2(orn.r, orn.b)) * (0.80 + 0.35 * A.a); }
+  else if (vL >= L_PAPER && vL <= L_KILIM) { vec3 orn = texture(uMatA, vec3(uv * 2.0, L_RUG)).rgb; alb = printed(vL, vGlow - 8, alb, vCol * 0.72, st, vL >= L_RUG ? min(e.x, e.y) * 1.6 : 9.0, vec2(orn.r, orn.b)) * (0.80 + 0.35 * A.a); }
   else finish(vL, vec4(vCol, vForm.z), A.a, alb, rough, nt, ao);
   float r = vHalf.w; vec2 k = sat(1.0 - e / max(r, 1e-4)); if (curve > 0.0 && vF != 2 && vF != 3) { nt.x += sin(vQ.x * curve * 0.01745); k.x = 0.0; } nt += sign(l) * k * k * 1.1; float wear = max(k.x, k.y); if (r > 0.05) wear = 0.0; alb *= 1.0 + wear * (metal ? 0.5 : 0.14);
   if (vGlow == 9) ao *= tufted(l * 4.0 + half2 * 4.0, nt);
@@ -91,9 +91,9 @@ void main() {
     glow = mix(vec3(0.20, 0.07, 0.95), vec3(0.62, 0.20, 1.10), 0.5 + 0.5 * sin(s * 2.0 + t)) * (0.05 + w * 0.42) * -vMisc.x;
   }
   if (vGlow > 0) { float fl = 0.85 + 0.15 * sin(uTime * 11.0); vec2 m = l / max(half2, vec2(1e-4));
-    if (vGlow == 1) { glow = burning(st, A.a, vF == 2 ? 1.0 : vF == 3 ? 0.0 : m.y * 0.5 + 0.5) * fl; alb *= 0.14; } else if (vGlow == 2) glow = FIRE * (0.35 + 5.0 * smoothstep(0.35, 0.8, A.a)) * fl; else if (vGlow == 3) glow = curve > 0.0 ? lampGlass(vec2(1.05 - 1.05 * abs(dot(n, eyeward())), 0.0), 0.5) : lampGlass(vF == 2 ? vec2(0.0) : m, A.a); else if (vGlow == 7) glow = alb * vec3(5.0, 2.9, 1.25) * (0.35 + 0.8 * exp(-3.0 * (m.y + 0.15) * (m.y + 0.15))); else if (vGlow == 5) { glow = alb * (1.6 + 1.1 * sin(uTime * 4.0 + vMisc.y * 6.3) * sin(uTime * 2.3 + vMisc.y * 9.0)) + vec3(0.05, 0.07, 0.0); alb *= 0.6; } else if (vGlow >= 16) glow = humming(alb, st, A.a, float(vGlow - 16) / 15.0);
+    if (vGlow == 1) { glow = burning(st, A.a, vF == 2 ? 1.0 : vF == 3 ? 0.0 : m.y * 0.5 + 0.5) * fl; alb *= 0.14; } else if (vGlow == 2) glow = FIRE * (0.35 + 5.0 * smoothstep(0.35, 0.8, A.a)) * fl; else if (vGlow == 3) glow = curve > 0.0 ? lampGlass(vec2(1.05 - 1.05 * abs(dot(n, eyeward())), 0.0), 0.5) : lampGlass(vF == 2 ? vec2(0.0) : m, A.a); else if (vGlow == 7) glow = alb * vec3(5.0, 2.9, 1.25) * (0.35 + 0.8 * exp(-3.0 * (m.y + 0.15) * (m.y + 0.15))); else if (vGlow == 5) { glow = alb * (1.6 + 1.1 * sin(uTime * 4.0 + vMisc.y * 6.3) * sin(uTime * 2.3 + vMisc.y * 9.0)) + vec3(0.05, 0.07, 0.0); alb *= 0.6; } else if (vGlow == 32) glow = starfield(st, vec3(0.0, 0.0, 1.0)); else if (vGlow == 33) glow = tears(st, A.a); else if (vGlow >= 16) glow = humming(alb, st, A.a, float(vGlow - 16) / 15.0);
     else if (vGlow == 4) { vec3 w = eyeward(); glow = inside(uv, vec2(-dot(w, vT), dot(w, vB)), info.x, dFdx(uv), dFdy(uv)); glow = glow * glow * 2.0 * vCol + alb * wear * 0.8; alb *= 0.45; } }
-  if (vGlow == 0 && vL == L_THRUM) glow = humming(alb, st, A.a, 0.30);
+  if (vGlow == 0 && vL == L_THRUM) glow = humming(alb, st, A.a, 0.30); else if (vGlow == 0 && vL == L_GLOWSTONE) { float g = smoothstep(0.10, 0.62, luma(alb)); glow = alb * vec3(1.0, 0.82, 0.52) * (0.35 + 4.5 * g * g); }
 #ifdef ICON
   // a small photo studio: warm key from the left, cool fill, bright rim
   vec3 V = vec3(0.0, 0.0, 1.0), L = normalize(vec3(-0.45, 0.75, 0.62)), H = normalize(L + V); float nl = sat(dot(n, L)), nh = sat(dot(n, H)), nv = sat(dot(n, V)), a = max(rough * rough, 0.03), d = nh * nh * (a * a - 1.0) + 1.0;
@@ -160,7 +160,7 @@ function prepare(boxes: ItemBox[]): Ready[] {
     if (b.frame) { const f = b.frame; m.premultiply(tmp.set(f[0]!, f[1]!, f[2]!, f[3]! / 16, f[4]!, f[5]!, f[6]!, f[7]! / 16, f[8]!, f[9]!, f[10]!, f[11]! / 16, 0, 0, 0, 1)); }
     const cut = b.cut !== undefined, long = half[0] >= half[1] && half[0] >= half[2] ? 0 : half[1] >= half[2] ? 1 : 2, r = cut ? Math.min(Math.max(0.010, (b.soft ?? 0) * 0.0125), Math.min(...half) * 0.9) : Math.min(0.045, Math.min(...half) * 0.5);
     return {
-      m, half, r, uv: cut ? [(b.cut! & 15) / 16, (b.cut! >> 4) / 16, ((b.cut! * 7) & 15) / 16, b.scale ?? 1] : grain ? [0.5, at[1], 0.5, -grain] : [...at, b.scale ?? 1], t0: t[0]! + t[1]! * 64 + t[2]! * 4096, t1: t[3]! + t[4]! * 64 + t[5]! * 4096, glow: b.glow ?? 0, color: b.color ?? [1, 1, 1],
+      m, half, r, uv: cut ? [(b.cut! & 15) / 16, (b.cut! >> 4) / 16, ((b.cut! * 7) & 15) / 16, b.scale ?? 1] : grain ? [0.5, at[1], 0.5, -grain] : [...at, b.scale ?? 1], t0: t[0]! + t[1]! * 128 + t[2]! * 16384, t1: t[3]! + t[4]! * 128 + t[5]! * 16384, glow: b.glow ?? 0, color: b.color ?? [1, 1, 1],
       form: [b.taper?.[0] ?? 1, b.taper?.[1] ?? 1, b.sheen ?? 0, Math.min(60, b.curve ?? 0) + (cut && (b.cut !== 255 || b.grain !== undefined) ? 64 * (1 + (b.grain ?? long)) : 0)],
     };
   });
@@ -224,7 +224,7 @@ export class BoxRenderer implements Layer {
 
   /** m maps block units (0..1 is one block) to the world. */
   add(m: THREE.Matrix4, boxes: ItemBox[], l: PartLight, look: BoxLook = {}) {
-    const f = this.frame, o = f.origin, e = m.elements, x = e[12]! - o.x, y = e[13]!, z = e[14]! - o.z, r = 2 * Math.hypot(e[0]!, e[1]!, e[2]!), seen = (look.hidden ? inMirror : inSight)(f, x - r, y - r, z - r, x + r, y + r, z + r);
+    const f = this.frame, o = f.origin, e = m.elements, x = e[12]! - o.x, y = e[13]!, z = e[14]! - o.z, r = 2 * Math.max(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!)), seen = (look.hidden ? inMirror : inSight)(f, x - r, y - r, z - r, x + r, y + r, z + r);
     for (const q of prepare(boxes)) {
       if (seen) this.write(this.near, m, q, l, look, o.x, o.z, look.hidden ? 1 : 0);
       if (look.shadow !== false) this.write(this.casters, m, q, l, look, o.x, o.z);

@@ -158,6 +158,7 @@ export class Play extends Workshop {
   readonly seats = new Set<string>();
   taken(at: Cell) { return this.seats.has(at.join()); }
   glide() {}
+  spark(x: number, y: number, z: number) { return this.sim.machines.ignite(x, y, z); }
   lieDown(x: number, y: number, z: number) { this.opened.push(`bed ${[x, y, z].join()}`); }
   strike(m: Mob, amount: number, push: number, more?: Extra) { return m.hurt(amount, this.player, [this.player.body.x, this.player.body.z], push, more); }
   offer(m: Mob, s: Stack | null) { return m.offer(s, this.player); }

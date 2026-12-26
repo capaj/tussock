@@ -26,6 +26,7 @@ uniform sampler2D uBlue;
 uniform sampler2D uNoise;
 uniform vec4 uWeather;    // how far the sky has closed, how much comes down, how black it is, how rough the water is
 uniform vec4 uFlash;      // lightning: from where, and how bright
+uniform vec3 uDeep;       // light that is everywhere
 
 float sq(float x) { return x * x; }
 vec3 sq3(vec3 x) { return x * x; }
@@ -93,11 +94,11 @@ vec3 skyLight(vec3 n) {
 }
 vec3 bounceLight() { return texelFetch(uAmbient, ivec2(2, 0), 0).rgb; }
 const vec3 FIRE = vec3(1.0, 0.46, 0.15);
-const vec3 CRYSTAL = vec3(0.22, 0.80, 1.0);
+uniform vec3 uCool; // the colour of crystal light
 vec3 indirect(vec3 n, float sky, vec3 bounceEnc, float warm, float cool) {
   vec3 bounce = bounceEnc * bounceEnc / 1.6;
   float flick = 0.94 + 0.06 * sin(uTime * 9.0 + sin(uTime * 13.7) * 1.4);
-  return skyLight(n) * sky + bounceLight() * bounce + FIRE * (warm * warm * (0.25 + 0.75 * warm * warm) * 3.4 * flick) + CRYSTAL * (cool * cool * 1.5) + vec3(0.0035, 0.004, 0.006);
+  return skyLight(n) * sky + bounceLight() * bounce + FIRE * (warm * warm * (0.25 + 0.75 * warm * warm) * 3.4 * flick) + uCool * (cool * cool * 1.5) + uDeep * (1.0 + 0.30 * n.y + 0.12 * n.x);
 }
 // Metal has no colour of its own but mirrors what is around it. Under the open sky that is the sky, see deferred.ts; in a house or a cave it is a room
 // somewhat darker at the floor, uneven all over, with a lamp here and there. v: towards the eye

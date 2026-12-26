@@ -24,6 +24,7 @@ Created in [T3 Code](https://t3.codes).
 | ![A living room with a fire, bookcases and a cat on the sofa](docs/salon.jpg) | ![A cat and two dogs in the seats they like best](docs/lounge.jpg) |
 | ![Gliding over a lake behind a rocket](docs/gliding.jpg) | ![Fireworks over the same lake at night](docs/fireworks.jpg) |
 | ![A thunderstorm over a homestead at night](docs/storm.jpg) | ![Snow falls on a fir wood](docs/snowfall.jpg) |
+| ![A nether portal among maples](docs/portal.jpg) | ![The dragon of the End is healed by a crystal](docs/end.jpg) |
 
 All pictures are taken in the game at the Ultra setting.
 
@@ -62,8 +63,8 @@ npm run dev      # http://localhost:5173
 
 Phones, tablets, Xbox controllers and VR headsets work as well, each with a section of its own below.
 
-- **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way.
-- **Things:** 231 blocks, 414 items (every kind of potion counted, furniture not), 241 recipes, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
+- **Things:** 245 blocks, 447 items (every kind of potion counted, furniture not), 254 recipes, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height. Waystones take you from one place to another, see below.
@@ -74,7 +75,7 @@ Phones, tablets, Xbox controllers and VR headsets work as well, each with a sect
 - **After dark:** skeletons, zombies, spiders and others come out where neither the sky nor a lamp gives light, in caves at any time. Wolves hunt in packs, and craglings throw stones. When the sun rises, zombies and skeletons under the open sky catch fire. Everybody else lives on by day. Wolves just leave people alone then, and at night a bone in the hand holds them off. Puffcaps, the red mushrooms on four feet, mean no harm: one that notices you follows you around for about ten seconds out of curiosity, then it goes somewhere else.
 - **Modes:** survival, creative, and a peaceful option. A day lasts 20 minutes. Worlds are saved in the browser.
 
-Not included: other dimensions (their creatures live in fitting places here), maps, banners, crossbows for players, horse armour, and on purpose anything alive that blows holes into what you have built.
+Not included: the bastions of the Nether and the cities of the End, maps, banners, crossbows for players, horse armour, and on purpose anything alive that blows holes into what you have built.
 
 ### Your look
 
@@ -140,6 +141,36 @@ A waystone remembers whoever touches it, and takes them to every other one they 
 | Scrolls | Three at a time, from three sheets of paper, two bars of copper and ink. A return scroll takes you to the closest waystone you know. A warp scroll also needs a flicker pearl, and takes you to any of them. They cost no experience, but work only once |
 
 In company everybody has a list of their own, so your friends have to touch a waystone once themselves.
+
+### Portals, the Nether and the End
+
+![A nether portal among maples in the evening, around it what has spilled out of the Nether](docs/portal.jpg)
+
+All portals of the original are here, by the rules of the original.
+
+| | |
+|---|---|
+| Nether portal | A frame of obsidian around an opening of 2 by 3 to 21 by 21 blocks. The corners may be missing. Light it inside with a firesteel or a fire charge, and stand in it for four seconds. In creative mode it takes you at once. Take one block out of the frame and it goes out |
+| Obsidian | Comes about where water meets still magma, and takes a diamond pick. It also lies in the chests of ruins |
+| Ruined portal | Stands about everywhere, in the open, half in the sand, under water and in caves, with a chest beside it. Put back what is missing, exchange the obsidian that weeps, and it can be lit |
+| Stronghold | Far below ground, with a library, cells and the hall of the end portal. Eyes of Ender show the way: throw one, and it flies towards the closest. Each has a chance of one in five to break |
+| End portal | Twelve frames, some of which have their eye already. Fill the rest, and the portal opens. An Eye of Ender is made from a flicker pearl and blaze powder, which comes from the rods of the kindlers in a fortress |
+| Exit portal | Opens in the middle of the End when the dragon falls, with its egg on top, and leads back to where you wake up |
+| End gateway | One comes up for each dragon that falls, up to twenty of them. It leads to the outer islands, a thousand blocks away, where the chorus grows. A flicker pearl thrown into it takes you as well |
+| Ancient city | Lies in the deepest dark, and in its middle stands a frame of reinforced deepslate that looks like a portal. Nobody has ever got it to open, and no tool gets a block out of it. Only the delver lives there, and it hears you |
+
+| | |
+|---|---|
+| ![The Nether, a sea of magma between red woods](docs/nether.jpg) | ![A wood of warped stems](docs/warped.jpg) |
+| ![Kindlers over a platform of a fortress](docs/fortress.jpg) | ![The hall of a stronghold, all twelve eyes in place](docs/stronghold.jpg) |
+| ![The way out of the End, with the egg of the dragon](docs/exit.jpg) | ![A gateway to the outer islands](docs/gateway.jpg) |
+| ![The dragon draws strength from a crystal](docs/end.jpg) | ![The frame in the middle of an ancient city](docs/city.jpg) |
+
+**The Nether** has five regions: wastes, crimson and warped woods, valleys of souls and deltas of basalt. One block there is worth eight at home, so two portals make a short cut. A portal looks for another one close to where it should come out, and only if there is none does it make its own. Water boils away, magma runs further and faster, a compass knows no way home, and a bed blows up. Hollow brocks go for everybody who hits one of them, brocks swap things for copper, kindlers and tall black skeletons keep the fortresses, and herons wade in the magma. Now and then a hollow brock comes out of a portal at home, and whatever walks or falls into one goes through as well, animals and things.
+
+**In the End** the dragon waits over ten pillars of obsidian. The crystals on top heal it as long as they are whole, and two of them are in a cage. Hit one, with an arrow for example, and it goes off, which hurts the dragon if it was just drinking from it. For the first dragon there is more experience than for anything else. Four crystals of your own, one at each side of the portal, call it back. Lankins stand about everywhere, and below there is nothing: whoever falls does not come back.
+
+On a server everybody goes through on their own, and the list of players says who is in which world. Worlds that exist already have all of this too, except where somebody has built. No creature lights a portal, sets off a crystal or breaks anything there either.
 
 ### Furniture
 
@@ -238,7 +269,7 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 | Dust devil | Dunes and canyons. Leaps about in long arcs, throws gusts of wind and sends arrows back |
 | Delver | Sleeps under some places far below. It is blind, hears every step and is stronger than you. You get three warnings. Once it has been quiet for a minute, it leaves |
 
-**Deep down, by the magma**
+**Deep down by the magma, and in the Nether**
 
 | | |
 |---|---|
@@ -542,7 +573,7 @@ The Auto setting starts from what the graphics chip can do. When the frame rate 
 TypeScript and [three.js](https://threejs.org) with a renderer of its own on top (`src/render`):
 
 - **Grass, leaves and plants** are generated on the graphics card, blade by blade. They sway in gusts that travel over the land and part around creatures.
-- **Blocks** use 63 materials with colour, normals, height and roughness. Near surfaces have real depth (parallax).
+- **Blocks** use 72 materials with colour, normals, height and roughness. Near surfaces have real depth (parallax).
 - **Light** comes from a physical sky, shadow maps in four cascades, bounced light baked per voxel in workers, ambient occlusion, light shafts and torch light that floods through the world. The blue of crystals is kept apart from it and colours whoever stands next to them.
 - **Water** has waves, refraction, reflections, depth colour and caustics.
 - **Clouds** are real volumes: blocky puffs with soft edges that drift with the wind, let the sun through and cast shadows on the land.
@@ -556,6 +587,7 @@ TypeScript and [three.js](https://threejs.org) with a renderer of its own on top
 - **Wings and fireworks:** gliding follows the formulas of the original game, step by step (`src/game/physics.ts`). The way of a spark is settled as soon as it is lit, so the graphics card works out thousands of them by itself (`src/render/bursts.ts`).
 - **Sharp in motion:** every picture is refined with the ones before it. Each limb, tool and loose block has a number in a buffer of its own that tells where it was one picture ago, so moving legs and coats stay as clear as the land around them (`src/render/movers.ts`).
 - **Distance:** simplified terrain continues beyond the detailed chunks, up to 2.2 km on Ultra.
+- **The Nether and the End** are far regions of the same grid of blocks (`src/world/realms.ts`). What is saved, lit, sent and simulated by place works there as it does at home, and a portal just moves somebody a long way (`src/game/gates.ts`). Each region brings its own air: haze, light and what drifts in it (`src/render/airs.ts`).
 - **Sound and music** are calculated when the game starts. There are no recordings.
 
 The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `src/entity`), and world generation, meshing and fur run in workers. The server (`src/server`) runs the same code without the pictures. Keys, fingers and controllers all end up in the same few commands (`src/game/controls.ts`), and in windows a controller moves a frame that clicks like a mouse (`src/ui/finder.ts`), so nothing there needs a second version. Both sides grow the world from the seed, so only changes travel. What a player does shows at once and is confirmed or corrected by the server (`src/net`). Where the server's reports arrive evenly they are used as they come, elsewhere the page keeps some in reserve, as few as will do (`src/net/reserve.ts`).

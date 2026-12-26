@@ -3,7 +3,7 @@ import { Rng } from '../src/core/math.ts';
 import { SPECIES, type MobKey } from '../src/entity/species.ts';
 import { thrown } from '../src/entity/things.ts';
 import type { Stack } from '../src/game/inventory.ts';
-import { ITEMS, RECIPES, WINGS, item } from '../src/game/items.ts';
+import { ITEMS, RECIPES, TAGS, WINGS, item } from '../src/game/items.ts';
 import { SURGE } from '../src/game/player.ts';
 import { FEE, HARPOON, MOST_FREED, RUNE, RUNES, bears, crippled, edge, freed, grind, hammer, inscribed, library, offers, open, patched, read, runeName, shelves, swept, tome, type RuneKey } from '../src/game/runes.ts';
 import * as B from '../src/world/blocks.ts';
@@ -242,7 +242,8 @@ describe('a grindstone', () => {
 describe('an enchanting table', () => {
   it('is made of a book, two diamonds and four blocks of stone as hard as obsidian, and draws from the shelves around it', () => {
     const r = RECIPES.find((q) => q.out === 'rune_table')!;
-    expect(r.cells).toEqual([null, 'book', null, 'aurorite', 'basalt', 'aurorite', 'basalt', 'basalt', 'basalt']);
+    expect(r.cells).toEqual([null, 'book', null, 'aurorite', '#basalt', 'aurorite', '#basalt', '#basalt', '#basalt']);
+    expect(['obsidian', 'basalt'].every(TAGS['#basalt']!)).toBe(true);
     const w = new Workshop();
     w.put(0, Y, 0, B.RUNE_TABLE); w.put(2, Y, 0, B.BOOKSHELF); w.put(-2, Y + 1, 1, B.BOOKSHELF); w.put(0, Y, 3, B.BOOKSHELF); w.put(0, Y, -2, B.BOOKSHELF); w.put(0, Y, -1, B.STONE);
     expect(library(w.get, 0, Y, 0)).toEqual([[2, 0, 0], [-2, 1, 1]]);

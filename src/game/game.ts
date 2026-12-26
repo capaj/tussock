@@ -3,6 +3,7 @@ import { clamp, damp, smoothstep } from '../core/math.ts';
 import { Ride, Steed, perchOf, type RideSave } from '../entity/rides.ts';
 import type { Post } from '../entity/tethers.ts';
 import { Crystals } from '../entity/crystals.ts';
+import { Gateglow } from '../entity/gateglow.ts';
 import { Grimoire } from '../entity/grimoire.ts';
 import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
@@ -23,14 +24,17 @@ import type { Ui } from '../ui/ui.ts';
 import type { Engine, FrameInfo } from '../render/engine.ts';
 import type { Effects } from '../render/effects.ts';
 import type { PartLight } from '../render/fur.ts';
+import { Airs } from '../render/airs.ts';
 import { VIEW_PROJ } from '../render/boxes.ts';
 import { LINE, type P3 } from '../render/cords.ts';
 import { G, LAMPS } from '../render/globals.ts';
 import { Hand, type HandState } from '../render/hand.ts';
 import * as B from '../world/blocks.ts';
 import { SEA } from '../world/gen/terrain.ts';
+import { END, realmOf } from '../world/realms.ts';
 import type { World } from '../world/world.ts';
 import { Fitting } from './fitting.ts';
+import { PLACES, tinder } from './gates.ts';
 import type { Stack } from './inventory.ts';
 import { GLOW, ITEMS, hatches } from './items.ts';
 import { HIP, type Cell } from './furnish.ts';
@@ -43,6 +47,7 @@ import { FACING, hold, pos, wording, type BoxKind, type SimSave } from './sim.ts
 import { vista } from './spawn.ts';
 import { DAY, Stage, type Breaking, type Person } from './stage.ts';
 import { STROKE, Use } from './use.ts';
+import { VIOLET } from './violet.ts';
 import { WARPS, christened, fare } from './waystones.ts';
 import type { Wearer } from './wearer.ts';
 import { MADE, SKIES, wished, type WeatherSave } from './weather.ts';
@@ -124,6 +129,7 @@ export class Game extends Stage {
   private readonly grimoire: Grimoire;
   /** What floats in waystones. */
   private readonly crystals: Crystals;
+  private readonly gateglow: Gateglow;
   /** Birds and insects, seen and heard. */
   private readonly aviary: Aviary;
   private yawLast = 0;
@@ -162,6 +168,7 @@ export class Game extends Stage {
     this.parlour = new Parlour(this, engine.fx, audio);
     this.grimoire = new Grimoire(this, engine.fx, () => [this.player.body, ...(link ? [...link.peers.all.values()].map((q) => q.body) : [])]);
     this.crystals = new Crystals(world, engine.fx, (at) => this.sim.stones.knows(this.player, at));
+    this.gateglow = new Gateglow(world, engine.fx, audio, () => { if (realmOf(this.player.body.x) !== END) return null; const d = this.mobs.list.find((m) => m.kind === 'dragon' && !m.lost && realmOf(m.body.x) === END); return d ? { x: d.body.x, y: d.body.y + d.body.h * 0.5, z: d.body.z } : null; });
     this.aviary = new Aviary(world, audio);
     this.figure = new Figure(link?.look);
     if (link) { this.mobs = new EchoMobs(this, link); this.things = new EchoThings(this, link); this.rides = new EchoRides(this, link); this.tethers = new EchoTethers(this); this.flock = new EchoFlock(this); }
@@ -176,7 +183,7 @@ export class Game extends Stage {
     const { wanderer } = this.figure;
     this.mobs.carrier = (who) => { const me = who === this.player, w = me ? wanderer : (who as Peer).figure.wanderer; return { at: w.shoulder, yaw: w.heading, hidden: me && !this.outside }; };
     engine.fur.collect = (f) => { this.mobs.draw(f, engine.fur, engine.wings, this.acc, engine.fx, audio); link?.peers.draw(engine.fur, world); this.aviary.draw(f, this.flock, engine.fur, engine.wings, this.acc); this.aviary.buzz(f, this.mobs.list, engine.fx, this.acc); this.drawSelf(); };
-    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); this.crystals.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) carry(wanderer, engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
+    engine.boxes.collect.push((f) => { this.things.draw(f, engine.boxes, engine.fur, this.acc); this.mobs.carry(f, engine.boxes, this.acc); this.rides.draw(f, engine.boxes, this.acc); this.script.draw(f, engine.boxes); this.parlour.draw(f, engine.boxes, this.acc, this.still); this.grimoire.draw(f, engine.boxes); this.crystals.draw(f, engine.boxes); this.gateglow.draw(f, engine.boxes); link?.peers.carry(engine.boxes, engine.fur); this.drawHand(f); if (this.embodied) carry(wanderer, engine.boxes, engine.fur, this.bodyLight, !this.outside); this.fx.outside.forEach((b, i) => { b.copy(wanderer.flames[i]!); if (this.outside || !this.embodied || !f.mirrors.length) b.w = 0; }); if (this.outside) { const { cast } = this.use; this.fx.brand.forEach((b, i) => b.copy(wanderer.flames[i]!)); if (cast.out) { const d = this.player.look(); cast.tip.copy(cast.left ? wanderer.left : wanderer.hand).add(new Vector3(d[0] * 0.55, 0.85, d[2] * 0.55)); cast.draw(engine.boxes, this.acc); } } });
     engine.cords.collect.push((f) => { drawRopes(this, f, engine.cords, this.acc, (who) => this.handOf(who)); const { cast } = this.use; if (cast.out && this.embodied) engine.cords.rope(-1, cast.tip, cast.end, cast.slack, LINE); });
     engine.onFrame = (f) => this.onFrame(f);
   }
@@ -210,6 +217,12 @@ export class Game extends Stage {
       p.yaw = at.yaw;
       this.gate = -1;
     }
+    if (this.homing) {
+      this.homing = false;
+      const bed = p.home ? this.beside(p.home) : null;
+      if (bed) b.put(...bed);
+      else if (p.home) { p.home = null; this.ui.say('Your bed is gone'); b.put(...p.spawn); return; } // and what is there may still have to come up
+    }
     this.arriving = false;
     this.player.safe = 60;
     if (ease(this.get, b, 1.5)) return;
@@ -218,7 +231,7 @@ export class Game extends Stage {
   // ------------------------------------------------------------ going to see somebody
 
   /** On the way to somebody: it gets dark, the body is put down beside them, and it gets light once the land there is on screen. */
-  private trip: { to: [number, number, number]; yaw: number; flying: boolean; who: string; /** The waystone they go to, and who comes along. */ gate: { k: number; along: readonly Mob[] } | null; ticks: number } | null = null;
+  private trip: { to: [number, number, number]; yaw: number; flying: boolean; who: string; /** The waystone they go to, and who comes along. */ gate: { k: number; along: readonly Mob[] } | null; /** It is a portal that takes them there. */ through: boolean; ticks: number } | null = null;
   /** The waystone in front of which the player will stand as soon as the land around it is there, -1 = none. */
   private gate = -1;
   get travelling() { return this.trip !== null; }
@@ -226,14 +239,28 @@ export class Game extends Stage {
   get bound(): string | null { return this.trip && this.trip.ticks >= DUSK + HUSH ? this.trip.who : null; }
   /** Asks to be brought to somebody. The server finds a place beside them. */
   visit(id: number) { if (!this.player.dead && !this.trip) this.link?.send(['visit', id]); }
-  whisk(to: [number, number, number], yaw: number, flying: boolean, who: string, gate: NonNullable<Game['trip']>['gate'] = null) {
+  whisk(to: [number, number, number], yaw: number, flying: boolean, who: string, gate: NonNullable<Game['trip']>['gate'] = null, through = false) {
     const p = this.player;
     if (p.dead) return;
     this.asleep = 0;
     this.rides.alight(p);
-    this.flash();
-    this.trip = { to, yaw, flying, who, gate, ticks: 0 };
+    if (!through) this.flash();
+    this.trip = { to, yaw, flying, who, gate, through, ticks: 0 };
   }
+  override ferry(p: Person, to: readonly [number, number, number] | null, yaw: number, where: string, along: readonly Mob[]) {
+    const n = this.tethers.part(p, along), left = n && !this.creative ? this.player.inv.add({ key: 'rope', n }) : 0;
+    if (left) this.toss({ key: 'rope', n: left });
+    if (to) this.whisk([...to], yaw, false, where, null, true); else this.homeward();
+  }
+  override get cradle() { return this.player.spawn; }
+  /** The way out of the End leads to one's own bed, or to where one first came into the world. */
+  homeward() {
+    const { home, spawn } = this.player;
+    if (this.player.dead) return;
+    this.homing = true;
+    this.whisk(home ? [home[0] + 0.5, home[1] + 0.6, home[2] + 0.5] : [...spawn], this.facing, false, PLACES[0], null, true);
+  }
+  private homing = false;
   private travel(t: NonNullable<Game['trip']>) {
     const p = this.player;
     p.safe = Math.max(p.safe, 2);
@@ -255,9 +282,10 @@ export class Game extends Stage {
   /** The land around is there. */
   arrived() {
     if (!this.trip) return;
+    const { through } = this.trip, b = this.player.body;
     this.trip = null;
     this.player.safe = Math.max(this.player.safe, 60);
-    this.flash();
+    if (through) { this.fx.sparkle(b.x, b.y + 0.9, b.z, 20, VIOLET); this.sound.play('gateGo', b.x, b.y + 1, b.z, 0.3); } else this.flash();
   }
 
   // ------------------------------------------------------------ waystones
@@ -430,12 +458,14 @@ export class Game extends Stage {
     this.blaze(now);
     this.parlour.shine(now, this.engine.cam.pos);
     this.engine.fx.shine(this.engine.cam.pos);
+    const { heaven } = this.engine.downpour, shown = !this.camera, eye = this.engine.cam.pos; // behind the title the sun shines
+    this.airs.update(dt, this.world, this.engine.sky, eye.x, eye.z, !shown);
     this.engine.sky.setTime(this.moment ?? this.day);
-    const { heaven } = this.engine.downpour, shown = !this.camera; // behind the title the sun shines
     heaven.closed = shown ? this.weather.closed : 0; heaven.black = shown ? this.weather.black : 0;
     this.engine.render(this.still && !this.camera ? 0 : dt, now);
   }
 
+  private readonly airs = new Airs();
   /** Flames on whoever and whatever burns. Those next to the eye come first, should there ever be too many. */
   private blaze(now: number) {
     const { blazes } = this.fx, a = this.acc, cam = this.engine.cam, eye = cam.pos, p = this.player, all: [far: number, m: Mover, seed: number][] = [];
@@ -494,7 +524,7 @@ export class Game extends Stage {
     G.uBare.value = this.model ? 0.75 : this.outside && !this.camera ? 0.45 : 0;
     if (this.camera) {
       G.uTorch.value.w = this.engine.lamp.w = 0;
-      this.camera(now, dt); this.fx.select(null); u.uHurt!.value = 0; G.uSubmerged.value = 0; G.uCave.value = 0; G.uOwl.value = 0;
+      this.camera(now, dt); this.fx.select(null); u.uHurt!.value = 0; u.uDaze!.value.set(0, 0); G.uSubmerged.value = 0; G.uCave.value = 0; G.uOwl.value = 0;
       if (this.model?.spot) this.sit(this.model, dt, now);
       return;
     }
@@ -541,6 +571,8 @@ export class Game extends Stage {
     this.hurtFade = damp(this.hurtFade, p.dead ? 0.8 : p.hurtTime > 0 ? 0.75 : p.health <= 5 && !p.creative ? 0.24 + 0.08 * Math.sin(now * 4.4) : 0, p.hurtTime > 0 ? 30 : 6, dt);
     u.uHurt!.value = this.hurtFade;
     this.fade = damp(this.fade, this.asleep ? 1 - smoothstep(10, 55, this.asleep) * (this.link ? 0.7 : 1) : this.unsettled || this.trip ? 0 : 1, 9, dt);
+    if (this.airs.stand(dt, this.world, x, y, z, eye) && !this.trip) this.sound.play('gateIn', x, y + 1, z, 0.3);
+    { const k = smoothstep(0, 1, this.airs.daze); u.uDaze!.value.set(k, this.bobbing ? k : 0); }
     const gloom = p.effects.get('gloom');
     this.gloom = damp(this.gloom, gloom ? (0.55 + 0.25 * Math.sin(now * 1.9)) * Math.min(1, gloom.left / 40) : 0, 3, dt);
     u.uFade!.value = this.fade * (1 - this.gloom);
@@ -736,7 +768,7 @@ export class Game extends Stage {
   spark(x: number, y: number, z: number): boolean {
     const v = this.get(x, y, z), id = v & 255;
     if (!this.link) return this.sim.machines.ignite(x, y, z);
-    if (id !== B.BLAST_KEG && !(id === B.CAMPFIRE && (v >> 8) & 4)) return false;
+    if (id !== B.BLAST_KEG && id !== B.DRAGON_EGG && !(id === B.CAMPFIRE && (v >> 8) & 4) && !(B.BEDS.has(id) && realmOf(x)) && !tinder(this.get, x, y, z)) return false;
     this.link.send(['spark', x, y, z]);
     return true;
   }
@@ -842,6 +874,7 @@ export class Game extends Stage {
 
   lieDown(x: number, y: number, z: number, s: number) {
     const p = this.player, [fx, fz] = FACING[s & 3]!, foot: [number, number] = s & 4 ? [x - fx, z - fz] : [x, z];
+    if (realmOf(x)) { this.spark(x, y, z); return; } // it does not put up with that
     p.home = [foot[0], y, foot[1]];
     if (!this.isNight && !this.weather.wild) { this.ui.say('You will wake up here. Sleep comes after sunset, or in a thunderstorm'); return; }
     if (this.mobs.list.some((m) => (m.spec.hostile || m.prowls || (m.mad && m.foe === p)) && !m.dead && Math.hypot(m.body.x - x, m.body.z - z) < 8 && Math.abs(m.body.y - y) < 5)) { this.ui.say('Something is prowling too close to sleep'); return; }

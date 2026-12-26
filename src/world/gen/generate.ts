@@ -1,5 +1,9 @@
 import { Rng, hash3, smoothstep } from '../../core/math.ts';
 import * as B from '../blocks.ts';
+import { NETHER, realmOf } from '../realms.ts';
+import { generateEnd } from './end.ts';
+import { generateNether } from './nether.ts';
+import { placeRuins } from './ruins.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 import { TREE_CELL, TREE_REACH, TreeKind, growTree, nestOn, newSite, treeShape, treeSite, type NestSite } from './trees.ts';
 import { placeHomestead } from './structures.ts';
@@ -31,6 +35,11 @@ export function strata(y: number, fold: number): number {
 export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16Array): GenResult {
   const X0 = cx * CS, Z0 = cz * CS;
   const blocks = spare?.fill(0) ?? new Uint16Array(CV), biomes = new Uint8Array(CS2), climate = new Uint8Array(CS2);
+  const realm = realmOf(X0);
+  if (realm) {
+    const maxY = (realm === NETHER ? generateNether : generateEnd)(t, cx, cz, blocks, biomes, climate);
+    return { blocks, biomes, climate, maxY: Math.max(maxY, placeRuins(t, cx, cz, blocks)) };
+  }
   const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M);
   const c = newColumn();
   let maxH = 0, maxCrag = 0;
@@ -175,6 +184,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     if (at >= 0) blocks[at] = B.withHoney(B.voxel(B.BEE_NEST, q.f), q.honey);
     if (front >= 0) blocks[front] = B.AIR; // no twigs before the door
   }
+  maxY = Math.max(maxY, placeRuins(t, cx, cz, blocks));
   for (let i = 0; i < CS2; i++) for (let y = WORLD_H - 1; y > maxY; y--) if (blocks[(i << 8) | y]) { maxY = y; break; }
   return { blocks, biomes, climate, maxY };
 }

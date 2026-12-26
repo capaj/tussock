@@ -1,4 +1,4 @@
-import { ABSORB, EMIT_COOL, IS_LEAF, OPAQUE, lightWarm } from './blocks.ts';
+import { ABSORB, IS_LEAF, OPAQUE, lightCool, lightWarm } from './blocks.ts';
 
 /** Padding around a chunk when it is lit and meshed: light and baked rays reach at most this far. */
 export const PAD = 16;
@@ -34,7 +34,7 @@ export function centre(H: number, spare?: Pick<Lit, 'light' | 'cool'>): Pick<Lit
   return { light, cool: any ? blue : null };
 }
 /** Is it as bright around the one as around the other? */
-export const sameLight = (v: number, w: number) => { const a = v & 255, b = w & 255; return blocks(a) === blocks(b) && ABSORB[a] === ABSORB[b] && EMIT_COOL[a] === EMIT_COOL[b] && lightWarm(v) === lightWarm(w); };
+export const sameLight = (v: number, w: number) => { const a = v & 255, b = w & 255; return blocks(a) === blocks(b) && ABSORB[a] === ABSORB[b] && lightCool(v) === lightCool(w) && lightWarm(v) === lightWarm(w); };
 const blocks = (id: number) => OPAQUE[id] === 1 && !IS_LEAF[id];
 /** Only the light, for a server that draws nothing. Whoever is done with an answer before the next question may say where to put it, with room for the whole height. */
 export function lightChunk({ blocks, H }: { blocks: Uint16Array; H: number }, spare?: Pick<Lit, 'light' | 'cool'>): Lit { flood(blocks, H); return { ...centre(H, spare), H }; }
@@ -61,7 +61,8 @@ export function floodLight(blocks: Uint16Array, H: number, sky: Uint8Array, warm
         else if (ABSORB[id]) l = Math.max(0, l - ABSORB[id]!);
         const w = lightWarm(v);
         if (w) { warm[o + y] = w; wq.push(o + y); }
-        if (EMIT_COOL[id]) { cool[o + y] = EMIT_COOL[id]!; cq.push(o + y); }
+        const k = lightCool(v);
+        if (k) { cool[o + y] = k; cq.push(o + y); }
       }
       if (l === 15) full = y;
       sky[o + y] = l;
@@ -90,7 +91,7 @@ export function floodLight(blocks: Uint16Array, H: number, sky: Uint8Array, warm
 /** Where the next block that shines is in a column, below this place, or -1. */
 function lampBelow(blocks: Uint16Array, o: number, y: number) {
   let k = y - 1;
-  while (k >= 0) { const v = blocks[o + k]!, id = v & 255; if (EMIT_COOL[id] || lightWarm(v)) break; k--; }
+  while (k >= 0) { const v = blocks[o + k]!; if (v !== 0 && (lightWarm(v) || lightCool(v))) break; k--; }
   return k;
 }
 

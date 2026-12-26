@@ -41,7 +41,7 @@ export interface RealmOptions { name: string; seed: number; mode: Mode; peaceful
 const AT_STONE = 12, WAITS = 200;
 const HEAR = 64, REACH = 3; // chunks kept awake around everybody, in each direction
 /** Voices that carry over whole valleys, and effects that are seen from a little farther away. */
-const VAST = new Set<unknown>(['dragon', 'barrow_king', 'pegasus']), WIDE = new Set(['blast', 'breath', 'mist']);
+const VAST = new Set<unknown>(['dragon', 'barrow_king', 'pegasus']), WIDE = new Set(['blast', 'breath', 'mist']), TOLLS = new Set<unknown>(['gateEnd', 'stars', 'bolt']);
 const NUMBERS = 250, EVER = 1e14;
 const nameless = (n: string) => n.toLowerCase();
 
@@ -146,7 +146,7 @@ export class Realm extends Stage {
   }
   /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
   private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
-    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : name === 'stars' || name === 'bolt' || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
+    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : TOLLS.has(name) || TOLLS.has(args[0]) || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
     let text = '';
     for (const g of this.people) if (g !== but && Math.abs(g.body.x - x) < far && Math.abs(g.body.z - z) < far) g.line.send((text ||= JSON.stringify([what, name, ...args])));
   }
@@ -183,7 +183,7 @@ export class Realm extends Stage {
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
       id, world: this.name, seed: this.world.seed, mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], stones: this.sim.stones.of(g).map(([k, s]) => [k, s.name, this.sim.stones.owns(g, k)]), fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
-      laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
+      without: [...this.world.terrain.without], laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
     };
     g.tell(['welcome', w]);
     line.send(putEdits(this.world.edits));
@@ -401,6 +401,19 @@ export class Realm extends Stage {
     g.tell(['warp', x, y, z]);
     this.log(`${g.name} went to the waystone ${stones.all.get(k)!.name}`);
   }
+  /** Somebody goes through a portal. Their own computer takes them there, and knows where their bed is. */
+  override ferry(p: Person, to: readonly [number, number, number] | null, yaw: number, where: string, along: readonly Mob[]) {
+    const g = p as Guest;
+    this.rides.alight(g);
+    const ropes = this.tethers.part(g, along);
+    if (ropes && !this.creative) g.tell(['give', 'rope', ropes, 0, false]);
+    g.went = this.tick;
+    g.along = null;
+    g.goal = to && { x: to[0], y: to[1], z: to[2], yaw, flying: false };
+    g.tell(to ? ['whisk', ...to, yaw, false, where, true] : ['home']);
+    this.log(`${g.name} went to ${where}`);
+  }
+  override get cradle(): readonly [number, number, number] { const [x, y, z] = this.spawn; return [x, y, z]; }
   /** Their animals follow in the very tick in which they are there themselves. */
   private follow() {
     for (const g of this.people) if (g.along) {

@@ -4,8 +4,9 @@ import { Peers } from '../src/net/peers.ts';
 import { beside, type Host } from '../src/game/landing.ts';
 import { Mover, free, sense } from '../src/game/physics.ts';
 import { depth } from '../src/ui/heading.ts';
-import { lineOf, metres, northOf, sizeAt, wayTo } from '../src/ui/way.ts';
+import { lineOf, metres, northOf, sizeAt, wayTo, yonder } from '../src/ui/way.ts';
 import * as B from '../src/world/blocks.ts';
+import { END, HUB, NETHER } from '../src/world/realms.ts';
 import { Sandbox } from './sandbox.ts';
 
 const here = { x: 10, y: 64, z: -20 }, by = (x: number, y: number, z: number) => ({ x: here.x + x, y: here.y + y, z: here.z + z });
@@ -36,6 +37,13 @@ describe('the compass', () => {
     expect(wayTo(here, 0, by(0, 3, -1)).rise).toBe(0); // a few steps up
     expect(wayTo(here, 0, by(0, 30, -300)).rise).toBe(0); // the next hill
     expect(wayTo(here, 0, by(0, 30, -40)).away).toBe(50);
+  });
+  it('points to nobody in another world, but says where they are', () => {
+    const there = by(HUB[NETHER], 0, 0), end = by(HUB[END], 0, 0);
+    expect([wayTo(here, 0, there).away, wayTo(there, 0, end).away, wayTo(end, 0, here).away]).toEqual([Infinity, Infinity, Infinity]);
+    expect(wayTo(there, 0, by(HUB[NETHER], 0, -30))).toEqual({ off: 0, away: 30, rise: 0 });
+    expect([here, there, end].map((s) => yonder(s.x))).toEqual(['in the Overworld', 'in the Nether', 'in the End']);
+    expect([depth(80, there.x), depth(12, there.x), depth(40, end.x)]).toEqual([{ text: 'Height 80', rich: false }, { text: 'Height 12', rich: false }, null]);
   });
   it('draws those far away smaller, but never too small to see', () => {
     const sizes = [0, 10, 24, 50, 100, 200, 400, 5000].map(sizeAt);

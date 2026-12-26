@@ -134,8 +134,8 @@ out vec4 o; void main() { ${RAY} o = vec4(shown(uSubmerged > 0.5 && dir.y < 0.0 
 
 /** What happens to the whole view, and how much of the picture is left. Afterwards all of that is solid again, whatever fur and jelly have left behind there: nobody knows what a headset would let shine through. Pain, the dark between two places, and the blinkers that some like while they are being moved without moving. */
 const VEIL_FS = EYE + /* glsl */ `
-out vec4 o; uniform vec3 uFront; uniform float uFade, uHurt, uNarrow, uShut;
-void main() { ${RAY} float c = acos(clamp(dot(dir, uFront), -1.0, 1.0)), v = smoothstep(0.35, 0.85, c) * uHurt, dark = max(max(1.0 - uFade, uShut), smoothstep(0.0, 0.16, c - mix(1.4, 0.45, uNarrow)) * smoothstep(0.0, 0.1, uNarrow)); o = vec4(vec3(0.45, 0.02, 0.01) * v * (1.0 - dark), (1.0 - v) * (1.0 - dark)); }`;
+out vec4 o; uniform vec3 uFront; uniform float uFade, uHurt, uNarrow, uShut; uniform vec2 uDaze;
+void main() { ${RAY} float c = acos(clamp(dot(dir, uFront), -1.0, 1.0)), h = smoothstep(0.35, 0.85, c) * uHurt, z = smoothstep(0.9 - 0.7 * uDaze.x, 1.3 - 0.5 * uDaze.x, c) * uDaze.x * 0.8, v = 1.0 - (1.0 - h) * (1.0 - z), dark = max(max(1.0 - uFade, uShut), smoothstep(0.0, 0.16, c - mix(1.4, 0.45, uNarrow)) * smoothstep(0.0, 0.1, uNarrow)); o = vec4((vec3(0.45, 0.02, 0.01) * h * (1.0 - z) + vec3(0.33, 0.12, 0.55) * z) * (1.0 - dark), (1.0 - v) * (1.0 - dark)); }`;
 
 /**
  * How bright things are around here, and so how wide the pupils: post.ts measures it in the picture. Here it is reckoned from the light that falls on this place. That is
@@ -216,7 +216,7 @@ export class Eyes {
     const z = { value: 0 }, all = new Pass('colours for the eyes', GRADE_FS, { uZ: z });
     for (; z.value < STEPS; z.value++) all.render(engine.renderer, this.grade as unknown as THREE.WebGLRenderTarget, z.value);
     this.dome = alone(tri, shader('dome', ALL_OVER_VS, DOME_FS, this.light, { depthWrite: false }));
-    this.veil = alone(tri, shader('veil', ALL_OVER_VS, VEIL_FS, { ...this.own, uFront: this.front, uFade: f.uFade!, uHurt: f.uHurt!, uNarrow: this.narrow, uShut: this.shut }, { ...OVER, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, depthTest: false }));
+    this.veil = alone(tri, shader('veil', ALL_OVER_VS, VEIL_FS, { ...this.own, uFront: this.front, uFade: f.uFade!, uHurt: f.uHurt!, uDaze: f.uDaze!, uNarrow: this.narrow, uShut: this.shut }, { ...OVER, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, depthTest: false }));
   }
 
   // ------------------------------------------------------------ twins

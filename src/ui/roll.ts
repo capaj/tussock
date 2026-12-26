@@ -3,7 +3,7 @@ import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { button, glyph, h, headset, svg } from './dom.ts';
 import { dot, seen } from './heading.ts';
 import { hears } from './parley.ts';
-import { lineOf, metres, wayTo } from './way.ts';
+import { lineOf, metres, wayTo, yonder } from './way.ts';
 
 const ARROW = '<path d="M12 3l7.500 17L12 16.200 4.500 20z"/>', BARS = [0, 1, 2, 3].map((i) => `<path d="M${2 + i * 5.4} ${17 - i * 5}h3.600V22H${2 + i * 5.4}z"/>`).join('');
 /** From how many people on they stand in two columns. */
@@ -44,8 +44,8 @@ export class Roll {
     if (key !== this.names) { this.names = key; this.build(); }
     for (const r of this.rows) {
       r.ear.style.visibility = v?.has(r.id) ? '' : 'hidden';
-      const q = all.get(r.id), ms = link.pings.get(r.id) ?? -1, w = q && wayTo(p.body, g.engine.cam.yaw, q.at);
-      const where = r.id === link.id ? 'you' : !q || !w ? 'on the way here' : q.dead ? 'has fallen' : !seen(q) ? 'hidden' : q.now.asleep ? `${metres(w.away)}, asleep` : metres(w.away), turn = q && w && seen(q) ? Math.round(w.off) : null;
+      const q = all.get(r.id), ms = link.pings.get(r.id) ?? -1, w = q && wayTo(p.body, g.engine.cam.yaw, q.at), far = q && w ? (w.away === Infinity ? yonder(q.at.x) : metres(w.away)) : '';
+      const where = r.id === link.id ? 'you' : !q || !w ? 'on the way here' : q.dead ? 'has fallen' : !seen(q) ? 'hidden' : q.now.asleep ? `${far}, asleep` : far, turn = q && w && seen(q) && w.away < Infinity ? Math.round(w.off) : null;
       const fresh = `${where}/${turn}/${ms}`;
       if (fresh === r.seen) continue;
       r.seen = fresh;
