@@ -1,4 +1,5 @@
 import { angleDelta, clamp } from '../../core/math.ts';
+import { engraved } from '../../game/runes.ts';
 import { holds } from '../../game/items.ts';
 import { free, moveBy, sense, travel, type Get } from '../../game/physics.ts';
 import type { Harm, Person, Stage, Steer } from '../../game/stage.ts';
@@ -132,8 +133,8 @@ class Lilt extends Balloon {
 
 /** What they give for an ingot of gold: weight, thing, how many. The numbers of the original, as far as there are such things here. */
 export const BARTER: readonly (readonly [weight: number, key: string, least: number, most: number])[] = [
-  [8, 'flask_fireproof', 1, 1], [8, 'potion_fireproof', 1, 1], [10, 'water_vial', 1, 1], [10, 'dry_lilt', 1, 1], [10, 'iron_ingot', 1, 4], [10, 'flicker_pearl', 2, 4], [20, 'twine', 3, 9], [20, 'quartz', 5, 12], [40, 'obsidian', 1, 1], [40, 'crying_obsidian', 1, 3], [40, 'fire_charge', 1, 1],
-  [40, 'hide', 2, 4], [40, 'soul_sand', 2, 8], [40, 'nether_brick', 2, 8], [40, 'arrow', 6, 12], [40, 'gravel', 8, 16], [40, 'blackstone', 8, 16],
+  [5, 'rune_book', 1, 1], [8, 'iron_boots', 1, 1], [8, 'flask_fireproof', 1, 1], [8, 'potion_fireproof', 1, 1], [10, 'water_vial', 1, 1], [10, 'dry_lilt', 1, 1], [10, 'iron_nugget', 10, 36], [10, 'flicker_pearl', 2, 4], [20, 'twine', 3, 9], [20, 'quartz', 5, 12], [40, 'obsidian', 1, 1], [40, 'crying_obsidian', 1, 3], [40, 'fire_charge', 1, 1],
+  [40, 'hide', 2, 4], [40, 'soul_sand', 2, 8], [40, 'nether_brick', 2, 8], [40, 'spectral_arrow', 6, 12], [40, 'gravel', 8, 16], [40, 'blackstone', 8, 16],
 ];
 const GOLD = 'gold_ingot', sett = (q: Mob) => q.kind === 'brock' || q.kind === 'brock_guard';
 /** They cannot take their eyes off any of this. An ingot they pay for, and everything else they keep. */
@@ -210,7 +211,9 @@ class Brock extends Hunter {
     if (!paid) return;
     let roll = r.next() * BARTER.reduce((s, o) => s + o[0], 0);
     const [, key, least, most] = BARTER.find((o) => (roll -= o[0]) <= 0) ?? BARTER[0]!;
-    g.things.drop(b.x, b.y + 1.2, b.z, { key, n: r.int(least, most) }, [(dx / d) * 0.16, 0.2, (dz / d) * 0.16]);
+    const goods = { key, n: r.int(least, most) };
+    const gift = key === 'rune_book' || key === 'iron_boots' ? engraved(goods, new Map([['soul', r.int(1, 3)]])) : goods;
+    g.things.drop(b.x, b.y + 1.2, b.z, gift, [(dx / d) * 0.16, 0.2, (dz / d) * 0.16]);
     g.audio.play('throw', b.x, b.y + 1.2, b.z, 0.5);
     m.say('idle');
   }

@@ -194,7 +194,7 @@ function house(t: Terrain, q: Ruin, w: Works, p: Extract<Part, { kind: 'house' }
   for (const a of [-2, 2]) if (p.first) { w.put(a, 1, -HOUSE - 1, PILLAR); w.put(a, 2, -HOUSE - 1, PILLAR); w.put(a, 3, -HOUSE - 1, ROD); }
   if (p.first) { w.mark('limpet', 3, 1, 3); w.mark('limpet', 3, 1, -3); }
   if (p.storeys > 1) w.mark('limpet', -4, H + 1, 4);
-  if (p.storeys > 2) { w.mark('limpet', -5, 2 * H + 1, 5); w.mark('limpet', -5, 2 * H + 1, -5); w.chest(6, 2 * H + 1, 4, 3, 'spire'); }
+  if (p.storeys > 2) { w.mark('limpet', -5, 2 * H + 1, 5); w.mark('limpet', -5, 2 * H + 1, -5); w.chest(6, 2 * H + 1, 4, 3, 'spire'); w.put(6, 2 * H + 1, -4, B.ALIASES.get('ender_chest')! | (w.face(3) << 8)); }
   if (p.storeys === 1) w.mark('limpet', 0, 1, 2);
 }
 
@@ -258,6 +258,7 @@ function stout(w: Works, p: Extract<Part, { kind: 'stout' }>) {
   for (const a of [-4, 4]) for (const b of [-4, 4]) { w.box(a, top + 1, b, a, top + 3, b, PILLAR); w.put(a, top + 3, b - Math.sign(b), HANGS); }
   roof(w, top + H, HALL, 2);
   for (let y = 1; y < 5; y++) w.put(0, top + H + y, 0, y < 4 ? PILLAR : ROD);
+  w.put(1, top + 1, HALL - 1, B.ALIASES.get('ender_chest')! | (w.face(2) << 8));
   w.chest(-1, top + 1, HALL - 1, 2, 'spire'); w.chest(1, top + 1, -HALL + 1, 0, 'spire');
 }
 

@@ -168,6 +168,8 @@ export function tidy(v: unknown): PlayerSave | null {
     x: s.x, y: s.y, z: s.z, yaw: n(s.yaw, -1e6, 1e6, 0), pitch: n(s.pitch, -1.6, 1.6, 0), health: n(s.health, 0, 20, 20), food: n(s.food, 0, 20, 20), saturation: n(s.saturation, 0, 20, 5), air: n(s.air, -20, 300, 300),
     slots: Array.from({ length: 36 }, (_, i) => slotOf(slots[i])), armor: Array.from({ length: 4 }, (_, i) => { const a = slotOf(armor[i]); return a && item(a.key).armor?.slot === i ? a : null; }),
     off: slotOf(s.off),
+    ...(Array.isArray(s.ender) && { ender: Array.from({ length: 27 }, (_, i) => slotOf((s.ender as unknown[])[i])) }),
+    ...(triple(s.lodestone) && s.lodestone.every(Number.isInteger) && { lodestone: s.lodestone }),
     selected: whole(s.selected, 0, 8) ? s.selected : 0, flying: s.flying === true, ...(s.gliding === true && { gliding: true }), home: triple(s.home) ? s.home : null,
     level: whole(s.level, 0, 30000) ? s.level : 0, bar: n(s.bar, 0, 1, 0), ...(whole(s.seed, 1, 4294967295) ? { seed: s.seed } : {}), effects: brews, extra: n(s.extra, 0, 20, 0),
   };

@@ -1,4 +1,4 @@
-import { CHORUS, BLOOM, GLAZE, IRIS, JADE, SHELL, VIOLET, WARDED } from '../data/palette.ts';
+import { GOLD, STEEL, CHORUS, BLOOM, GLAZE, IRIS, JADE, SHELL, VIOLET, WARDED } from '../data/palette.ts';
 import { box, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
 /** What the ways into other worlds are made of, and what stands about there. Numbers of `glow` from here on are pictures that move, see render/terrain.ts. */
@@ -86,4 +86,52 @@ export function dragonHead(s: number): ModelBox[] {
     b([4, 3.4, 11], [12, 8, 20]), b([4.6, 8, 11], [11.4, 8.8, 18]), b([5, 7.8, 17.2], [6.6, 9.2, 19.4]), b([9.4, 7.8, 17.2], [11, 9.2, 19.4]), { ...b([4.4, 0.6, 9], [11.6, 2.2, 19.4]), warp: ([x, y, z]: V3): V3 => [x, y - Math.max(0, z - 9) * 0.09, z] },
     ...[4.3, 6.4, 8.6, 10.7].map((x) => b([x, 2.5, 18.6], [x + 0.9, 3.6, 19.5], {}, 'plaster')), ...[12.6, 15, 17].flatMap((z) => [4.15, 10.95].map((x) => b([x, 2.6, z], [x + 0.9, 3.6, z + 0.9], {}, 'plaster'))),
   ], s & 3);
+}
+
+/** Hinged black glass with a green seam and a glowing eye on the clasp. */
+export const ENDER_CHEST = [
+  box([1, 0, 1], [15, 9, 15], 'obsidian', { tint: SHELL }),
+  box([1.3, 9, 1.3], [14.7, 9.55, 14.7], 'crystal', { tint: IRIS, glow: 3 }),
+  box([1, 9.55, 1], [15, 14, 15], 'obsidian', { tint: SHELL }),
+  ...[1.6, 12.6].flatMap((x) => [box([x, 0, 0.7], [x + 1.8, 8.9, 15.3], 'end_stone', { tint: JADE }), box([x, 9.6, 0.7], [x + 1.8, 14.28, 15.3], 'end_stone', { tint: JADE })]),
+  box([6, 7, 15], [10, 11.6, 15.6], 'metal', { tint: GOLD }),
+  box([6.5, 8, 15.6], [9.5, 10.6, 15.9], 'crystal', { tint: IRIS, glow: 5 }),
+  box([7.5, 8, 15.9], [8.5, 10.6, 16], 'obsidian'),
+];
+
+/** A steel platen set on a heavy trestle, with the tongs and hammer hung on the front. */
+export const SMITHY = [
+  box([0, 13, 0], [16, 16, 16], 'metal', { tint: WARDED }),
+  box([1, 2, 1], [15, 13, 15], 'pine_planks'), box([0, 0, 0], [16, 2, 16], 'metal', { tint: STEEL }),
+  ...[0, 13].flatMap((x) => [0, 13].map((z) => box([x, 2, z], [x + 3, 13, z + 3], 'pine_bark'))),
+  box([5, 4, 15], [6.3, 10, 15.7], 'oak_planks'), box([3.5, 9, 15], [7.8, 11, 16], 'metal'),
+  ...[9, 11].map((x) => box([x, 4, 15], [x + 0.8, 11, 16], 'metal', { tint: STEEL })),
+  box([9, 8, 15.4], [11.8, 9, 16], 'metal', { tint: GOLD }),
+];
+
+/** A compass rose set into concentric bands of dressed stone. */
+export const LODESTONE = [
+  box([0, 0, 0], [16, 3, 16], 'ashlar'), box([1, 3, 1], [15, 13, 15], 'marble'),
+  box([0.6, 7, 0.6], [15.4, 9, 15.4], 'metal', { tint: WARDED }),
+  box([0, 13, 0], [16, 15.8, 16], 'ashlar'),
+  box([2, 15.8, 2], [14, 15.9, 14], 'metal', { tint: STEEL }),
+  box([3, 15.9, 3], [13, 16, 13], 'marble'),
+  box([7, 16, 1], [9, 16.15, 15], 'metal', { tint: WARDED }), box([1, 16, 7], [15, 16.16, 9], 'metal', { tint: WARDED }),
+  box([6, 16.16, 6], [10, 16.3, 10], 'crystal', { tint: IRIS, glow: 2 }),
+];
+
+/** Alternating links run the length of the block. The state is 1 upright, 2 east-west or 3 north-south. */
+export function chain(axis: number): ModelBox[] {
+  const links: ModelBox[] = [];
+  for (let i = 0; i < 4; i++) {
+    function point(a: number, b: number, c: number): V3 {
+      const x = 8 + (i & 1 ? c : a), y = i * 4 + b, z = 8 + (i & 1 ? a : c);
+      return axis === 2 ? [y, x, z] : axis === 3 ? [x, z, y] : [x, y, z];
+    }
+    const bar = (x: number, y: number, X: number, Y: number) => links.push(box(point(x, y, -0.42), point(X, Y, 0.42), 'metal', { tint: WARDED }));
+    for (const x of [-1.6, 0.76]) bar(x, -0.2, x + 0.84, 4.2);
+    bar(-1.6, -1, 1.6, -0.2);
+    bar(-1.6, 4.2, 1.6, 5);
+  }
+  return links;
 }

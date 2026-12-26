@@ -50,7 +50,7 @@ const LOOK: Partial<Record<Missile, ItemBox[]>> = {
   gust: [0, 0.6, 1.2].map((r) => ({ from: [1, 6 + r * 1.5, 1], to: [15, 7.2 + r * 1.5, 15], ...tone('ice', 0.75, 0.85, 0.95), rot: [0, r * 2, 0] })),
   skull: [{ from: [3, 4, 3], to: [13, 13, 13], ...tone('plaster', 0.07, 0.065, 0.065) }, { from: [4.4, 2.2, 6], to: [11.6, 4.4, 12.6], ...tone('plaster', 0.06, 0.055, 0.055) }, ...[4.6, 9.2].map((x): ItemBox => ({ from: [x, 7.2, 12.6], to: [x + 2.2, 9.8, 13.3], ...tone('plaster', 0.4, 0.75, 1), glow: 5 }))],
 };
-const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind === 'bolt' ? 'arrow' : a.kind).boxes);
+const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.item === 'spectral_arrow' ? a.item : a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind === 'bolt' ? 'arrow' : a.kind).boxes);
 /** What people throw besides flasks, by the key of the item. */
 export const LOBS: Record<string, { kind: Missile; damage?: number; keep?: boolean }> = { egg: { kind: 'flask' }, flicker_pearl: { kind: 'pearl' }, gust: { kind: 'gust', damage: 1 }, snowball: { kind: 'snowball' }, harpoon: { kind: 'harpoon', damage: 8, keep: true }, ender_eye: { kind: 'eye', keep: true } };
 /** Can somebody throw this? */
@@ -72,7 +72,12 @@ const voxels = new Map<number, ItemBox[]>();
 const boxesOf = (v: number) => { let b = voxels.get(v); if (!b) voxels.set(v, (b = voxelBoxes(v))); return b; };
 
 /** What one gets for pulling it out of wherever it stuck. */
-export const picked = (a: { kind: Missile; back?: Stack }): Stack => a.back ?? { key: a.kind === 'harpoon' ? 'harpoon' : 'arrow', n: 1 };
+export const picked = (a: { kind: Missile; back?: Stack; item?: string }): Stack => a.back ?? { key: a.item === 'spectral_arrow' ? a.item : a.kind === 'harpoon' ? 'harpoon' : 'arrow', n: 1 };
+export const ammunition = (s?: Stack | null) => s?.key === 'arrow' || s?.key === 'spectral_arrow';
+/** The bow, dispenser and server all create the same projectile. A hit spends it, a miss can be recovered. */
+export function arrow(key?: string): Pick<Shot, 'kind' | 'item' | 'dose'> {
+  return key === 'spectral_arrow' ? { kind: 'arrow', item: key, dose: { effect: 'glowing', ticks: 200, level: 1 } } : { kind: 'arrow' };
+}
 /** Close enough to a person to be picked up in passing. */
 export const reaches = (d: Drop, who: Person) => { const b = who.body, m = d.m; return !who.dead && Math.abs(m.x - b.x) < 1.3 && Math.abs(m.z - b.z) < 1.3 && m.y > b.y - 0.75 && m.y < b.y + b.h + 0.5; };
 export const within = (a: Shot, who: Person) => { const b = who.body; return !who.dead && Math.abs(a.x - b.x) < 1 && Math.abs(a.z - b.z) < 1 && a.y > b.y - 0.6 && a.y < b.y + 2.2; };
@@ -233,8 +238,9 @@ export class Things {
       }
       if (!g.world.loaded(Math.floor(m.x), Math.floor(m.z))) continue;
       sense(g.get, m);
-      if (m.wet > 0) { m.vy += m.wet > 0.2 ? 0.012 : -0.01; m.vx *= 0.94; m.vz *= 0.94; m.vy *= 0.9; } else m.vy -= 0.04;
-      if (m.hot > 0.05) { d.age = LIFE; g.audio.play('hiss', m.x, m.y, m.z, 0.4); g.fx.smoke(m.x, m.y + 0.2, m.z, 3); continue; }
+      const floats = m.hot > 0 && (d.s.key === 'ancient_debris' || (d.s.key.startsWith('netherite_') && d.s.key !== 'netherite_upgrade'));
+      if (m.wet > 0 || floats) { m.vy += Math.max(m.wet, m.hot) > 0.2 ? 0.012 : -0.01; m.vx *= 0.94; m.vz *= 0.94; m.vy *= 0.9; } else m.vy -= 0.04;
+      if (m.hot > 0.05 && !floats) { d.age = LIFE; g.audio.play('hiss', m.x, m.y, m.z, 0.4); g.fx.smoke(m.x, m.y + 0.2, m.z, 3); continue; }
       moveBy(g.get, m, m.vx, m.vy, m.vz);
       const under = m.onGround ? B.BLOCKS[g.get(Math.floor(m.x), Math.floor(m.y - 0.1), Math.floor(m.z)) & 255]!.slip : 1;
       m.vx *= 0.98 * under; m.vz *= 0.98 * under; m.vy *= 0.98;

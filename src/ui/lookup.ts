@@ -63,7 +63,7 @@ const FEW = 24;
 /** Milliseconds for which each of several things that will do is shown. */
 const TURN = 1100;
 /** Those for which one may lack something. */
-const COSTS = new Set<Craft>(['craft', 'join', 'brew', 'trade']);
+const COSTS = new Set<Craft>(['craft', 'join', 'brew', 'trade', 'smith']);
 
 /**
  * Everything there is, beside every window with slots, and how to come by it and what it is good for. Where there is no room beside the window it

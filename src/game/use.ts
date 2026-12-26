@@ -11,7 +11,7 @@ import { realmOf } from '../world/realms.ts';
 import type { Game } from './game.ts';
 import type { Slot, Stack } from './inventory.ts';
 import { Circuits } from './circuits.ts';
-import { LOBS, lobbed, thrown } from '../entity/things.ts';
+import { ammunition, arrow, LOBS, lobbed, thrown } from '../entity/things.ts';
 import { packed, rocketOf } from './fireworks.ts';
 import { SKULL, WINGS, digRate, digging, hangs, hatches, item, rots, sturdy, type ItemDef } from './items.ts';
 import { FACES, free, pickBoxes, rayBox, raycast, solidBoxes, solids, type Box, type Hit } from './physics.ts';
@@ -532,7 +532,19 @@ export class Use {
       return true;
     }
     switch (id) {
-      case B.WORKBENCH: g.ui.open('bench', [x, y, z]); return true;
+      case B.WORKBENCH: {
+        const station = B.keyOf(h.v);
+        if (station === 'lodestone') { g.player.markStone(x, y, z); return true; }
+        if (station === 'ender_chest') {
+          if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('Something blocks the lid'); return true; }
+          if (g.ui.open('ender', [x, y, z])) {
+            g.audio.play('crateOpen', x + 0.5, y + 0.5, z + 0.5, 0.7);
+            if (g.link) g.link.send(['ender', x, y, z]); else g.guard(x, y, z, g.player);
+          }
+          return true;
+        }
+        g.ui.open(station === 'smithing_table' ? 'smith' : 'bench', [x, y, z]); return true;
+      }
       case B.KILN: g.openBox('kiln', [x, y, z]); return true;
       case B.FORGE: g.openBox('forge', [x, y, z]); return true;
       case B.SMOKER: g.openBox('smoker', [x, y, z]); return true;
@@ -744,8 +756,9 @@ export class Use {
     if (B.TREE_TRUNKS.has(id)) v = B.voxel(id, face < 2 ? 1 : face > 3 ? 2 : 0);
     else if (whole !== undefined) v = B.voxel(id, (upper ? 1 : 0) | (voxel >> 8));
     else if (B.STAIRS.includes(id)) v = B.voxel(id, toward | (upper ? 4 : 0) | (voxel >> 8));
-    else if (id === B.CRATE) v = B.voxel(id, toward | (voxel >> 8));
-    else if (id === B.WORKBENCH || B.KILNS.has(id) || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
+    else if (id === B.CRATE || id === B.WORKBENCH) v = B.voxel(id, toward | (voxel >> 8));
+    else if (id === B.BARS && voxel >> 8) v = B.voxel(id, face < 2 ? 2 : face > 3 ? 3 : 1);
+    else if (B.KILNS.has(id) || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
     else if (id === B.ANVIL) v = B.voxel(id, ((away + 1) & 3) | (voxel >> 8));
     else if (id === B.BARREL) v = B.voxel(id, side(look) ^ 1);
     else if (id === B.TORCH) { const f = FACES[face]!, side = B.voxel(id, 1 + heading(f[0], f[2])); v = face < 2 || face > 3 ? (g.sim.supported(x, y, z, side) ? side : id) : face === 2 ? id : -1; }
@@ -884,17 +897,23 @@ export class Use {
   }
 
   /** Where the next arrow comes from: out of the hand that does not hold the bow, or the first ones in the satchel. */
-  private quiver(): { list: Slot[]; i: number } | null {
-    const { inv } = this.game.player, l = inv.lefty ? inv.main : inv.off, i = inv.slots.findIndex((s) => s?.key === 'arrow');
-    return l?.key === 'arrow' ? (inv.lefty ? { list: inv.slots, i: inv.selected } : { list: inv.left, i: 0 }) : i < 0 ? null : { list: inv.slots, i };
+  private quiver(lefty = this.game.player.inv.lefty): { list: Slot[]; i: number } | null {
+    const { inv } = this.game.player, l = lefty ? inv.main : inv.off, i = inv.slots.findIndex(ammunition);
+    return ammunition(l) ? (lefty ? { list: inv.slots, i: inv.selected } : { list: inv.left, i: 0 }) : i < 0 ? null : { list: inv.slots, i };
+  }
+  get spectral() {
+    const from = this.quiver(this.left);
+    return from?.list[from.i]?.key === 'spectral_arrow';
   }
   private loose() {
     const g = this.game, p = g.player, f = this.pull;
     if (this.drawing < 3 || f < 0.1) return;
-    const bow = p.inv.held, force = rune(bow, 'force'), endless = rune(bow, 'endless') > 0;
-    if (!p.creative) { const from = this.quiver(); if (!from) return; const { list, i } = from, s = list[i]!; if (!endless && --s.n <= 0) list[i] = null; }
+    const bow = p.inv.held, force = rune(bow, 'force'), from = this.quiver(), s = from?.list[from.i];
+    if (!p.creative && !s) return;
+    const keep = !p.creative && (s?.key === 'spectral_arrow' || !rune(bow, 'endless'));
+    if (keep && from && s && --s.n <= 0) from.list[from.i] = null;
     const w = g.wearer, d = w?.way ?? p.look(), at = w?.from ?? { x: p.body.x, y: p.eyeY - 0.1, z: p.body.z }, v = 3 * f, r = g.rng, j = 0.0075 * 1.5;
-    g.things.shoot({ kind: 'arrow', x: at.x + d[0] * 0.2, y: at.y, z: at.z + d[2] * 0.2, vx: d[0] * v + r.range(-j, j) + p.body.vx, vy: d[1] * v + r.range(-j, j), vz: d[2] * v + r.range(-j, j) + p.body.vz, by: p, damage: (f >= 1 ? 2 + r.next() : 2) + (force ? 0.5 + 0.5 * force : 0), keep: !p.creative && !endless, push: 0.4 + 0.6 * rune(bow, 'buffet'), ...(rune(bow, 'flame') ? { fire: 100 } : {}) });
+    g.things.shoot({ ...arrow(s?.key), x: at.x + d[0] * 0.2, y: at.y, z: at.z + d[2] * 0.2, vx: d[0] * v + r.range(-j, j) + p.body.vx, vy: d[1] * v + r.range(-j, j), vz: d[2] * v + r.range(-j, j) + p.body.vz, by: p, damage: (f >= 1 ? 2 + r.next() : 2) + (force ? 0.5 + 0.5 * force : 0), keep, push: 0.4 + 0.6 * rune(bow, 'buffet'), ...(rune(bow, 'flame') ? { fire: 100 } : {}) });
     g.audio.play('bow', p.body.x, p.eyeY, p.body.z, 0.4 + 0.6 * f);
     this.wear(1);
   }

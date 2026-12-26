@@ -131,7 +131,9 @@ export class Peers {
     for (const p of this.all.values()) {
       if (p.at.away > FAR || p.now.asleep) continue;
       lightOn(world, p.at.x, p.at.y + 1, p.at.z, p.light);
+      fur.glowing = !!p.now.glowing;
       p.figure.wanderer.draw(fur, p.now.gear, p.light, p.now.hurt || p.dead ? 0.85 : 0, false);
+      fur.glowing = false;
     }
   }
   /** What the others hold up lights the way for everybody close by. */

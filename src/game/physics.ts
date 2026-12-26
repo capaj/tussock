@@ -55,6 +55,8 @@ function wall(get: Get, x: number, y: number, z: number, top: number): Box[] {
 function solidShape(v: number): Box[] {
   const id = v & 255, s = v >> 8;
   if (id === B.TILLED || id === B.PATH) return [px(0, 0, 0, 16, 15, 16)];
+  if (id === B.WORKBENCH && B.keyOf(v) === 'ender_chest') return [px(1, 0, 1, 15, 14, 15)];
+  if (id === B.BARS && s) return [s === 2 ? px(0, 6.5, 6.5, 16, 9.5, 9.5) : s === 3 ? px(6.5, 6.5, 0, 9.5, 9.5, 16) : px(6.5, 0, 6.5, 9.5, 16, 9.5)];
   if (id === B.CRATE) return [s >> 2 ? px(0, 0, 0, 16, 16, 16) : px(1, 0, 1, 15, 14, 15)];
   if (id === B.LANTERN) return [s & 1 ? px(4, 3, 4, 12, 14, 12) : px(4, 0, 4, 12, 11, 12)];
   if (B.DOORS.has(id)) return [turn(px(0, 0, 0, 16, 16, 3), ((s & 3) + (s & 4 ? 1 : 0)) & 3)];
@@ -136,7 +138,7 @@ export function solidBoxes(get: Get, x: number, y: number, z: number, v: number)
   if (PIECE[id]) return settled(get, x, y, z, v, furniture(get, x, y, z, v, false));
   if (B.FENCES.has(id)) return fence(get, x, y, z, 1.5);
   if (B.WALLS.has(id)) return wall(get, x, y, z, 1.5);
-  if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
+  if (id === B.PANE || v === B.BARS) return pane(get, x, y, z, 0.05);
   let s = solidCache.get(v);
   if (!s) solidCache.set(v, (s = solidShape(v)));
   return settled(get, x, y, z, v, s);
@@ -183,7 +185,7 @@ export function pickBoxes(get: Get, x: number, y: number, z: number, v: number):
   if (B.PASSAGES.has(id)) return NONE; // one reaches through it
   if (B.FENCES.has(id)) return fence(get, x, y, z, 1);
   if (B.WALLS.has(id)) return wall(get, x, y, z, 1);
-  if (id === B.PANE || id === B.BARS) return pane(get, x, y, z, 0.05);
+  if (id === B.PANE || v === B.BARS) return pane(get, x, y, z, 0.05);
   if (PIECE[id]) return settled(get, x, y, z, v, furniture(get, x, y, z, v, true));
   let s = pickCache.get(v);
   if (!s) pickCache.set(v, (s = pickShape(v)));
@@ -453,6 +455,7 @@ export interface Drive {
   step: number;
   /** Level of Depth Strider, which makes water easier to wade through. */
   stride?: number;
+  soul?: number;
   /** Cuts through the water, as whoever is dragged along by a harpoon does. */
   sleek?: boolean;
   /** Sinks through the air like a feather. */
@@ -511,8 +514,9 @@ export function travel(get: Get, m: Mover, d: Drive): number {
     if (d.drift) m.fallen = m.landed = 0;
     return m.hitSide ? Math.max(0, fast - Math.hypot(m.vx, m.vz)) : 0;
   }
-  const under = get(Math.floor(m.x), Math.floor(m.y - 0.2), Math.floor(m.z)) & 255, slip = m.onGround ? B.BLOCKS[under]!.slip || 0.6 : 1;
-  const accel = m.onGround ? (d.speed * 0.21600002 * B.BLOCKS[under]!.mire) / (slip * slip * slip) : d.air;
+  const floor = get(Math.floor(m.x), Math.floor(m.y - 0.2), Math.floor(m.z)), under = floor & 255, slip = m.onGround ? B.BLOCKS[under]!.slip || 0.6 : 1;
+  const mire = under === B.SOUL_SAND && d.soul ? 1.30 + d.soul * 0.105 : floor === B.voxel(B.SOUL_SAND, 1) ? 1 : B.BLOCKS[under]!.mire;
+  const accel = m.onGround ? (d.speed * 0.21600002 * mire) / (slip * slip * slip) : d.air;
   m.vx += d.wx * accel; m.vz += d.wz * accel;
   if (m.ladder) {
     m.vx = Math.max(-0.15, Math.min(0.15, m.vx)); m.vz = Math.max(-0.15, Math.min(0.15, m.vz));

@@ -17,7 +17,7 @@ for (const p of PIECES) { const id = ID[p.key]!; if (!FIXED.has(id) && (p.small 
 export function hold(v: number): number {
   const id = v & 255;
   if (!id) return NONE;
-  if (FIXED.has(id)) return FIRM;
+  if (FIXED.has(id) || (id === B.WORKBENCH && B.keyOf(v) === 'ender_chest')) return FIRM;
   if (B.KIND[id] === 4 || B.KIND[id] === 3 || B.IS_LEAF[id] || DELICATE.has(id)) return FRAIL;
   if (!Number.isFinite(B.BLOCKS[id]!.hardness)) return FIRM;
   return (id === B.PISTON || id === B.STICKY_PISTON) && (v >> 8) & 8 ? FIRM : LOOSE;

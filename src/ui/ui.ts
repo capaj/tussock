@@ -383,7 +383,7 @@ export class Ui {
     this.dial.update(this.game, dt);
     const mob = p.ride instanceof Steed ? p.ride.mob : null, leaps = !!mob && mob.kind === 'horse' && mob.guided;
     const { pos, yaw } = this.game.engine.cam, home = p.home ? { x: p.home[0] + 0.5, y: p.home[1], z: p.home[2] + 0.5 } : { x: p.spawn[0], y: p.spawn[1], z: p.spawn[2] };
-    this.heading.update(link?.peers ?? null, { x: pos.x, y: pos.y - 1.6, z: pos.z }, yaw, home, leaps ? p.charge : 0, p.body.y, this.host.voice);
+    this.heading.update(link?.peers ?? null, { x: pos.x, y: pos.y - 1.6, z: pos.z }, yaw, home, leaps ? p.charge : 0, p.body.y, this.host.voice, p.bearing);
     this.giants(pos);
     this.stats.style.visibility = p.creative ? 'hidden' : '';
     this.stats.classList.toggle('riding', !!mob);

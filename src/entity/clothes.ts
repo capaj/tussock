@@ -63,7 +63,7 @@ const yarn = spun('knit', 5.5), linen = spun('weave', 7), felted = spun('wool', 
 const tan = (half: V3, k = 1, o?: Partial<Skin>) => cloth(half, 'leather', 0.27 * k, 0.110 * k, 0.041 * k, 3.4, o);
 const hide = (k: number): Make => (half, o) => tan(half, k, o);
 const fleece = (half: V3, fur = 0.034): Skin => coat(half, fur, [0.42, 0.37, 0.28], [0.86, 0.80, 0.68], { density: 420, wool: 0.75, clump: 0.6, round: Math.min(...half) * 0.7, comb: [0, 0.1, 0] });
-const METAL: Record<string, V3> = { copper: [2.7, 1.16, 0.6], iron: [1.85, 1.86, 1.92], gold: [3.4, 2.3, 0.75] };
+const METAL: Record<string, V3> = { copper: [2.7, 1.16, 0.6], iron: [1.85, 1.86, 1.92], gold: [3.4, 2.3, 0.75], netherite: [0.43, 0.32, 0.45] };
 const metal = (half: V3, kind: string, k = 1): Skin => bare(half, (METAL[kind] ?? METAL.iron!).map((c) => c * k) as V3, { layer: mat('metal'), wool: 0.9, round: Math.min(...half) * 0.35 });
 const horn = (half: V3): Skin => bare(half, [0.50, 0.36, 0.20], { rough: 0.4 });
 const mixed = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];

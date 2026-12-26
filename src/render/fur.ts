@@ -4,7 +4,7 @@ import { VIEW_GLSL, VIEW_PROJ } from './boxes.ts';
 import type { Coats } from './coats.ts';
 import { MOST, ROW, SLOTS } from './coatwire.ts';
 import type { FrameInfo, Layer } from './engine.ts';
-import { shader, type Uniforms } from './gfx.ts';
+import { Pass, shader, target, type Uniforms } from './gfx.ts';
 import { G } from './globals.ts';
 import type { Movers } from './movers.ts';
 import { boxInside, inSight } from './planes.ts';
@@ -353,9 +353,32 @@ function hairGeometry(count: number, bends = 3): THREE.InstancedBufferGeometry {
 /** How far a shadow reaches into the picture from somebody who is not in it, in metres. Longer ones are too faint in the evening for anybody to miss them. */
 const SHADE = 6;
 
+// The mask contains only marked bodies, independent of the scene's depth. Sample both
+// sides of its boundary so overlapping limbs form a single unbroken silhouette.
+const OUTLINE = /* glsl */ `
+in vec2 vUv;
+uniform sampler2D uMask;
+out vec4 line;
+void main() {
+  vec2 stepUV = 1.0 / vec2(textureSize(uMask, 0));
+  float lo = 1.0, hi = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+    float a = texture(uMask, vUv + vec2(i, j) * stepUV).r;
+    lo = min(lo, a); hi = max(hi, a);
+  }
+  if (hi == lo) discard;
+  line = vec4(3.0, 2.45, 1.2, hi - lo);
+}`;
+
 /** Draws every furry or solid box of all creatures. */
 export class FurRenderer implements Layer {
   readonly gbuffer = new THREE.Scene();
+  /** Set only while submitting a marked character's parts. */
+  glowing = false;
+  private readonly outlines = new THREE.Scene();
+  private readonly marked: Parts;
+  private readonly mask = target(1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
+  private readonly edge = new Pass('spectral outline', OUTLINE, { uMask: { value: this.mask.texture } }, { transparent: true });
   private readonly shadowScene = new THREE.Scene();
   private readonly lods: { n: number; parts: Parts }[];
   private readonly hairs: { n: number; parts: Parts }[];
@@ -407,6 +430,7 @@ export class FurRenderer implements Layer {
     this.hairs = batches('guard hairs', 3, 5200 * some);
     this.fine = batches('guard hairs, close', worn ? 4 : FINE.bends, 5200 * some);
     this.coils = batches('fleece, close', detail > 0.8 ? COILS.bends : worn ? 6 : 8, 7600 * some);
+    this.marked = new Parts().mesh(boxGeometry(1, box), shader('spectral mask', SOLID_VS, 'out vec4 mask; void main() { mask = vec4(1.0); }', { uInflate: { value: CAST } }, { depthTest: false, depthWrite: false }), this.outlines);
     this.solids = new Parts().mesh(boxGeometry(1, box), paint('creature boxes', SOLID_VS, SOLID_FS, { uInflate: { value: 0 } }), this.gbuffer);
     const view = (m: THREE.RawShaderMaterial) => { m.defines = { VIEW: 1 }; return m; }, vp = { uViewProjScale: VIEW_PROJ, uHairEnd: { value: 99 } };
     this.held = new Parts(); this.heldHairs = new Parts(); this.heldLawn = new Parts();
@@ -425,7 +449,17 @@ export class FurRenderer implements Layer {
     this.all = [...this.lods, ...this.hairs, ...this.fine, ...this.coils].map((l) => l.parts).concat(this.solids, this.casters, this.held, this.heldHairs, this.heldLawn);
   }
 
-  dispose() { for (const sc of [this.gbuffer, this.shadowScene]) sc.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
+  /** Only a frame with a marked body in view needs a mask. */
+  outline(r: THREE.WebGLRenderer, camera: THREE.Camera, to: THREE.WebGLRenderTarget) {
+    if (!this.marked.shown) return;
+    this.mask.setSize(to.viewport.z, to.viewport.w);
+    r.setRenderTarget(this.mask);
+    r.clear(true, false, false);
+    r.render(this.outlines, camera);
+    this.edge.render(r, to);
+  }
+
+  dispose() { this.edge.mat.dispose(); this.mask.dispose(); for (const sc of [this.gbuffer, this.shadowScene, this.outlines]) sc.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
 
   /** m: part to world transform. The box may be scaled uniformly through the matrix. The seed has to stay the same from frame to frame, the simulation recognises a coat by it. Hidden parts cast a shadow and are seen in mirrors, but not by the camera; slight ones cast none. `part` is its number, see movers.ts. */
   add(m: THREE.Matrix4, s: Skin, l: PartLight, seed: number, hurt = 0, glow = 1, scale = 1, hidden = false, slight = false, part = 0) {
@@ -439,6 +473,7 @@ export class FurRenderer implements Layer {
     const near = Math.min(seen, glass);
     if (near === Infinity) return;
     const coat = s.fur > 0 ? this.coats?.track(seed, e, s, l.sky, near, scale) ?? -1 : -1;
+    if (this.glowing && seen !== Infinity) this.write(this.marked, e, s, l, -1);
     if (seen !== Infinity) this.dress(false, seen, r, scale, e, s, l, coat);
     if (glass !== Infinity) this.dress(true, glass, r, scale, e, s, l, coat);
   }
@@ -500,6 +535,7 @@ export class FurRenderer implements Layer {
   get mirrored() { return this.frame.mirrors.length > 0; }
   update(f: FrameInfo) {
     this.collect(f);
+    this.marked.flush();
     this.coats?.update(f.dt);
     for (const p of this.all) { p.flush(); p.other?.flush(); }
     this.glass(null);

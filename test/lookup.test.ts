@@ -27,7 +27,10 @@ describe('looking things up', () => {
     for (const w of all) { expect(w.takes.some((n) => n)).toBe(true); expect(w.cols).toBeGreaterThan(0); for (const s of [...w.takes, ...w.gives]) if (s) expect(s.n).toBeGreaterThan(0); }
   });
   it('covers every craft: fires, brews, trades, creatures and what one does by hand', () => {
-    for (const c of Object.keys(CRAFTS) as Craft[]) expect([c, everything(c).length > 9]).toEqual([c, true]);
+    for (const c of Object.keys(CRAFTS) as Craft[]) {
+      if (c === 'smith') expect(everything(c)).toHaveLength(9);
+      else expect(everything(c).length, c).toBeGreaterThan(9);
+    }
     for (const [from, to] of Object.entries(SMELT)) expect(by(sources(to), 'bake').some((w) => w.takes[0]!.key === from)).toBe(true);
     expect(by(sources('iron_ingot'), 'bake')[0]).toMatchObject({ takes: [{ key: 'raw_iron', n: 1 }], by: expect.arrayContaining(['kiln', 'forge']), says: '10 seconds in a kiln, 5 in the others' });
     expect(by(uses('penny'), 'trade').length).toBeGreaterThan(40);
@@ -73,7 +76,7 @@ describe('the search field', () => {
   });
   it('understands the signs people know from elsewhere', () => {
     expect(found('#planks')).toEqual(members('#planks'));
-    expect(found('@gear blade').sort()).toEqual(['aurorite_blade', 'copper_blade', 'gold_blade', 'iron_blade', 'stone_blade', 'wood_blade']);
+    expect(found('@gear blade').sort()).toEqual(['aurorite_blade', 'copper_blade', 'gold_blade', 'iron_blade', 'netherite_blade', 'stone_blade', 'wood_blade']);
     expect(found('blade -iron')).toEqual(found('blade').filter((k) => k !== 'iron_blade'));
     expect(found('cake | stew').sort()).toEqual(['cake', 'stew']);
     expect([found('"iron ingot"'), found('"iron ing')]).toEqual([['iron_ingot'], ['iron_ingot']]); // not finished yet

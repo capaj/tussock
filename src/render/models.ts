@@ -53,7 +53,7 @@ const leather = tone('leather', 0.17, 0.08, 0.035), cream = tone('plaster', 0.8,
 export const TINT: V3[] = PALETTE.map((p) => [p[0], p[1], p[2]]);
 
 const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {
-  wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, gold, aurorite: { tex: mat('ice'), color: [0.42, 1.0, 1.08], scale: 1.2 },
+  wood: { tex: mat('oak_planks') }, stone: { tex: mat('stone'), scale: 3 }, copper, iron, gold, netherite: { tex: mat('metal'), color: [0.43, 0.32, 0.45] }, aurorite: { tex: mat('ice'), color: [0.42, 1.0, 1.08], scale: 1.2 },
 };
 
 function toolBoxes(kind: string, head: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] {
@@ -203,6 +203,10 @@ const special: Record<string, () => ItemBox[]> = {
   gold_nugget: () => [box([3.2, 3.4, 6], [7.6, 7.2, 10], gold, [0.2, 0.4, 0.25]), box([8.2, 5.2, 5.6], [12.8, 9, 9.4], gold, [-0.2, 0.5, -0.3]), box([5.6, 8.6, 7], [9.2, 12, 10.4], gold, [0.3, -0.4, 0.2])],
   copper_ingot: () => ingot(copper),
   iron_ingot: () => ingot(iron),
+  iron_nugget: () => nugget(iron),
+  netherite_scrap: () => nugget({ ...tone('metal', 0.23, 0.105, 0.075), scale: 3 }),
+  netherite_ingot: () => ingot(HEADS.netherite!),
+  netherite_upgrade: () => [box([3, 1, 6], [13, 15, 9], { tex: mat('netherrack') }), box([7, 3, 9], [9, 12, 9.5], silver), ...[-1, 1].map((s) => box([7.2 + 1.65 * s, 8, 9.1], [8.8 + 1.65 * s, 13, 9.6], silver, [0, 0, s * 0.78]))],
   aurorite: () => { const c = { tex: mat('ice'), color: [0.42, 1.0, 1.08] as V3 }; return [box([5.4, 3, 5.4], [10.6, 11, 10.6], c, [0, 0.78, 0]), box([6.6, 10.6, 6.6], [9.4, 14.4, 9.4], c, [0, 0.78, 0]), box([6.9, 1, 6.9], [9.1, 3.4, 9.1], c, [0, 0.78, 0])]; },
   crystal_shard: () => { const c = { tex: mat('crystal'), glow: 4 }; return [box([6.4, 2, 6.8], [9.4, 13, 9.2], c, [0, 0.3, -0.4]), box([9, 2, 7], [11, 8, 9], c, [0, 0.2, 0.5])]; },
   lapis: () => {
@@ -302,6 +306,7 @@ const special: Record<string, () => ItemBox[]> = {
   shears: () => [box([6.8, 6.4, 7.4], [8.6, 15.6, 8.1], iron, [0, 0, 0.16]), box([7.4, 6.4, 7.9], [9.2, 15.6, 8.6], iron, [0, 0, -0.16]), box([4.4, 1, 7.2], [7.4, 2.4, 8.8], leather), box([4.2, 2, 7.2], [5.6, 6, 8.8], leather, [0, 0, -0.15]), box([6.4, 2, 7.2], [7.6, 6.8, 8.8], leather), box([8.6, 1, 7.2], [11.6, 2.4, 8.8], leather), box([10.4, 2, 7.2], [11.8, 6, 8.8], leather, [0, 0, 0.15]), box([8.4, 2, 7.2], [9.6, 6.8, 8.8], leather)],
   bow: () => bowBoxes(0),
   arrow: arrowBoxes,
+  spectral_arrow: () => arrowBoxes().map((b, i) => i ? { ...b, ...gold, glow: 4 } : b),
   bucket: () => pail(),
   milk_bucket: () => pail(tone('plaster', 0.9, 0.88, 0.82)),
   vial: () => [box([4.2, 1, 4.2], [11.8, 1.8, 11.8], pane), ...[0, 0.785].flatMap((a) => [[3.6, 3.6], [11.7, 3.6], [3.6, 11.7], [11.7, 11.7]].map(([x, z]) => { const c = Math.cos(a), s = Math.sin(a), dx = x! + 0.35 - 8, dz = z! + 0.35 - 8, px = 8 + dx * c + dz * s, pz = 8 + dz * c - dx * s; return box([px - 0.35, 1.7, pz - 0.35], [px + 0.35, 7.6, pz + 0.35], pane, [0, a, 0]); })), box([3.9, 7.5, 3.9], [12.1, 8.2, 12.1], pane, [0, 0.785, 0]), box([4.6, 7.7, 4.6], [11.4, 8.9, 11.4], pane), box([6.3, 8.8, 6.3], [9.7, 12.6, 9.7], pane), box([5.8, 12.4, 5.8], [10.2, 13.3, 10.2], pane), box([6.7, 13.2, 6.7], [9.3, 15, 9.3], wood)],
@@ -543,7 +548,7 @@ function build(key: string): ItemModel {
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
-  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : key.startsWith('coral_') || ['tallgrass', 'drygrass', 'fern', 'reed', 'seagrass', 'kelp', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat', turn: key === 'harpoon' ? Math.PI / 2 : 0 };
+  if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'spectral_arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : key.startsWith('coral_') || ['tallgrass', 'drygrass', 'fern', 'reed', 'seagrass', 'kelp', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat', turn: key === 'harpoon' ? Math.PI / 2 : 0 };
   if (d?.tool) { const [m, k] = key.split('_') as [string, string]; return { boxes: toolBoxes(k, HEADS[m]!), pose: 'tool', turn: k === 'hoe' ? Math.PI : k === 'shovel' ? Math.PI / 2 : 0 }; }
   if (d?.armor) { const [m] = key.split('_') as [string]; return { boxes: armorBoxes(d.armor.slot, m === 'hide' ? { ...tone('leather', 0.33, 0.16, 0.065), scale: 2 } : HEADS[m]!), pose: 'flat' }; }
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }

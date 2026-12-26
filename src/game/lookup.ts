@@ -6,7 +6,7 @@ import * as B from '../world/blocks.ts';
 import { PIECE } from '../world/furniture.ts';
 import { CATCH } from './cast.ts';
 import type { Stack } from './inventory.ts';
-import { ITEMS, RECIPES, SCOOPED, SMELT, SMELT_SECONDS, TAGS, WINGS, bakes, fits, roasts, rots, smelted, type ItemDef, type Recipe, type Tab } from './items.ts';
+import { UPGRADES, ITEMS, RECIPES, SCOOPED, SMELT, SMELT_SECONDS, TAGS, WINGS, bakes, fits, roasts, rots, smelted, type ItemDef, type Recipe, type Tab } from './items.ts';
 import { WARES, price, type Ware } from './joiner.ts';
 import { BREWS, BREW_TICKS, STIRS, brewed } from './potions.ts';
 import { mends } from './runes.ts';
@@ -28,6 +28,7 @@ export const CRAFTS = {
   dig: { name: 'Digging', icon: 'iron_pick' },
   prey: { name: 'Creatures', icon: 'iron_blade' },
   trade: { name: 'Trading', icon: 'penny' },
+  smith: { name: 'Smithing', icon: 'smithing_table' },
   mend: { name: 'Anvil', icon: 'anvil' },
   fuel: { name: 'Fuel', icon: 'coal' },
   rot: { name: 'Compost', icon: 'composter' },
@@ -76,7 +77,7 @@ function baked(key: string): Way {
   return plain('bake', [need(key)], [{ key: smelted(one)!, n: 1 }], `${SMELT_SECONDS} seconds in a kiln${by.length > 1 ? `, ${SMELT_SECONDS / 2} in the others` : ''}${roasts(one) ? '. A campfire takes longer, but needs no coal' : ''}`, by);
 }
 
-const PICKS = ['', 'any pick', 'a stone pick or a better one', 'an iron pick or a better one', 'a diamond pick'];
+const PICKS = ['', 'any pick', 'a stone pick or a better one', 'an iron pick or a better one', 'a diamond or netherite pick'];
 /** What grows on fields and has no shape as an item: what one sees of it, and when. */
 const CROPS: Partial<Record<number, [key: string, state: number, says: string]>> = { [B.WHEAT]: ['seeds', 7, 'Sow it on tilled soil near water, and cut it when it is golden'], [B.BERRYBUSH]: ['berries', 3, 'Plant one on turf and wait until it is full'] };
 /** What is left of a block that does not come away as it is. */
@@ -130,7 +131,7 @@ const PLACE: Record<string, string> = { rune_book: 'rune_table' };
 const dealt = (): Way[] => DEALS.map(({ job, rank, give, get, fine }) => plain('trade', give.map((s) => need(s.key, s.n)), [{ ...get }], `${TITLE[job]}${rank ? `, from ${RANKS[rank]} on` : ''}${fine ? '. Comes enchanted' : ''}`, [job === 'pedlar' ? 'egg_pedlar' : 'egg_settler']));
 
 /** With what an anvil mends a thing. Whoever asks for a tag gets all that goes by it. */
-const STUFF = ['#planks', '#stone', 'copper_ingot', 'iron_ingot', 'gold_ingot', 'aurorite', 'hide', 'twine', 'kite_membrane'];
+const STUFF = ['#planks', '#stone', 'copper_ingot', 'iron_ingot', 'gold_ingot', 'netherite_ingot', 'aurorite', 'hide', 'twine', 'kite_membrane'];
 const mended = (): Way[] => [...ITEMS.values()].flatMap((d) => {
   const by = d.tool || d.armor ? STUFF.find((k) => mends(d.key, sampleOf(k))) : undefined;
   return by ? [plain('mend', [need(d.key), need(by)], [{ key: d.key, n: 1 }], 'Each one mends a quarter. It costs experience', ['anvil'])] : [];
@@ -159,6 +160,7 @@ function ways(): readonly Way[] {
   return (known = [
     ...RECIPES.map(crafted), ...[...Object.keys(SMELT), '#log'].map(baked),
     ...vials.flatMap((v) => [...STIRS].flatMap((by) => { const out = brewed(v, by); return out ? [plain('brew', [need(v), need(by)], [{ key: out, n: 1 }], `${BREW_TICKS / 20} seconds, up to three vials at once. Takes coal`, ['still'])] : []; })),
+    ...Array.from(UPGRADES, ([key, out]) => plain('smith', [need('netherite_upgrade'), need(key), need('netherite_ingot')], [{ key: out, n: 1 }], 'Keeps the name, enchantments and wear', ['smithing_table'])),
     ...KNACKS.map(([takes, gives, says]) => plain('knack', takes.map((k) => need(k)), gives, says, PLACE[gives[0]!.key] ? [PLACE[gives[0]!.key]!] : [])),
     ...dug(), ...left(), ...dealt(), ...mended(),
     ...[...ITEMS.values()].filter((d) => d.fuel && d.tab !== 'home').map(burnt), ...[...ITEMS.values()].filter((d) => rots(d.key)).map(rotten),

@@ -55,7 +55,7 @@ export class EchoMobs extends Mobs {
       if (fresh || (s.kind === 'panda' && s.swell < c.swell)) c.swellPrev = s.swell;
       if (fresh || s.strike < c.strike) c.strikePrev = s.strike;
       c.graze = s.graze; c.swell = s.swell; c.strike = s.strike;
-      c.sheared = s.sheared; c.dye = s.dye; c.rest = s.keen ? 0 : 1;
+      c.outlined = !!s.glowing; c.sheared = s.sheared; c.dye = s.dye; c.rest = s.keen ? 0 : 1;
       c.burning = s.burning; c.dead = s.dead; c.gone = s.gone; c.hurtTime = s.hurt ? Math.max(1, c.hurtTime - 1) : 0;
       if (mine) continue;
       if (late && near && c.guided) { b.stay(); continue; } // the player has just got off here, and the server has yet to hear of it
@@ -105,7 +105,7 @@ export class EchoThings extends Things {
   override shed(x: number, y: number, z: number, n: number) { if (n >= 1) this.link.send(['shed', [x, y, z], Math.floor(n)]); }
   override shoot(s: Omit<Shot, 'id' | 'px' | 'py' | 'pz' | 'age' | 'stuck' | 'seed'>) {
     const at: [number, number, number] = [s.x, s.y, s.z], v: [number, number, number] = [s.vx, s.vy, s.vz];
-    if (s.kind !== 'arrow') this.link.send(['lob', at, v, s.item ?? s.kind, s.back?.wear ?? 0, s.back?.lore ?? '']); else this.link.send(['shoot', at, v, s.damage, s.keep, s.fire ?? 0, s.push ?? 0.4]);
+    if (s.kind !== 'arrow') this.link.send(['lob', at, v, s.item ?? s.kind, s.back?.wear ?? 0, s.back?.lore ?? '']); else this.link.send(['shoot', at, v, s.damage, s.keep, s.fire ?? 0, s.push ?? 0.4, s.item === 'spectral_arrow']);
   }
   override loft(x: number, y: number, z: number, fire: string) { this.link.send(['rocket', [x, y, z], fire]); }
   override bat(a: Shot): boolean { if (a.kind !== 'fireball' && a.kind !== 'orb') return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0, 0]); return true; }

@@ -392,6 +392,8 @@ export class Eyes {
       rt.storeMultisampledDepthBuffer = i < each.length - 1; // the depth is of no use to anybody afterwards
       r.render(this.stage, this.camera);
       r.autoClear = false;
+      rt.viewport.set(x, y, s.w, s.h);
+      e.fur.outline(r, this.camera, rt);
       G.uTorchAt.value.sub(lights);
       for (const l of G.uLampAt.value) { l.x -= lights.x; l.y -= lights.y; l.z -= lights.z; }
     });

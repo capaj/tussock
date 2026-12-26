@@ -111,7 +111,7 @@ export class Game extends Stage {
   private readonly other = new Hand(true);
   private readonly handLight: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
   /** What the right and the left hand do. */
-  private readonly hands = [false, true].map((): HandState => ({ item: null, runed: false, swing: 0, pace: 0, walked: 0, eat: -1, draw: -1, guard: false, pet: -1, away: false, turnX: 0, turnY: 0, lift: 0, light: this.handLight }));
+  private readonly hands = [false, true].map((): HandState => ({ item: null, runed: false, swing: 0, pace: 0, walked: 0, eat: -1, draw: -1, spectral: false, guard: false, pet: -1, away: false, turnX: 0, turnY: 0, lift: 0, light: this.handLight }));
   private readonly figure: Figure;
   private readonly bodyLight: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
   /** The player seen through their own eyes (0), from behind (1) or from the front (2). */
@@ -606,6 +606,7 @@ export class Game extends Stage {
       h.walked = walked;
       h.eat = !busy ? -1 : s.eating ? (s.eating + a) / 32 : s.calling ? 0 : -1; // what carries somebody to a waystone is held up as well, but steady
       h.draw = busy && s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1;
+      h.spectral = h.draw >= 0 && s.spectral;
       h.guard = busy && s.guarding > 0;
       h.away = !busy && s.drawing > 0;
       h.turnX = (p.yaw - this.yawLast) / k;
@@ -662,7 +663,9 @@ export class Game extends Stage {
     lightOn(this.world, b.x, b.y + 1, b.z, this.bodyLight);
     if (spot) this.model!.fill(this.bodyLight);
     // armour would hide what somebody chooses to wear
+    this.engine.fur.glowing = this.outside && !!p.has('glowing');
     this.figure.wanderer.draw(this.engine.fur, spot ? NOTHING : p.inv.armor.map((s) => s?.key ?? null), this.bodyLight, p.hurtTime > 0 || p.dead ? 0.85 : 0, !spot && !this.outside);
+    this.engine.fur.glowing = false;
   }
   /** Where somebody holds what they lead: others, and the player from outside, in the hand that is seen, else just below the picture. */
   private handOf(who: Person): P3 {

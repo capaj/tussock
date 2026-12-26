@@ -2,7 +2,7 @@ import { CLOTHS, COLOURS, pack, stranger, unpack, type Look } from '../entity/lo
 import { costs, type Mob } from '../entity/mobs.ts';
 import { Ride, Rides, STEED, Steed, isRide, type RideSave } from '../entity/rides.ts';
 import { Post, SNAP, isPost, type End } from '../entity/tethers.ts';
-import { Things, lobbed, picked, reaches, thrown, within, type DropSave, type Shot } from '../entity/things.ts';
+import { Things, arrow, lobbed, picked, reaches, thrown, within, type DropSave, type Shot } from '../entity/things.ts';
 import { bundle, portion, stow, type Slot } from '../game/inventory.ts';
 import { bang, decent as filled, unpacked } from '../game/fireworks.ts';
 import { ITEMS, hangs, hatches, item } from '../game/items.ts';
@@ -56,7 +56,11 @@ const nameless = (n: string) => n.toLowerCase();
 /** Arrows need the permission of the house to hurt a fellow player. */
 class HouseThings extends Things {
   protected override wound(who: Person, a: Shot, amount: number, from: [number, number]) {
-    if (a.by instanceof Guest) { if ((this.game as Realm).duel) { who.hurt(amount, a.by === who ? 'their own arrow' : `an arrow from ${a.by.name}`, { from, push: a.push ?? 0.35, kind: 'arrow', ...(a.fire ? { fire: a.fire } : {}) }); (this.game as Realm).feud(a.by, who as Guest); } } else super.wound(who, a, amount, from);
+    if (!(a.by instanceof Guest)) return super.wound(who, a, amount, from);
+    if (!(this.game as Realm).duel) return;
+    const hit = who.hurt(amount, a.by === who ? 'their own arrow' : `an arrow from ${a.by.name}`, { from, push: a.push ?? 0.35, kind: 'arrow', ...(a.fire ? { fire: a.fire } : {}) });
+    if (hit && a.dose) who.dose(a.dose, 1, a.by.name);
+    (this.game as Realm).feud(a.by, who as Guest);
   }
   protected override touches(who: Person, a: Shot, brew: Brew) { return !EFFECT[brew.effect].bad || !(a.by instanceof Guest) || a.by === who || (this.game as Realm).duel; }
   /** Every screen shows how a piston moves a block, and moves whoever stands on it. */
@@ -265,7 +269,7 @@ export class Realm extends Stage {
         this.shout(['look', g.id, pack(look)], g);
         return;
       }
-      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'unpack': case 'sign': case 'lay': case 'show': case 'wake': case 'name':
+      case 'break': case 'set': case 'feed': case 'ender': case 'open': case 'spark': case 'hang': case 'unpack': case 'sign': case 'lay': case 'show': case 'wake': case 'name':
         if (m[0] === 'open' && BOXES[m[1]] === -1) { const r = this.carrier(g, m[2]); if (r?.slots && hold(r.kind) === m[1]) { g.view = { kind: m[1], x: r.id, y: -1, z: 0, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); } return; }
         // in order, and only once that part of the world is there
         if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
@@ -277,8 +281,8 @@ export class Realm extends Stage {
         return;
       }
       case 'shoot': {
-        const [, at, v, damage, keep, fire, push] = m;
-        if (triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at)) this.things.shoot({ kind: 'arrow', x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g, damage: Math.abs(damage), keep: keep === true, push: Math.abs(push), ...(fire ? { fire } : {}) });
+        const [, at, v, damage, keep, fire, push, spectral] = m;
+        if (triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at)) this.things.shoot({ ...arrow(spectral === true ? 'spectral_arrow' : 'arrow'), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g, damage: Math.abs(damage), keep: keep === true, push: Math.abs(push), ...(fire ? { fire } : {}) });
         return;
       }
       case 'lob': { const [, at, v, key, wear, lore] = m; if (triple(at) && triple(v, 4) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at)) this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }); return; }
@@ -487,6 +491,7 @@ export class Realm extends Stage {
       const [, , , , i, s] = m, put = Array.isArray(s) ? slotOf({ key: s[0], n: 1, wear: s[2], lore: s[3] }) : null, was = near && loaded && whole(i, 0, 15) && (put || !s) ? this.sim.exhibit(x, y, z, i, put) : undefined, back = was === undefined ? put : was;
       if (back && !this.creative) g.tell(['give', back.key, 1, back.wear ?? 0, false, back.lore ?? '']);
     }
+    if (m[0] === 'ender' && near && loaded && B.guiseOf(v)?.key === 'ender_chest') this.guard(x, y, z, g);
     if (m[0] === 'open' && near && loaded) {
       const kind = m[1];
       if ((v & 255) === BOXES[kind]) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); this.guard(x, y, z, g); }
@@ -628,7 +633,7 @@ export class Realm extends Stage {
     const mark = <T>(l: readonly T[], far: number | ((q: T) => number), size: number, at: (q: T) => { x: number; z: number }, put: (q: T) => void) => l.map((q) => { const { x, z } = at(q), from = p.at; put(q); return { x, z, from, far: typeof far === 'number' ? far : far(q), size }; });
     const groups = [
       mark(this.people.filter((g) => g.state), 1e9, PERSON, (g) => g.body, (g) => putPerson(p, g.state!)),
-      mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, naps: m.naps, begs: m.begs, mad: m.mad, laden: m.laden, poor: m.poor, packed: !!m.packs, petted: m.fondled > 0, waits: m.waits, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
+      mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { glowing: !!m.has('glowing'), id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, naps: m.naps, begs: m.begs, mad: m.mad, laden: m.laden, poor: m.poor, packed: !!m.packs, petted: m.fondled > 0, waits: m.waits, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
       mark(drops, 60, DROP, (d) => d.m, (d) => putDrop(p, { id: d.id, x: d.m.x, y: d.m.y, z: d.m.z, key: d.s.key, n: d.s.n, wear: d.s.wear ?? 0, age: d.age, seed: d.seed, ready: d.wait <= 0, lore: runic(d.s) ? 1 : d.s.lore ? 2 : 0, by: d.taken >= 0 && d.by instanceof Guest ? d.by.id : 0 })),
       mark(falling, 120, FALL, (f) => f.m, (f) => putFall(p, { id: f.id, x: f.m.x, y: f.m.y, z: f.m.z, v: f.v })),
       mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a)),

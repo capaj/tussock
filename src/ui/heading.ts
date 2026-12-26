@@ -20,6 +20,7 @@ export const HALF = 60;
 const LONG = 360 + 2 * HALF;
 /** Closer to home than this one sees it, in metres. */
 export const THERE = 4;
+export const STONE = '<path d="M8 0 15 8 8 16 1 8Z M8 5 5.5 8 8 11 10.5 8Z" fill-rule="evenodd"/>';
 export const HOUSE = '<path d="M8 1.200L.9 7.900h2V14.800h3.700v-4.300h2.800v4.300h3.700V7.900h2z"/>';
 interface Mark { el: HTMLElement; badge: string; at: string; cls: string; size: string; rank: string }
 /** Where on the glass something stands that is so many degrees to the right, 0 = at its left end, 1 = at the right one. What lies further round stays at the edge. */
@@ -35,6 +36,7 @@ export const depth = (y: number, x = 0): { text: string; rich: boolean } | null 
 export class Heading {
   readonly el: HTMLElement;
   private readonly scale: HTMLElement;
+  private readonly stone = h('div', 'home stone here', svg('0 0 16 16', STONE));
   private readonly house = h('div', 'home', svg('0 0 16 16', HOUSE));
   /** How far a horse has gathered itself for a leap. */
   private readonly leap = h('em');
@@ -54,11 +56,11 @@ export class Heading {
       all.push(e);
     }
     this.scale = h('div', 'scale', ...all);
-    this.el = h('div', 'heading', h('div', 'glass', this.leap, this.scale), this.house, h('u'), this.level);
+    this.el = h('div', 'heading', h('div', 'glass', this.leap, this.scale), this.house, this.stone, h('u'), this.level);
   }
 
   /** `leap` runs from 0 to 1, and `feet` is how high they stand. */
-  update(peers: Peers | null, from: Spot, yaw: number, home: Spot, leap = 0, feet = from.y, voice: VoiceChat | null = null) {
+  update(peers: Peers | null, from: Spot, yaw: number, home: Spot, leap = 0, feet = from.y, voice: VoiceChat | null = null, stone: Spot | null = null) {
     const turned = `translateX(${((-northOf(yaw) / LONG) * 100).toFixed(3)}%)`, here = new Set<number>();
     if (turned !== this.turned) this.scale.style.transform = this.turned = turned;
     if (leap !== this.drawn) { this.drawn = leap; this.leap.style.width = `${(leap * 100).toFixed(1)}%`; }
@@ -67,6 +69,10 @@ export class Heading {
     const way = wayTo(from, yaw, home), homeAt = along(way.off), homeCls = `home${way.away < THERE || way.away === Infinity ? ' here' : Math.abs(way.off) > HALF ? ' aside' : ''}`;
     if (homeAt !== this.homeAt) this.house.style.transform = this.homeAt = homeAt;
     if (homeCls !== this.homeCls) this.house.className = this.homeCls = homeCls;
+    const mark = stone && wayTo(from, yaw, stone);
+    const cls = `home stone${!mark || mark.away < 2 || mark.away === Infinity ? ' here' : Math.abs(mark.off) > HALF ? ' aside' : ''}`;
+    if (this.stone.className !== cls) this.stone.className = cls;
+    if (mark) this.stone.style.transform = along(mark.off);
     for (const p of peers?.all.values() ?? []) {
       if (!seen(p) || realmOf(p.at.x) !== realmOf(from.x)) continue;
       here.add(p.id);

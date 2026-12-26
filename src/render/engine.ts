@@ -354,6 +354,7 @@ export class Engine {
     bindFluid(this.fluid, d);
     r.render(this.view.fluidScene, this.camera);
     for (const l of this.layers) if (l.forward) r.render(l.forward, this.camera);
+    if (!G.uGlass.value) this.fur.outline(r, this.camera, d.scene);
   }
 
   /** The same world once more for every mirror in the picture, as the mirror sees it. */

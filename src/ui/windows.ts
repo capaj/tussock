@@ -2,7 +2,7 @@ import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
 import { SHOWN, pyrotechnics, repainted, telling } from '../game/fireworks.ts';
 import { HOTBAR, SHELLS, boxed as shelled, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
-import { ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
+import { UPGRADES, smith, ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
 import { newSeed } from '../game/player.ts';
 import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
 import { FEE, LIMIT, NAME, RUNE, RUNES, TOMES, edge, engraved, freed, grind, hammer, offers, open, patched, read, runeName, shelves, titled, type Offer, type Work } from '../game/runes.ts';
@@ -18,7 +18,7 @@ import { paint } from './slot.ts';
 
 export { paint };
 
-export type Kind = 'bag' | 'bench' | 'catalog' | 'sign' | 'waystones' | 'naming' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | 'voice' | BoxKind;
+export type Kind = 'bag' | 'smith' | 'ender' | 'bench' | 'catalog' | 'sign' | 'waystones' | 'naming' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | 'voice' | BoxKind;
 /** Whatever takes the place of the game for a while and leaves the world visible behind it. */
 export interface Sheet {
   readonly el: HTMLElement; readonly kind: Kind; readonly loose: Stack[]; fit(): void; owe(s: Stack): number; key(e: KeyboardEvent): boolean; refresh(): boolean; close(): void;
@@ -35,9 +35,9 @@ interface Press { button: number; shiftKey?: boolean }
 interface Cell { el: HTMLElement; list: () => Slot[]; i: number; role: Role; seen: string; recipe?: Recipe }
 
 const ARROW = '<path d="M2 9h17V4l11 8-11 8v-5H2z"/>', FLAME = '<path d="M12 2c1 4 6 6.500 6 12a6 6 0 01-12 0c0-2.500 1.200-4 2.300-5.200.3 1.500 1 2.300 1.700 2.600C9.600 8 10.500 5 12 2z"/>';
-const TITLES: Record<Kind, string> = { bag: 'Satchel', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', waystones: 'Waystones', naming: 'Waystone', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", voice: 'Voice chat', desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
+const TITLES: Record<Kind, string> = { bag: 'Satchel', smith: 'Smithing Table', ender: 'Ender Chest', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', waystones: 'Waystones', naming: 'Waystone', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", voice: 'Voice chat', desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
 /** What has to stand there for the window to stay open. */
-const STANDS: Partial<Record<Kind, number>> = { bench: B.WORKBENCH, runes: B.RUNE_TABLE, anvil: B.ANVIL, whetstone: B.WHETSTONE };
+const STANDS: Partial<Record<Kind, string>> = { bench: 'workbench', smith: 'smithing_table', ender: 'ender_chest', runes: 'rune_table', anvil: 'anvil', whetstone: 'whetstone' };
 /** How many slots lie side by side. */
 const COLS: Partial<Record<Kind, number>> = { dispenser: 3, dropper: 3, hopper: 5, hopper_cart: 5, packs: 5 };
 const matches = (d: ItemDef, what: string) => d.name.toLowerCase().includes(what) || !!d.also?.includes(what);
@@ -45,7 +45,7 @@ const boxed = (k: Kind): k is BoxKind => k in BOXES;
 /** Those with a fire in them. */
 const oven = (k: Kind): boolean => k === 'kiln' || k === 'forge' || k === 'smoker' || k === 'stove';
 /** How it sounds when one closes it. */
-const SHUTS: Partial<Record<Kind, string>> = { crate: 'crateShut', crate_cart: 'crateShut', crate_boat: 'crateShut', packs: 'crateShut', barrel: 'crateShut', stove: 'crateShut', desk: 'drawer', nightstand: 'drawer', drawers: 'drawer', cabinet: 'cupboardShut', wardrobe: 'cupboardShut', wall_cupboard: 'cupboardShut', counter: 'cupboardShut', icebox: 'cupboardShut' };
+const SHUTS: Partial<Record<Kind, string>> = { ender: 'crateShut', crate: 'crateShut', crate_cart: 'crateShut', crate_boat: 'crateShut', packs: 'crateShut', barrel: 'crateShut', stove: 'crateShut', desk: 'drawer', nightstand: 'drawer', drawers: 'drawer', cabinet: 'cupboardShut', wardrobe: 'cupboardShut', wall_cupboard: 'cupboardShut', counter: 'cupboardShut', icebox: 'cupboardShut' };
 const wears = (key: string) => { const d = item(key); return !!(d.tool ?? d.armor); };
 const levels = (n: number) => `${n} level${n === 1 ? '' : 's'}`;
 /** What a recipe makes. */
@@ -146,6 +146,7 @@ export class Window implements Sheet {
     this.shut = close;
     const inv = () => game.player.inv.slots, panel = this.panel = h('div', 'panel');
     if (kind === 'bag' || kind === 'bench') this.grid = Array(this.wide * this.wide).fill(null);
+    if (kind === 'smith') this.grid = [null, null, null];
     if (kind === 'runes' || kind === 'anvil' || kind === 'whetstone') this.grid = [null, null];
     if (oven(kind) || kind === 'still') this.kiln = game.sim.kiln(...at!);
     this.el = h('div', 'veil', panel, this.hand, this.tip);
@@ -160,10 +161,11 @@ export class Window implements Sheet {
     else if (kind === 'trade') main.append(this.standing, this.line);
     else if (kind === 'runes') main.append(this.table());
     else if (kind === 'anvil') main.append(this.smithy());
-    else if (kind === 'whetstone') {
+    else if (kind === 'ender') main.append(this.block(() => game.player.inv.ender, 0, 27, 9, 'box'), h('div', 'gap'));
+    else if (kind === 'smith' || kind === 'whetstone') {
       this.arrow = h('div', 'arrow', svg('0 0 32 24', ARROW));
-      main.append(h('div', 'make', h('div', 'grid', this.place(0), this.place(1)), this.arrow, this.cell(() => this.made, 0, 'made', 'big')), this.line);
-      main.querySelector<HTMLElement>('.grid')!.style.setProperty('--c', '1');
+      main.append(h('div', 'make', h('div', 'grid', ...this.grid.map((_, i) => this.place(i))), this.arrow, this.cell(() => this.made, 0, 'made', 'big')), this.line);
+      main.querySelector<HTMLElement>('.grid')!.style.setProperty('--c', kind === 'smith' ? '3' : '1');
     } else if (kind === 'still') main.append(this.alembic());
     else if (boxed(kind) && !oven(kind)) { const c = game.sim.box(kind, at!) ?? [], b = this.block(() => c, 0, c.length, COLS[kind] ?? 9, 'box'); if (COLS[kind]) b.classList.add('hot'); main.append(b, h('div', 'gap')); }
     else if (oven(kind)) {
@@ -467,6 +469,7 @@ export class Window implements Sheet {
       case 'fuel': return !!item(s.key).fuel;
       case 'input': return this.smelts(s.key);
       case 'place':
+        if (this.kind === 'smith') return c.i === 0 ? s.key === 'netherite_upgrade' : c.i === 1 ? UPGRADES.has(s.key) : s.key === 'netherite_ingot';
         if (this.kind === 'runes') return c.i ? s.key === FEE : s.key === 'book' || s.key === 'rune_book' || wears(s.key);
         if (this.kind === 'whetstone') return s.key === 'rune_book' || wears(s.key);
         if (this.kind === 'still') return c.i === STIR ? STIRS.has(s.key) : c.i === HEAT ? s.key === 'coal' || s.key === 'charcoal' : VIALS(s.key);
@@ -627,6 +630,7 @@ export class Window implements Sheet {
   private result(): Recipe | null { return this.crafts ? craft(this.grid.map((s) => s?.key ?? null), this.wide) : null; }
   /** What the grid makes: something from a recipe, a firework from whatever is in it, or one good thing from two worn ones. */
   private product(): Stack | null {
+    if (this.kind === 'smith') return smith(this.grid);
     if (this.kind === 'anvil') return this.work()?.out ?? null;
     if (this.kind === 'whetstone') return grind(this.grid[0] ?? null, this.grid[1] ?? null)?.out ?? null;
     if (!this.crafts) return null;
@@ -667,6 +671,7 @@ export class Window implements Sheet {
   }
   private smelts(key: string): boolean { return boxed(this.kind) && bakes(BOXES[this.kind], key) !== null; }
   private consume() {
+    if (this.kind === 'smith') this.game.audio.play('anvil', ...this.place3(), 0.8);
     if (this.kind === 'anvil') { this.struck(this.work()!); return; }
     if (this.kind === 'whetstone') {
       const g = this.game, [x, y, z] = this.place3(), xp = grind(this.grid[0] ?? null, this.grid[1] ?? null)!.xp;
@@ -746,6 +751,7 @@ export class Window implements Sheet {
     if (d.food?.hunger) lines.push(`Restores ${d.food.hunger / 2} food`);
     lines.push(...telling(s));
     if (d.armor?.points) lines.push(`Protection ${d.armor.points}`);
+    if (d.armor && s.key.startsWith('netherite_')) lines.push('10% less knockback');
     const uses = d.tool?.uses ?? d.armor?.uses;
     if (uses && c.role !== 'book') lines.push(`${uses - (s.wear ?? 0)} of ${uses} uses left`);
     if (d.fuel && this.kiln) lines.push(`Burns for ${d.fuel} seconds${this.kind === 'kiln' ? '' : ' in a kiln, half as long here'}`);
@@ -795,10 +801,11 @@ export class Window implements Sheet {
       this.flame!.style.setProperty('--top', `${now.burn > 0 ? 100 - (now.burn / Math.max(1, now.burnMax)) * 92 : 100}%`);
     }
     if (this.kind === 'runes') this.bid(); else if (this.kind === 'anvil') this.price(); else if (this.kind === 'still') this.foresee();
+    else if (this.kind === 'smith') this.tell(this.made[0] ? 'Keeps its name, enchantments and wear' : 'Upgrade template  +  diamond gear  +  netherite ingot');
     else if (this.kind === 'whetstone') { const q = grind(this.grid[0] ?? null, this.grid[1] ?? null); this.tell(q ? (q.xp ? 'Takes the enchantments off and sets some experience free' : 'Two worn ones make a better one') : [...this.grid].some((s) => s && [...read(s).runes.keys()].some((k) => RUNE[k].curse)) ? 'No grindstone takes a curse off' : 'Takes enchantments off, or makes one good thing of two worn ones'); }
     this.lookup.update(performance.now());
     if (!this.at) return true;
-    const [x, y, z] = this.place3(), b = g.player.body, there = this.kind === 'trade' ? this.haggle() : boxed(this.kind) ? g.sim.box(this.kind, this.at) !== null : (g.get(...this.at) & 255) === STANDS[this.kind];
+    const [x, y, z] = this.place3(), b = g.player.body, there = this.kind === 'trade' ? this.haggle() : boxed(this.kind) ? g.sim.box(this.kind, this.at) !== null : B.keyOf(g.get(...this.at)) === STANDS[this.kind];
     return there && Math.hypot(b.x - x, b.y + 1 - y, b.z - z) < 7;
   }
 

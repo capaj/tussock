@@ -1,3 +1,4 @@
+import { ammunition, arrow } from '../entity/things.ts';
 import * as B from '../world/blocks.ts';
 import { packed, rocketOf } from './fireworks.ts';
 import { stow, type Slot, type Stack } from './inventory.ts';
@@ -137,10 +138,10 @@ export class Machines {
       const to = this.at(fx, fy, fz);
       if (to) { if (this.put(to, one, d)) spend(); return; }
     } else {
-      if (s.key === 'arrow') {
+      if (ammunition(s)) {
         const j = () => r.range(-0.03, 0.03), k = 1.25;
         spend();
-        g.things.shoot({ kind: 'arrow', x: x + 0.5 + dx * 0.7, y: y + 0.5 + dy * 0.7, z: z + 0.5 + dz * 0.7, vx: dx * k + j(), vy: dy * k + 0.08 + j(), vz: dz * k + j(), by: null, damage: 2, keep: true });
+        g.things.shoot({ ...arrow(s.key), x: x + 0.5 + dx * 0.7, y: y + 0.5 + dy * 0.7, z: z + 0.5 + dz * 0.7, vx: dx * k + j(), vy: dy * k + 0.08 + j(), vz: dz * k + j(), by: null, damage: 2, keep: true });
         g.audio.play('bow', fx + 0.5, fy + 0.5, fz + 0.5, 0.7);
         return;
       }

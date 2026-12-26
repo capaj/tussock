@@ -68,6 +68,7 @@ html.playing, html.playing * { cursor: none !important; }
 .mate, .home { position: absolute; inset: 0; }
 .home svg { position: absolute; left: -.46em; top: .065em; width: .92em; height: .92em; overflow: visible; fill: var(--bone); stroke: rgba(12, 14, 10, .82); stroke-width: 2.4; stroke-linejoin: round; paint-order: stroke; transition: opacity .25s; }
 .home.aside svg { opacity: .5; } .home.here svg { opacity: 0; }
+.home.stone svg { fill: #65f5df; }
 .mate .dot { position: absolute; left: -.475em; top: .05em; width: .95em; height: .95em; transform: scale(var(--s)); }
 /* well above or below */
 .mate.up::after, .mate.down::after { content: ""; position: absolute; left: -.28em; border: .28em solid transparent; filter: drop-shadow(0 0 .08em #000); }

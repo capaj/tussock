@@ -3,7 +3,7 @@ import { damp } from '../core/math.ts';
 import { AVATARS, CLOTHS, SKINS, WEARS, has, same, type Look } from '../entity/look.ts';
 import { VIEW_PROJ, type BoxRenderer } from './boxes.ts';
 import type { FurRenderer, PartLight, Skin } from './fur.ts';
-import { arrowBoxes, bowBoxes, itemModel, nockAt, tone, type ItemBox } from './models.ts';
+import { bowBoxes, itemModel, nockAt, tone, type ItemBox } from './models.ts';
 
 export interface HandState {
   item: string | null;
@@ -17,6 +17,7 @@ export interface HandState {
   eat: number;
   /** 0..1 while drawing a bow, -1 otherwise. */
   draw: number;
+  spectral?: boolean;
   /** Holds up a shield. */
   guard: boolean;
   /** 0..1 on the way through one stroke along the back of a pet, -1 otherwise. */
@@ -72,7 +73,7 @@ interface Grasp { lean: number; size: number; at: number }
 const TOOL: Grasp = { lean: 0.36, size: 0.56, at: 1.84 }, STEM: Grasp = { lean: 0.16, size: 0.40, at: 1.92 };
 const GRASP: Record<string, Partial<Grasp>> = {
   blade: { lean: 0.42, at: -0.3 }, // the guard lies on the fist
-  harpoon: { lean: 0.5, at: 1.3 }, rod: { lean: 0.5 }, shears: { lean: 0.85, at: 3.2 }, bone: { at: 5.4 }, arrow: { at: 5 }, ember_rod: { at: 4.5 }, rocket: { size: 0.37 }, glowcrystal: { at: -3.4 }, bow: { lean: 0.22, size: 0.62, at: 5.5 }, // the arrow lies on the fist
+  harpoon: { lean: 0.5, at: 1.3 }, rod: { lean: 0.5 }, shears: { lean: 0.85, at: 3.2 }, bone: { at: 5.4 }, arrow: { at: 5 }, spectral_arrow: { at: 5 }, ember_rod: { at: 4.5 }, rocket: { size: 0.37 }, glowcrystal: { at: -3.4 }, bow: { lean: 0.22, size: 0.62, at: 5.5 }, // the arrow lies on the fist
 };
 export const grasp = (key: string): Grasp => ({ ...(itemModel(key).pose === 'plant' ? STEM : TOOL), ...GRASP[key.endsWith('_blade') ? 'blade' : key] });
 /** The fist itself: the forearm comes from the lower right corner and points a little to the left, so that an edge leads towards what is in the middle of the picture. Radians by which it rolls inwards, points to the left, and rises. */
@@ -162,7 +163,7 @@ export class Hand {
       it.multiplyMatrices(all, t);
       if (side > 0) it.multiply(HALF); // the string is on the side of the arm
       boxes.hold(it.multiply(M().makeTranslation(-0.5, -g.at / 16, -0.5)), this.bow, h.light, look);
-      if (h.draw >= 0) boxes.hold(it.multiply(t.makeTranslation(nockAt(this.bowAt) / 16, 0.5, 0.5)).multiply(t.makeRotationZ(Math.PI / 2)).multiply(t.makeScale(0.8, 0.8, 0.8)).multiply(t.makeTranslation(-0.5, 0, -0.5)), arrowBoxesOnce, h.light);
+      if (h.draw >= 0) boxes.hold(it.multiply(t.makeTranslation(nockAt(this.bowAt) / 16, 0.5, 0.5)).multiply(t.makeRotationZ(Math.PI / 2)).multiply(t.makeScale(0.8, 0.8, 0.8)).multiply(t.makeTranslation(-0.5, 0, -0.5)), itemModel(h.spectral ? 'spectral_arrow' : 'arrow').boxes, h.light);
       pose(t, shake, -0.04 * d, 0, roll, turned(0.65 * wide), rise + 0.16 * d - Math.PI / 2);
       arm.multiplyMatrices(all, t);
       this.limb(arm, h.light, boxes, fur, 1, true);
@@ -192,4 +193,4 @@ export class Hand {
     fur.hold(cuff, mine.cuff, l);
   }
 }
-const arrowBoxesOnce = arrowBoxes(), RUNED = { flash: -1 };
+const RUNED = { flash: -1 };

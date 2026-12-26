@@ -64,7 +64,7 @@ npm run dev      # http://localhost:5173
 Phones, tablets, Xbox controllers and VR headsets work as well, each with a section of its own below.
 
 - **World:** endless and made from a seed. 13 regions from reed marsh to snowfield, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
-- **Things:** 248 blocks, 510 items (every kind of potion counted, furniture not), 307 recipes, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold and diamond, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 248 blocks, 532 items (every kind of potion counted, furniture not), 319 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height. Waystones take you from one place to another, see below.
@@ -75,7 +75,7 @@ Phones, tablets, Xbox controllers and VR headsets work as well, each with a sect
 - **After dark:** skeletons, zombies, spiders and others come out where neither the sky nor a lamp gives light, in caves at any time. Wolves hunt in packs, and craglings throw stones. When the sun rises, zombies and skeletons under the open sky catch fire. Everybody else lives on by day. Wolves just leave people alone then, and at night a bone in the hand holds them off. Puffcaps, the red mushrooms on four feet, mean no harm: one that notices you follows you around for about ten seconds out of curiosity, then it goes somewhere else.
 - **Modes:** survival, creative, and a peaceful option. A day lasts 20 minutes. Worlds are saved in the browser.
 
-Not included: netherite, ender chests, maps, banners, crossbows for players, horse armour, and on purpose anything alive that blows holes into what you have built.
+Maps, banners, crossbows for players and horse armour are still missing. Creatures leave what you build intact.
 
 ### Your look
 
@@ -151,7 +151,7 @@ All portals of the original are here, by the rules of the original.
 | | |
 |---|---|
 | Nether portal | A frame of obsidian around an opening of 2 by 3 to 21 by 21 blocks. The corners may be missing. Light it inside with a firesteel or a fire charge, and stand in it for four seconds. In creative mode it takes you at once. Take one block out of the frame and it goes out |
-| Obsidian | Comes about where water meets still magma, and takes a diamond pick. It also lies in the chests of ruins |
+| Obsidian | Comes about where water meets still magma, and takes a diamond or netherite pick. It also lies in the chests of ruins |
 | Ruined portal | Stands about everywhere, in the open, half in the sand, under water and in caves, with a chest beside it. Put back what is missing, exchange the obsidian that weeps, and it can be lit |
 | Stronghold | Far below ground, with a library, cells and the hall of the end portal. Eyes of Ender show the way: throw one, and it flies towards the closest. Each has a chance of one in five to break |
 | End portal | Twelve frames, some of which have their eye already. Fill the rest, and the portal opens. An Eye of Ender is made from a flicker pearl and blaze powder, which comes from the rods of the kindlers in a fortress |
@@ -174,6 +174,17 @@ All portals of the original are here, by the rules of the original.
 **The Nether** has five regions: wastes, crimson and warped woods, valleys of souls and deltas of basalt. One block there is worth eight at home, so two portals make a short cut. A portal looks for another one close to where it should come out, and only if there is none does it make its own. Water boils away, magma runs further and faster, a compass knows no way home, and a bed blows up. Hollow brocks go for everybody who hits one of them, kindlers and tall black skeletons keep the fortresses, and herons wade in the magma. Now and then a hollow brock comes out of a portal at home, and whatever walks or falls into one goes through as well, animals and things.
 
 **Gold** is what brocks care about. They swap things for ingots, and they leave you alone while you wear a single piece of golden armour. Anything golden that lies on the ground they pick up and keep until they fall. But whoever opens a chest or takes away gold while they watch has all of them against them, armour or not. Gold also lies in the netherrack itself, for any pick.
+
+**Netherite** starts with ancient debris, most often around height 15 in the Nether. Take a diamond pick. Smelt the debris in a kiln or forge, then combine four scraps with four gold ingots. The ingot, a piece of diamond gear and an upgrade template go on a smithing table. The gear keeps its name, wear and enchantments. The table uses up the template, so copy it first with seven diamonds and a block of netherrack. Look for templates in bastions, especially the treasure room.
+
+Netherite gear floats in magma. Each piece of netherite armour cuts knockback by a tenth. For a faster crossing of soul sand and soul soil, trade gold with brocks or search bastions for **Soul Speed** boots and books. An anvil puts the enchantment on your own boots. There are three levels, and running on either surface wears the boots down.
+
+| What to take along | How to use it |
+|---|---|
+| Ender chest | Surround an Eye of Ender with eight obsidian, or find a chest in an End city. Every Ender chest opens the same 27 private slots for you in all three worlds. They stay safe even when you die or the chest breaks. A pick with Silk Touch takes the chest home whole |
+| Spectral arrow | Set glowstone dust above, below and on either side of an arrow to make two. A hit outlines the target through walls for ten seconds. Keep them in your other hand to use them first. Even a bow with Infinity spends them |
+| Chain | Put an iron nugget above and below an iron ingot. Place the chain against a wall to run it sideways, or hang it from a ceiling and put a lantern below |
+| Lodestone | Use one to put a diamond on the compass pointing to it in that world, even in the Nether. Use it again to clear the mark, or mark another stone instead. Look for one at a bastion bridge or surround an iron ingot with eight chiseled bricks |
 
 **In the End** the dragon waits over ten pillars of obsidian. The crystals on top heal it as long as they are whole, and two of them are in a cage. Hit one, with an arrow for example, and it goes off, which hurts the dragon if it was just drinking from it. For the first dragon there is more experience than for anything else. Four crystals of your own, one at each side of the portal, call it back. Lankins stand about everywhere, and below there is nothing: whoever falls does not come back.
 
@@ -379,7 +390,7 @@ Elytra carry you exactly the way they do in the game that made this genre famous
 
 ![An enchanting table between bookshelves in the evening, its book open, next to it an alembic and an anvil](docs/enchanting.jpg)
 
-Digging ore, smelting, breeding, fishing and fighting give experience. It is spent on enchantments, which make weapons, tools and armour better. There are 30 of them, with the names, levels, costs and effects of the original.
+Digging ore, smelting, breeding, fishing and fighting give experience. It is spent on enchantments, which make weapons, tools and armour better. There are 32 enchantments, including Soul Speed and the Curse of Vanishing.
 
 | | |
 |---|---|

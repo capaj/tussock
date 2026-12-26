@@ -1,3 +1,4 @@
+import type { Slot, Stack } from './inventory.ts';
 import { GLOW, WINGS } from '../data/gear.ts';
 import * as B from '../world/blocks.ts';
 import type { ToolKind } from '../world/blocks.ts';
@@ -63,7 +64,7 @@ const HINTS: Record<string, string> = {
   aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20', lapis_ore: 'Lies deep below ground, most of it between a height of 16 and 44. Takes a stone pick',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
   path: 'Use a shovel on turf to tread one', waystone: 'Touch it once and you remember it. From then on any waystone brings you to any other you know. That costs experience, more for a longer way',
-  obsidian: 'Where water runs over still magma. Only a diamond pick takes it. Build a frame of it, at least 4 wide and 5 high, and light it inside: that is the way to the Nether',
+  obsidian: 'Where water runs over still magma. Takes a diamond or netherite pick. Build a frame of it, at least 4 wide and 5 high, and light it inside: that is the way to the Nether',
   soul_sand: 'Whoever walks on it is slow', glowstone: 'Hangs from the ceilings of the Nether', end_portal_frame: 'Twelve of them stand around the way to the End. Each wants an eye of ender', dragon_egg: 'It does not like to be touched. Let it fall onto a torch, and it is yours', chorus: 'Grows on the outer islands of the End. Break it at the foot, and all of it comes down',
   end_crystal: 'Goes off at a touch. Four of them, one at each side of the portal that leads out of the End, call the dragon back. It stands on obsidian only', reinforced_slate: 'Nobody knows what the frame in the deepest cities was for',
   bee_nest: 'Up to three bees live in it. Dripping with honey? Use shears for the comb or a vial for the honey, with a campfire below to keep the bees calm', hive: 'Bees move in by themselves. With flowers around it fills with honey, which the window shows',
@@ -88,6 +89,13 @@ B.CORALS.forEach((n, i) => add(`coral_${i}`, n, 'nature', { voxel: B.voxel(B.COR
 B.SAPLING_KINDS.forEach((k, i) => add(`${k}_sapling`, `${k[0]!.toUpperCase()}${k.slice(1)} Sapling`, 'nature', { voxel: B.voxel(B.SAPLING, i), fuel: 5 }));
 // and the states of blocks that go by a name of their own
 const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
+  ancient_debris: { tab: 'nature', hint: 'Hidden in the Nether, most often around height 15. Mine with a diamond or netherite pick, then smelt for scrap', also: 'netherite ore' },
+  soul_soil: { tab: 'nature', hint: 'Soul Speed works here just as on soul sand' },
+  netherite_block: { hint: 'Nine ingots. Stands up to blasts and magma' },
+  smithing_table: { hint: 'Upgrade a diamond tool or piece of armour with a template and a netherite ingot. It keeps its enchantments', also: 'netherite upgrade smithy' },
+  ender_chest: { hint: 'All Ender chests open your own 27 slots, even in another world. Silk Touch lifts it whole' },
+  chain: { hint: 'Place on a wall to run it sideways, or hang a lantern below it' },
+  lodestone: { hint: 'Use to mark it on your compass in this world. Use it again to forget it', also: 'compass navigation' },
   crying_obsidian: { tab: 'nature', hint: 'Shines, but no portal holds in it' }, crimson_nylium: { tab: 'nature', also: 'nether grass' }, warped_nylium: { tab: 'nature', also: 'nether grass' }, crimson_stem: { tab: 'nature', also: 'nether wood log fungus' }, warped_stem: { tab: 'nature', also: 'nether wood log fungus' },
   crimson_cap: { tab: 'nature', also: 'fungus' }, warped_cap: { tab: 'nature', also: 'fungus' }, quartz_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it' }, sculk: { tab: 'nature', hint: 'Spreads where it is dark and quiet. Take it with a gentle hand', also: 'ancient city deep dark' }, end_bricks: { also: 'ender' },
   gold_ore: { tab: 'nature', hint: 'Lies deep below ground, and high up in the walls of canyons. Takes an iron pick', also: 'golden' }, nether_gold_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it. Brocks do not like to see that', also: 'golden' }, gold_block: { hint: 'Brocks cannot take their eyes off it', also: 'golden bell' },
@@ -120,9 +128,13 @@ add('raw_iron', 'Raw Iron', 'goods', { hint: 'Smelt it in a kiln' });
 add('raw_gold', 'Raw Gold', 'goods', { hint: 'Smelt it in a kiln' });
 add('copper_ingot', 'Copper Ingot', 'goods');
 add('iron_ingot', 'Iron Ingot', 'goods');
+add('iron_nugget', 'Iron Nugget', 'goods');
+add('netherite_scrap', 'Netherite Scrap', 'goods', { hint: 'Four scraps and four gold ingots make a netherite ingot' });
+add('netherite_ingot', 'Netherite Ingot', 'goods', { hint: 'Upgrades diamond gear at a smithing table and mends netherite gear at an anvil' });
+add('netherite_upgrade', 'Netherite Upgrade Smithing Template', 'goods', { hint: 'Found in bastions. Copy it with seven diamonds and netherrack before using it up' });
 add('gold_ingot', 'Gold Ingot', 'goods', { hint: 'Brocks swap things for it. Tools and armour made of it do not last, but take enchantments better than any other', also: 'golden bar piglin barter' });
 add('gold_nugget', 'Gold Nugget', 'goods', { hint: 'Nine of them make an ingot', also: 'golden' });
-add('aurorite', 'Diamond', 'goods', { hint: 'The hardest thing there is. Makes the best tools and armour', also: 'aurorite' });
+add('aurorite', 'Diamond', 'goods', { hint: 'Makes strong tools and armour. Upgrade them to netherite at a smithing table', also: 'aurorite' });
 add('lapis', 'Lapis Lazuli', 'goods', { hint: 'An enchanting table takes it as payment. It also dyes wool and fireworks indigo', also: 'blue dye enchanting' });
 add('crystal_shard', 'Crystal Shard', 'goods');
 add('flint', 'Flint', 'goods');
@@ -227,19 +239,21 @@ export const GEAR = [
   { key: 'iron', name: 'Iron', from: 'iron_ingot', tier: 3, speed: 6, uses: 250, hit: 2, armor: { points: [2, 6, 5, 2], uses: 15 } },
   { key: 'gold', name: 'Golden', from: 'gold_ingot', tier: 1, speed: 12, uses: 32, hit: 0, armor: { points: [2, 5, 3, 1], uses: 7 } },
   { key: 'aurorite', name: 'Diamond', from: 'aurorite', tier: 4, speed: 8, uses: 1561, hit: 3, armor: { points: [3, 8, 6, 3], uses: 33 } },
+  { key: 'netherite', name: 'Netherite', from: 'netherite_ingot', tier: 5, speed: 9, uses: 2031, hit: 4, armor: { points: [3, 8, 6, 3], uses: 37 } },
 ] as const;
 for (const g of GEAR) {
   const fuel = g.key === 'wood' ? 10 : undefined;
   const t = (kind: ToolKind, name: string, damage: number, rate: number, also?: string) => add(`${g.key}_${kind}`, `${g.name} ${name}`, 'gear', { fuel, also, tool: { kind, tier: g.tier, speed: g.speed, damage, rate, uses: g.uses } });
   t('pick', 'Pick', 2 + g.hit, 1.2, 'pickaxe');
-  t('axe', 'Axe', g.tier === 1 ? 7 : 9, g.tier < 3 && g.key !== 'gold' ? 0.8 : 1);
+  t('axe', 'Axe', g.tier === 1 ? 7 : g.tier === 5 ? 10 : 9, g.tier < 3 && g.key !== 'gold' ? 0.8 : 1);
   t('shovel', 'Spade', 2.5 + g.hit, 1, 'shovel');
-  t('hoe', 'Hoe', 1, 1 + g.hit);
+  t('hoe', 'Hoe', 1, Math.min(4, 1 + g.hit));
   t('blade', 'Blade', 4 + g.hit, 1.6, 'sword');
 }
 add('shears', 'Shears', 'gear', { tool: { kind: 'shears', tier: 1, speed: 5, damage: 1, rate: 2, uses: 238 }, hint: 'Use on a drumlin for wool, or on a nest that drips with honey for its comb' });
 add('bow', 'Yew Bow', 'gear', { tool: { kind: 'bow', tier: 0, speed: 1, damage: 1, rate: 4, uses: 384 }, hint: 'Hold to draw, release to loose an arrow' });
 add('arrow', 'Arrow', 'gear');
+add('spectral_arrow', 'Spectral Arrow', 'gear', { hint: 'Outlines the target through walls for ten seconds. Even Infinity uses one up', also: 'glowing bow' });
 add('shield', 'Shield', 'gear', { tool: { kind: 'shield', tier: 0, speed: 1, damage: 1, rate: 4, uses: 336 }, hint: 'Hold it up against blows and arrows from the front' });
 add('firesteel', 'Firesteel', 'gear', { tool: { kind: 'steel', tier: 0, speed: 1, damage: 1, rate: 4, uses: 64 }, hint: 'Lights TNT and campfires', also: 'flint and steel lighter' });
 add('rocket', 'Firework Rocket', 'gear', { hint: 'Use it while you glide and it pulls you along. From the ground it climbs and bursts. More gunpowder makes it fly longer', also: 'fireworks' });
@@ -279,6 +293,13 @@ for (const g of GEAR) if (g.armor) armor(g.key, g.name, g.armor.points, g.armor.
 add('turtle_hood', 'Turtle Hood', 'gear', { armor: { slot: 0, points: 2, uses: 275 }, hint: 'Ten more seconds of air under water' });
 add(WINGS, 'Elytra', 'gear', { armor: { slot: 1, points: 0, uses: 432 }, hint: 'Wear it instead of a coat. Jump, and press jump again in the air to glide. Look down to gain speed and up to climb, and a rocket pulls you along', also: 'wings glider fly flying' });
 add('crown', 'Barrow Crown', 'gear', { armor: { slot: 0, points: 3, uses: 600 }, hint: 'Swift, strong and safe from fire for as long as you wear it', also: 'nether star beacon' });
+
+const EQUIPMENT = ['pick', 'axe', 'shovel', 'hoe', 'blade', ...ARMOR_KEYS];
+export const UPGRADES = new Map(EQUIPMENT.map((k) => [`aurorite_${k}`, `netherite_${k}`]));
+export function smith([template, gear, ingot]: readonly Slot[]): Stack | null {
+  const key = gear && UPGRADES.get(gear.key);
+  return gear && key && template?.key === 'netherite_upgrade' && ingot?.key === 'netherite_ingot' ? { ...gear, key, n: 1 } : null;
+}
 
 // ------------------------------------------------------------------ creatures
 
@@ -340,6 +361,7 @@ shaped('torch', 4, ['C', 'S'], { C: '#coal', S: 'stick' });
 shaped('kiln', 1, ['RRR', 'R R', 'RRR'], { R: '#stone' });
 shaped('crate', 1, ['PPP', 'P P', 'PPP'], { P: '#planks' });
 for (const g of GEAR) {
+  if (g.key === 'netherite') continue; // upgraded at the smithing table
   const L = { M: g.from, S: 'stick' };
   shaped(`${g.key}_pick`, 1, ['MMM', ' S ', ' S '], L);
   shaped(`${g.key}_axe`, 1, ['MM', 'MS', ' S'], L);
@@ -358,6 +380,14 @@ mix('twine', 4, ['#wool']);
 shaped('bow', 1, [' ST', 'S T', ' ST'], { S: 'stick', T: 'twine' });
 shaped('arrow', 4, ['F', 'S', 'R'], { F: 'flint', S: 'stick', R: 'reed' });
 shaped('arrow', 4, ['F', 'S', 'R'], { F: 'flint', S: 'stick', R: 'feather' });
+shaped('spectral_arrow', 2, [' D ', 'DAD', ' D '], { A: 'arrow', D: 'glowstone_dust' });
+shaped('smithing_table', 1, ['II', 'PP', 'PP'], { I: 'iron_ingot', P: '#planks' });
+shaped('netherite_upgrade', 2, ['DTD', 'DND', 'DDD'], { T: 'netherite_upgrade', D: 'aurorite', N: 'netherrack' });
+mix('netherite_ingot', 1, [...Array(4).fill('netherite_scrap'), ...Array(4).fill('gold_ingot')]);
+shaped('chain', 1, ['N', 'I', 'N'], { N: 'iron_nugget', I: 'iron_ingot' });
+shaped('ender_chest', 1, ['OOO', 'OEO', 'OOO'], { O: 'obsidian', E: 'ender_eye' });
+shaped('chiseled_bricks', 1, ['S', 'S'], { S: 'ashlar_slab' });
+shaped('lodestone', 1, ['BBB', 'BIB', 'BBB'], { B: 'chiseled_bricks', I: 'iron_ingot' });
 shaped('saddle', 1, [' H ', 'HIH'], { H: 'hide', I: 'iron_ingot' });
 shaped('rope', 2, ['TT ', 'TR ', '  T'], { T: 'twine', R: 'resin' });
 shaped('shears', 1, [' I', 'I '], { I: 'iron_ingot' });
@@ -378,7 +408,7 @@ shaped('sandstone', 1, ['SS', 'SS'], { S: 'sand' });
 mix('plaster', 4, ['sand', 'sand', 'clay_lump', 'clay_lump']);
 mix('mossy_rubble', 1, ['rubble', 'moss']);
 shaped('glowcrystal', 1, ['CC', 'CC'], { C: 'crystal_shard' });
-for (const [bar, block] of [['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['gold_nugget', 'gold_ingot'], ['gold_ingot', 'gold_block'], ['aurorite', 'aurorite_block']] as const) {
+for (const [bar, block] of [['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['iron_nugget', 'iron_ingot'], ['netherite_ingot', 'netherite_block'], ['gold_nugget', 'gold_ingot'], ['gold_ingot', 'gold_block'], ['aurorite', 'aurorite_block']] as const) {
   shaped(block, 1, ['III', 'III', 'III'], { I: bar });
   mix(bar, 9, [block]);
 }
@@ -560,8 +590,8 @@ export const leftover = (key: string): string | null => (key.endsWith('_bucket')
 
 export const SMELT: Record<string, string> = {
   raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', copper_ore: 'copper_ingot', iron_ore: 'iron_ingot', coal_ore: 'coal', aurorite_ore: 'aurorite', thrum_ore: 'thrum_dust', lapis_ore: 'lapis',
-  netherrack: 'nether_brick', quartz_ore: 'quartz', chorus_fruit: 'popped_chorus', blackstone_bricks: 'cracked_blackstone', raw_gold: 'gold_ingot', gold_ore: 'gold_ingot', nether_gold_ore: 'gold_ingot',
-  ...Object.fromEntries([...['pick', 'axe', 'shovel', 'hoe', 'blade'], ...ARMOR_KEYS].map((k) => [`gold_${k}`, 'gold_nugget'])),
+  ancient_debris: 'netherite_scrap', netherrack: 'nether_brick', quartz_ore: 'quartz', chorus_fruit: 'popped_chorus', blackstone_bricks: 'cracked_blackstone', raw_gold: 'gold_ingot', gold_ore: 'gold_ingot', nether_gold_ore: 'gold_ingot',
+  ...Object.fromEntries(EQUIPMENT.map((k) => [`gold_${k}`, 'gold_nugget'])),
   sand: 'glass', redsand: 'glass', rubble: 'stone', clay_lump: 'fired_brick', clay: 'plaster', cactus: 'wool_moss',
   raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char',
 };
@@ -576,11 +606,11 @@ export const hangs = (key: string) => roasts(key) || key === SKULL;
 /** What comes out of one of the kilns: a forge takes only ore, a smokehouse and a kitchen stove only food. */
 export function bakes(id: number, key: string): string | null {
   const out = smelted(key);
-  if (!out || (id === B.FORGE && !/^raw_(copper|iron|gold)$|_ore$/.test(key) && out !== 'gold_nugget') || ((id === B.SMOKER || id === B.STOVE) && !roasts(key))) return null;
+  if (!out || (id === B.FORGE && !/^raw_(copper|iron|gold)$|_ore$/.test(key) && out !== 'netherite_scrap' && out !== 'gold_nugget') || ((id === B.SMOKER || id === B.STOVE) && !roasts(key))) return null;
   return out;
 }
 /** Experience in one piece of what comes out of the fire. */
-export const lesson = (out: string): number => (out === 'aurorite' || out === 'gold_ingot' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
+export const lesson = (out: string): number => (out === 'netherite_scrap' ? 2 : out === 'aurorite' || out === 'gold_ingot' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
 /** Ticks it takes there. */
 export const bakeTime = (id: number) => (SMELT_SECONDS * 20) / (id === B.KILN ? 1 : 2);
 

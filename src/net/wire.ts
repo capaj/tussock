@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['24', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['25', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -44,7 +44,7 @@ export type FromClient =
   | ['break', seq: number, x: number, y: number, z: number, id: number, how: number]
   | ['set', seq: number, x: number, y: number, z: number, v: number, before: number]
   | ['drop', s: Item, at: Triple, push: Triple | null, wait: number]
-  | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number]
+  | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number, spectral?: boolean]
   | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string]
   | ['rocket', at: Triple, /** What is in it, see fireworks.ts. */ fire: string]
   | ['salute', /** Where the rocket has burnt out that pulled them along, and how fast they were. */ at: Triple, v: Triple, fire: string]
@@ -57,6 +57,7 @@ export type FromClient =
   | ['feed', x: number, y: number, z: number]
   | ['take', id: number, n: number]
   | ['pluck', id: number]
+  | ['ender', x: number, y: number, z: number]
   | ['open', kind: BoxKind, x: number, y: number, z: number]
   | ['ride', id: number]
   | ['alight']
@@ -176,6 +177,7 @@ export class Eye {
 
 /** What everybody may know about a person. */
 export interface PersonState {
+  glowing?: boolean;
   id: number; x: number; y: number; z: number; vy: number; yaw: number; pitch: number; walked: number; pace: number; eye: number;
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
   sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are enchantments on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
@@ -186,7 +188,7 @@ export interface PersonState {
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging'] as const;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging', 'glowing'] as const;
 export const PERSON = 58;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);
@@ -210,6 +212,7 @@ export function getPerson(e: Eye): PersonState {
 }
 
 export interface MobState {
+  glowing?: boolean;
   id: number; kind: MobKey; x: number; y: number; z: number; vy: number; yaw: number; headYaw: number; headPitch: number; stride: number; gait: number; graze: number; strike: number; swell: number;
   /** Ticks until grown. */
   grow: number; dye: number; seed: number; gone: number;
@@ -238,13 +241,14 @@ export function putMob(p: Pen, s: MobState) {
   p.i8(s.headYaw * 100); p.i8(s.headPitch * 100);
   p.f32(s.stride);
   p.part(s.gait); p.part(s.graze); p.part(s.strike); p.part(s.swell);
-  p.u16(s.grow); p.u8(s.dye); p.u8(Math.floor(s.seed * 255)); p.u8(Math.min(255, s.gone));
+  // All sixteen marks are in use. Dye colours fit below the high bit.
+  p.u16(s.grow); p.u8(s.dye | (s.glowing ? 128 : 0)); p.u8(Math.floor(s.seed * 255)); p.u8(Math.min(255, s.gone));
   p.u8((s.coat & 15) | (s.collar << 4)); p.u8(s.rider); p.u8(s.owner); p.part(s.life); p.u8(s.gift[0]); p.u8(s.gift[1]); p.u8(s.aim); p.item(s.held);
 }
 export function getMob(e: Eye): MobState {
   const id = e.u32(), kind = KINDS[e.u8()] ?? 'drumlin', f = e.u16(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), headYaw = e.i8() / 100, headPitch = e.i8() / 100, stride = e.f32(), gait = e.part(), graze = e.part(), strike = e.part(), swell = e.part(), grow = e.u16(), dye = e.u8(), seed = e.u8() / 255, gone = e.u8(), hue = e.u8(), rider = e.u8(), owner = e.u8(), life = e.part(), gift: [number, number] = [e.u8(), e.u8()], aim = e.u8(), held = e.item();
   const on = Object.fromEntries(MARKS.map((k, i) => [k, (f & (1 << i)) !== 0])) as Record<(typeof MARKS)[number], boolean>;
-  return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye, seed, gone, coat: hue & 15, collar: hue >> 4, rider, owner, life, gift, aim, held, ...on };
+  return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye: dye & 127, ...(dye & 128 && { glowing: true }), seed, gone, coat: hue & 15, collar: hue >> 4, rider, owner, life, gift, aim, held, ...on };
 }
 
 export interface DropState { id: number; x: number; y: number; z: number; key: string; n: number; wear: number; age: number; seed: number; ready: boolean; /** 1 when there are enchantments on it, 2 when it only has a name of its own. */ lore: number; /** Who is pocketing it, 0 = nobody. */ by: number }

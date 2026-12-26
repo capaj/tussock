@@ -161,6 +161,8 @@ export class Mob {
   fire = 0;
   /** Who hurt it last, and until when that counts. */
   private blame: { by: Person; until: number; spoils: number } | null = null;
+  /** A remote mob receives its outline with the rest of its appearance. */
+  outlined = false;
   private readonly brews = new Map<EffectKey, { level: number; left: number }>();
   private readonly game: Stage;
   // what only wolves, pigs and horses know
@@ -1446,7 +1448,9 @@ export class Mobs {
       const k = m.big, yaw = on ? on.yaw : m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha, { world } = this.game, h = y + b.h * 0.6, there = !!(m.aim && m.spec.swims) || fur.matters(x, h, z, m.spec.boss || m.wings ? 14 : Math.max(b.w, b.h) * 1.4 + 0.6); // the light of a lantern reaches further than whoever carries it
       if (m.kind === 'hen' || m.kind === 'bee') {
         if (!there || d > (m.kind === 'hen' ? 90 : 48)) { m.knotted = -1; continue; }
+        fur.glowing = m.outlined || !!m.has('glowing');
         drawYard(m, f, fur, wings, x, y, z, yaw, d, alpha, lightOn(world, x, h, z, light));
+        fur.glowing = false;
         continue;
       }
       const looks = LOOKS[m.kind], body = looks?.[m.guise % looks.length] ?? BODIES[m.kind], motion = m.motion(alpha, f.now), full = plump(m.kind, motion.swell);
@@ -1457,9 +1461,11 @@ export class Mobs {
       if (m.wings) this.whoosh(m, m.wings, motion.wings!, x, y, z, d, audio);
       if (!there) { m.knotted = -1; continue; } // but its steps and wings are heard
       const hurt = m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0;
+      fur.glowing = m.outlined || !!m.has('glowing');
       drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, hurt, 1, dyeColor, m, b.h, !!on?.hidden);
       plumage(wings, fur, body, motion, light, hurt, m, b.h);
       if (!on?.hidden) collar(fur, body, motion, m.worn, light, k * full, dyeColor, m, b.h, f.now);
+      fur.glowing = false;
       knotOf(m.kind, body, m.knot);
       m.knotted = f.now;
       if (m.aim && m.spec.swims && !m.dead) this.beam(m, m.aim, fur, alpha, f.now);

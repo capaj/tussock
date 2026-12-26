@@ -18,7 +18,7 @@ export type Shade = [r: number, g: number, b: number, sheen: number];
  * Sheen 0 leaves it as the material is, up to 1 it is polished or varnished to that roughness, above 1 it is painted and only a hint of the grain is left, or glazed (up to GLOSSY above 1) and hardly anything is.
  */
 export const PAINTED = 0.3, GLAZED = 0.12, GLOSSY = 0.25;
-export const PALETTE: Shade[] = Array.from({ length: 82 }, () => [1, 1, 1, 0]);
+export const PALETTE: Shade[] = Array.from({ length: 86 }, () => [1, 1, 1, 0]);
 const set = (i: number, r: number, g: number, b: number, sheen = 0) => { PALETTE[i] = [r, g, b, sheen]; };
 /** The same for a colour one wants to end up with on a certain material. */
 const onto = (i: number, material: string, r: number, g: number, b: number, sheen = 0) => {
@@ -105,3 +105,9 @@ onto(BLACKBRICK, 'ashlar', 0.041, 0.034, 0.042);
 onto(BLACKRUBBLE, 'rubble', 0.036, 0.030, 0.036);
 onto(VIOLET, 'plaster', 0.300, 0.165, 0.300, 0.52);
 set(MAGENTA, 0.62, 0.10, 0.53); // light that has come through it
+/** The bronze grain of debris, folded black metal, soil and carved stone. */
+export const DEBRIS = 82, ALLOY = 83, SOIL = 84, CARVED = 85;
+onto(DEBRIS, 'pine_bark', 0.18, 0.082, 0.060, 0.38);
+onto(ALLOY, 'metal', 0.083, 0.065, 0.088, 0.24);
+onto(SOIL, 'dirt', 0.097, 0.065, 0.057);
+onto(CARVED, 'ashlar', 0.32, 0.335, 0.36, 0.34);

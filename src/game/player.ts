@@ -26,6 +26,8 @@ export interface PlayerSave {
   slots: Slot[]; armor: Slot[]; selected: number; flying: boolean; home: [number, number, number] | null;
   /** What the left hand carries. */
   off?: Slot;
+  ender?: Slot[];
+  lodestone?: [number, number, number];
   /** Experience: whole levels, the way to the next (0..1), and what an enchanting table draws from. */
   level?: number; bar?: number; seed?: number;
   /** What is in the blood: effect, level, ticks left. And what is left of the extra hearts. */
@@ -112,6 +114,19 @@ export class Player implements Person {
   raft: { m: Mob; x: number; z: number } | null = null;
   private foodTimer = 0;
   private nextStep = 1;
+  lodestone?: [number, number, number];
+  /** An unloaded destination still counts. Once we can see the block, a broken stone loses its mark. */
+  get bearing() {
+    if (!this.lodestone) return null;
+    const [x, y, z] = this.lodestone, v = this.game.world.known(x, y, z);
+    if (v !== undefined && B.keyOf(v) !== 'lodestone') { this.lodestone = undefined; return null; }
+    return { x: x + 0.5, y, z: z + 0.5 };
+  }
+  markStone(x: number, y: number, z: number) {
+    const s = this.lodestone;
+    this.lodestone = s && s[0] === x && s[1] === y && s[2] === z ? undefined : [x, y, z];
+    this.game.ui.say(this.lodestone ? 'Lodestone marked on your compass' : 'Lodestone removed from your compass');
+  }
   private readonly game: Game;
 
   constructor(game: Game) { this.game = game; }
@@ -180,7 +195,7 @@ export class Player implements Person {
       if (!input.jump) this.jumpWait = 0;
       const haste = (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.7 : 1);
       if (this.gliding && b.vy > -0.5) b.fallen = Math.min(1, b.fallen); // only a dive ends like a fall
-      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null, sleek: this.surging > 0 });
+      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, soul: rune(this.inv.armor[3], 'soul'), stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null, sleek: this.surging > 0 });
       this.crash(lost * 10 - 3);
       if (b.onGround || b.ladder) this.gliding = false;
       const raft = g.mobs.list.find((m) => m.bearing(b));
@@ -374,6 +389,13 @@ export class Player implements Person {
     if (this.flying || moved < 0.005) return;
     if (b.wet > 0.4) { if (this.walked * 0.5 > this.nextStep) { this.nextStep = this.walked * 0.5 + 1; g.audio.play('swim', b.x, b.y + 1, b.z, 0.5); } return; }
     if (!b.onGround && !b.ladder) return;
+    if (b.onGround && rune(this.inv.armor[3], 'soul') && (Math.floor(b.px) !== Math.floor(b.x) || Math.floor(b.pz) !== Math.floor(b.z)) && (this.footing() & 255) === B.SOUL_SAND) {
+      g.fx.sparkle(b.x, b.y + 0.1, b.z, 3, [0.2, 1.6, 2]);
+      if (!this.creative && g.rng.chance(0.04) && this.inv.hurtArmor(1, 3).length) {
+        g.audio.play('snap', b.x, b.y, b.z);
+        g.ui.say('Your boots wore out');
+      }
+    }
     if (this.walked * 0.6 > this.nextStep) {
       this.nextStep = this.walked * 0.6 + 1;
       const v = b.ladder ? B.LADDER : this.footing();
@@ -510,7 +532,7 @@ export class Player implements Person {
     this.tire(0.1);
     this.hurtSide = g.rng.chance(0.5) ? 1 : -1;
     if (o.from) {
-      const dx = b.x - o.from[0], dz = b.z - o.from[1], d = Math.hypot(dx, dz) || 1, k = o.push ?? 0.4;
+      const dx = b.x - o.from[0], dz = b.z - o.from[1], d = Math.hypot(dx, dz) || 1, k = (o.push ?? 0.4) * this.inv.knockback;
       if (k) { b.vx = b.vx * 0.5 + (dx / d) * k; b.vz = b.vz * 0.5 + (dz / d) * k; b.vy = Math.min(0.4, b.vy * 0.5 + k); }
       this.hurtSide = Math.sign(Math.cos(this.yaw) * dx - Math.sin(this.yaw) * dz) || 1;
     }
@@ -559,11 +581,13 @@ export class Player implements Person {
     if (on instanceof Steed && this.soars(on) && !on.m.onGround) brews.set('drift', { level: 1, left: Math.max(LANDS, this.effects.get('drift')?.left ?? 0) });
     // back next to what they sat in
     const [x, y, z] = this.seat ? upFrom(this.game.get, this.seat, this.yaw) : [b.x, this.ride ? this.ride.m.y + (this.ride instanceof Steed ? 0.05 : 0.65) : b.y, b.z];
-    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, ...(this.gliding && { gliding: true }), home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...brews].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
+    return { x, y, z, yaw: this.yaw, pitch: this.pitch, health: this.health, food: this.food, saturation: this.saturation, air: this.air, ...(this.inv.ender.some(Boolean) && { ender: this.inv.ender }), ...(this.lodestone && { lodestone: this.lodestone }), slots, armor: this.inv.armor, off: this.inv.off, selected: this.inv.selected, flying: this.flying, ...(this.gliding && { gliding: true }), home: this.home, level: this.level, bar: this.bar, seed: this.seed, effects: [...brews].map(([e, s]) => [e, s.level, s.left]), extra: this.extra };
   }
   restore(s: PlayerSave) {
     this.body.put(s.x, s.y, s.z);
     this.yaw = s.yaw; this.pitch = s.pitch; this.health = s.health; this.food = s.food; this.saturation = s.saturation; this.air = s.air; this.flying = s.flying; this.gliding = s.gliding === true; this.home = s.home;
+    this.inv.ender = Array.from({ length: 27 }, (_, i) => sound(s.ender?.[i] ?? null));
+    this.lodestone = s.lodestone;
     this.inv.slots = clean(s.slots); this.inv.armor = clean(s.armor); this.inv.off = sound(s.off ?? null); this.inv.selected = s.selected;
     this.level = s.level ?? 0; this.bar = s.bar ?? 0; this.seed = s.seed ?? newSeed(); this.extra = s.extra ?? 0;
     this.effects.clear();

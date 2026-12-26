@@ -412,6 +412,35 @@ describe('the server world', () => {
       for (const q of all) expect(q.got('fx')).toEqual([['fx', 'stars', X, H + 0.3, Z, '1,002', 1.5, 0, 0]]);
     }
   });
+  it('keeps Ender chests private and carries each one over a restart with its own compass mark', () => {
+    const chest = B.ALIASES.get('ender_chest')!;
+    r.world.set(x + 1, y, z, chest);
+    for (const [s, n] of [[a, 2], [b, 7]] as const) {
+      say(r, s, ['ender', x + 1, y, z]);
+      say(r, s, ['keep', { x, y, z, yaw: 0, pitch: 0, health: 20, food: 20, saturation: 5, air: 300, slots: [], armor: [], selected: 0, flying: false, home: null,
+        ender: [{ key: 'netherite_ingot', n }], lodestone: [x + n, y, z] }]);
+      expect(s.g.view).toBeNull();
+    }
+    const next = new Realm(r.world.pool, options);
+    next.restore(JSON.parse(JSON.stringify(r.save())));
+    for (const [name, n] of [['Fern', 2], ['Moss', 7]] as const) {
+      const me = new Someone(next, name).got('welcome')[0]![1].you!;
+      expect(me.ender?.[0]).toEqual({ key: 'netherite_ingot', n });
+      expect(me.lodestone).toEqual([x + n, y, z]);
+    }
+  });
+  it('passes on a spectral hit and shows the outline to other players', async () => {
+    const h = y + 30;
+    stand(r, a, x + 0.5, h, z + 0.5);
+    stand(r, b, x + 5.5, h, z + 0.5);
+    await steps(r, 2);
+    say(r, a, ['shoot', [x + 1, h + 1, z + 0.5], [1.5, 0, 0], 2, true, 0, 0.4, true]);
+    await steps(r, 5);
+    expect(b.got('dose')).toEqual([['dose', 'glowing', 1, 200, 1, 'Fern']]);
+    stand(r, b, x + 5.5, h, z + 0.5, { glowing: true });
+    await steps(r, 4);
+    expect(a.last!.people.find((q) => q.id === b.g.id)?.glowing).toBe(true);
+  });
   it('shows somebody on wings, and remembers them if they go in the middle of a flight', async () => {
     const slots: PlayerSave['slots'] = Array(36).fill(null), mine = (gliding?: unknown) => ({ x, y, z, yaw: 0, pitch: 0, health: 15, food: 20, saturation: 1, air: 300, slots, armor: [null, { key: 'elytra', n: 1, wear: 9 }, null, null], selected: 0, flying: false, home: null, ...(gliding !== undefined && { gliding }) }) as PlayerSave;
     expect([tidy(mine(true))!.gliding, tidy(mine('yes'))!.gliding, tidy(mine())!.armor[1]]).toEqual([true, undefined, { key: 'elytra', n: 1, wear: 9 }]);

@@ -66,6 +66,8 @@ export class Inventory {
   /** 0..8 hotbar, 9..35 bag. */
   slots: Slot[] = Array(BAG).fill(null);
   armor: Slot[] = Array(4).fill(null);
+  /** All Ender chests reach these slots. They never spill on death. */
+  ender: Slot[] = Array(27).fill(null);
   /** What the left hand carries, a list of one. */
   left: Slot[] = [null];
   selected = 0;
@@ -119,6 +121,7 @@ export class Inventory {
     return true;
   }
   get protection(): number { return this.armor.reduce((n, s) => n + (s ? item(s.key).armor!.points : 0), 0); }
+  get knockback(): number { return 1 - this.armor.reduce((n, s) => n + (s?.key.startsWith('netherite_') ? 1 : 0), 0) * 0.1; }
   /** The share of a blow that the enchantments on the armour let through. */
   ward(kind?: Harm): number {
     const more = kind === 'fire' ? 'fireward' : kind === 'blast' ? 'blastward' : kind === 'arrow' ? 'arrowward' : null;
@@ -127,10 +130,10 @@ export class Inventory {
     return 1 - Math.min(20, n) * 0.04;
   }
   /** Armour suffers with its wearer, all but wings, which only wear out in the air. Returns names of pieces that fell apart. */
-  hurtArmor(damage: number): string[] {
+  hurtArmor(damage: number, only?: number): string[] {
     const lost: string[] = [], k = Math.max(1, Math.floor(damage / 4));
     this.armor.forEach((s, i) => {
-      if (!s || s.key === WINGS) return;
+      if (!s || s.key === WINGS || (only !== undefined && i !== only)) return;
       const tough = rune(s, 'last');
       if (tough && Math.random() > 0.6 + 0.4 / (tough + 1)) return;
       s.wear = (s.wear ?? 0) + k;

@@ -11,7 +11,7 @@ export function netherBiome(t: Terrain, x: number, z: number): BiomeId {
   return way < 0.34 ? Biome.Crimson : way < 0.61 ? Biome.Souls : way < 0.86 ? Biome.Deltas : Biome.Warped;
 }
 
-const L = 9, LY = 34, BLACKSTONE = B.ALIASES.get('blackstone')!, GOLD = B.ALIASES.get('nether_gold_ore')!;
+const L = 9, LY = 34, BLACKSTONE = B.ALIASES.get('blackstone')!, GOLD = B.ALIASES.get('nether_gold_ore')!, DEBRIS = B.ALIASES.get('ancient_debris')!, SOIL = B.ALIASES.get('soul_soil')!;
 const field = new Float32Array(L * L * LY);
 
 /** Everything of the Nether that falls into one chunk, but for what somebody has built there. */
@@ -43,7 +43,7 @@ export function generateNether(t: Terrain, cx: number, cz: number, blocks: Uint1
       if (depth < 5) {
         const dry = blocks[base + y + 1 + depth] === B.AIR;
         switch (biome) {
-          case Biome.Souls: v = depth < 3 + (grit & 1) ? B.SOUL_SAND : v; break;
+          case Biome.Souls: v = depth < 3 + (grit & 1) ? (patch + fine * 0.3 < 0 ? SOIL : B.SOUL_SAND) : v; break;
           case Biome.Deltas: v = depth < 4 ? (patch + 0.4 * fine > 0.12 ? BLACKSTONE : B.BASALT) : v; break;
           case Biome.Crimson: case Biome.Warped: if (!depth && dry && y >= LAVA) v = B.voxel(B.NETHERRACK, biome === Biome.Crimson ? 1 : 2); break;
           default: if (y > LAVA - 5 && y < LAVA + 4 && depth < 3) v = patch > 0.24 ? B.SOUL_SAND : patch < -0.28 ? B.GRAVEL : v;
@@ -104,7 +104,7 @@ export function generateNether(t: Terrain, cx: number, cz: number, blocks: Uint1
     while (y > LAVA && !at(x, y - 1, z)) y--;
     const ground = at(x, y - 1, z);
     if (biome === Biome.Crimson || biome === Biome.Warped) { if ((ground & 255) === B.NETHERRACK && ground >> 8) { if (kind < 0.62) fungus(new Rng(roll), x, y, z, biome === Biome.Warped ? 1 : 0, size, at, put); else put(x, y, z, B.MUSHROOM); } }
-    else if (biome === Biome.Souls) { if (kind < 0.16 && ground === B.SOUL_SAND) for (let k = -1; k < 90 && (k < 0 || !at(x, y + k, z)) && y + k < ROOF - 5; k++) for (const [a, c] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]] as const) if (!(a || c) || (size > 0.35 && ((roll >> (k & 15)) & 3))) { if (inside(x + a, z + c) && (at(x + a, y + k, z + c) === B.AIR || k < 0)) put(x + a, y + k, z + c, B.BASALT); } }
+    else if (biome === Biome.Souls) { if (kind < 0.16 && (ground & 255) === B.SOUL_SAND) for (let k = -1; k < 90 && (k < 0 || !at(x, y + k, z)) && y + k < ROOF - 5; k++) for (const [a, c] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]] as const) if (!(a || c) || (size > 0.35 && ((roll >> (k & 15)) & 3))) { if (inside(x + a, z + c) && (at(x + a, y + k, z + c) === B.AIR || k < 0)) put(x + a, y + k, z + c, B.BASALT); } }
     else if (biome === Biome.Wastes && kind < 0.05 && ground === B.NETHERRACK) put(x, y, z, B.MUSHROOM);
   }
   // last, so that everything else stays where it was: gold, twice as much of it in the deltas, and blackstone around the sea of magma
@@ -115,6 +115,16 @@ export function generateNether(t: Terrain, cx: number, cz: number, blocks: Uint1
     for (let k = gold ? 10 : 33; k > 0; k--) {
       if (at(x, y, z) === B.NETHERRACK) put(x, y, z, gold ? GOLD : BLACKSTONE);
       const d = later.int(0, 5); if (d === 0 && x < 31) x++; else if (d === 1 && x > 0) x--; else if (d === 2 && z < 31) z++; else if (d === 3 && z > 0) z--; else if (d === 4 && y < 118) y++; else if (y > 6) y--;
+    }
+  }
+  // Two attempts per 16 by 16 column. The richer seam peaks at 15, with a second sparse one almost anywhere.
+  const ore = new Rng(hash3(cx, 94, cz, t.seed));
+  for (const a of [0, 16]) for (const b of [0, 16]) for (const low of [true, false]) {
+    const x = a + ore.int(1, 14), z = b + ore.int(1, 14), y = low ? 8 + ore.int(0, 7) + ore.int(0, 7) : ore.int(8, 119);
+    for (let i = ore.int(1, low ? 3 : 2); i > 0; i--) {
+      const [dx, dy, dz] = i === 1 ? [0, 0, 0] as const : SIDES[ore.int(0, 5)]!;
+      const X = x + dx, Y = y + dy, Z = z + dz, v = at(X, Y, Z);
+      if (X > 0 && Z > 0 && X < 31 && Z < 31 && (v === B.NETHERRACK || v === BLACKSTONE || v === B.BASALT) && buried(X, Y, Z)) put(X, Y, Z, DEBRIS);
     }
   }
   return ROOF;

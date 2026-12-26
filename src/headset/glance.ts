@@ -11,7 +11,7 @@ import { titled } from '../game/runes.ts';
 import type { Peer } from '../net/peers.ts';
 import { hour, spun } from '../ui/dial.ts';
 import { GLYPH, nameOf } from '../ui/dom.ts';
-import { HALF, HOUSE, THERE, across, depth, seen } from '../ui/heading.ts';
+import { HALF, HOUSE, STONE, THERE, across, depth, seen } from '../ui/heading.ts';
 import type { Crier, Ui } from '../ui/ui.ts';
 import { northOf, sizeAt, wayTo } from '../ui/way.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
@@ -138,11 +138,12 @@ class Wrist implements Part {
   /** The strip of compass: a house where the player wakes up, and a dot for everybody else. */
   private compass() {
     const { game, voice, panel: { g } } = this, p = game.player, { pos, yaw } = game.engine.cam, peers = game.link?.peers ?? null, from = { x: pos.x, y: pos.y - 1.6, z: pos.z }, north = Math.round(northOf(yaw) * 2) / 2;
+    const target = p.bearing, stone = target && wayTo(from, yaw, target);
     const home = wayTo(from, yaw, p.home ? { x: p.home[0] + 0.5, y: p.home[1], z: p.home[2] + 0.5 } : { x: p.spawn[0], y: p.spawn[1], z: p.spawn[2] });
     const deep = depth(p.body.y, p.body.x), leap = p.ride instanceof Steed && p.ride.mob.kind === 'horse' && p.ride.mob.guided ? p.charge : 0, y = compassAt(p.creative);
     // the nearest on top
     const all = [...(peers?.all.values() ?? [])].filter(seen).map((q) => { const { off, away, rise } = wayTo(from, yaw, q.at); return { badge: peers!.badge(q.id), off, away, rise, speaks: !!voice?.speaks(q.id) }; }).filter((q) => q.away < Infinity).sort((a, b) => b.away - a.away);
-    const now = [north, leap.toFixed(2), deep?.text, home.away < THERE || home.away === Infinity, Math.round(home.off * 2), ...all.map((q) => [q.badge, Math.round(q.off * 2), Math.round(sizeAt(q.away) * 16), q.rise, q.speaks])].join();
+    const now = [north, stone && stone.away >= 2 && stone.away < Infinity ? Math.round(stone.off * 2) : '', leap.toFixed(2), deep?.text, home.away < THERE || home.away === Infinity, Math.round(home.off * 2), ...all.map((q) => [q.badge, Math.round(q.off * 2), Math.round(sizeAt(q.away) * 16), q.rise, q.speaks])].join();
     if (!this.fresh('compass', now)) return;
     part(g, PAD - 8, y - 17, IN + 16, STRIP + 33, () => {
       this.face();
@@ -165,6 +166,7 @@ class Wrist implements Part {
         g.beginPath(); g.arc(x, down, STRIP / 2 - 1, 0, Math.PI * 2); g.fillStyle = '#14180f'; g.fill();
         sign(g, HOUSE, x, down, STRIP * 0.84, Math.abs(home.off) > HALF ? '#85816f' : BONE, [], 0, 16);
       }
+      if (stone && stone.away >= 2 && stone.away < Infinity) sign(g, STONE, at(stone.off), down, STRIP * 0.84, '#65f5df', [], 0, 16);
       for (const q of all) this.mate(at(q.off), down, q);
       g.beginPath(); g.moveTo(mid - 11, y - 6); g.lineTo(mid + 11, y - 6); g.lineTo(mid, y + 7); g.closePath(); g.lineWidth = 4; g.strokeStyle = EDGE; g.stroke(); g.fillStyle = COPPER; g.fill();
     });

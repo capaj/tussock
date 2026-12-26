@@ -15,7 +15,7 @@ export { HARPOON };
  * Enchantments, which this game used to call runes: names, levels, costs and effects are those of the original, the keys are what worlds have
  * written on their things. New ones go to the end, for everything is written in this order.
  */
-export const RUNES = ['deft', 'last', 'bounty', 'gentle', 'keen', 'shove', 'scorch', 'spoils', 'force', 'flame', 'buffet', 'endless', 'ward', 'feather', 'fireward', 'blastward', 'arrowward', 'breath', 'diver', 'stride', 'mend', 'lure', 'luck', 'smite', 'bane', 'sweep', 'vanish', 'loyal', 'impale', 'surge', 'channel'] as const;
+export const RUNES = ['deft', 'last', 'bounty', 'gentle', 'keen', 'shove', 'scorch', 'spoils', 'force', 'flame', 'buffet', 'endless', 'ward', 'feather', 'fireward', 'blastward', 'arrowward', 'breath', 'diver', 'stride', 'mend', 'lure', 'luck', 'smite', 'bane', 'sweep', 'vanish', 'loyal', 'impale', 'surge', 'channel', 'soul'] as const;
 export type RuneKey = (typeof RUNES)[number];
 export interface RuneDef {
   name: string;
@@ -60,6 +60,7 @@ export const RUNE: Record<RuneKey, RuneDef> = {
   arrowward: { name: 'Projectile Protection', most: 4, weight: 5, need: [3, 6, 6], on: worn(), not: WARDS, what: 'Softens arrows and stones', also: 'arrow ward' },
   breath: { name: 'Respiration', most: 3, weight: 2, need: [10, 10, 30], on: worn(0), what: 'Air lasts longer under water', also: 'long breath' },
   diver: { name: 'Aqua Affinity', most: 1, weight: 2, need: [1, 0, 40], on: worn(0), what: 'Digs under water as fast as on land', also: 'divers hand' },
+  soul: { name: 'Soul Speed', most: 3, weight: 1, need: [10, 10, 15], on: worn(3), found: true, what: 'Runs faster on soul sand and soul soil, wearing the boots down', also: 'brock barter bastion' },
   stride: { name: 'Depth Strider', most: 3, weight: 2, need: [10, 10, 15], on: worn(3), what: 'Walks and swims faster in water', also: 'water stride' },
   mend: { name: 'Mending', most: 1, weight: 2, need: [25, 0, 50], on: uses, not: ['endless'], what: 'Experience repairs it', also: 'repair', found: true },
   lure: { name: 'Lure', most: 3, weight: 2, need: [15, 9, 50], on: kind('rod'), what: 'Fish bite sooner', also: 'bait' },
@@ -149,7 +150,7 @@ export const earned = (level: number) => (level < 17 ? level * (level + 6) : lev
 // ------------------------------------------------------------------ enchanting table
 
 /** How willingly a material takes on enchantments: tools made of it, and armour. Whatever is made of something else hardly does. */
-const WILLING: Record<string, readonly [tool: number, armor: number]> = { wood: [15, 15], stone: [5, 5], copper: [13, 8], iron: [14, 9], gold: [22, 25], aurorite: [10, 10], hide: [15, 15], turtle: [9, 9] };
+const WILLING: Record<string, readonly [tool: number, armor: number]> = { wood: [15, 15], stone: [5, 5], copper: [13, 8], iron: [14, 9], gold: [22, 25], aurorite: [10, 10], netherite: [15, 15], hide: [15, 15], turtle: [9, 9] };
 const willing = (key: string) => WILLING[key.split('_')[0]!]?.[item(key).armor ? 1 : 0] ?? 1;
 /** Wings, shears, shields and lighters take enchantments only from a book. */
 const taken = kind('pick', 'axe', 'shovel', 'hoe', 'blade', 'bow', 'rod');
@@ -168,7 +169,7 @@ export function draw(r: Rng, key: string, strength: number, all = false): Map<Ru
   // of each that fits, the highest level this much magic is enough for
   let list = RUNES.flatMap((k) => {
     const q = RUNE[k], [from, each, span] = q.need;
-    if ((q.found && !all) || !(key === 'book' || q.on(d))) return [];
+    if (k === 'soul' || (q.found && !all) || !(key === 'book' || q.on(d))) return [];
     for (let l = q.most; l >= 1; l--) { const low = from + each * (l - 1); if (power >= low && power <= low + span) return [[k, l] as const]; }
     return [];
   });
