@@ -140,7 +140,7 @@ const FUR_OUT = /* glsl */ `
 #define FURCLASS C_FUR
 #endif
 #ifdef STUDIO
-layout(location = 0) out vec4 o; vec3 oLight; uniform float uDeep; // 1 = in full colours, as in the world. Small pictures are paler, which makes them easier to tell apart
+layout(location = 0) out vec4 o; vec3 oLight; uniform float uVivid; // 1 = in full colours, as in the world. Small pictures are paler, which makes them easier to tell apart
 #else
 layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;
 #endif
@@ -150,7 +150,7 @@ void put(vec3 c, vec3 n, float ao, vec3 amb, vec3 bounce, float hurt, float roug
   const vec3 V = vec3(0.0, 0.0, 1.0), L = vec3(-0.424, 0.613, 0.667); bool metal = cls == C_METAL, fur = cls == C_FUR; vec3 H = normalize(L + V), f0 = metal ? c : vec3(0.04), sky = mix(vec3(0.34, 0.32, 0.30), vec3(0.86, 0.95, 1.12), n.y * 0.5 + 0.5);
   float nl = dot(n, L), nh = sat(dot(n, H)), nv = sat(n.z), a = max(rough * rough, 0.05), d = nh * nh * (a * a - 1.0) + 1.0, rim = pow(1.0 - nv, 3.0) * sat(0.45 + 0.8 * n.y + 0.5 * n.x); nl = fur ? sat(nl * 0.65 + 0.35) : sat(nl * 0.9 + 0.1);
   vec3 lit = (metal ? vec3(0.0) : c) * (vec3(2.9, 2.72, 2.45) * nl * mix(0.45, 1.0, ao) + sky * 0.85 * ao) + f0 * (vec3(2.4) * min(a * a / (d * d) * 0.25, fur ? 0.5 : 9.0) * nl + (metal ? mix(vec3(0.10), vec3(1.02, 1.05, 1.12), smoothstep(-0.45, 0.85, n.y - n.x * 0.3)) : sky * (fur ? 0.2 : 0.5))) + (c * 1.6 + 0.045) * vec3(1.0, 0.93, 0.80) * rim * ao;
-  lit *= 0.86; lit = lit / (1.0 + luma(lit) * 0.36); lit = mix(vec3(luma(lit)), lit, mix(1.12, 0.94, uDeep)); o = vec4(pow(sat(lit), vec3(mix(1.0 / 2.15, 1.0 / 1.85, uDeep))), 1.0);
+  lit *= 0.86; lit = lit / (1.0 + luma(lit) * 0.36); lit = mix(vec3(luma(lit)), lit, mix(1.12, 0.94, uVivid)); o = vec4(pow(sat(lit), vec3(mix(1.0 / 2.15, 1.0 / 1.85, uVivid))), 1.0);
 #else
   oAlbedo = vec4(sqrt(sat(c)), sat(amb.x * ao)); oNormal = packNR(n, rough, cls); oLight = indirect(n, amb.x, bounce, amb.y, amb.z) * c * ao;
 #ifdef VIEW

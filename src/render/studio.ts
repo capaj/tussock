@@ -39,7 +39,7 @@ const LAMP = new THREE.Matrix4().set(0.8439 / SPAN, 0, 0.5364 / SPAN, 0, 0.3288 
 export class Studio {
   private readonly renderer: THREE.WebGLRenderer;
   /** The camera, and the air, which does not move for a portrait. */
-  private readonly u = { uStudio: { value: new THREE.Matrix4() }, uStudioEye: { value: new THREE.Vector3() }, uPix: { value: 0.001 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector4(0.8, 0.6, 0, 0) }, uDeep: { value: 0 } };
+  private readonly u = { uStudio: { value: new THREE.Matrix4() }, uStudioEye: { value: new THREE.Vector3() }, uPix: { value: 0.001 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector4(0.8, 0.6, 0, 0) }, uVivid: { value: 0 } };
   private readonly fur: FurRenderer;
   private readonly who = new Wanderer();
   private seen = this.who;
@@ -86,7 +86,7 @@ void main() {
   private show(who: Wanderer) { this.seen = who; this.fur.begin(this.frame); this.fur.update(this.frame); }
   private set(s: Shot, aspect: number) {
     this.aim(s.x ?? 0, s.y, s.half * AWAY, s.half * aspect, s.half);
-    this.u.uWind.value.z = this.u.uDeep.value = 0;
+    this.u.uWind.value.z = this.u.uVivid.value = 0;
     if (s.look !== this.who.look) this.who.look = s.look;
     this.who.pose(0, 0, 0, s.turn, 0, this.act);
     this.show(this.who);
@@ -101,7 +101,7 @@ void main() {
     uPix.value = (2 * s.up) / s.far / h;
     uTime.value = now;
     uWind.value.set(0.8, 0.6, BREEZE, now);
-    this.u.uDeep.value = 1;
+    this.u.uVivid.value = 1;
     this.show(who);
     const lies = (high / low - 1) * s.far < 3; // otherwise the ground only comes into the picture behind it
     if (lies) this.cast(r);

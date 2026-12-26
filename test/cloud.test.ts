@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MobSave } from '../src/entity/mobs.ts';
-import { addressed, changes, isAddress, named, orders, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
+import { PAGE, addressed, changes, isAddress, named, orders, searched, searching, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
 import { handOut } from '../src/cloud/files.ts';
 import { House, type Pace, type Town } from '../src/cloud/house.ts';
 import { Keep } from '../src/cloud/keep.ts';
@@ -151,6 +151,24 @@ describe('a public server', () => {
     expect(c.welcome!.you).toMatchObject({ health: 17, slots: expect.arrayContaining([expect.objectContaining({ key: 'bone', n: 3 })]) });
     expect([...c.edits.values()].some((m) => [...m.values()].includes(B.CRATE))).toBe(true);
   }, 30000);
+
+  it('adds up for how long everybody was there, also over a sleep', async () => {
+    const { t, h, again } = await found(), played = () => t.news.at(-1)![0].played;
+    expect(played()).toBe(0);
+    const a = new Page(h, 'Fern'), b = new Page(h, 'Moss');
+    await until(() => a.welcome && b.welcome);
+    const from = Date.now();
+    await until(() => Date.now() - from > 2300);
+    a.hang(); b.hang();
+    const took = Date.now() - from;
+    await until(() => asleep(h));
+    const first = played();
+    expect(first).toBeGreaterThan(2 * (took - 1300)); // two people, and it looks once a second
+    expect(first).toBeLessThan(2 * (took + 1300));
+    const c = new Page(again(), 'Fern');
+    await until(() => c.welcome);
+    await until(() => played() > first);
+  }, 20000);
 
   it('gives a name to whoever came with it first, on whatever computer the others are', async () => {
     const { h, key } = await found();
@@ -457,7 +475,7 @@ describe('what a public server keeps', () => {
 });
 
 describe('the register of public servers', () => {
-  const HOUR = 3600000, NOW = Date.UTC(2026, 11, 25, 6), entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, name: id, mode: 'survival', peaceful: false, duel: true, locked: false, most: 8, listed: true, voice: true, players: 0, clock: 0, days: 0, made: NOW, seen: 0, ...more });
+  const HOUR = 3600000, NOW = Date.UTC(2026, 11, 25, 6), entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, name: id, mode: 'survival', peaceful: false, duel: true, locked: false, most: 8, listed: true, voice: true, players: 0, clock: 0, days: 0, made: NOW, seen: 0, played: 0, place: '', ...more });
   const make = (more = {}) => new Register(storage(), { hours: 3, awake: 2, daily: 2, total: 5, ...more });
   /** There is a new one, and it says at once how it is. */
   const rises = (r: Register, e: Entry, awake: boolean) => { r.found(e, `the view from ${e.id}`); r.news(e, awake, NOW); };
@@ -467,15 +485,50 @@ describe('the register of public servers', () => {
     rises(r, entry('busy', { players: 3, seen: NOW }), true);
     rises(r, entry('secret', { listed: false, players: 2 }), true);
     rises(r, entry('old', { made: NOW - 1000 * HOUR, seen: NOW - 900 * HOUR }), false);
-    expect(r.list(NOW).servers.map((e) => e.id)).toEqual(['busy', 'quiet']);
-    expect(r.list(NOW)).toMatchObject({ total: 4, playing: 5 });
+    expect(r.list({}, NOW).servers.map((e) => e.id)).toEqual(['busy', 'quiet']);
+    expect(r.list({}, NOW)).toMatchObject({ total: 4, playing: 5 });
     expect(r.one('secret', NOW)!.players).toBe(2);
     expect(r.one('nobody', NOW)).toBe(null);
     expect([r.view('busy'), r.view('nobody')]).toEqual(['the view from busy', '']);
     r.gone('busy');
     expect(r.news(entry('busy', { players: 3, seen: NOW }), true, NOW)).toBe(''); // its last word was still on the way
-    expect(r.list(NOW).servers.map((e) => e.id)).toEqual(['quiet']);
+    expect(r.list({}, NOW).servers.map((e) => e.id)).toEqual(['quiet']);
     expect(r.one('busy', NOW)).toBe(null);
+  });
+  it('gives the list out page by page, without losing anybody or showing them twice', () => {
+    const r = make({ total: 99 });
+    for (let i = 0; i < 45; i++) rises(r, entry(`s${i}`, { seen: NOW }), false); // all of them come out the same
+    const pages = [1, 2, 3].map((page) => r.list({ page }, NOW));
+    expect(pages.map((l) => [l.page, l.pages, l.open, l.servers.length])).toEqual([[1, 3, 45, PAGE], [2, 3, 45, PAGE], [3, 3, 45, 5]]);
+    expect(new Set(pages.flatMap((l) => l.servers.map((e) => e.id))).size).toBe(45);
+    expect(r.list({ page: 9 }, NOW)).toEqual(pages[2]); // it has become shorter in the meantime
+    const rest = r.list({ page: 3, not: ['s0', 's1', 's2', 's3', 's4', 'nobody'] }, NOW);
+    expect([rest.page, rest.pages, rest.open]).toEqual([2, 2, 40]);
+    expect(rest.servers.map((e) => e.id)).not.toContain('s3');
+    expect(make().list({ page: 4 }, NOW)).toMatchObject({ servers: [], page: 1, pages: 1, open: 0, places: [] });
+  });
+  it('goes by the people who are there, by all the hours that were played, or by how near it is to somebody', () => {
+    const r = make({ total: 99 }), order = (s: Parameters<Register['list']>[0], now = NOW) => r.list(s, now).servers.map((e) => e.id).join(' ');
+    rises(r, entry('a', { players: 1, played: 90 * HOUR, seen: NOW }), true);
+    rises(r, entry('b', { players: 5, played: HOUR, seen: NOW }), true);
+    rises(r, entry('c', { played: 100 * HOUR, seen: NOW - HOUR }), false);
+    rises(r, entry('d', { seen: NOW - 2 * HOUR }), false);
+    r.settled('a', 'FRA'); r.settled('b', 'IAD'); r.settled('c', 'FRA'); r.settled('nobody', 'SIN');
+    expect(order({})).toBe('b a c d');
+    expect(order({ sort: 'played' })).toBe('c a b d');
+    expect(order({ sort: 'ping', near: ['FRA', 'IAD'] })).toBe('a c b d'); // nobody knows where d is
+    expect(order({ sort: 'ping', near: ['IAD', 'FRA'] })).toBe('b a c d');
+    expect(order({ sort: 'ping', near: ['IAD'] })).toBe('b a c d');
+    expect(r.list({}, NOW).places).toEqual([{ place: 'FRA', id: 'a' }, { place: 'IAD', id: 'b' }]);
+    expect(r.one('c', NOW)).toMatchObject({ place: 'FRA', played: 100 * HOUR });
+    r.news(entry('c', { played: 101 * HOUR, seen: NOW }), false, NOW); // a server does not know itself where it is
+    expect(r.one('c', NOW)).toMatchObject({ place: 'FRA', played: 101 * HOUR });
+  });
+  it('still knows the servers from before it asked for all of that', () => {
+    const s = storage(), { played: _, place: __, ...old } = entry('old', { seen: NOW });
+    s.sql.exec("CREATE TABLE houses (id TEXT PRIMARY KEY, entry TEXT NOT NULL, listed INTEGER NOT NULL, players INTEGER NOT NULL, last INTEGER NOT NULL, up INTEGER NOT NULL, view TEXT NOT NULL DEFAULT '')");
+    s.sql.exec('INSERT INTO houses (id, entry, listed, players, last, up) VALUES (?, ?, 1, 0, ?, 0)', 'old', JSON.stringify(old), NOW);
+    for (let i = 0; i < 2; i++) expect(new Register(s, { hours: 3, awake: 2, daily: 2, total: 5 }).list({ sort: 'played' }, NOW).servers).toEqual([{ ...old, played: 0, place: '' }]);
   });
   it('does not believe forever that a server is awake that never said good night', () => {
     const r = make({ awake: 1 });
@@ -536,6 +589,16 @@ describe('what somebody asks for', () => {
     expect(orders({ act: 'ban', name: '  Moss  ' })).toEqual({ act: 'ban', name: 'Moss' });
     expect(orders({ act: 'drop', name: 'Moss' })).toEqual({ error: expect.any(String) });
     expect(orders({ act: 'kick', name: '   ' })).toEqual({ error: expect.any(String) });
+  });
+  it('reads from an address what somebody wants to see of the list, and leaves out what goes without saying', () => {
+    const all = { sort: 'players', page: 1, near: [], not: [] } as const, read = (q: string) => searched(new URLSearchParams(q));
+    expect(read('')).toEqual(all);
+    expect(searching(all)).toBe('');
+    expect(read('sort=age&page=-3&near=fra.<b>&not=../x')).toEqual(all);
+    for (const page of ['0', 'x', 'Infinity', '1e99', '']) expect(read(`page=${page}`).page).toBe(1);
+    const s = { sort: 'ping', page: 3, near: ['VIE', 'FRA'], not: ['hollow-hill-abc234', 'moor-x'] } as const;
+    expect(read(searching(s))).toEqual(s);
+    expect(read(`near=${'FRA.'.repeat(500)}VIE`).near).toEqual(['FRA', 'VIE']);
   });
   it('shows the same hills for the same seed, and others for another', () => {
     const of = (seed: number) => start(seed).view, a = of(7), cells = read(a)!, things = new Set([...cells].map((v) => v >> 3));

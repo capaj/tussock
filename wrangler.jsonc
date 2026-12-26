@@ -24,7 +24,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HouseObject", "RegisterObject"] }],
   "ratelimits": [
     { "name": "KNOCKS", "namespace_id": "4270", "simple": { "limit": 30, "period": 60 } },
-    { "name": "WISHES", "namespace_id": "4271", "simple": { "limit": 12, "period": 60 } }
+    { "name": "WISHES", "namespace_id": "4271", "simple": { "limit": 12, "period": 60 } },
+    { "name": "PINGS", "namespace_id": "4272", "simple": { "limit": 400, "period": 60 } }
   ],
   // What all of it may cost. An hour of one server is about half a cent, once the 868 hours a month are used up that come with the plan.
   "vars": {

@@ -519,6 +519,7 @@ There are two ways: a public server on the internet, or one of your own in the l
 ![Choosing what to look like before joining, on a deck at a lake](docs/wardrobe.jpg)
 
 - **Creating one:** name, survival or creative, 4, 8 or 16 players, whether they can hurt each other, and whether they can talk. The picture shows the real hills the world will start in, *Other hills* rolls new ones. A server is in the list for everybody, or can only be found with its link, and may have a password.
+- **Finding one:** the list has 20 servers on a page and goes by the people who are there right now, by ping, or by the hours that all players together have spent in the world. Ping is measured from your own computer. Servers in the same data centre are equally far away, so one of them answers for all.
 - **Owner:** the browser that created it. It finds the server under *Your servers*, where it can be renamed, locked, silenced, deleted, or used to kick, ban and unban players, and needs no password. *Copy the link for owners* makes another browser an owner as well; without such a link nobody can prove any more that the server is theirs.
 - **In the game** an owner can kick, ban and unban players straight from the player list (Tab), or say `/list`, `/kick name`, `/ban name`, `/pardon name`, `/bans` and `/free name` in the chat.
 - **Names** belong to the browser that came with them first, so nobody can take what somebody else has gathered. After a change of computer, `/free name` lets the next one have it.

@@ -83,6 +83,13 @@ describe('what the shaders ask of a graphics card', () => {
     expect(names.filter((n) => !made.some((m) => m.name === n))).toEqual([]); // make those that are missing above as well
   });
 
+  // The pictures of players once stayed empty because the caves had been given a light of the same name.
+  it('gives every name only once', () => {
+    const twice = (source: string) => { const kinds = new Map<string, Set<string>>(); for (const [, kind, names] of source.replace(/\/\*[^]*?\*\/|\/\/.*/g, '').matchAll(/\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+([^;]+);/g)) for (const n of names!.split(',')) { const name = /\w+/.exec(n)![0]; kinds.set(name, (kinds.get(name) ?? new Set()).add(kind!)); } return [...kinds].filter(([, k]) => k.size > 1).map(([name]) => name); };
+    expect(twice('uniform vec3 uA, uB; uniform float uB;')).toEqual(['uB']);
+    expect(made.flatMap((m) => [m.vertexShader, m.fragmentShader].flatMap(twice).map((name) => `${m.name}: ${name}`))).toEqual([]);
+  });
+
   // Nothing more is certain, and phones, Macs and browsers on Windows have no more. A shader with 17 is not drawn at all there: the land stays black.
   it('is no more than 16 textures', () => {
     const count = new Map(made.flatMap((m) => [[m.name, textures(m.fragmentShader)], [`${m.name}, corners`, textures(m.vertexShader)]] as const));

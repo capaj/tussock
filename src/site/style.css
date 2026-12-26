@@ -65,6 +65,15 @@ a.btn { display: block; text-decoration: none; }
 .part .self { margin-left: auto; }
 .part .self label { width: 11rem; }
 .top .self { margin: 0 0 1.2rem; } .sheet .self { margin: 0 0 .8rem; }
+.part h2:focus { outline: none; }
+.sorts { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; margin: 0 0 .8rem; color: var(--dim); }
+.sorts[hidden], .pager[hidden] { display: none; }
+.sorts .pick button { padding-inline: .9em; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: 1rem 0 0; }
+.leaves { display: flex; align-items: center; gap: .35rem; color: var(--dim); }
+.pager .btn { padding: .5em .95em; font-size: 1rem; color: var(--bone); }
+.leaves .btn { min-width: 2.7rem; padding-inline: .5em; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.pager .btn.on { background: rgba(236, 229, 211, .17); font-weight: 600; }
 .places { display: grid; gap: .7rem; }
 .place { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 1rem; min-height: 7.6rem; box-sizing: border-box; padding: .9rem 1.1rem .9rem 1.4rem; border-radius: .9rem; background: #191d15; box-shadow: 0 .5rem 1.4rem rgba(0, 0, 0, .28); }
 .place::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .12); background: linear-gradient(90deg, #12150f 21%, rgba(16, 19, 13, .74) 38%, rgba(16, 19, 13, .16) 62%, transparent); transition: box-shadow .15s; }
@@ -76,6 +85,7 @@ a.btn { display: block; text-decoration: none; }
 .place h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
 .place p { margin: 0; max-width: 26rem; font-size: .95rem; color: rgba(236, 229, 211, .74); }
 .place .here.busy { color: var(--bone); font-weight: 600; }
+.place .facts { font-variant-numeric: tabular-nums; } .place .facts:empty { display: none; }
 .place .do { display: flex; gap: .5rem; }
 .place .btn { padding: .6em 1.15em; font-size: 1rem; }
 .place .btn.main { min-width: 4.6rem; }
@@ -138,6 +148,9 @@ dialog.sheet { box-sizing: border-box; width: min(37rem, 100% - 1.5rem); max-hei
   .place .do .btn { padding: .7em 1.1em; }
   .part .self { margin-left: 0; width: 100%; } .part .self label { width: auto; }
   .self .text { font-size: 1rem; }
+  .sorts .pick { flex: 1 1 100%; }
+  .leaves { order: -1; flex: 1 0 100%; justify-content: center; }
+  .pager .btn { padding-block: .7em; }
   dialog.sheet { padding: 1.1rem 1.1rem 1.2rem; }
   .sheet .row { grid-template-columns: 1fr; gap: .25rem; margin: 0 0 .75rem; min-height: 0; }
   .sheet .row > .text, .sheet .row > .pick, .sheet .row > .pair { grid-column: 1; }

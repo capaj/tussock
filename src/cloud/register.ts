@@ -1,4 +1,4 @@
-import type { Entry, Listing } from './api.ts';
+import { PAGE, type Entry, type Listing, type Search } from './api.ts';
 import type { Storage, Value } from './platform.ts';
 import { digest, random } from './secrets.ts';
 
@@ -11,7 +11,9 @@ export interface Limits {
 
 const HOUR = 3600000, DAY = 24 * HOUR, /** Whoever has not reported for so long is not awake any more, whatever it said last. */ LOST = 150000;
 /** Servers nobody has been to for so long are not in the list any more. They are still there for whoever knows their address. */
-const OLD = 30 * DAY, SHOWN = 120;
+const OLD = 30 * DAY;
+/** What the register has learned to ask about since it was opened. */
+const LATER = { played: 'INTEGER NOT NULL DEFAULT 0', place: "TEXT NOT NULL DEFAULT ''" };
 
 /** Knows all public servers: which ones there are, who is where, and how much of the day's hours is left. */
 export class Register {
@@ -23,6 +25,8 @@ export class Register {
     this.ask('CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
     // `up`: when it last said that it is awake, 0 = it sleeps
     this.ask("CREATE TABLE IF NOT EXISTS houses (id TEXT PRIMARY KEY, entry TEXT NOT NULL, listed INTEGER NOT NULL, players INTEGER NOT NULL, last INTEGER NOT NULL, up INTEGER NOT NULL, view TEXT NOT NULL DEFAULT '')");
+    const has = String(this.ask("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'houses'")[0]!.sql);
+    for (const [name, kind] of Object.entries(LATER)) if (!new RegExp(`\\b${name}\\b`).test(has)) this.ask(`ALTER TABLE houses ADD COLUMN ${name} ${kind}`);
     this.ask('CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, spent INTEGER NOT NULL)');
     this.ask('CREATE TABLE IF NOT EXISTS founders (id TEXT PRIMARY KEY, who TEXT NOT NULL, day INTEGER NOT NULL)');
     this.ask("INSERT INTO facts (name, value) VALUES ('salt', ?) ON CONFLICT (name) DO NOTHING", random());
@@ -55,19 +59,26 @@ export class Register {
     const [was] = this.ask('SELECT up FROM houses WHERE id = ?', e.id), up = Number(was?.up ?? 0);
     if (!was) return '';
     if (up) this.ask('INSERT INTO days (day, spent) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET spent = spent + ?2', Math.floor(now / DAY), Math.max(0, Math.min(LOST, now - up)));
-    this.ask('UPDATE houses SET entry = ?2, listed = ?3, players = ?4, last = ?5, up = ?6 WHERE id = ?1', e.id, JSON.stringify(e), e.listed ? 1 : 0, awake ? e.players : 0, Math.max(e.seen, e.made), awake ? now : 0);
+    this.ask('UPDATE houses SET entry = ?2, listed = ?3, players = ?4, last = ?5, up = ?6, played = ?7 WHERE id = ?1', e.id, JSON.stringify(e), e.listed ? 1 : 0, awake ? e.players : 0, Math.max(e.seen, e.made), awake ? now : 0, e.played);
     return awake && this.spent(now) ? this.tired(now) : '';
   }
+  /** Where a server runs. Most of the time that is nothing new. */
+  settled(id: string, place: string) { this.ask('UPDATE houses SET place = ?2 WHERE id = ?1 AND place <> ?2', id, place); }
   gone(id: string) { this.ask('DELETE FROM houses WHERE id = ?', id); this.ask('DELETE FROM founders WHERE id = ?', id); }
   private spent(now: number) { return this.number('SELECT spent AS n FROM days WHERE day = ?', Math.floor(now / DAY)) >= this.limits.hours * HOUR; }
   private tired(now: number) { const left = Math.ceil((DAY - (now % DAY)) / HOUR); return `All servers together have been played on for as long as they may in one day. They open again ${left > 1 ? `in ${left} hours` : 'within the hour'}`; }
 
-  private entryOf(r: Record<string, Value>, now: number): Entry { const e = JSON.parse(r.entry as string) as Entry; return { ...e, players: (r.up as number) > now - LOST ? (r.players as number) : 0 }; }
-  one(id: string, now = Date.now()): Entry | null { const [r] = this.ask('SELECT entry, players, up FROM houses WHERE id = ?', id); return r ? this.entryOf(r, now) : null; }
-  list(now = Date.now()): Listing {
-    const lost = now - LOST;
+  private entryOf(r: Record<string, Value>, now: number): Entry { const e = JSON.parse(r.entry as string) as Entry; return { ...e, players: (r.up as number) > now - LOST ? (r.players as number) : 0, played: r.played as number, place: r.place as string }; }
+  one(id: string, now = Date.now()): Entry | null { const [r] = this.ask('SELECT entry, players, up, played, place FROM houses WHERE id = ?', id); return r ? this.entryOf(r, now) : null; }
+  /** One page of the list. Whoever comes out the same is in the order of who was there last, so that nobody is on two pages. */
+  list({ sort = 'players', page = 1, near = [], not = [] }: Partial<Search> = {}, now = Date.now(), size = PAGE): Listing {
+    const lost = now - LOST, old = now - OLD, which = 'FROM houses WHERE listed = 1 AND last > ?1 AND id NOT IN (SELECT value FROM json_each(?2))', without = JSON.stringify(not);
+    const open = this.number(`SELECT COUNT(*) AS n ${which}`, old, without), pages = Math.max(1, Math.ceil(open / size)), at = Math.min(page, pages);
+    const first = { players: '', played: 'played DESC,', ping: `COALESCE((SELECT key FROM json_each(?6) WHERE value = place), ${near.length}),` }[sort];
     return {
-      servers: this.ask('SELECT entry, players, up FROM houses WHERE listed = 1 AND last > ?1 ORDER BY (CASE WHEN up > ?2 THEN players ELSE 0 END) DESC, last DESC LIMIT ?3', now - OLD, lost, SHOWN).map((r) => this.entryOf(r, now)),
+      servers: this.ask(`SELECT entry, players, up, played, place ${which} ORDER BY ${first} (CASE WHEN up > ?3 THEN players ELSE 0 END) DESC, last DESC, id LIMIT ?4 OFFSET ?5`, old, without, lost, size, (at - 1) * size, ...(sort === 'ping' ? [JSON.stringify(near)] : [])).map((r) => this.entryOf(r, now)),
+      page: at, pages, open,
+      places: this.ask("SELECT place, id, MAX(last) AS last FROM houses WHERE listed = 1 AND last > ? AND place <> '' GROUP BY place", old).map((r) => ({ place: r.place as string, id: r.id as string })),
       total: this.number('SELECT COUNT(*) AS n FROM houses'), playing: this.number('SELECT SUM(players) AS n FROM houses WHERE up > ?', lost),
     };
   }

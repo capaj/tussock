@@ -1,11 +1,12 @@
 import './style.css';
-import type { Entry, Listing } from '../cloud/api.ts';
+import { searched, searching, type Entry, type Listing, type Sort } from '../cloud/api.ts';
 import { loadSettings } from '../game/settings.ts';
 import { NEWS, book, someName } from '../net/join.ts';
 import { forget, keep, mine, own } from '../net/keys.ts';
-import { ago, button, h } from '../ui/h.ts';
+import { ago, button, choice, h, hide } from '../ui/h.ts';
 import { logo } from '../ui/logo.ts';
 import { ask, handed, linkTo, viewOf } from './desk.ts';
+import { measure, nearest, pingOf } from './ping.ts';
 import { copier, create, field, introduce, manage } from './sheets.ts';
 import { Window } from './window.ts';
 import { call, hang, named, resume, self, settings } from './you.ts';
@@ -17,6 +18,8 @@ const PACE = 15000;
 const invited = /^\/s\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1] ?? '';
 const HOW = (e: Entry) => `${e.mode === 'creative' ? 'Creative' : e.peaceful ? 'Peaceful survival' : 'Survival'}, day ${e.days + 1}${e.duel ? ', players can hurt each other' : ''}${e.locked ? ', password needed' : ''}`;
 const HERE = (e: Entry) => (e.players ? `${e.players} of ${e.most} here` : e.seen ? `Nobody here, last visit ${ago(e.seen)}` : 'Nobody has been here yet');
+const PLAYED = (ms: number) => { const m = Math.round(ms / 60000), hours = m / 60; return m < 1 ? '' : m < 90 ? `${m} ${m === 1 ? 'minute' : 'minutes'} played` : `${hours.toLocaleString('en', { maximumFractionDigits: hours < 10 ? 1 : 0 })} hours played`; };
+const FACTS = (e: Entry) => { const ms = pingOf(e); return [ms === null ? '' : `Ping ${ms} ms`, PLAYED(e.played)].filter(Boolean).join(', '); };
 const full = (e: Entry) => e.players >= e.most;
 
 // ------------------------------------------------------------------ into the game
@@ -42,6 +45,7 @@ class Place {
   private readonly name = h('a');
   private readonly how = h('p');
   private readonly here = h('p', 'here');
+  private readonly facts = h('p', 'facts');
   private readonly go = button('Join', 'btn main', () => join(this.e));
   private e: Entry;
   /** null = nobody has come close enough yet to see it. */
@@ -49,7 +53,7 @@ class Place {
   constructor(e: Entry) {
     this.e = e;
     this.name.href = `/s/${e.id}`;
-    this.el.append(this.pane.el, h('div', 'words', h('h3', '', this.name), this.how, this.here), h('div', 'do', ...(own(e.id) ? [button('Settings', 'btn dark', () => change(this.e)), copier('Copy link', 'btn dark', () => linkTo(this.e.id))] : []), this.go));
+    this.el.append(this.pane.el, h('div', 'words', h('h3', '', this.name), this.how, this.here, this.facts), h('div', 'do', ...(own(e.id) ? [button('Settings', 'btn dark', () => change(this.e)), copier('Copy link', 'btn dark', () => linkTo(this.e.id))] : []), this.go));
     eyes.observe(this.el);
     faces.set(this.el, this);
     this.show(e);
@@ -57,11 +61,13 @@ class Place {
   show(e: Entry) {
     this.e = e;
     const put = (n: HTMLElement, text: string) => { if (n.textContent !== text) n.textContent = text; };
-    put(this.name, e.name); put(this.how, HOW(e)); put(this.here, HERE(e)); this.here.classList.toggle('busy', e.players > 0); put(this.go, full(e) ? 'Full' : 'Join');
+    put(this.name, e.name); put(this.how, HOW(e)); put(this.here, HERE(e)); put(this.facts, FACTS(e)); this.here.classList.toggle('busy', e.players > 0); put(this.go, full(e) ? 'Full' : 'Join');
     this.go.disabled = full(e);
     this.go.setAttribute('aria-label', `${this.go.textContent} ${e.name}`);
     if (this.view !== null) this.pane.show(this.view, e.clock, e.players);
   }
+  /** It has become known how far away it is. */
+  again() { this.show(this.e); }
   /** Somebody scrolls towards it. */
   look() {
     if (this.view) return;
@@ -72,9 +78,10 @@ class Place {
 }
 const faces = new WeakMap<Element, Place>(), places = new Map<string, Place>();
 const eyes = new IntersectionObserver((l) => { for (const i of l) if (i.isIntersecting) faces.get(i.target)?.look(); }, { rootMargin: '400px' });
-function lay(box: HTMLElement, entries: Entry[]) {
+/** `fresh`: somebody has asked for another order or another page. */
+function lay(box: HTMLElement, entries: Entry[], fresh = false) {
   // what somebody points at stays where it is
-  if (box.matches(':hover')) { const at = new Map([...box.children].map((c, i) => [c, i])), was = (e: Entry) => at.get(places.get(e.id)?.el as Element) ?? 999; entries = [...entries].sort((a, b) => was(a) - was(b)); }
+  if (!fresh && box.matches(':hover')) { const at = new Map([...box.children].map((c, i) => [c, i])), was = (e: Entry) => at.get(places.get(e.id)?.el as Element) ?? 999; entries = [...entries].sort((a, b) => was(a) - was(b)); }
   const now = entries.map((e) => { let p = places.get(e.id); if (p) p.show(e); else places.set(e.id, (p = new Place(e))); return p.el; });
   if (now.length !== box.childElementCount || now.some((el, i) => box.children[i] !== el)) box.replaceChildren(...now);
 }
@@ -144,18 +151,61 @@ class Invitation {
 }
 
 if (invited && handed(invited)) { /* they were given the key as well */ }
-const yours = h('div', 'places'), yourPart = h('section', 'part', h('header', '', h('h2', '', 'Your servers')), yours), lost = h('div', 'blank'), open = h('div', 'places'), count = h('span', 'count'), blank = h('div', 'blank', h('p', '', 'Looking for open servers'));
+// ------------------------------------------------------------------ the order of the list, and its pages
+
+/** What the address of this page asks for. */
+const wanted = () => ({ ...searched(new URLSearchParams(location.search)), near: [], not: [] });
+/** What somebody wants to see now, and whether they have only just said so: then the order may change under their pointer, and a new page is read from its top. */
+let search = wanted(), fresh = false, leaf = false;
+function turn(sort: Sort, page = 1) {
+  if (sort === search.sort && page === search.page) return;
+  leaf = sort === search.sort;
+  search = { ...search, sort, page }; fresh = true;
+  history.pushState(null, '', `${location.pathname}${searching(search)}`);
+  void renew();
+}
+const sorts = h('div', 'sorts'), pager = h('nav', 'pager');
+pager.setAttribute('aria-label', 'Pages of the list');
+function sortable() {
+  const c = choice<Sort>([['players', 'Players online'], ['ping', 'Ping'], ['played', 'Hours played']], search.sort, (s) => turn(s));
+  c.setAttribute('aria-label', 'Sort by');
+  sorts.replaceChildren(h('span', '', 'Sort by'), c);
+}
+sortable();
+/** The first and the last page, and those around this one. */
+function paged({ page, pages }: Listing) {
+  hide(pager, pages < 2);
+  if (pager.dataset.at === `${page}/${pages}`) return;
+  pager.dataset.at = `${page}/${pages}`;
+  const to = (text: string, n: number, name: string) => { const b = button(text, 'btn dark', () => turn(search.sort, n)); b.setAttribute('aria-label', name); b.disabled = n < 1 || n > pages; return b; };
+  const some = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) < 2 || (Math.abs(n - page) === 2 && (n === 2 || n === pages - 1)));
+  pager.replaceChildren(to('Previous', page - 1, 'Previous page'), h('div', 'leaves', ...some.flatMap((n, i) => { const b = to(String(n), n, `Page ${n}`); if (n === page) { b.classList.add('on'); b.setAttribute('aria-current', 'page'); } return [i && n - some[i - 1]! > 1 ? h('span', '', '…') : null, b]; })), to('Next', page + 1, 'Next page'));
+}
+addEventListener('popstate', () => { search = wanted(); fresh = true; sortable(); void renew(); });
+
+const yours = h('div', 'places'), yourPart = h('section', 'part', h('header', '', h('h2', '', 'Your servers')), yours), lost = h('div', 'blank'), open = h('div', 'places'), count = h('span', 'count'), title = h('h2', '', invited ? 'Other open servers' : 'Open servers'), blank = h('div', 'blank', h('p', '', 'Looking for open servers'));
 const invitation = invited ? new Invitation() : null, me = self('You play as');
-yourPart.hidden = lost.hidden = true;
-document.body.prepend(invitation?.el ?? welcome(), h('main', 'wide', yourPart, lost, h('section', 'part', h('header', '', h('h2', '', invited ? 'Other open servers' : 'Open servers'), count, invited ? null : me), blank, open)),
+yourPart.hidden = lost.hidden = sorts.hidden = pager.hidden = true;
+title.tabIndex = -1;
+document.body.prepend(invitation?.el ?? welcome(), h('main', 'wide', yourPart, lost, h('section', 'part', h('header', '', title, count, invited ? null : me), sorts, blank, open, pager)),
   h('footer', 'end', h('div', 'wide', h('p', '', 'A server sleeps while nobody is on it, and its world waits. One that nobody visits for a month leaves this list, but its link still works.'), h('p', '', 'Surface scans by Poly Haven (CC0). ', Object.assign(h('a', 'link', 'Privacy policy and help'), { href: '/privacy' })))));
 
-let timer = 0, busy = false, last = 0;
+let timer = 0, busy = false, missed = false, last = 0;
+/** The places of servers, the nearest first, as far as anybody knows. */
+let near: string[] = [];
 async function renew() {
   clearTimeout(timer);
-  if (busy) return;
-  busy = true;
-  const l = await ask<Listing>(''), all = 'error' in l ? null : l, had = mine(), get = async (id: string) => all?.servers.find((e) => e.id === id) ?? (await ask<Entry>(`/${id}`));
+  if (busy) { missed = true; return; }
+  busy = true; missed = false;
+  const now = search, had = mine(), not = [...(invited ? [invited] : []), ...had.map((m) => m.id)], get = (id: string) => ask<Entry>(`/${id}`);
+  const look = async (near: string[] = []) => { const l = await ask<Listing>(searching({ ...now, near, not })); return 'error' in l ? null : l; };
+  let all = await look(near);
+  if (all && now.sort === 'ping') {
+    // only this computer can tell which of them are near. Whoever takes too long is sorted in the next time
+    await Promise.race([measure(all.places), new Promise((ok) => setTimeout(ok, 1500))]);
+    const found = nearest(all.places);
+    if (found.join() !== near.join()) all = await look((near = found));
+  }
   if (all) {
     const owned = await Promise.all(had.map((m) => get(m.id))), here: Entry[] = [];
     owned.forEach((e, i) => {
@@ -171,13 +221,22 @@ async function renew() {
     lay(yours, here.filter((e) => e.id !== invited));
     if (here.every((e) => e.id === invited)) yourPart.hidden = true;
     const others = all.servers.filter((e) => e.id !== invited && !own(e.id));
-    lay(open, others);
+    if (now === search) {
+      lay(open, others, fresh);
+      paged(all);
+      search = { ...search, page: all.page };
+      if (fresh && leaf) { title.focus({ preventScroll: true }); title.scrollIntoView(); }
+      fresh = leaf = false;
+    }
+    hide(sorts, all.open < 2);
+    void measure([...here, ...others]).then((news) => { if (news) for (const p of [...yours.children, ...open.children]) faces.get(p)?.again(); });
     count.textContent = all.playing ? `${all.playing} ${all.playing === 1 ? 'person is' : 'people are'} playing right now` : '';
     blank.hidden = others.length > 0;
     if (!others.length) blank.replaceChildren(h('p', '', here.length ? 'Nobody else has an open server at the moment.' : 'There is no open server at the moment. Yours would be the first.'), ...(here.length ? [] : [button('Create a server', 'btn main', found)]));
   } else if (!open.childElementCount) blank.replaceChildren(h('p', '', 'The list did not arrive. This page asks again by itself.'));
   if (invitation) { const e = await get(invited); if (!('error' in e)) invitation.show(e); else if (e.status === 404) invitation.none('Nobody answers at this address. Its owner may have deleted it, or nobody had looked in for two days after it was created.'); }
   busy = false; last = Date.now();
+  if (missed) { void renew(); return; }
   if (!document.hidden) timer = window.setTimeout(() => void renew(), all ? PACE : 4000);
 }
 void renew();

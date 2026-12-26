@@ -5,9 +5,23 @@ export interface Entry {
   id: string; name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; locked: boolean; most: number; listed: boolean; /** Whether people may talk to each other there. */ voice: boolean;
   players: number; /** Time of day in ticks, and how many days have passed. */ clock: number; days: number;
   /** When it was founded, and when somebody was last there, 0 = never yet. */ made: number; seen: number;
+  /** For how long people have been in its world, all of them added up, in ms. */ played: number;
+  /** The data centre it runs in, as three letters, '' = nobody knows yet. Those in the same one are equally far away for everybody. Only the register knows it. */ place: string;
 }
-/** Answer to GET /api/servers: those that may be listed, the liveliest first. */
-export interface Listing { servers: Entry[]; /** All of them, also those that do not want to be in the list. */ total: number; playing: number }
+
+/** What the list may go by: who has the most people right now, the shortest line, or the most hours of play. */
+export const SORTS = ['players', 'ping', 'played'] as const;
+export type Sort = (typeof SORTS)[number];
+/** What somebody wants to see of the list. `near`: the places of servers, the nearest first, which only their own computer can find out. `not`: servers they see elsewhere already. */
+export interface Search { sort: Sort; page: number; near: readonly string[]; not: readonly string[] }
+/** How many servers there are on one page of the list. */
+export const PAGE = 20;
+/** Answer to GET /api/servers?sort=ping&page=2&near=PRG.VIE&not=one.another, all of which may be left out: one page of those that may be listed. */
+export interface Listing {
+  servers: Entry[]; /** Which page this is, the last one if there are not that many, and how many there are. */ page: number; pages: number; /** How many servers are on all pages together. */ open: number;
+  /** Every place where a server of the list runs, and one of those that answer there. */ places: { place: string; id: string }[];
+  /** All of them, also those that do not want to be in the list. */ total: number; playing: number;
+}
 
 /** What somebody wants who founds one. */
 export interface Wish { name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; most: number; listed: boolean; voice: boolean; password: string; seed: string }
@@ -33,6 +47,17 @@ export function addressed(name: string): string {
 export const isAddress = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
 
 // ------------------------------------------------------------------ nothing from outside is taken on trust
+
+const several = (v: string | null, fits: (s: string) => boolean, most: number) => [...new Set((v ?? '').split('.'))].filter(fits).slice(0, most);
+export function searched(q: URLSearchParams): Search {
+  const sort = SORTS.find((s) => s === q.get('sort')) ?? 'players', page = Math.floor(Number(q.get('page')));
+  return { sort, page: page >= 1 && page <= 1e6 ? page : 1, near: several(q.get('near'), (s) => /^[A-Z]{3}$/.test(s), 200), not: several(q.get('not'), isAddress, 100) };
+}
+/** The same as part of an address, without what goes without saying. */
+export function searching({ sort, page, near, not }: Search): string {
+  const q = new URLSearchParams({ ...(sort === 'players' ? {} : { sort }), ...(page > 1 ? { page: String(page) } : {}), ...(near.length ? { near: near.join('.') } : {}), ...(not.length ? { not: not.join('.') } : {}) }).toString();
+  return q && `?${q}`;
+}
 
 const record = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>, word = (v: unknown) => (typeof v === 'string' ? v.slice(0, LONGEST_WORD) : '');
 /** Puts what somebody asks for in order, or says what is wrong with it. */
