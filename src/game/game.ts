@@ -707,7 +707,14 @@ export class Game extends Stage {
     const push = G.uPush.value, b = this.player.body, near = [...this.mobs.list, ...(this.link?.peers.all.values() ?? [])].filter((m) => !m.dead && !('mind' in m && m.mind)).map(({ body: m }) => new Vector4(m.x, m.y, m.z, m.w * 0.75 + 0.12)).concat(this.aviary.feet).map((m) => ({ m, d: (m.x - b.x) ** 2 + (m.z - b.z) ** 2 })).sort((p, q) => p.d - q.d);
     const me = this.model?.spot ?? (this.camera || this.player.flying ? null : b);
     if (me) push[0]!.set(me.x - f.origin.x, me.y, me.z - f.origin.z, 0.75); else push[0]!.w = 0;
-    for (let i = 1; i < push.length; i++) { const m = near[i - 1]?.m; if (m) push[i]!.set(m.x - f.origin.x, m.y, m.z - f.origin.z, m.w); else push[i]!.w = 0; }
+    const far = 0.055 / G.uPix.value; // about 40 metres: beyond that nobody can tell whether a blade is bent
+    G.uPushes.value = 1;
+    for (let i = 1; i < push.length; i++) {
+      const m = near[i - 1]?.m;
+      if (!m) { push[i]!.w = 0; continue; }
+      push[i]!.set(m.x - f.origin.x, m.y, m.z - f.origin.z, m.w);
+      if ((m.x - f.eye.x) ** 2 + (m.z - f.eye.z) ** 2 < far * far) G.uPushes.value = i + 1;
+    }
   }
 
   // ------------------------------------------------------------ things that happen

@@ -1,10 +1,20 @@
 import * as THREE from 'three';
 import { G } from './globals.ts';
+import { casting, frustumPlanes, type Watched } from './planes.ts';
 import { SHADOW_VP } from './terrain.ts';
 
 export const CASCADES = 4;
 
-export interface CascadeView { index: number; center: THREE.Vector3; radius: number; dir: THREE.Vector3 }
+export interface CascadeView {
+  index: number;
+  center: THREE.Vector3;
+  radius: number;
+  dir: THREE.Vector3;
+  /** Sets of planes relative to the origin, see planes.ts. What is within none of them casts no shadow in this map that anybody would see. */
+  casters: Float64Array[];
+}
+/** As far beside the picture a shadow is still needed: in metres, because what is held in the hand gets its shadow from in front of the eye, and in texels of the map, because soft edges look around (see SHADOW_GLSL). */
+const AROUND = 1.5, SOFT = 30;
 
 /**
  * Four shadow maps in one atlas. The two near ones follow the player every frame;
@@ -47,8 +57,11 @@ export class Shadows {
     this.age.fill(999);
   }
 
-  /** Chooses which cascades to redraw this frame and renders them through the callback. */
-  update(r: THREE.WebGLRenderer, eye: THREE.Vector3, look: THREE.Vector3, originWorld: THREE.Vector3, draw: (c: CascadeView, cam: THREE.Camera) => void) {
+  /**
+   * Chooses which cascades to redraw this frame and renders them through the callback. `seen`: everything these shadows are looked at in, relative to the origin. Without it
+   * the maps hold whatever is around.
+   */
+  update(r: THREE.WebGLRenderer, eye: THREE.Vector3, look: THREE.Vector3, originWorld: THREE.Vector3, seen: Watched | null, draw: (c: CascadeView, cam: THREE.Camera) => void) {
     const dir = G.uLightDir.value;
     let budget = 1;
     this.turn ^= 1;
@@ -75,12 +88,18 @@ export class Shadows {
         r.setRenderTarget(this.atlas);
         r.clear(false, true, false);
         SHADOW_VP.value.copy(this.base[i]!);
-        draw({ index: i, center: c, radius: R, dir: dir.clone() }, this.cam);
+        draw({ index: i, center: c, radius: R, dir: dir.clone(), casters: this.casters(i, i < 2 && !this.turns ? seen : null, dir) }, this.cam);
       }
       // keep the stored matrix valid when the floating origin moves
       const o = this.origin[i]!;
       this.vp[i]!.copy(this.base[i]!).multiply(this.tmp.makeTranslation(originWorld.x - o.x, originWorld.y - o.y, originWorld.z - o.z));
     }
+  }
+
+  /** What has to be drawn into the map that SHADOW_VP belongs to. If it will be used for longer than this moment, that is all it shows. */
+  private casters(i: number, seen: Watched | null, dir: THREE.Vector3): Float64Array[] {
+    const p = frustumPlanes(SHADOW_VP.value), beam = [...p.subarray(0, 16), ...p.subarray(20)]; // whatever is nearer to the sun than the map casts a shadow on it as well
+    return seen ? [seen, ...seen.mirrors].map((s) => Float64Array.from([...beam, ...casting(s.planes, dir, Math.max(AROUND, SOFT * this.info[i]!.y))])) : [Float64Array.from(beam)];
   }
 
   private fit(i: number, c: THREE.Vector3, R: number, dir: THREE.Vector3) {
@@ -120,7 +139,9 @@ float shadowAt(vec3 p, vec3 n, vec2 rnd, float soft, out float fade) {
   for (int i = 0; i < nb; i++) { float d = shadowDepth(q.xy + vogel(i, float(nb), a) * search, c); if (d < q.z - 0.02 / range) { sum += d; cnt += 1.0; } }
   if (cnt < 0.5) return 1.0;
   float gap = (q.z - sum / cnt) * range, w = clamp(gap * 0.020 * soft, texel * 1.1, 26.0 * texel) * uvPer, lit = 0.0, bias = (texel * 0.35 + w / uvPer * 0.35) / range; int np = int(uShadowTaps);
-  for (int i = 0; i < np; i++) { float d = shadowDepth(q.xy + vogel(i, float(np), a + 1.3) * w, c); lit += step(q.z - bias, d); }
+  // from the rim inwards: light comes in there first. If something is in the way all around and at the rim as well, it is dark
+  int dark = cnt > float(nb) - 0.5 ? np * 2 / 3 : -1;
+  for (int i = np - 1; i >= 0; i--) { float d = shadowDepth(q.xy + vogel(i, float(np), a + 1.3) * w, c); lit += step(q.z - bias, d); if (i == dark && lit < 0.5) return 0.0; }
   return lit / float(np);
 }
 // cheap single lookup for volumetrics

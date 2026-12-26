@@ -59,6 +59,8 @@ export const G = {
   uSkyLut: u<THREE.Texture | null>(null),
   /** Entities that push grass aside: xyz render space, w radius. */
   uPush: u(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0))),
+  /** How many of them are close enough to see it. */
+  uPushes: u(12),
   /** Light carried by the player: rgb and reach. */
   uTorch: u(new THREE.Vector4(0, 0, 0, 0)),
   /** Where it is carried, relative to the camera. */

@@ -296,9 +296,9 @@ export class Engine {
     this.post.movers.end();
 
     T.begin('shadows');
-    if (G.uLightColor.value.x + G.uLightColor.value.z > 0) this.shadows.update(r, new THREE.Vector3().subVectors(c.pos, o), f, o, (cv) => {
-      const lod = cv.index === 3 ? [0, 4] : [0, 1];
-      if (this.view.shadowTiles(cv.center, cv.radius, cv.dir, o, lod[0]!, lod[1]!)) r.render(this.view.shadowScene, this.camera);
+    // a headset also measures the light behind the head, see eyes.ts
+    if (G.uLightColor.value.x + G.uLightColor.value.z > 0) this.shadows.update(r, new THREE.Vector3().subVectors(c.pos, o), f, o, this.eyes ? null : info, (cv) => {
+      if (this.view.shadowTiles(cv, o, cv.index === 3 ? 4 : 1)) r.render(this.view.shadowScene, this.camera);
       for (const l of this.layers) { const sc = l.shadow?.(cv, info); if (sc) r.render(sc, this.camera); }
     });
     return info;

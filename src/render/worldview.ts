@@ -4,10 +4,11 @@ import { GRID, MARGIN, type DetailSet, type MeshResult, type QuadMesh } from '..
 import { OVERWORLD, realmOf } from '../world/realms.ts';
 import { ruinsIn } from '../world/gen/ruins.ts';
 import { chunkKey, type Chunk, type World } from '../world/world.ts';
-import { boxInside, frustumPlanes, inMirror, inSight, type Watched } from './planes.ts';
-import { disposeQuads, quadGeometry, SHADOW_VP, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
+import { boxInAny, boxInside, frustumPlanes, inMirror, inSight, type Watched } from './planes.ts';
+import type { CascadeView } from './shadows.ts';
+import { disposeQuads, quadGeometry, terrainMaterial, terrainShadowMaterial } from './terrain.ts';
 
-export { boxInside, frustumPlanes, inMirror, inSight };
+export { boxInAny, boxInside, frustumPlanes, inMirror, inSight };
 
 export interface Tile {
   level: number;
@@ -56,9 +57,8 @@ export class WorldView {
   /** Radius of full detail chunks and of all terrain. */
   near = 160;
   far = 1700;
-  /** For a headset: caves are only drawn where they are quite near, and never into the shadow maps, because the sun hardly ever finds them. */
+  /** For a headset: caves are only drawn where they are quite near. */
   spare = false;
-  private readonly beam = new Float64Array(24);
   onTile: (t: Tile) => void = () => {};
   /** A chunk was put away. */
   onDrop: (c: Chunk) => void = () => {};
@@ -94,8 +94,9 @@ export class WorldView {
       const g = quadGeometry(this.gl, solid);
       t.solid = this.mesh(g, this.mats[t.level]!, this.solidScene, t.level);
       t.shadow = this.mesh(g, this.shadowMats[t.level]!, this.shadowScene, 0);
+      // Without caves: where no daylight gets, the sun does not either, and on its way to anywhere else it would have to come through the surface first
       let whole = 0;
-      t.shadow.onBeforeRender = () => { whole = g.drawRange.count; if (this.spare) g.drawRange.count = Math.min(whole, t.surfaceQuads * 6); };
+      t.shadow.onBeforeRender = () => { whole = g.drawRange.count; g.drawRange.count = Math.min(whole, t.surfaceQuads * 6); };
       t.shadow.onAfterRender = () => { g.drawRange.count = whole; };
     }
     if (fluid.quads && this.fluidMat) {
@@ -244,18 +245,12 @@ export class WorldView {
   private asked = NaN;
   private wide = false;
 
-  /** Shows exactly the tiles a shadow cascade can see. */
-  shadowTiles(center: THREE.Vector3, radius: number, dir: THREE.Vector3, origin: THREE.Vector3, minLevel: number, maxLevel: number): number {
+  /** Shows exactly the tiles that cast a shadow in a map. */
+  shadowTiles({ casters }: CascadeView, origin: THREE.Vector3, maxLevel: number): number {
     let n = 0;
     for (const o of this.shadowScene.children) o.visible = false;
-    if (this.spare) { frustumPlanes(SHADOW_VP.value, this.beam); this.beam.fill(0, 16, 19); this.beam[19] = 1; } // whatever is nearer to the sun than the map casts a shadow on it as well
     for (const t of this.active) {
-      if (!t.shadow || t.level < minLevel || t.level > maxLevel) continue;
-      if (this.spare && !boxInside(this.beam, t.x - 1 - origin.x, t.yMin - 1, t.z - 1 - origin.z, t.x + t.span + 1 - origin.x, t.yMax + 1, t.z + t.span + 1 - origin.z)) continue;
-      // distance from the box centre to the light axis, compared with its bounding radius
-      const cx = t.x + t.span / 2 - origin.x - center.x, cy = (t.yMin + t.yMax) / 2 - origin.y - center.y, cz = t.z + t.span / 2 - origin.z - center.z;
-      const along = cx * dir.x + cy * dir.y + cz * dir.z, d2 = cx * cx + cy * cy + cz * cz - along * along, reach = radius * 1.42 + Math.hypot(t.span * 0.71, (t.yMax - t.yMin) / 2);
-      if (d2 > reach * reach) continue;
+      if (!t.shadow || t.level > maxLevel || !boxInAny(casters, t.x - 1 - origin.x, t.yMin - 1 - origin.y, t.z - 1 - origin.z, t.x + t.span + 1 - origin.x, t.yMax + 1 - origin.y, t.z + t.span + 1 - origin.z)) continue;
       t.shadow.visible = true;
       const b = t.level ? t.span : MARGIN; // meshes are stored with an offset, see mesher.ts and lod.ts
       t.shadow.matrixWorld.makeTranslation(t.x - b - origin.x, -origin.y, t.z - b - origin.z);

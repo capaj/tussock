@@ -577,13 +577,13 @@ Measured with `tools/bench.mjs` in fourteen demanding places (meadow, forest, la
 
 | Graphics chip | Screen | Setting | Frames per second |
 |---|---|---|---|
-| Radeon RX 9070 XT | 1920×1080 | High, limiter off | 280 to 567 |
-| | 3840×2160 | High | 60 (screen limit) |
-| | 6144×3456 | High | 55 to 60 |
-| | 6144×3456 | Ultra | 50 to 57 |
-| Radeon graphics inside a Ryzen 9 9900X (two compute units) | 1920×1080 | Auto, settles on Low or Lowest | 43 to 60 |
+| Radeon RX 9070 XT, limiter off | 1920×1080 | High | 276 to 511 |
+| | 3840×2160 | High | 182 to 322 |
+| | 6144×3456 | High | 134 to 217 |
+| | 6144×3456 | Ultra | 76 to 137 |
+| Radeon graphics inside a Ryzen 9 9900X (two compute units) | 1920×1080 | Auto, settles on Low or Lowest | 45 to 60 (screen limit) |
 
-These are averages. In the 6K and integrated chip rows single frames can take 33 ms, a dip to 30. Above a certain size the scene is drawn smaller and scaled up over several frames, so 4K at High is drawn at 2565×1443.
+These are averages. Without the limiter they show how much room there is above what a screen can display. On the integrated chip single frames can take 33 ms, a dip to 30, and longer for a moment when the setting changes. Above a certain size the scene is drawn smaller and scaled up over several frames, so 4K at High is drawn at 2565×1443.
 
 The Auto setting starts from what the graphics chip can do. When the frame rate falls below 47 for more than a moment it lowers the internal resolution first and the quality tier second. The quality can also be fixed in the settings.
 
@@ -591,9 +591,9 @@ The Auto setting starts from what the graphics chip can do. When the frame rate 
 
 TypeScript and [three.js](https://threejs.org) with a renderer of its own on top (`src/render`):
 
-- **Grass, leaves and plants** are generated on the graphics card, blade by blade. They sway in gusts that travel over the land and part around creatures.
+- **Grass, leaves and plants** are generated on the graphics card, blade by blade. They sway in gusts that travel over the land and part around creatures. What is out of the picture is not drawn, block by block close to the camera.
 - **Blocks** use 72 materials with colour, normals, height and roughness. Near surfaces have real depth (parallax).
-- **Light** comes from a physical sky, shadow maps in four cascades, bounced light baked per voxel in workers, ambient occlusion, light shafts and torch light that floods through the world. The blue of crystals is kept apart from it and colours whoever stands next to them.
+- **Light** comes from a physical sky, shadow maps in four cascades (the near ones only take in what can throw a shadow into the picture), bounced light baked per voxel in workers, ambient occlusion, light shafts and torch light that floods through the world. The blue of crystals is kept apart from it and colours whoever stands next to them.
 - **Water** has waves, refraction, reflections, depth colour and caustics.
 - **Clouds** are real volumes: blocky puffs with soft edges that drift with the wind, let the sun through and cast shadows on the land.
 - **Weather:** the server only says how far the sky has closed and where a bolt comes down. Drops, flakes and splashes are worked out on the graphics card and drawn over the finished picture, where the smoothing over time cannot wipe them out. A map of all roofs around the camera keeps houses dry inside, and the same map tells which ground turns dark, gathers puddles or goes white (`src/game/weather.ts`, `src/render/weather.ts`).

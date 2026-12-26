@@ -8,13 +8,13 @@ import { G } from './globals.ts';
 import { buildPlants, buildSea, plantGeometry } from './plants.ts';
 import type { CascadeView } from './shadows.ts';
 import { SHADOW_VP, SURFACE } from './terrain.ts';
-import { boxInside, type Tile } from './worldview.ts';
+import { boxInAny, type Tile } from './worldview.ts';
 
 // ------------------------------------------------------------------ shaders
 
 const CELL = SURFACE + /* glsl */ `
 in uvec4 aCell;
-uniform vec3 uCamCell, uCamBase; uniform vec4 uPush[12];
+uniform vec3 uCamCell, uCamBase; uniform vec4 uPush[12]; uniform int uPushes;
 uniform vec4 uDetail;  // elements at full density, radius of full density, end radius, size multiplier
 uniform float uThin;   // upper limit of the density
 uniform float uPix;    // width of a pixel one metre away
@@ -66,7 +66,7 @@ void main() {
   vec2 D = W.xy * h * (0.42 + 0.35 * r.y) + dir * sin(uTime * (2.4 + 3.2 * r.x) + r.z * 6.283 + dot(wp, vec2(1.7, 1.1))) * h * 0.06 * (0.35 + 1.5 * W.z);
   vec3 P1 = P + vec3(dir.x * lean * 0.22 + D.x * 0.2, h * 0.62, dir.y * lean * 0.22 + D.y * 0.2), P2 = P + vec3(dir.x * lean + D.x, h * rise * sqrt(max(0.2, 1.0 - sq(lean / max(h, 1e-3)) * 0.6)) - 0.45 * dot(D, D) / max(h, 0.02), dir.y * lean + D.y);
 #if SEG > 1
-  for (int i = 0; i < 12; i++) { vec4 b = uPush[i]; vec2 d = P.xz - b.xz; float l = length(d), s = sat(1.35 - 1.35 * l / max(b.w, 0.01)) * step(abs(P.y - b.y), 1.3); if (s > 0.0) { s = min(s, 1.0); vec2 o = d / max(l, 0.05) * h; P2.xz += o * s * 0.95; P1.xz += o * s * 0.4; P2.y = mix(P2.y, P.y + 0.045, s * 0.88); P1.y = mix(P1.y, P.y + 0.05, s * 0.75); } }
+  for (int i = 0; i < uPushes; i++) { vec4 b = uPush[i]; vec2 d = P.xz - b.xz; float l = length(d), s = sat(1.35 - 1.35 * l / max(b.w, 0.01)) * step(abs(P.y - b.y), 1.3); if (s > 0.0) { s = min(s, 1.0); vec2 o = d / max(l, 0.05) * h; P2.xz += o * s * 0.95; P1.xz += o * s * 0.4; P2.y = mix(P2.y, P.y + 0.045, s * 0.88); P1.y = mix(P1.y, P.y + 0.05, s * 0.75); } }
 #endif
   vec3 V3 = watcher(P), side = vec3(-dir.y, 0.0, dir.x), vs = normalize(cross(vec3(0.0, 1.0, 0.0), V3) + vec3(1e-4, 0.0, 0.0)); float tw = (q.y - 0.5) * 2.2; side = side * cos(tw) + vec3(dir.x, 0.0, dir.y) * sin(tw); side = normalize(mix(side, dot(side, vs) < 0.0 ? -vs : vs, 0.5));
   float w = (0.0058 + 0.0052 * q.x) * uDetail.w * inversesqrt(min(keep, 1.0)), t = k == V - 1 ? 1.0 : float(k >> 1) / float(SEG), sg = k == V - 1 ? 0.0 : (k & 1) == 1 ? 1.0 : -1.0; w = max(w, dist * uPix * 0.42);
@@ -147,7 +147,7 @@ void main() {
     vec3 W = windAt(wp + xz);
     D = W.xy * (bend * 0.13 + bend * bend * 0.34) + W.xy * sin(uTime * (2.1 + r.y * 1.6) + dot(p.xz, vec2(5.0, 3.7))) * bend * 0.045;
   }
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < uPushes; i++) {
     vec4 b = uPush[i]; vec2 d = p.xz - b.xz; float l = length(d);
     float vy = uPlant == 7 ? sat(1.5 - abs(p.y - b.y)) : step(abs(O.y - b.y), 1.4);
     float k = sat(1.0 - l / max(b.w, 0.01)) * vy;
@@ -218,19 +218,30 @@ class Batch {
     this.geo.setAttribute('aCell', a);
     return a;
   }
+  private room(more: number) {
+    const need = (this.n + more) * 4;
+    if (need <= this.data.length) return;
+    const d = new Uint32Array(Math.max(need, this.data.length * 2));
+    d.set(this.data.subarray(0, this.n * 4));
+    this.data = d;
+    this.attr = this.make();
+  }
   add(src: Uint32Array, from: number, to: number) {
-    const need = (this.n + to - from) * 4;
-    if (need > this.data.length) {
-      const d = new Uint32Array(Math.max(need, this.data.length * 2));
-      d.set(this.data.subarray(0, this.n * 4));
-      this.data = d;
-      this.attr = this.make();
-    }
+    this.room(to - from);
     this.data.set(src.subarray(from * 4, to * 4), this.n * 4);
     this.n += to - from;
   }
+  /** Only the one instance with number k. */
+  one(src: Uint32Array, k: number) {
+    this.room(1);
+    const { data } = this, o = this.n++ * 4, i = k * 4;
+    data[o] = src[i]!; data[o + 1] = src[i + 1]!; data[o + 2] = src[i + 2]!; data[o + 3] = src[i + 3]!;
+  }
+  /** Nobody has drawn it yet. The first time is while everything loads, even if there is nothing of it then: that makes its shader, and later on nobody has to wait for it in the middle of a walk. */
+  private fresh = true;
   flush() {
-    this.mesh.visible = this.n > 0;
+    this.mesh.visible = this.n > 0 || this.fresh;
+    this.fresh = false;
     this.geo.instanceCount = this.n;
     if (!this.n) return;
     this.attr.clearUpdateRanges();
@@ -240,19 +251,56 @@ class Batch {
 }
 
 /** Index buffer for `count` strips of `verts` vertices; the vertex shader builds everything from gl_VertexID. */
-function strips(count: number, kind: 'blade' | 'fold' | 'leaf', seg = 1): THREE.InstancedBufferGeometry {
+function strips(count: number, kind: 'blade' | 'fold' | 'leaf', seg = 1): THREE.BufferAttribute {
   const v = kind === 'blade' ? seg * 2 + 1 : kind === 'fold' ? 6 : 4, one: number[] = [];
   if (kind === 'blade') { for (let s = 0; s < seg - 1; s++) one.push(s * 2, s * 2 + 1, s * 2 + 3, s * 2, s * 2 + 3, s * 2 + 2); one.push(seg * 2 - 2, seg * 2 - 1, seg * 2); }
   else if (kind === 'fold') one.push(0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4);
   else one.push(0, 2, 3, 0, 3, 1);
   const a = new Uint16Array(count * one.length);
   for (let i = 0; i < count; i++) for (let k = 0; k < one.length; k++) a[i * one.length + k] = i * v + one[k]!;
-  const g = new THREE.InstancedBufferGeometry();
-  g.setIndex(new THREE.BufferAttribute(a, 1));
-  return g;
+  return new THREE.BufferAttribute(a, 1);
 }
 
-interface Lod { from: number; batch: Batch; /** Share of all blades or leaves that is still there at this distance, and how many indices one of them takes. */ share: number; each: number }
+/** A way to make blades or leaves: as many of them as there are at most, and how many indices one takes. */
+interface Make { look: THREE.Material; index: THREE.BufferAttribute; each: number }
+/** Everything from this distance on, up to where the next of these begins. */
+interface Lod { from: number; batch: Batch; /** Share of all blades or leaves that is still there at this distance. */ share: number; make: Make }
+/** Lets a batch draw as many blades or leaves as are left at its distance. `n`: how many there are where none is left out. */
+const fill = (l: Lod, n: number) => l.batch.mesh.geometry.setDrawRange(0, Math.ceil(n * l.share) * l.make.each);
+/** Draws a batch in some way. */
+function dress(l: Lod, make: Make, n: number) {
+  const { mesh } = l.batch;
+  l.make = make;
+  mesh.material = make.look;
+  mesh.geometry.setIndex(make.index);
+  fill(l, n);
+}
+/** The batch for a distance. */
+const pick = (lods: Lod[], d: number) => { let b = lods[0]!.batch; for (const l of lods) { if (d < l.from) break; b = l.batch; } return b; };
+/** How far one of the 16 parts of a chunk is from the eye, or -1 if it is out of reach or within none of some sets of planes. */
+function away(s: DetailSet, i: number, x0: number, z0: number, { eye, origin: o }: FrameInfo, within: readonly Float64Array[], reach: number, pad: number): number {
+  const y0 = s.span[i * 2]! - pad, y1 = s.span[i * 2 + 1]! + 1 + pad, dx = Math.max(x0 - eye.x, 0, eye.x - x0 - 8), dy = Math.max(y0 - eye.y, 0, eye.y - y1), dz = Math.max(z0 - eye.z, 0, eye.z - z0 - 8), d = dx * dx + dy * dy + dz * dz;
+  return d < reach * reach && boxInAny(within, x0 - pad - o.x, y0 - o.y, z0 - pad - o.z, x0 + 8 + pad - o.x, y1 - o.y, z0 + 8 + pad - o.z) ? Math.sqrt(d) : -1;
+}
+/** The same for a single block, whose place is packed as in mesher.ts. What grows there takes up the height from `low` to `high` above its floor. */
+function blockAway(at: number, t: Tile, { eye, origin: o }: FrameInfo, within: readonly Float64Array[], low: number, high: number): number {
+  const x0 = t.x + (at & 31), y0 = ((at >>> 20) & 255) + low, y1 = y0 + high - low, z0 = t.z + ((at >>> 10) & 31);
+  if (!boxInAny(within, x0 - 0.6 - o.x, y0 - o.y, z0 - 0.6 - o.z, x0 + 1.6 - o.x, y1 - o.y, z0 + 1.6 - o.z)) return -1;
+  const dx = Math.max(x0 - eye.x, 0, eye.x - x0 - 1), dy = Math.max(y0 - eye.y, 0, eye.y - y1), dz = Math.max(z0 - eye.z, 0, eye.z - z0 - 1);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+/** Parts of a chunk closer than this are looked at block by block: here every blade is made of many corners, and most of the part one stands on is behind one's back. */
+const CLOSE = 16;
+/** Gathers the grass of one part of a chunk that is `d` away. */
+function mow(to: Lod[], d: number, g: DetailSet, i: number, t: Tile, f: FrameInfo, within: readonly Float64Array[]) {
+  const lo = g.tiles[i]!, hi = g.tiles[i + 1]!;
+  if (d >= CLOSE) { pick(to, d).add(g.data, lo, hi); return; }
+  for (let k = lo; k < hi; k++) { const e = blockAway(g.data[k * 4]!, t, f, within, 0.9, 2.1); if (e >= 0) pick(to, e).one(g.data, k); }
+}
+/** Share of blades or leaves that is left at a distance, the same as keepAt in the shaders. Nothing is missing within `full`. */
+const share = (d: number, full: number) => Math.min(1, Math.pow(full / Math.max(d, 1), 1.35));
+/** Distances at which the next batch begins. The shaders compute all blades of a batch and throw away what is too much for its place: many small steps leave little to be thrown away. */
+const steps = (from: number, reach: number) => { const l = [0]; for (let d = from; d < reach * 0.92; d *= 1.35) l.push(d); return l; };
 /** What grows in one picture. */
 interface Growth { scene: THREE.Scene; grass: Lod[]; leaves: Lod[]; plants: Map<string, Batch>; /** The same plants from some way off, if they are made of less there. */ afar: Map<string, Batch> | null; /** Underwater flora, full detail when near the water surface or submerged, and low-poly from afar. */ sea: Map<string, Batch>; seaAfar: Map<string, Batch> }
 
@@ -274,10 +322,12 @@ export function seaDetailed(eyeY: number, submerged: boolean, waterY: number, di
 
 /** What stands in a pot is drawn smaller. */
 const POTS = B.POTTED.map((k) => (!k || k === 'cactus' ? null : `pot:${k.startsWith('flower_') ? k.replace('_', '') : k.endsWith('_sapling') ? `sapling${B.SAPLING_KINDS.indexOf(k.slice(0, -8) as 'oak')}` : k}`));
-const PLANT_KEYS = (id: number, st: number): string | null =>
-  id === B.POT ? POTS[st] ?? null : id === B.TALLGRASS ? 'tallgrass' : id === B.FERN ? 'fern' : id === B.DRYGRASS ? 'drygrass' : id === B.REED ? 'reed' : id === B.CACTUS ? 'spines' : id === B.WHEAT ? 'wheat' : id === B.MUSHROOM ? 'mushroom' : id === B.BERRYBUSH ? 'bramble' : id === B.FLOWER ? `flower${Math.min(5, st)}` : id === B.SAPLING ? `sapling${Math.min(4, st)}` : null;
-const SEA_KEYS = (id: number, st: number): string | null =>
-  id === B.SEAGRASS ? `seagrass${Math.min(2, st)}` : id === B.KELP ? 'kelp' : id === B.CORAL ? `coral${Math.min(5, st)}` : null;
+/** Remembers an answer for each kind and state of a block: they are asked for with every plant in every picture. */
+const once = (f: (id: number, st: number) => string | null) => { const known: (string | null | undefined)[] = []; return (c: number) => { const k = c & 0xffff, was = known[k]; return was === undefined ? (known[k] = f(k & 255, k >> 8)) : was; }; };
+const plantKey = once((id, st) =>
+  id === B.POT ? POTS[st] ?? null : id === B.TALLGRASS ? 'tallgrass' : id === B.FERN ? 'fern' : id === B.DRYGRASS ? 'drygrass' : id === B.REED ? 'reed' : id === B.CACTUS ? 'spines' : id === B.WHEAT ? 'wheat' : id === B.MUSHROOM ? 'mushroom' : id === B.BERRYBUSH ? 'bramble' : id === B.FLOWER ? `flower${Math.min(5, st)}` : id === B.SAPLING ? `sapling${Math.min(4, st)}` : null);
+const seaKey = once((id, st) =>
+  id === B.SEAGRASS ? `seagrass${Math.min(2, st)}` : id === B.KELP ? 'kelp' : id === B.CORAL ? `coral${Math.min(5, st)}` : null);
 
 /** Grass blades, leaves and plants of all nearby chunks. */
 export class Vegetation implements Layer {
@@ -287,8 +337,8 @@ export class Vegetation implements Layer {
   private seen!: Growth;
   private mirrored: Growth | null = null;
   private sow!: () => Growth;
-  private shadowGrass: Batch | null = null;
-  private shadowLeaves: Batch[] = [];
+  private shadowGrass: Lod[] = [];
+  private shadowLeaves: Lod[][] = [];
   private shadowPlants: Map<string, Batch>[] = [];
   private shadowSea: Map<string, Batch> = new Map();
   private readonly models = buildPlants();
@@ -318,7 +368,7 @@ export class Vegetation implements Layer {
     this.uGrass.value.set(blades, this.uGrass.value.y, this.reach.grass, 0.86 * Math.pow(some, -0.5)); this.uLeaf.value.set(twigs, this.uLeaf.value.y, this.reach.leaves, Math.pow(some, -0.45)); this.uPlants.value.z = this.reach.plants; this.uSea.value.z = this.reach.sea;
     G.uDetailEnd.value.set(this.reach.grass, this.reach.leaves);
     // any number of the first ones is spread evenly, see GRASS_VS
-    for (const [lods, n] of [[this.seen.grass, blades], [this.seen.leaves, twigs]] as const) for (const l of lods) l.batch.mesh.geometry.setDrawRange(0, Math.ceil(n * l.share) * l.each);
+    for (const [lods, n] of [[this.seen.grass, blades], [this.seen.leaves, twigs]] as const) for (const l of lods) fill(l, n);
   }
 
   /** density 1 = high quality; thrift trims reach and shadows for weak graphics chips. `worn`: for a headset, which has to draw all of it twice. */
@@ -333,7 +383,7 @@ export class Vegetation implements Layer {
     this.reach.sea = thrift ? 48 : 55 + 45 * Math.min(1.3, density);
     this.seaLod = worn ? { under: 9, surface: 3.5, near: 7 } : thrift ? { under: 14, surface: 5, near: 12 } : { under: 24, surface: 8, near: 20 };
     this.fringe = thrift ? 0 : 1;
-    if (worn) { this.fringe = -1; this.coarse ??= buildPlants(true); }
+    if (worn) this.fringe = -1;
     const fullGrass = worn ? 4 : thrift ? 5.5 : 8.5, fullLeaves = worn ? 5.5 : thrift ? 7 : 11; // distance up to which nothing is left out
     this.uGrass.value.set(blades, fullGrass, this.reach.grass, fat);
     this.uLeaf.value.set(twigs, fullLeaves, this.reach.leaves, Math.pow(density, -0.45));
@@ -346,17 +396,25 @@ export class Vegetation implements Layer {
       m.defines = shadow ? { ...defines, SHADOW: 1 } : defines;
       return m;
     };
-    const share = (d: number, full: number) => Math.min(1, Math.pow(full / Math.max(d, 1), 1.35));
-    const blade = (worn ? [[0, 3], [5, 2], [11, 1], [20, 1]] : [[0, 4], [9, 3], [24, 2], [56, 1]]).map(([from, seg]) => ({ from: from!, seg: seg!, look: make('grass', GRASS_VS, this.uGrass, { SEG: seg! }, 1.45, false) }));
-    const leaf = (worn ? [[0, 1], [9, 0], [14, 0], [22, 0]] : [[0, 1], [16, 0], [44, 0], [80, 0]]).map(([from, fold]) => ({ from: from!, fold: !!fold, look: make('leaves', LEAF_VS, this.uLeaf, fold ? { FOLD: 1 } : {}, 1.5, false) }));
+    const blade = [1, 2, 3, 4].map((seg): Make => ({ look: make('grass', GRASS_VS, this.uGrass, { SEG: seg }, 1.45, false), index: strips(blades, 'blade', seg), each: seg * 6 - 3 }));
+    const leaf = [false, true].map((fold): Make => ({ look: make('leaves', LEAF_VS, this.uLeaf, fold ? { FOLD: 1 } : {}, 1.5, false), index: strips(twigs, fold ? 'fold' : 'leaf'), each: fold ? 12 : 6 }));
+    // a blade has as many parts as one can tell apart: with fewer of them nothing would be off by more than a third of a pixel, or so
+    this.blade = (d, near) => blade[worn ? (d < 5 ? 2 : d < 11 ? 1 : 0) : d < 8 * Math.min(1, near) ? 3 : d < Math.min(20, 15 * near) ? 2 : d < 50 * Math.min(1, near) ? 1 : 0]!;
+    // a leaf that is not folded has no lobes and no veins either, and one would see that from close by
+    this.leaf = (d) => leaf[d < (worn ? 9 : 16) ? 1 : 0]!;
+    const lod = (from: number, n: number, full: number, make: Make, scene: THREE.Scene, order: number, most = 1): Lod => {
+      const l = { from, make, share: Math.min(most, share(from, full)), batch: new Batch(new THREE.InstancedBufferGeometry(), make.look, scene, order) };
+      dress(l, make, n);
+      return l;
+    };
     const plant: { key: string; model: Parameters<typeof plantGeometry>[0]; less?: Parameters<typeof plantGeometry>[0]; look: THREE.Material }[] = [];
     const seaList: { key: string; model: Parameters<typeof plantGeometry>[0]; less: Parameters<typeof plantGeometry>[0]; look: THREE.Material }[] = [];
     this.sow = () => {
       const scene = new THREE.Scene();
       scene.matrixWorldAutoUpdate = false;
       return {
-        scene, grass: blade.map(({ from, seg, look }) => ({ from, share: share(from, fullGrass), each: seg * 6 - 3, batch: new Batch(strips(Math.ceil(blades * share(from, fullGrass)), 'blade', seg), look, scene, from) })),
-        leaves: leaf.map(({ from, fold, look }) => ({ from, share: share(from, fullLeaves), each: fold ? 12 : 6, batch: new Batch(strips(Math.ceil(twigs * share(from, fullLeaves)), fold ? 'fold' : 'leaf'), look, scene, from - 0.5) })),
+        scene, grass: (worn ? [0, 5, 11, 20] : steps(fullGrass, this.reach.grass)).map((d) => lod(d, blades, fullGrass, this.blade(d, 1), scene, d)),
+        leaves: (worn ? [0, 9, 14, 22] : steps(fullLeaves, this.reach.leaves)).map((d) => lod(d, twigs, fullLeaves, this.leaf(d, 1), scene, d - 0.5)),
         plants: new Map(plant.map(({ key, model, look }) => [key, new Batch(plantGeometry(model), look, scene, 5)])),
         afar: worn ? new Map(plant.map(({ key, less, look }) => [key, new Batch(plantGeometry(less!), look, scene, 6)])) : null,
         sea: new Map(seaList.map(({ key, model, look }) => [key, new Batch(plantGeometry(model), look, scene, 5)])),
@@ -364,12 +422,15 @@ export class Vegetation implements Layer {
       };
     };
     this.shadowPlants = [new Map(), new Map()];
+    if (worn || this.fringe > 0) this.coarse ??= buildPlants(true);
     for (const [key, model] of [...this.models, ...POTS.filter((k) => k !== null).map((k) => [k, this.models.get(k.slice(4))!] as const)]) {
       const kind = key.startsWith('pot:') ? 5 : key === 'wheat' ? 1 : key === 'bramble' ? 2 : key === 'reed' ? 3 : key === 'spines' ? 4 : 0;
       const m = make('plants', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, false), s = make('plant shadow', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, true);
       m.uniforms.uPlant!.value = s.uniforms.uPlant!.value = kind;
-      plant.push({ key, model, less: this.coarse?.get(key.slice(key.startsWith('pot:') ? 4 : 0)), look: m });
-      this.shadowPlants.forEach((map, i) => map.set(key, new Batch(plantGeometry(model), s, this.shadowScenes[i]!)));
+      const less = this.coarse?.get(key.slice(key.startsWith('pot:') ? 4 : 0));
+      plant.push({ key, model, less, look: m });
+      // the second map is too coarse for thin stalks
+      this.shadowPlants.forEach((map, i) => map.set(key, new Batch(plantGeometry((i && less) || model), s, this.shadowScenes[i]!)));
     }
     this.shadowSea = new Map();
     for (const [key, model] of this.seaModels) {
@@ -384,9 +445,19 @@ export class Vegetation implements Layer {
     this.gbuffer = this.seen.scene;
     this.density = density;
     if (worn) this.plenty(1);
-    this.shadowGrass = density >= 0.55 ? new Batch(strips(Math.ceil(blades * 0.34), 'blade', 2), make('grass shadow', GRASS_VS, this.uGrass, { SEG: 2 }, 0.34, true), this.shadowScenes[0]!) : null;
-    this.shadowLeaves = [0, 1].map((i) => new Batch(strips(Math.ceil(twigs * (i ? 0.4 : 0.75)), 'leaf'), make('leaf shadow', LEAF_VS, this.uLeaf, {}, i ? 0.4 : 0.75, true), this.shadowScenes[i]!));
+    // only some of the blades and leaves cast a shadow, in the second map even fewer
+    const casting = (n: number, full: number, reach: number, most: number, make: Make, scene: THREE.Scene) => steps(1.25 * full / Math.pow(most, 1 / 1.35), reach).map((d) => lod(d, n, full, make, scene, 0, most));
+    this.shadowGrass = density < 0.55 ? [] : casting(blades, fullGrass, this.reach.grass, 0.34, { look: make('grass shadow', GRASS_VS, this.uGrass, { SEG: 2 }, 0.34, true), index: blade[1]!.index, each: 9 }, this.shadowScenes[0]!);
+    this.shadowLeaves = [0.75, 0.4].map((most, i) => casting(twigs, fullLeaves, this.reach.leaves, most, { look: make('leaf shadow', LEAF_VS, this.uLeaf, {}, most, true), index: leaf[0]!.index, each: 6 }, this.shadowScenes[i]!));
+    this.blades = blades;
+    this.twigs = twigs;
   }
+  /** How blades and leaves are made some way off. `near`: how many times finer the picture is than one that is 1080 pixels high. */
+  private blade!: (d: number, near: number) => Make;
+  private leaf!: (d: number, near: number) => Make;
+  /** How many of them there are on a block next to the eye. */
+  private blades = 0;
+  private twigs = 0;
 
   update(f: FrameInfo) { this.gather(f, this.seen); }
   glass(f: FrameInfo | null) {
@@ -397,32 +468,30 @@ export class Vegetation implements Layer {
     const { grass, leaves, plants, afar, sea, seaAfar } = to;
     const all = [...grass, ...leaves].map((l) => l.batch).concat([...plants.values()], afar ? [...afar.values()] : [], [...sea.values()], [...seaAfar.values()]);
     for (const b of all) b.n = 0;
-    const eye = f.eye, submerged = G.uSubmerged.value > 0.5, seaReach = submerged ? Math.min(this.reach.sea, 54) : this.reach.sea;
+    if (this.fringe >= 0) { // in a headset it always stays the same
+      const fine = 0.001345 / G.uPix.value;
+      for (const [lods, how, n] of [[grass, this.blade, this.blades], [leaves, this.leaf, this.twigs]] as const) for (const l of lods) { const make = how(l.from, fine); if (make !== l.make) dress(l, make, n); }
+    }
+    const eye = f.eye, within = [f.planes], submerged = G.uSubmerged.value > 0.5, seaReach = submerged ? Math.min(this.reach.sea, 54) : this.reach.sea;
     this.uSea.value.z = seaReach;
     const far = Math.max(this.reach.grass, this.reach.leaves, seaReach), near = f.view.visible.filter((t) => t.level === 0 && t.chunk);
     const d2 = (t: Tile) => (t.x + 16 - eye.x) ** 2 + (t.z + 16 - eye.z) ** 2;
     near.sort((a, b) => d2(a) - d2(b));
-    const pick = (l: Lod[], d: number) => { let b = l[0]!.batch; for (const x of l) if (d >= x.from) b = x.batch; return b; };
     for (const t of near) {
       if (Math.sqrt(d2(t)) > far + 23) continue;
       for (let i = 0; i < 16; i++) {
-        const x0 = t.x + (i & 3) * 8, z0 = t.z + (i >> 2) * 8, dx = Math.max(x0 - eye.x, 0, eye.x - x0 - 8), dz = Math.max(z0 - eye.z, 0, eye.z - z0 - 8);
-        const test = (s: DetailSet, reach: number, pad: number) => {
-          const y0 = s.span[i * 2]! - pad, y1 = s.span[i * 2 + 1]! + 1 + pad, d = Math.hypot(dx, dz, Math.max(y0 - eye.y, 0, eye.y - y1));
-          return d < reach && boxInside(f.planes, x0 - pad - f.origin.x, y0, z0 - pad - f.origin.z, x0 + 8 + pad - f.origin.x, y1, z0 + 8 + pad - f.origin.z) ? d : -1;
-        };
-        const g = t.grass!, l = t.leaves!, p = t.plants!, s = t.sea;
-        if (g.tiles[i + 1]! > g.tiles[i]!) { const d = test(g, this.reach.grass, 0.6); if (d >= 0) pick(grass, d).add(g.data, g.tiles[i]!, g.tiles[i + 1]!); }
+        const x0 = t.x + (i & 3) * 8, z0 = t.z + (i >> 2) * 8, g = t.grass!, l = t.leaves!, p = t.plants!, s = t.sea;
+        if (g.tiles[i + 1]! > g.tiles[i]!) { const d = away(g, i, x0, z0, f, within, this.reach.grass, 0.6); if (d >= 0) mow(grass, d, g, i, t, f, within); }
         if (l.tiles[i * 6 + 6]! > l.tiles[i * 6]!) {
-          const d = test(l, this.reach.leaves, 0.3);
+          const d = away(l, i, x0, z0, f, within, this.reach.leaves, 0.3);
           if (d >= 0) {
             const b = pick(leaves, d), y0 = l.span[i * 2]!, y1 = l.span[i * 2 + 1]! + 1, seen = [eye.x > x0, eye.x < x0 + 8, eye.y > y0, eye.y < y1, eye.z > z0, eye.z < z0 + 8];
             for (let k = 0; k < 6; k++) { const lo = l.tiles[i * 6 + k]!, hi = l.tiles[i * 6 + k + 1]!; if (hi > lo && seen[k]) b.add(l.data, lo, hi); }
           }
         }
-        if (p.tiles[i + 1]! > p.tiles[i]!) { const d = test(p, this.reach.plants, 0.6); if (d >= 0) this.addPlants(afar && d > 3 ? afar : plants, p, p.tiles[i]!, p.tiles[i + 1]!); }
+        if (p.tiles[i + 1]! > p.tiles[i]!) { const d = away(p, i, x0, z0, f, within, this.reach.plants, 0.6); if (d >= 0) this.addPlants(plants, afar, p, i, t, f, within); }
         if (s && s.tiles[i + 1]! > s.tiles[i]!) {
-          const d = test(s, seaReach, 0.6);
+          const d = away(s, i, x0, z0, f, within, seaReach, 0.6);
           if (d >= 0) {
             const waterY = t.seaTop?.[i] || s.span[i * 2 + 1]! + 1;
             this.addSea(seaDetailed(eye.y, submerged, waterY, d, this.seaLod) ? sea : seaAfar, s, s.tiles[i]!, s.tiles[i + 1]!);
@@ -435,42 +504,44 @@ export class Vegetation implements Layer {
     if (to === this.seen) this.instances = n;
   }
 
-  private addPlants(to: Map<string, Batch>, p: DetailSet, lo: number, hi: number) {
-    for (let k = lo; k < hi; k++) { const c = p.data[k * 4 + 2]!, key = PLANT_KEYS(c & 255, (c >> 8) & 255); if (key) to.get(key)!.add(p.data, k, k + 1); }
+  /** Each plant is made of hundreds of corners, so every single one is worth a look at whether it is there to be seen. */
+  private addPlants(near: Map<string, Batch>, afar: Map<string, Batch> | null, p: DetailSet, i: number, t: Tile, f: FrameInfo, within: readonly Float64Array[]) {
+    for (let k = p.tiles[i]!; k < p.tiles[i + 1]!; k++) {
+      const key = plantKey(p.data[k * 4 + 2]!), d = key ? blockAway(p.data[k * 4]!, t, f, within, -0.4, 1.7) : -1;
+      if (d >= 0) (afar && d > this.plain ? afar : near).get(key!)!.one(p.data, k);
+    }
   }
+  /** Plants further away than this are made of less. */
+  private plain = 3;
 
   private addSea(to: Map<string, Batch>, s: DetailSet, lo: number, hi: number) {
-    for (let k = lo; k < hi; k++) { const c = s.data[k * 4 + 2]!, key = SEA_KEYS(c & 255, (c >> 8) & 255); if (key) to.get(key)!.add(s.data, k, k + 1); }
+    for (let k = lo; k < hi; k++) { const key = seaKey(s.data[k * 4 + 2]!); if (key) to.get(key)!.one(s.data, k); }
   }
 
   shadow(c: CascadeView, f: FrameInfo): THREE.Scene | null {
     if (c.index > this.fringe) return null;
-    const leaves = this.shadowLeaves[c.index]!, plants = this.shadowPlants[c.index]!, grass = c.index === 0 ? this.shadowGrass : null, sea = c.index === 0 ? this.shadowSea : null;
-    leaves.n = 0;
-    if (grass) grass.n = 0;
-    for (const b of plants.values()) b.n = 0;
-    if (sea) for (const b of sea.values()) b.n = 0;
-    const cx = c.center.x + f.origin.x, cy = c.center.y, cz = c.center.z + f.origin.z, R = c.radius * 1.42, lit = [c.dir.x > 0, c.dir.x < 0, true, false, c.dir.z > 0, c.dir.z < 0];
+    const leaves = this.shadowLeaves[c.index]!, plants = this.shadowPlants[c.index]!, grass = c.index === 0 ? this.shadowGrass : [], sea = c.index === 0 ? this.shadowSea : null;
+    const all = [...grass, ...leaves].map((l) => l.batch).concat([...plants.values()], sea ? [...sea.values()] : []);
+    for (const b of all) b.n = 0;
+    const { origin: o } = f, { casters, dir } = c, { reach } = this, lit = [dir.x > 0, dir.x < 0, true, false, dir.z > 0, dir.z < 0];
     const submerged = G.uSubmerged.value > 0.5;
     for (const t of f.view.active) {
-      if (t.level !== 0 || !t.chunk) continue;
-      const near = (x: number, z: number, half: number, y0: number, y1: number) => { const dx = x - cx, dy = (y0 + y1) / 2 - cy, dz = z - cz, a = dx * c.dir.x + dy * c.dir.y + dz * c.dir.z, r = R + Math.hypot(half * 1.42, (y1 - y0) / 2); return dx * dx + dy * dy + dz * dz - a * a < r * r; };
-      if (!near(t.x + 16, t.z + 16, 16, t.yMin, t.yMax)) continue;
+      if (t.level !== 0 || !t.chunk || !boxInAny(casters, t.x - 1 - o.x, t.yMin - 1 - o.y, t.z - 1 - o.z, t.x + 33 - o.x, t.yMax + 1 - o.y, t.z + 33 - o.z)) continue;
       for (let i = 0; i < 16; i++) {
-        const x = t.x + (i & 3) * 8 + 4, z = t.z + (i >> 2) * 8 + 4, hit = (s: DetailSet) => near(x, z, 4, s.span[i * 2]!, s.span[i * 2 + 1]! + 1), g = t.grass!, l = t.leaves!, p = t.plants!, s = t.sea;
-        if (grass && g.tiles[i + 1]! > g.tiles[i]! && hit(g)) grass.add(g.data, g.tiles[i]!, g.tiles[i + 1]!);
-        if (l.tiles[i * 6 + 6]! > l.tiles[i * 6]! && hit(l)) for (let k = 0; k < 6; k++) { const lo = l.tiles[i * 6 + k]!, hi = l.tiles[i * 6 + k + 1]!; if (hi > lo && lit[k]) leaves.add(l.data, lo, hi); }
-        if (p.tiles[i + 1]! > p.tiles[i]! && hit(p)) this.addPlants(plants, p, p.tiles[i]!, p.tiles[i + 1]!);
-        if (sea && s && s.tiles[i + 1]! > s.tiles[i]! && hit(s)) {
+        const x0 = t.x + (i & 3) * 8, z0 = t.z + (i >> 2) * 8, g = t.grass!, l = t.leaves!, p = t.plants!, s = t.sea;
+        if (grass.length && g.tiles[i + 1]! > g.tiles[i]!) { const d = away(g, i, x0, z0, f, casters, reach.grass, 0.6); if (d >= 0) mow(grass, d, g, i, t, f, casters); }
+        if (l.tiles[i * 6 + 6]! > l.tiles[i * 6]!) {
+          const d = away(l, i, x0, z0, f, casters, reach.leaves, 0.3);
+          if (d >= 0) { const b = pick(leaves, d); for (let k = 0; k < 6; k++) { const lo = l.tiles[i * 6 + k]!, hi = l.tiles[i * 6 + k + 1]!; if (hi > lo && lit[k]) b.add(l.data, lo, hi); } }
+        }
+        if (p.tiles[i + 1]! > p.tiles[i]! && away(p, i, x0, z0, f, casters, reach.plants, 0.6) >= 0) this.addPlants(plants, null, p, i, t, f, casters);
+        if (sea && s && s.tiles[i + 1]! > s.tiles[i]! && away(s, i, x0, z0, f, casters, reach.sea, 0.6) >= 0) {
           const waterY = t.seaTop?.[i] || s.span[i * 2 + 1]! + 1;
           if (submerged || f.eye.y - waterY <= this.seaLod.surface + 4) this.addSea(sea, s, s.tiles[i]!, s.tiles[i + 1]!);
         }
       }
     }
-    leaves.flush();
-    grass?.flush();
-    for (const b of plants.values()) b.flush();
-    if (sea) for (const b of sea.values()) b.flush();
+    for (const b of all) b.flush();
     return this.shadowScenes[c.index]!;
   }
 }
