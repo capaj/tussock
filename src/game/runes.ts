@@ -79,9 +79,9 @@ export const runeName = (k: RuneKey, level: number) => RUNE[k].name + (RUNE[k].m
 
 // ------------------------------------------------------------------ what is written on a thing
 
-/** Enchantments, how often it lay on an anvil, a name of its own, and what a firework goes off with. A stack carries all that as one short text: enchantments|times|name|fire. */
-export interface Lore { runes: ReadonlyMap<RuneKey, number>; worked: number; name: string; /** See fireworks.ts. */ fire: string }
-const PLAIN: Lore = { runes: new Map(), worked: 0, name: '', fire: '' }, known = new Map<string, Lore>();
+/** Enchantments, how often it lay on an anvil, a name of its own, what a firework goes off with, and which things are packed into it. A stack carries all that as one short text: enchantments|times|name|fire|pack. */
+export interface Lore { runes: ReadonlyMap<RuneKey, number>; worked: number; name: string; /** See fireworks.ts. */ fire: string; /** What a shulker box holds is kept under this name, see Sim.packed. */ pack: string }
+const PLAIN: Lore = { runes: new Map(), worked: 0, name: '', fire: '', pack: '' }, known = new Map<string, Lore>(), PACK = /^[a-z0-9]{6,14}$/;
 export const NAME = 28;
 /** Enchantments that are known to be there, but not which. */
 export const UNREAD = '?';
@@ -91,16 +91,16 @@ export function read(s: Slot | { lore?: string }): Lore {
   if (!text || text === UNREAD) return PLAIN;
   let l = known.get(text);
   if (!l) {
-    const [marks = '', worked = '', name = '', fire] = text.split('|');
-    l = { runes: new Map(marks.split('.').flatMap((m) => { const q = /^([a-z]+)(\d)$/.exec(m); return q && isRune(q[1]!) ? [[q[1] as RuneKey, Number(q[2])] as const] : []; })), worked: Number(worked) || 0, name, fire: decent(fire) };
+    const [marks = '', worked = '', name = '', fire, pack = ''] = text.split('|');
+    l = { runes: new Map(marks.split('.').flatMap((m) => { const q = /^([a-z]+)(\d)$/.exec(m); return q && isRune(q[1]!) ? [[q[1] as RuneKey, Number(q[2])] as const] : []; })), worked: Number(worked) || 0, name, fire: decent(fire), pack: PACK.test(pack) ? pack : '' };
     if (known.size > 3000) known.clear();
     known.set(text, l);
   }
   return l;
 }
-export function write(l: { runes?: ReadonlyMap<RuneKey, number>; worked?: number; name?: string; fire?: string }): string | undefined {
+export function write(l: { runes?: ReadonlyMap<RuneKey, number>; worked?: number; name?: string; fire?: string; pack?: string }): string | undefined {
   const marks = RUNES.filter((k) => l.runes?.get(k)).map((k) => `${k}${l.runes!.get(k)}`).join('.');
-  return `${marks}|${l.worked || ''}|${l.name ?? ''}|${l.fire ?? ''}`.replace(/\|+$/, '') || undefined;
+  return `${marks}|${l.worked || ''}|${l.name ?? ''}|${l.fire ?? ''}|${l.pack ?? ''}`.replace(/\|+$/, '') || undefined;
 }
 /** The same stack with something else written on it. */
 export function inscribed(s: Stack, l: Parameters<typeof write>[0]): Stack { const { lore: _, ...bare } = s, lore = write(l); return lore ? { ...bare, lore } : bare; }
@@ -108,8 +108,8 @@ export const wordy = (name: string) => name.replace(/[\p{C}|]/gu, '').replace(/\
 /** Text from outside is only taken as it would have been written here. */
 export function proper(text: unknown): string | undefined {
   if (typeof text !== 'string' || !text || text.length > 260) return undefined;
-  const { runes, worked, name, fire } = read({ lore: text });
-  return write({ runes: new Map([...runes].map(([k, l]) => [k, Math.min(Math.max(1, l), RUNE[k].most)])), worked: Math.min(worked, 40), name: wordy(name), fire });
+  const { runes, worked, name, fire, pack } = read({ lore: text });
+  return write({ runes: new Map([...runes].map(([k, l]) => [k, Math.min(Math.max(1, l), RUNE[k].most)])), worked: Math.min(worked, 40), name: wordy(name), fire, pack });
 }
 /** Level of an enchantment on a thing, 0 = none. A book only carries them. */
 export const rune = (s: Slot | undefined, k: RuneKey): number => (s?.lore && s.key !== 'rune_book' ? read(s).runes.get(k) ?? 0 : 0);
@@ -149,7 +149,7 @@ export const earned = (level: number) => (level < 17 ? level * (level + 6) : lev
 // ------------------------------------------------------------------ enchanting table
 
 /** How willingly a material takes on enchantments: tools made of it, and armour. Whatever is made of something else hardly does. */
-const WILLING: Record<string, readonly [tool: number, armor: number]> = { wood: [15, 15], stone: [5, 5], copper: [13, 8], iron: [14, 9], aurorite: [10, 10], hide: [15, 15], turtle: [9, 9] };
+const WILLING: Record<string, readonly [tool: number, armor: number]> = { wood: [15, 15], stone: [5, 5], copper: [13, 8], iron: [14, 9], gold: [22, 25], aurorite: [10, 10], hide: [15, 15], turtle: [9, 9] };
 const willing = (key: string) => WILLING[key.split('_')[0]!]?.[item(key).armor ? 1 : 0] ?? 1;
 /** Wings, shears, shields and lighters take enchantments only from a book. */
 const taken = kind('pick', 'axe', 'shovel', 'hoe', 'blade', 'bow', 'rod');
@@ -219,7 +219,7 @@ const ODD: Record<string, (k: string) => boolean> = { [WINGS]: (k) => k === 'kit
 export function mends(key: string, by: string): boolean {
   if (ODD[key]) return ODD[key](by);
   const m = key.split('_')[0]!, from = m === 'hide' ? 'hide' : GEAR.find((g) => g.key === m)?.from;
-  return !!span(key) && !!from && (from === '#planks' ? by.endsWith('_planks') : from === '#stone' ? by === 'rubble' || by === 'mossy_rubble' || by === 'slate' || by === 'basalt' : from === by);
+  return !!span(key) && !!from && (from === '#planks' ? by.endsWith('_planks') : from === '#stone' ? by === 'rubble' || by === 'mossy_rubble' || by === 'slate' || by === 'basalt' || by === 'blackstone' : from === by);
 }
 const dear = (k: RuneKey) => { const w = RUNE[k].weight; return w >= 10 ? 1 : w >= 5 ? 2 : w >= 2 ? 4 : 8; };
 /** Dearer work than this no anvil takes on. */
@@ -254,7 +254,7 @@ export function hammer(a: Slot, b: Slot, name: string | null, free = false): Wor
   }
   if (named !== was.name) { cost += 1; if (!b) cost = Math.min(LIMIT - 1, cost + (2 ** was.worked - 1)); } else if (!b) return null;
   const { wear: _, ...bare } = a;
-  return { out: inscribed({ ...bare, ...(wear ? { wear } : {}) }, { runes, worked, name: named, fire: was.fire }), cost, eats };
+  return { out: inscribed({ ...bare, ...(wear ? { wear } : {}) }, { runes, worked, name: named, fire: was.fire, pack: was.pack }), cost, eats };
 }
 
 /** A grindstone takes enchantments off, except curses, and joins two worn things into one. Returns what comes out and the least experience that is set free. */

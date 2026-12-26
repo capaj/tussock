@@ -15,6 +15,7 @@ export const room = (s: Slot, add: Stack) => (s ? (same(s, add) ? Math.max(0, it
 /** Puts as much of a stack as fits into the given slots, joining equal stacks first. Returns what is left. */
 export function stow(slots: Slot[], add: Stack, order: readonly number[] = slots.map((_, i) => i), allowed: (i: number) => boolean = () => true): number {
   let left = add.n;
+  if (boxed(add.key) && SHELLS.has(slots)) return left;
   for (const pass of [true, false]) for (const i of order) {
     if (left <= 0) return 0;
     const s = slots[i] ?? null;
@@ -26,6 +27,10 @@ export function stow(slots: Slot[], add: Stack, order: readonly number[] = slots
   }
   return left;
 }
+/** Is it a box of its own, with things in it? */
+export const boxed = (key: string): boolean => key.startsWith('shulker_box');
+/** The insides of such boxes. Nothing of that kind goes into them, or there would be no end to it. */
+export const SHELLS = new WeakSet<Slot[]>();
 export const count = (slots: readonly Slot[], fits: (key: string) => boolean) => slots.reduce((n, s) => n + (s && fits(s.key) ? s.n : 0), 0);
 /** Removes up to n matching items and returns how many were taken. */
 export function take(slots: Slot[], fits: (key: string) => boolean, n: number): number {

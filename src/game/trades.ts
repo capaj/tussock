@@ -50,7 +50,7 @@ const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
     ['12 slate = penny', '1 penny = 8 roof_slate', '1 penny = 8 plaster'], ['1 penny = 2 glowcrystal', '4 penny = copper_block'],
   ],
   healer: [
-    ['32 rotten_meat = penny', '1 penny = 2 thrum_dust'], ['3 copper_ingot = penny', '1 penny = lapis', '9 vial = penny'], ['4 spider_eye = penny', '4 penny = glowcrystal', '4 penny = potion_mend'],
+    ['32 rotten_meat = penny', '1 penny = 2 thrum_dust'], ['3 gold_ingot = penny', '1 penny = lapis', '9 vial = penny'], ['4 spider_eye = penny', '4 penny = glowcrystal', '4 penny = potion_mend'],
     ['4 scute = penny', '5 penny = flicker_pearl', '5 penny = potion_renew'], ['6 penny = flask_weak', '3 penny = flask_mend', '22 mushroom = penny'],
   ],
   hunter: [

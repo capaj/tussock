@@ -813,7 +813,7 @@ export class Game extends Stage {
   /** Looks into a crate, a kiln or a cart; a server has to tell what is in there. */
   openBox(kind: BoxKind, at: [number, number, number]) {
     const { link } = this;
-    if (!link) this.ui.open(kind, at); else link.open(kind, at, () => { if (!this.ui.open(kind, at)) link.shut(); });
+    if (!link) { if (this.ui.open(kind, at) && at[1] >= 0) this.guard(...at, this.player); } else link.open(kind, at, () => { if (!this.ui.open(kind, at)) link.shut(); });
   }
   /** Other people whom the player's blows and arrows can hurt. */
   *rivals(): Iterable<Peer> { if (this.link?.welcome.duel) for (const p of this.link.peers.all.values()) if (!p.dead && !p.now.asleep) yield p; }

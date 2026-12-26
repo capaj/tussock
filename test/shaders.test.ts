@@ -100,7 +100,7 @@ describe('what the shaders ask of a graphics card', () => {
   it('is no more than a headset has', () => {
     expect(worn.map((m) => m.name)).toEqual(expect.arrayContaining(['terrain for two eyes', 'water for two eyes', 'rain for two eyes', 'dome', 'veil', 'panel', 'mark in the world']));
     const takes = (source: string) => given(source).reduce((n, u) => n + u.takes, 0), most = (of: (m: RawShaderMaterial) => string) => Math.max(...worn.map((m) => takes(of(m))));
-    expect(takes(worn.find((m) => m.name === 'terrain for two eyes')!.fragmentShader)).toBeGreaterThan(150); // the palette alone takes 64
+    expect(takes(worn.find((m) => m.name === 'terrain for two eyes')!.fragmentShader)).toBeGreaterThan(150); // the palette alone takes 41
     expect(most((m) => m.vertexShader)).toBeLessThanOrEqual(256);
     expect(most((m) => m.fragmentShader)).toBeLessThanOrEqual(224);
     expect(Math.max(...worn.map((m) => passes(m.vertexShader)))).toBeLessThanOrEqual(30);

@@ -254,7 +254,7 @@ def ore(kind, seed):
     facet = np.stack([np.cos(fac * 40) * 0.5, np.sin(fac * 40) * 0.5, np.ones_like(fac)], -1); facet /= np.linalg.norm(facet, axis=-1, keepdims=True)
     P = dict(coal=((0.055, 0.055, 0.07), (0.15, 0.15, 0.17), 0.26), copper=((0.78, 0.40, 0.20), (0.22, 0.52, 0.43), 0.34),
              iron=((0.70, 0.52, 0.42), (0.42, 0.22, 0.14), 0.40), aurorite=((0.66, 0.95, 0.98), (0.30, 0.76, 0.94), 0.10),
-             thrum=((0.74, 0.22, 0.86), (0.42, 0.12, 0.70), 0.20), lapis=((0.07, 0.15, 0.62), (0.13, 0.28, 0.82), 0.34))[kind]
+             thrum=((0.74, 0.22, 0.86), (0.42, 0.12, 0.70), 0.20), lapis=((0.07, 0.15, 0.62), (0.13, 0.28, 0.82), 0.34), gold=((1.0, 0.84, 0.32), (0.95, 0.64, 0.13), 0.24))[kind]
     t = noise(S, 9, seed + 31, 4); fine = noise(S, 70, seed + 40, 3)
     if kind == 'aurorite':  # clear grains: colour drifts along the vein, light gathers on one side of each
         side = np.clip(0.5 + 1.1 * (gx * np.cos(fac * 40) + gy * np.sin(fac * 40)), 0, 1); cc = mix(solid(P[0]), solid(P[1]), smooth(0.34, 0.66, t * 0.9 + fac * 0.10)[..., None]) * (0.10 + 0.95 * side ** 1.6 + 0.35 * (fine - 0.5))[..., None]
@@ -610,6 +610,45 @@ def wart(seed=301):
     dome = np.sqrt(np.clip(1 - (f1 * 1.15) ** 2, 0, 1)) * smooth(0.0, 0.10, f2 - f1); small = np.sqrt(np.clip(1 - (g1 * 1.25) ** 2, 0, 1)) * (j > 0.4); h = np.clip(0.10 + 0.62 * dome + 0.22 * small + 0.10 * (fine - 0.5) + 0.12 * w, 0, 1); c = solid((0.80, 0.80, 0.80)) * np.clip(0.30 + 0.62 * h + 0.35 * (a - 0.5) + 0.14 * (i - 0.5), 0.05, 1.2)[..., None]
     return bend(dict(c=np.clip(c, 0, 1), n=normal_from_height(blur(h, 2.0), 11), r=np.clip(0.72 - 0.22 * dome + 0.1 * (fine - 0.5), 0.2, 1), ao=ao_from_height(h, 11, 1.7), h=h), seed + 5, 0.22)
 
+def nuggets(m, seed, n, lo, hi, share, size=0.62):
+    """Lumps of gold in a rock: rounded, dented, and more of them along a few veins than anywhere else. n: how many could be in a row, lo and hi: how close to a vein."""
+    S = SIZE; X, Y = np.meshgrid(np.arange(S), np.arange(S)); v = noise(S, 3, seed + 2, 4); w = noise(S, 5, seed + 3, 4) - 0.5; vein = 1 - np.abs(v + w * 0.3 - 0.5) * 2; bump = noise(S, 26, seed + 4, 3) - 0.5; fine = noise(S, 80, seed + 5, 3); k = np.zeros((S, S)); dome = k.copy(); own = k.copy(); lit = k.copy()
+    for cells, small, sd in ((n, 1.0, 0), (int(n * 2.3), 0.86, 7)):
+        f1, f2, i, vx, vy = voronoi(S, cells, seed + sd, 0.92); cx = np.round(X + vx * S / cells).astype(int) % S; cy = np.round(Y + vy * S / cells).astype(int) % S
+        on = (smooth(lo, hi, vein[cy, cx]) + 0.10 > i / share); r = f1 / (size * small * (0.52 + 0.55 * ((i * 7.13) % 1))) + bump * 0.75; body = smooth(1.0, 0.86, r) * on
+        up = np.sqrt(np.clip(1 - r * r, 0, 1)) * on; lit = np.where(body > k, np.clip(0.55 - 0.9 * vx + 0.9 * vy, 0, 1), lit); own = np.where(body > k, i, own); dome = np.maximum(dome, up); k = np.maximum(k, body)
+    halo = np.clip(blur(k, 9) * 1.5, 0, 1); c = mix(solid((0.80, 0.50, 0.10)), solid((1.0, 0.84, 0.34)), np.clip(0.08 + 0.40 * dome + 0.45 * lit + 0.55 * (fine - 0.5) + 0.5 * bump + 0.3 * ((own * 3.7) % 1 - 0.5), 0, 1)[..., None]) * (0.42 + 0.66 * np.sqrt(dome))[..., None]
+    m['c'] = mix(m['c'] * (1 - 0.45 * halo * (1 - k))[..., None], c, k[..., None]); m['h'] = np.clip(mix(m['h'] * 0.62, 0.62 + 0.38 * dome, k), 0, 1); m['r'] = mix(m['r'], np.clip(0.26 + 0.25 * (fine - 0.5), 0.08, 1), k)
+    m['n'] = combine_normals(mix(m['n'], np.broadcast_to(col(0, 0, 1), m['n'].shape), k[..., None]), normal_from_height(blur(dome * 0.8 + bump * 0.3 * k, 1.6), 11)); m['ao'] = np.clip(m['ao'] * (1 - 0.4 * halo * (1 - k)), 0, 1); return m
+
+def nether_gold(): return nuggets(netherrack(), 311, 13, 0.80, 1.0, 0.62)
+
+def gilded(seed=321):
+    """Blackstone with gold in it, as only bastions have it."""
+    m = grade(scan('marble_cliff_05'), mean=(0.222, 0.203, 0.222), sat=0.6, contrast=1.2, flat=0.5); return nuggets(m, seed, 9, 0.66, 1.04, 0.60, 0.58)
+
+def framed(n, rim, seed):
+    """n times n square tiles: how far inside its own each point is, 0 on the edge and 1 in the middle, how much of a groove, of a raised frame, and which tile."""
+    S = SIZE; c = (np.arange(S) + 0.5) / S * n; X, Y = np.meshgrid(c, c); w1 = (noise(S, 9, seed, 4) - 0.5) * 0.02; w2 = (noise(S, 9, seed + 1, 4) - 0.5) * 0.02
+    d = np.minimum(np.minimum((X + w1) % 1, 1 - (X + w1) % 1), np.minimum((Y + w2) % 1, 1 - (Y + w2) % 1)); own = np.random.default_rng(seed).random((n, n))[np.floor(Y).astype(int) % n, np.floor(X).astype(int) % n]
+    return d * 2, smooth(0.030, 0.012, d), smooth(rim * 1.12, rim * 0.92, d) * smooth(0.016, 0.034, d), own
+
+def glazed(h, k, seed, tone=0.0):
+    """Fired from the fruit that grows in the End: violet, with paler clouds in it and fine cracks in the glaze. k: how pale."""
+    S = SIZE; cloud = noise(S, 5, seed, 5); fine = noise(S, 90, seed + 1, 3); f1, f2, i, _, _ = voronoi(S, 21, seed + 2, 1.0); crack = smooth(0.035, 0.0, f2 - f1 + (noise(S, 14, seed + 3, 3) - 0.5) * 0.05) * smooth(0.42, 0.66, noise(S, 4, seed + 4, 4))
+    t = np.clip(0.42 + tone + 0.85 * (k - 0.5) + 0.75 * (cloud - 0.5) + 0.22 * (fine - 0.5), 0, 1); c = mix(solid((0.43, 0.26, 0.45)), solid((0.82, 0.65, 0.80)), t[..., None]) * (1 - 0.35 * crack)[..., None]; h = np.clip(h - 0.05 * crack + 0.02 * (fine - 0.5), 0, 1)
+    return dict(c=np.clip(c, 0, 1), n=normal_from_height(blur(h, 1.8), 9), r=np.clip(0.44 + 0.22 * (cloud - 0.5) + 0.25 * crack - 0.10 * (k - 0.5), 0.1, 1), ao=ao_from_height(h, 10, 1.5), h=h)
+
+def purpur(seed=331):
+    """Four tiles to a block, each with a raised frame around a shallow pyramid."""
+    d, groove, frame, own = framed(2, 0.105, seed); field = smooth(0.24, 0.30, d) * (0.45 + 0.55 * np.clip(d, 0, 1)); h = np.clip(0.50 + 0.30 * frame + 0.26 * field - 0.42 * groove, 0, 1)
+    m = glazed(h, 0.30 + 0.62 * frame + 0.28 * field - 0.3 * groove, seed + 2); m['c'] = np.clip(m['c'] * (0.93 + 0.14 * own)[..., None] * (1 - 0.45 * groove)[..., None], 0, 1); return m
+
+def purpur_pillar(seed=341):
+    """Rounded staves next to each other, held by a flat ring where one block meets the next."""
+    S = SIZE; c = (np.arange(S) + 0.5) / S; X, Y = np.meshgrid(c, c); X = X + (noise(S, 6, seed, 4) - 0.5) * 0.006; u = (X * 4) % 1; stave = np.sqrt(np.clip(1 - ((u - 0.5) * 2.05) ** 2, 0, 1)); e = np.minimum(Y, 1 - Y); ring = smooth(0.066, 0.058, e); line = smooth(0.012, 0.004, np.abs(e - 0.070)) + smooth(0.010, 0.003, e)
+    h = np.clip(mix(0.30 + 0.48 * stave, np.full((S, S), 0.86), ring) - 0.45 * np.clip(line, 0, 1), 0, 1); m = glazed(h, mix(0.15 + 0.75 * stave, np.full((S, S), 0.85), ring) - 0.4 * np.clip(line, 0, 1), seed + 2); m['c'] = np.clip(m['c'] * (1 - 0.4 * np.clip(line, 0, 1))[..., None], 0, 1); return m
+
 MATERIALS = [
     ('grass_ground', lambda: grade(scan('forrest_ground_01'), mean=(0.31, 0.365, 0.145), sat=1.0, contrast=1.25, flat=0.6), 2, dict(p=0.03)),
     ('dirt', lambda: grade(scan('brown_mud_dry'), mean=(0.43, 0.315, 0.21), sat=0.92, contrast=1.05, flat=0.5), 2, dict(p=0.05)),
@@ -684,6 +723,11 @@ MATERIALS = [
     ('end_stone', end_stone, 2, dict(b=1, p=0.04)),
     ('sculk', sculk, 2, dict(p=0.04)),
     ('wart', wart, 2, dict(p=0.06)),
+    ('gold_ore', lambda: ore('gold', 724), 1, dict(p=0.04)),
+    ('nether_gold', nether_gold, 1, dict(p=0.05)),
+    ('gilded', gilded, 1, dict(p=0.05)),
+    ('purpur', purpur, 1, dict(p=0.03)),
+    ('purpur_pillar', purpur_pillar, 1, dict(p=0.03)),
 ]
 
 def save(name, m):

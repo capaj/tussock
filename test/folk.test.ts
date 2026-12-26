@@ -490,12 +490,13 @@ describe('golems', () => {
   it('of copper put away what is in the barrels', () => {
     const { g, p, m } = scene('porter', 0);
     stay(p, 20)();
-    g.put(5, Y, 0, B.BARREL); g.put(-6, Y, 0, B.CRATE); g.put(-6, Y, 3, B.CRATE); g.put(0, Y, -8, B.CRATE);
+    g.put(5, Y, 0, B.BARREL); g.put(-6, Y, 0, B.CRATE); g.put(-6, Y, 3, B.CRATE); g.put(0, Y, -8, B.CRATE); g.put(2, Y, 4, B.CRATE, 4); // the last one is a shulker box
     const from = g.sim.crate(5, Y, 0), iron = g.sim.crate(-6, Y, 0), apples = g.sim.crate(-6, Y, 3), none = g.sim.crate(0, Y, -8), touched = guard(g);
     from[0] = one('iron_ingot', 40); from[3] = one('wheat', 5); iron[2] = one('iron_ingot', 3); apples[0] = one('apple');
     let most = 0;
     g.live(2600, () => { most = Math.max(most, m.wit!.freight?.n ?? 0); });
     const sum = (c: Slot[], key: string) => held(c, (k) => k === key);
+    expect(g.sim.crate(2, Y, 4).some(Boolean)).toBe(false);
     expect([sum(iron, 'iron_ingot'), sum(none, 'wheat'), sum(apples, 'apple'), from.every((s) => !s), most, m.held]).toEqual([43, 5, 1, true, 16, null]);
     expect(touched).toEqual([]);
   });

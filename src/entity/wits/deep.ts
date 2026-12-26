@@ -130,13 +130,16 @@ class Lilt extends Balloon {
 
 // ------------------------------------------------------------------ badger folk
 
-/** What they give for an ingot of copper: weight, thing, how many. */
+/** What they give for an ingot of gold: weight, thing, how many. The numbers of the original, as far as there are such things here. */
 export const BARTER: readonly (readonly [weight: number, key: string, least: number, most: number])[] = [
-  [8, 'flicker_pearl', 1, 2], [20, 'twine', 3, 9], [20, 'glowcrystal', 1, 4], [30, 'gravel', 6, 14], [30, 'basalt', 8, 16], [30, 'hide', 2, 4], [30, 'arrow', 6, 12], [25, 'thrum_dust', 3, 8], [25, 'coal', 4, 9], [20, 'brick', 4, 12],
-  [12, 'magma_cream', 1, 2], [12, 'flask_fireproof', 1, 1], [12, 'potion_fireproof', 1, 1], [8, 'raw_iron', 2, 5], [6, 'gust', 1, 3], [5, 'spore_dust', 3, 8], [2, 'aurorite', 1, 1],
+  [8, 'flask_fireproof', 1, 1], [8, 'potion_fireproof', 1, 1], [10, 'water_vial', 1, 1], [10, 'dry_lilt', 1, 1], [10, 'iron_ingot', 1, 4], [10, 'flicker_pearl', 2, 4], [20, 'twine', 3, 9], [20, 'quartz', 5, 12], [40, 'obsidian', 1, 1], [40, 'crying_obsidian', 1, 3], [40, 'fire_charge', 1, 1],
+  [40, 'hide', 2, 4], [40, 'soul_sand', 2, 8], [40, 'nether_brick', 2, 8], [40, 'arrow', 6, 12], [40, 'gravel', 8, 16], [40, 'blackstone', 8, 16],
 ];
-const COPPER = 'copper_ingot', sett = (q: Mob) => q.kind === 'brock' || q.kind === 'brock_guard';
-/** Leaves people in peace who wear something made of copper, and swaps things for it. */
+const GOLD = 'gold_ingot', sett = (q: Mob) => q.kind === 'brock' || q.kind === 'brock_guard';
+/** They cannot take their eyes off any of this. An ingot they pay for, and everything else they keep. */
+const DEAR = new Set(['raw_gold', 'aurora_apple', 'enchanted_apple', 'clock', 'gilded_blackstone', 'nether_gold_ore']);
+const dear = (key: string) => key === GOLD || DEAR.has(key) || (key.startsWith('gold_') && key !== 'gold_nugget');
+/** Leaves people in peace who wear something made of gold, and swaps things for it. */
 class Brock extends Hunter {
   override at = 0.86;
   protected override sight = 16;
@@ -144,8 +147,9 @@ class Brock extends Hunter {
   private busy = 0;
   private from: Person | null = null;
   private fed = this.g.rng.int(1200, 6000);
-  protected override prey = (q: Mob) => q.kind === 'razorback' && this.fed <= 0;
-  private decent = (p: Person) => !p.gear.some((k) => k?.startsWith('copper_'));
+  /** Those in a bastion keep razorbacks, and leave them alone. */
+  protected override prey = (q: Mob) => q.kind === 'razorback' && this.fed <= 0 && !this.stays;
+  private decent = (p: Person) => !p.gear.some((k) => k?.startsWith('gold_'));
   override live(): number {
     const { m, g } = this, b = m.body, r = g.rng;
     this.at = m.coat ? 0.4 : 0.86;
@@ -155,7 +159,7 @@ class Brock extends Hunter {
       m.halt();
       m.begs = true;
       if (f && m.near(f) < 12) { m.face(f.x, f.z, 0.2); if (g.tick % 50 === 0) m.watch(f.x, f.y + 1.5, f.z, 16); }
-      if (g.tick % 34 === 0) { g.audio.play('sniff', b.x, b.y + 1.4, b.z, 0.35); g.fx.sparkle(b.x + Math.sin(m.yaw) * 0.5, b.y + 1.3, b.z + Math.cos(m.yaw) * 0.5, 1, [1.4, 0.7, 0.3]); }
+      if (g.tick % 34 === 0) { g.audio.play('sniff', b.x, b.y + 1.4, b.z, 0.35); g.fx.sparkle(b.x + Math.sin(m.yaw) * 0.5, b.y + 1.3, b.z + Math.cos(m.yaw) * 0.5, 1, [1.6, 1.1, 0.3]); }
       if (--this.busy <= 0) this.swap();
       return 0;
     }
@@ -163,9 +167,9 @@ class Brock extends Hunter {
     const run = this.flee();
     if (run >= 0) return run;
     if (m.foe && isMob(m.foe) && m.foe.dead) this.fed = r.int(2400, 9000);
-    const lump = m.foe && !isMob(m.foe) ? undefined : this.beat || m.walking ? g.things.drops.find((d) => d.s.key === COPPER && !d.wait && d.taken < 0 && m.near(d.m) < 7) : undefined;
+    const lump = m.foe && !isMob(m.foe) ? undefined : this.beat || m.walking ? g.things.drops.find((d) => (d.s.key === GOLD || (dear(d.s.key) && !this.freight)) && !d.wait && d.taken < 0 && m.near(d.m) < 7) : undefined;
     if (lump) {
-      if (m.near(lump.m) < 1.3) { if (--lump.s.n <= 0) g.things.gone(lump); this.take(g.nearest(b)); return 0; }
+      if (m.near(lump.m) < 1.3) { const one = { ...lump.s, n: 1 }; if (--lump.s.n <= 0) g.things.gone(lump); if (one.key !== GOLD) this.freight = one; this.take(g.nearest(b), one.key); return 0; }
       this.follow(lump.m.x, lump.m.y, lump.m.z);
       return m.spec.run * 0.8;
     }
@@ -189,30 +193,31 @@ class Brock extends Hunter {
     this.hurl({ kind: 'bolt', damage: 3, push: 0.4 }, foe, 1.7, { up: 0.68, out: 0.7, spread: 0.035 });
     g.audio.play('bow', b.x, b.y + 1.3, b.z, 0.8);
   }
-  /** Whoever strikes one of them has them all after him, copper or not. */
+  /** Whoever strikes one of them has them all against them, gold or not. */
   override struck(by: Being): boolean {
     const { m, g } = this;
     if (!this.fair(by)) return true;
     for (const q of g.mobs.list) if (sett(q) && !q.dead && m.near(q.body) < 16 && q !== by) { q.foe = by; q.anger = 400; }
     return true;
   }
-  private take(who: Person) { const { m, g } = this, b = m.body; m.held = COPPER; this.busy = 120; this.from = who; m.appease(); g.audio.play('coin', b.x, b.y + 1.2, b.z, 0.8); m.say('idle'); }
-  /** Has seen enough of it, and gives something in return. */
+  private take(who: Person, key = GOLD) { const { m, g } = this, b = m.body; m.held = key; this.busy = 120; this.from = who; m.appease(); g.audio.play('coin', b.x, b.y + 1.2, b.z, 0.8); m.say('idle'); }
+  /** Has seen enough of it, and gives something in return for an ingot. */
   private swap() {
-    const { m, g } = this, b = m.body, r = g.rng, f = this.from?.body, near = f && m.near(f) < 12, dx = near ? f.x - b.x : Math.sin(m.yaw), dz = near ? f.z - b.z : Math.cos(m.yaw), d = Math.hypot(dx, dz) || 1;
+    const { m, g } = this, b = m.body, r = g.rng, f = this.from?.body, near = f && m.near(f) < 12, dx = near ? f.x - b.x : Math.sin(m.yaw), dz = near ? f.z - b.z : Math.cos(m.yaw), d = Math.hypot(dx, dz) || 1, paid = m.held === GOLD;
     m.held = null;
     m.begs = false;
     this.from = null;
+    if (!paid) return;
     let roll = r.next() * BARTER.reduce((s, o) => s + o[0], 0);
     const [, key, least, most] = BARTER.find((o) => (roll -= o[0]) <= 0) ?? BARTER[0]!;
     g.things.drop(b.x, b.y + 1.2, b.z, { key, n: r.int(least, most) }, [(dx / d) * 0.16, 0.2, (dz / d) * 0.16]);
     g.audio.play('throw', b.x, b.y + 1.2, b.z, 0.5);
     m.say('idle');
   }
-  override accepts(key: string): Deed | null { const { m } = this; return key === COPPER && !m.held && (!m.foe || isMob(m.foe)) ? 'give' : null; }
+  override accepts(key: string): Deed | null { const { m } = this; return key === GOLD && !m.held && (!m.foe || isMob(m.foe)) ? 'give' : null; }
   override given(what: Deed, _s: unknown, who: Person): boolean { if (what !== 'give') return false; this.take(who); return true; }
 }
-/** Knows no mercy, copper or not, but does not stray far from its place. */
+/** Knows no mercy, gold or not, but does not stray far from its place. */
 class Guard extends Hunter {
   protected override sight = 14;
   private home: Spot | null = null;

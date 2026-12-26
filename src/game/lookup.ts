@@ -130,7 +130,7 @@ const PLACE: Record<string, string> = { rune_book: 'rune_table' };
 const dealt = (): Way[] => DEALS.map(({ job, rank, give, get, fine }) => plain('trade', give.map((s) => need(s.key, s.n)), [{ ...get }], `${TITLE[job]}${rank ? `, from ${RANKS[rank]} on` : ''}${fine ? '. Comes enchanted' : ''}`, [job === 'pedlar' ? 'egg_pedlar' : 'egg_settler']));
 
 /** With what an anvil mends a thing. Whoever asks for a tag gets all that goes by it. */
-const STUFF = ['#planks', '#stone', 'copper_ingot', 'iron_ingot', 'aurorite', 'hide', 'twine', 'kite_membrane'];
+const STUFF = ['#planks', '#stone', 'copper_ingot', 'iron_ingot', 'gold_ingot', 'aurorite', 'hide', 'twine', 'kite_membrane'];
 const mended = (): Way[] => [...ITEMS.values()].flatMap((d) => {
   const by = d.tool || d.armor ? STUFF.find((k) => mends(d.key, sampleOf(k))) : undefined;
   return by ? [plain('mend', [need(d.key), need(by)], [{ key: d.key, n: 1 }], 'Each one mends a quarter. It costs experience', ['anvil'])] : [];

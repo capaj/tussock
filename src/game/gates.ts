@@ -2,7 +2,6 @@ import type { Mob, MobSave } from '../entity/mobs.ts';
 import type { Drop } from '../entity/things.ts';
 import * as B from '../world/blocks.ts';
 import { gateway, island, platform, type Put } from '../world/gen/end.ts';
-import { cidx } from '../world/gen/generate.ts';
 import { ruinsIn } from '../world/gen/ruins.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
 import { END, HUB, NETHER, OUTER, PLATFORM, ROOF, across, realmOf, type Realm } from '../world/realms.ts';
@@ -76,7 +75,7 @@ interface Cell { id: number; x: number; y: number; z: number }
 interface Way { x: number; y: number; z: number; yaw: number; realm: Realm; home?: boolean }
 /** Animals that come along, and by which numbers one knows them again on the other side. */
 interface Company { p: Person; with: readonly Mob[]; x: number; z: number; until: number; laid: ReadonlySet<number> | null }
-export interface GateSave { /** Which gateway leads to which other one. */ ways: [number, number][]; /** Ruins this world does without, because people had built there before there were any. */ without: string[]; fight?: FightSave }
+export interface GateSave { /** Which gateway leads to which other one. */ ways: [number, number][]; /** Ruins this world does without, because people had built there before there were any. */ without: string[]; /** Knows of the bastions and of the cities in the End. */ towns?: true; fight?: FightSave }
 
 /** What grass, snow and hungry animals change by themselves. */
 const grown = (v: number) => { const id = v & 255; return id === B.TURF || id === B.SNOWTURF || id === B.DIRT || id === B.SNOW_LAYER || B.KIND[id] === 3; };
@@ -451,24 +450,24 @@ export class Gates {
 
   // ------------------------------------------------------------ keeping
 
-  save(): GateSave { return { ways: [...this.ways], without: [...(this.game.world.terrain?.without ?? [])], fight: this.fight.save() }; }
-  /** Worlds from before there were ruins do without those that would come up in the middle of what people have built or dug. */
+  save(): GateSave { return { ways: [...this.ways], without: [...(this.game.world.terrain?.without ?? [])], towns: true, fight: this.fight.save() }; }
+  /** Worlds from before there were ruins do without those that would come up in the middle of what people have built or dug; those from before there were bastions and cities in the End, without such ones. */
   restore(s: GateSave | undefined) {
     const { terrain } = this.game.world;
     if (!s) { terrain?.refuse(this.spoilt()); return; }
     for (const [a, b] of s.ways ?? []) if (Number.isFinite(a) && Number.isFinite(b)) this.ways.set(a, b);
-    terrain?.refuse((s.without ?? []).filter((k) => typeof k === 'string'));
+    terrain?.refuse([...(s.without ?? []).filter((k) => typeof k === 'string'), ...(s.towns ? [] : this.spoilt(true))]);
     this.fight.restore(s.fight);
   }
-  private spoilt(): string[] {
+  private spoilt(towns = false): string[] {
     const { terrain, edits } = this.game.world, out = new Set<string>();
     if (!terrain || !edits) return [];
     for (const [k, m] of edits) {
       const X = (Math.floor(k / 65536) - 32768) * 32, Z = ((k % 65536) - 32768) * 32;
-      if (realmOf(X)) continue;
+      if (!!realmOf(X) !== towns) continue;
       for (const q of ruinsIn(terrain, X, Z, X + 31, Z + 31)) {
-        if (out.has(q.key)) continue;
-        search: for (let z = Math.max(Z, q.z0); z <= Math.min(Z + 31, q.z1); z++) for (let x = Math.max(X, q.x0); x <= Math.min(X + 31, q.x1); x++) for (let y = Math.max(0, q.y0); y <= Math.min(WORLD_H - 1, q.y1); y++) { const v = m.get(cidx(x & 31, y, z & 31)); if (v !== undefined && !grown(v)) { out.add(q.key); break search; } }
+        if (out.has(q.key) || (towns && q.kind !== 'bastion' && q.kind !== 'spire')) continue;
+        for (const [c, v] of m) { const x = X + ((c >> 8) & 31), y = c & 255, z = Z + (c >> 13); if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && y >= q.y0 && y <= q.y1 && !grown(v)) { out.add(q.key); break; } }
       }
     }
     return [...out];

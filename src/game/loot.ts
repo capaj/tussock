@@ -6,27 +6,29 @@ import { item } from './items.ts';
 import { draw, engraved, inscribed, type RuneKey } from './runes.ts';
 
 /** What may come out of a chest: the thing, how many, and how likely it is beside the others. `rune`: with enchantments on it; `worn`: somebody has used it. */
-interface Find { key: string; n?: readonly [number, number]; w: number; rune?: true | RuneKey; worn?: true }
-/** Somebody reaches in so many times. */
-interface Store { rolls: readonly [number, number]; finds: readonly Find[] }
+interface Find { key: string; n?: readonly [number, number]; w: number; rune?: true | RuneKey; /** What it would have taken at the table for those enchantments. */ grade?: readonly [number, number]; worn?: true }
+/** Somebody reaches in so many times, and then into the next heap. */
+interface Store { rolls: readonly [number, number]; finds: readonly Find[]; more?: readonly Store[] }
+const KIT = ['pick', 'axe', 'shovel', 'hoe', 'blade'] as const, ARMS = ['hood', 'coat', 'leggings', 'boots'] as const;
+/** The same for several things: all of them of one material, each as likely as the others. */
+const each = (of: string, parts: readonly string[], w: number, o: Partial<Find> = {}): Find[] => parts.map((k) => ({ key: `${of}_${k}`, w, ...o }));
 
 /**
- * What lies in the chests of all those ruins, after the original. There is no gold here: copper takes its place where it is worn or worked, and the apples of
- * the northern lights where it is eaten.
+ * What lies in the chests of all those ruins, after the original, as far as there is such a thing here.
  */
 export const STORES: Record<Hoard, Store> = {
   portal: { rolls: [4, 8], finds: [
     { key: 'obsidian', n: [1, 2], w: 40 }, { key: 'flint', n: [1, 4], w: 40 }, { key: 'iron_ingot', n: [1, 3], w: 40 }, { key: 'firesteel', w: 40 }, { key: 'fire_charge', w: 40 }, { key: 'aurora_apple', w: 15 },
-    { key: 'copper_ingot', n: [4, 12], w: 15 }, ...['pick', 'axe', 'shovel', 'hoe', 'blade', 'hood', 'coat', 'leggings', 'boots'].map((k): Find => ({ key: `copper_${k}`, w: 15, rune: true })),
-    { key: 'clock', w: 5 }, { key: 'penny', n: [2, 8], w: 5 }, { key: 'copper_block', n: [1, 2], w: 1 },
+    { key: 'gold_nugget', n: [4, 24], w: 15 }, ...each('gold', [...KIT, ...ARMS], 15, { rune: true }),
+    { key: 'clock', w: 5 }, { key: 'gold_ingot', n: [2, 8], w: 5 }, { key: 'penny', n: [2, 8], w: 5 }, { key: 'gold_block', n: [1, 2], w: 1 },
   ] },
   hold: { rolls: [2, 4], finds: [
-    { key: 'flicker_pearl', w: 50 }, { key: 'bread', n: [1, 3], w: 75 }, { key: 'apple', n: [1, 3], w: 75 }, { key: 'iron_ingot', n: [1, 5], w: 50 }, { key: 'copper_ingot', n: [1, 3], w: 25 }, { key: 'thrum_dust', n: [4, 9], w: 25 }, { key: 'coal', n: [3, 8], w: 25 },
+    { key: 'flicker_pearl', w: 50 }, { key: 'bread', n: [1, 3], w: 75 }, { key: 'apple', n: [1, 3], w: 75 }, { key: 'iron_ingot', n: [1, 5], w: 50 }, { key: 'gold_ingot', n: [1, 3], w: 25 }, { key: 'thrum_dust', n: [4, 9], w: 25 }, { key: 'coal', n: [3, 8], w: 25 },
     { key: 'aurorite', n: [1, 3], w: 15 }, { key: 'obsidian', n: [2, 4], w: 12 }, ...['pick', 'blade', 'hood', 'coat', 'leggings', 'boots'].map((k): Find => ({ key: `iron_${k}`, w: 20, worn: true })), { key: 'aurora_apple', w: 5 }, { key: 'saddle', w: 5 }, { key: 'rune_book', w: 6, rune: true },
   ] },
   library: { rolls: [2, 10], finds: [{ key: 'book', n: [1, 3], w: 100 }, { key: 'paper', n: [2, 7], w: 100 }, { key: 'warp_scroll', w: 5 }, { key: 'clock', w: 5 }, { key: 'rune_book', w: 60, rune: true }] },
   fort: { rolls: [2, 4], finds: [
-    { key: 'copper_ingot', n: [2, 6], w: 15 }, { key: 'iron_ingot', n: [1, 5], w: 5 }, { key: 'aurorite', n: [1, 3], w: 5 }, { key: 'copper_blade', w: 5 }, { key: 'copper_coat', w: 5 }, { key: 'firesteel', w: 5 }, { key: 'magma_cream', n: [1, 3], w: 5 },
+    { key: 'gold_ingot', n: [1, 3], w: 15 }, { key: 'iron_ingot', n: [1, 5], w: 5 }, { key: 'aurorite', n: [1, 3], w: 5 }, { key: 'gold_blade', w: 5 }, { key: 'gold_coat', w: 5 }, { key: 'firesteel', w: 5 }, { key: 'magma_cream', n: [1, 3], w: 5 },
     { key: 'obsidian', n: [2, 4], w: 2 }, { key: 'saddle', w: 10 }, { key: 'wolf_coat', w: 3 }, { key: 'ember_rod', w: 4 }, { key: 'soot_skull', w: 1 },
   ] },
   city: { rolls: [5, 10], finds: [
@@ -34,6 +36,27 @@ export const STORES: Record<Hoard, Store> = {
     { key: 'flicker_pearl', n: [1, 2], w: 3 }, { key: 'crystal_shard', n: [1, 15], w: 3 }, { key: 'rune_book', w: 3, rune: 'mend' }, { key: 'aurorite_leggings', w: 2, rune: true }, { key: 'aurorite_hoe', w: 2, rune: true }, { key: 'rope', w: 2 }, { key: 'saddle', w: 2 }, { key: 'aurora_apple', n: [1, 2], w: 1 },
   ] },
   ice: { rolls: [4, 10], finds: [{ key: 'potion_renew', n: [1, 1], w: 1 }, { key: 'aurora_apple', w: 1 }, { key: 'stew', n: [1, 1], w: 2 }, { key: 'roast_beef', n: [1, 4], w: 3 }, { key: 'ice', n: [2, 7], w: 4 }, { key: 'snowball', n: [2, 6], w: 4 }] },
+  // what the brocks have hoarded: anywhere in a bastion, at the foot of a bridge, beside the stables, and in the middle of the hall
+  bastion: { rolls: [1, 1], finds: [
+    { key: 'aurorite_pick', w: 6, rune: true }, { key: 'aurorite_shovel', w: 6 }, { key: 'bow', w: 6, rune: true, worn: true }, { key: 'aurora_apple', w: 10 }, { key: 'arrow', n: [10, 22], w: 10 }, { key: 'honey', n: [1, 3], w: 8 },
+  ], more: [
+    { rolls: [2, 2], finds: [{ key: 'iron_blade', w: 2, rune: true, worn: true }, { key: 'iron_block', w: 2 }, { key: 'gold_block', w: 2 }, { key: 'iron_ingot', n: [1, 6], w: 3 }, { key: 'gold_ingot', n: [1, 6], w: 3 }, { key: 'gold_blade', w: 1 }, { key: 'gold_coat', w: 1 }, { key: 'gold_hood', w: 1 }, { key: 'gold_leggings', w: 1 }, { key: 'gold_boots', w: 1, rune: true }, { key: 'crying_obsidian', n: [1, 5], w: 2 }] },
+    { rolls: [3, 4], finds: [{ key: 'gilded_blackstone', n: [1, 5], w: 2 }, { key: 'iron_bars', n: [2, 10], w: 1 }, { key: 'magma_cream', n: [2, 6], w: 2 }, { key: 'bone', n: [3, 6], w: 1 }, { key: 'gold_nugget', n: [2, 8], w: 1 }, { key: 'obsidian', n: [4, 6], w: 1 }, { key: 'twine', n: [4, 6], w: 1 }, { key: 'arrow', n: [5, 17], w: 1 }, { key: 'roast_pork', w: 1 }] },
+  ] },
+  spire: { rolls: [2, 6], finds: [
+    { key: 'gold_ingot', n: [2, 7], w: 15 }, { key: 'iron_ingot', n: [4, 8], w: 10 }, { key: 'seeds', n: [1, 10], w: 5 }, { key: 'aurorite', n: [2, 7], w: 5 }, { key: 'penny', n: [2, 6], w: 2 }, { key: 'saddle', w: 3 },
+    ...['iron', 'aurorite'].flatMap((of) => each(of, ['pick', 'shovel', 'blade', ...ARMS], 3, { rune: true, grade: [20, 39] })),
+  ] },
+  bridge: { rolls: [1, 1], finds: [{ key: 'warp_stone', w: 1 }], more: [
+    { rolls: [1, 2], finds: [{ key: 'bow', w: 1, rune: true, worn: true }, { key: 'arrow', n: [10, 28], w: 1 }, { key: 'gilded_blackstone', n: [8, 12], w: 1 }, { key: 'crying_obsidian', n: [3, 8], w: 1 }, { key: 'gold_block', w: 1 }, { key: 'gold_ingot', n: [4, 9], w: 1 }, { key: 'iron_ingot', n: [4, 9], w: 1 }, ...each('gold', ['blade', ...ARMS], 1, { rune: true })] },
+    { rolls: [2, 4], finds: [{ key: 'twine', n: [1, 6], w: 1 }, { key: 'hide', n: [1, 3], w: 1 }, { key: 'arrow', n: [5, 17], w: 1 }, { key: 'iron_ingot', n: [1, 3], w: 1 }, { key: 'gold_nugget', n: [2, 6], w: 1 }] },
+  ] },
+  stable: { rolls: [1, 1], finds: [
+    { key: 'aurorite_shovel', w: 15, rune: true }, { key: 'aurorite_pick', w: 12, rune: true }, { key: 'saddle', w: 12 }, { key: 'aurora_apple', w: 10 }, { key: 'gold_block', n: [2, 4], w: 16 }, { key: 'honey', n: [2, 5], w: 10 },
+  ], more: [{ rolls: [3, 4], finds: [{ key: 'crying_obsidian', n: [1, 5], w: 1 }, { key: 'glowstone', n: [3, 6], w: 1 }, { key: 'gilded_blackstone', n: [2, 5], w: 1 }, { key: 'soul_sand', n: [2, 7], w: 1 }, { key: 'crimson_nylium', n: [2, 7], w: 1 }, { key: 'gold_nugget', n: [2, 8], w: 1 }, { key: 'hide', n: [1, 3], w: 1 }, { key: 'arrow', n: [5, 17], w: 1 }, { key: 'twine', n: [3, 8], w: 1 }, { key: 'raw_pork', n: [2, 5], w: 1 }, { key: 'roast_pork', n: [2, 5], w: 1 }] }] },
+  treasure: { rolls: [3, 3], finds: [
+    { key: 'aurorite', n: [2, 6], w: 15 }, ...each('aurorite', ['blade', ...ARMS], 6, { rune: true }), { key: 'enchanted_apple', w: 2 }, { key: 'gold_block', n: [2, 5], w: 6 },
+  ], more: [{ rolls: [3, 4], finds: [{ key: 'arrow', n: [12, 25], w: 1 }, { key: 'gold_block', n: [2, 5], w: 1 }, { key: 'iron_block', n: [2, 5], w: 1 }, { key: 'gold_ingot', n: [3, 9], w: 1 }, { key: 'iron_ingot', n: [3, 9], w: 1 }, { key: 'crying_obsidian', n: [3, 5], w: 1 }, { key: 'quartz', n: [8, 23], w: 1 }, { key: 'gilded_blackstone', n: [5, 15], w: 1 }, { key: 'magma_cream', n: [3, 8], w: 1 }] }] },
 };
 
 /** What was put into the chest at this place long ago, or null when none of the ruins has one there. */
@@ -43,18 +66,21 @@ export function hoardAt(t: Terrain, x: number, y: number, z: number): Hoard | nu
 }
 /** Lays it out, everything wherever there is still room. */
 export function stocked(hoard: Hoard, r: Rng, slots: Slot[]): Slot[] {
-  const { rolls: [a, b], finds } = STORES[hoard], all = finds.reduce((n, f) => n + f.w, 0);
+  for (const heap of [STORES[hoard], ...(STORES[hoard].more ?? [])]) reach(heap, r, slots);
+  return slots;
+}
+function reach({ rolls: [a, b], finds }: Store, r: Rng, slots: Slot[]) {
+  const all = finds.reduce((n, f) => n + f.w, 0);
   for (let i = r.int(a, b); i > 0; i--) {
     let w = r.next() * all;
     const f = finds.find((q) => (w -= q.w) < 0) ?? finds[0]!, d = item(f.key), uses = d.tool?.uses, at = r.int(0, slots.length - 1);
     let s: NonNullable<Slot> = { key: f.key, n: Math.min(d.stack, f.n ? r.int(f.n[0], f.n[1]) : 1) };
     if (f.worn && uses) s = { ...s, wear: Math.floor(uses * r.range(0.1, 0.6)) };
     if (f.key === 'rune_book') s = typeof f.rune === 'string' ? inscribed(s, { runes: new Map([[f.rune, 1]]) }) : engraved({ key: 'book', n: 1 }, some(r));
-    else if (f.rune) s = engraved(s, draw(r, f.key, r.int(12, 30), true));
+    else if (f.rune) s = engraved(s, draw(r, f.key, r.int(...(f.grade ?? [12, 30])), true));
     const free = slots[at] ? slots.indexOf(null) : at;
     if (free >= 0) slots[free] = s;
   }
-  return slots;
 }
 /** Enchantments for a book, and never none. */
 function some(r: Rng) { for (let i = 0; i < 8; i++) { const got = draw(r, 'book', r.int(14, 30), true); if (got.size) return got; } return new Map<RuneKey, number>([['last', 1]]); }

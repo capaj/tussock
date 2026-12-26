@@ -23,8 +23,8 @@ void main() { vM = QUAD[gl_VertexID] * uSize; vP = uFoot + uAlong * vM.x + vec3(
 
 /** Silvered glass: the picture in it, a slanted rim that bends what one sees there, and the spots that old silver gets from its edges. */
 const FS = /* glsl */ `
-#define SILVERED ${SILVER}
-in vec2 vM; in vec3 vP; uniform sampler2D uPicture; uniform vec3 uAlong, uOut; uniform vec2 uSize; uniform vec4 uMap; uniform float uNo; uniform vec2 uShown; uniform vec4 uPalette[${PALETTE.length}];
+const vec3 SILVERED = vec3(${PALETTE[SILVER]!.slice(0, 3).join(', ')});
+in vec2 vM; in vec3 vP; uniform sampler2D uPicture; uniform vec3 uAlong, uOut; uniform vec2 uSize; uniform vec4 uMap; uniform float uNo; uniform vec2 uShown;
 layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;
 void main() {
   vec3 v = vP - uCam; v -= 2.0 * dot(v, uOut) * uOut; vec2 uv = (vec2(-dot(v, uAlong), v.y) / dot(v, uOut) * uMap.xy + uMap.zw) * 0.5 + 0.5;
@@ -34,7 +34,7 @@ void main() {
   c = mix(c, vec3(l), 0.05) * vec3(0.905, 0.945, 0.925); c *= 1.0 + rim * 0.10; c += (l * 0.35 + 0.002) * smoothstep(px * 2.0 + 0.0016, 0.0, min(abs(e.x - RIM), abs(e.y - RIM)) + (1.0 - step(RIM - 0.002, min(e.x, e.y))));
   float d = min(e.x, e.y), spot = vnoise(vM * 61.0) * 0.55 + vnoise(vM * 173.0 + 7.0) * 0.45, tarnish = smoothstep(0.58, 0.86, spot + 0.16 * smoothstep(0.045, 0.0, d) - 0.30 * smoothstep(0.0, 0.11, d) + 0.10 * smoothstep(0.14, 0.02, e.x + e.y)); c *= mix(vec3(1.0), vec3(0.42, 0.38, 0.32), tarnish * 0.7);
   // at the end of its reach the picture gives way to plain silver, the way terrain.ts draws it
-  bool plain = uShown.x < 1.0; oAlbedo = vec4(sqrt(uPalette[SILVERED].rgb * (1.0 - uShown.x)), uShown.y); oNormal = packNR(uOut, plain ? 0.04 : 1.0, plain ? C_METAL : C_SOLID); oLight = c * uShown.x; oPart = uNo;
+  bool plain = uShown.x < 1.0; oAlbedo = vec4(sqrt(SILVERED * (1.0 - uShown.x)), uShown.y); oNormal = packNR(uOut, plain ? 0.04 : 1.0, plain ? C_METAL : C_SOLID); oLight = c * uShown.x; oPart = uNo;
 }`;
 
 /** A mirror with a live picture in it. */

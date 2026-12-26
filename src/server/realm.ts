@@ -265,7 +265,7 @@ export class Realm extends Stage {
         this.shout(['look', g.id, pack(look)], g);
         return;
       }
-      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'sign': case 'lay': case 'show': case 'wake': case 'name':
+      case 'break': case 'set': case 'feed': case 'open': case 'spark': case 'hang': case 'unpack': case 'sign': case 'lay': case 'show': case 'wake': case 'name':
         if (m[0] === 'open' && BOXES[m[1]] === -1) { const r = this.carrier(g, m[2]); if (r?.slots && hold(r.kind) === m[1]) { g.view = { kind: m[1], x: r.id, y: -1, z: 0, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); } return; }
         // in order, and only once that part of the world is there
         if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
@@ -469,6 +469,7 @@ export class Realm extends Stage {
     if (m[0] === 'feed' && near && loaded) this.sim.nourish(x, y, z);
     if (m[0] === 'spark' && near && loaded) this.sim.machines.ignite(x, y, z);
     if (m[0] === 'hang' && near && loaded && typeof m[4] === 'string' && ITEMS.has(m[4]) && hangs(m[4]) && !this.sim.hang(x, y, z, m[4])) g.tell(['give', m[4], 1, 0, false]); // somebody was quicker
+    if (m[0] === 'unpack' && near && loaded && typeof m[4] === 'string') this.sim.unpack(x, y, z, m[4]);
     if (m[0] === 'wake' && near && loaded) { const { stones } = this.sim, k = pos(x, y, z), knew = stones.knows(g, k); if (stones.wake(g, k) && knew) this.marked(k, [nameless(g.name)]); }
     if (m[0] === 'name' && near && typeof m[4] === 'string') this.sim.stones.rename(g, pos(x, y, z), m[4]);
     if (m[0] === 'sign' && near && loaded && (v & 255) === B.SIGN && typeof m[4] === 'string') { const text = wording(m[4]); this.sim.signs.set(pos(x, y, z), text); this.shout(['sign', x, y, z, text]); }
@@ -488,7 +489,7 @@ export class Realm extends Stage {
     }
     if (m[0] === 'open' && near && loaded) {
       const kind = m[1];
-      if ((v & 255) === BOXES[kind]) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); }
+      if ((v & 255) === BOXES[kind]) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); this.guard(x, y, z, g); }
     }
     return true;
   }

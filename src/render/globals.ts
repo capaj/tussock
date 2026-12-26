@@ -4,7 +4,8 @@ import { PALETTE } from '../data/palette.ts';
 
 const u = <T>(value: T) => ({ value });
 
-const palette = PALETTE.map((p) => new THREE.Vector4(...p));
+/** The colours of the palette, two of them in four numbers: there are few places for uniforms, above all in a headset. `tone` in terrain.ts takes them apart again. */
+const half = THREE.DataUtils.toHalfFloat, palette = Uint32Array.from({ length: Math.ceil(PALETTE.length / 2) * 4 }, (_, i) => { const p = PALETTE[i >> 1] ?? [1, 1, 1, 0], k = (i & 1) * 2; return (half(p[k]!) | (half(p[k + 1]!) << 16)) >>> 0; });
 
 const layerInfo = MATERIALS.map((m) => new THREE.Vector4(1 / m.tile, m.perBlock, m.parallax / m.tile, m.metal));
 

@@ -64,6 +64,7 @@ export type FromClient =
   | ['stoke', id: number]
   | ['spark', x: number, y: number, z: number]
   | ['hang', x: number, y: number, z: number, key: string]
+  | ['unpack', x: number, y: number, z: number, /** What is written on the shulker box they have just put there. */ no: string]
   | ['lay', x: number, y: number, z: number, /** Of the block, or 6 for a rug under furniture. */ side: number, v: number, before: number, /** It came out of their satchel, and what was there before went into it. */ paid: boolean]
   | ['show', x: number, y: number, z: number, /** Which place on it. */ i: number, /** Null takes off what is there. */ s: Item | null]
   | ['sign', x: number, y: number, z: number, text: string]

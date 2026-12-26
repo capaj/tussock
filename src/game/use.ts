@@ -19,7 +19,7 @@ import { Cast } from './cast.ts';
 import { otherHalf } from './furnish.ts';
 import { Housework } from './housework.ts';
 import { FACING, SIDE_OF, heading, pos } from './places.ts';
-import { crippled, edge, rune, sweeps, swept } from './runes.ts';
+import { crippled, edge, read, rune, sweeps, swept } from './runes.ts';
 import { isRail, layRail } from './rails.ts';
 import { hold } from './sim.ts';
 import { VIOLET } from './violet.ts';
@@ -29,6 +29,7 @@ import type { Names } from './wearer.ts';
 const TILLABLE = new Set([B.TURF, B.DIRT, B.PATH, B.LITTER, B.SNOWTURF]);
 const TRODDEN = new Set([B.TURF, B.DIRT, B.LITTER, B.SNOWTURF]);
 /** Slab id -> the full block two of them make. */
+const PILLAR = B.ALIASES.get('purpur_pillar')!;
 const WHOLE = new Map(B.SLABS.map((id) => { const k = B.BLOCKS[id]!.key.replace('_slab', ''); return [id, (B.BY_KEY.get(`${k}_planks`) ?? B.BY_KEY.get(k))!.id]; }));
 /** Blocks that answer to a touch; holding the button down does not build against them. */
 const TOUCHY = new Set([B.WORKBENCH, ...B.KILNS, B.CRATE, B.BARREL, B.BED, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, ...[...B.DOORS, ...B.HATCHES, ...B.GATES].filter((id) => !B.LOCKED.has(id)), B.SIGN, B.RUNE_TABLE, B.ANVIL, B.WHETSTONE, B.STILL, B.CAKE, B.POT, B.COMPOSTER, B.MIRROR, B.WAYSTONE]);
@@ -414,7 +415,7 @@ export class Use {
     if (!h) { this.stop(); return; }
     if (h.x !== this.spot[0] || h.y !== this.spot[1] || h.z !== this.spot[2]) { this.stop(); this.spot = [h.x, h.y, h.z]; }
     if (this.wait) return;
-    const b = B.BLOCKS[h.v & 255]!, held = p.inv.held, tool = held ? item(held.key).tool : undefined;
+    const b = B.dugAs(h.v), held = p.inv.held, tool = held ? item(held.key).tool : undefined;
     if (!this.swing) this.wave();
     if (p.creative) {
       if (tool?.kind === 'blade') return;
@@ -730,7 +731,7 @@ export class Use {
     let { x, y, z, face } = h;
     const whole = WHOLE.get(id), half = h.v >> 8;
     // two halves of the same make a whole; what they are made of is in the other bits
-    const same = (v: number) => (v & 255) === id && v >> 9 === voxel >> 9, all = whole === undefined ? 0 : id === (B.NETHER_SLAB & 255) && voxel >> 9 ? B.voxel(B.BRICK, 1) : whole;
+    const same = (v: number) => (v & 255) === id && v >> 9 === voxel >> 9, all = whole === undefined ? 0 : whole === B.BRICK ? B.uncut(voxel) : whole;
     if (whole !== undefined && same(h.v) && (((half & 1) === 0 && face === 2) || ((half & 1) === 1 && face === 3))) return this.commit(x, y, z, all, id);
     if (B.BLOCKS[h.v & 255]!.replaceable && (h.v & 255) !== id) face = 2; else { const f = FACES[face]!; x += f[0]; y += f[1]; z += f[2]; }
     if (y < 1 || y >= WORLD_H) { if (y >= WORLD_H) g.ui.say('The sky is the limit here'); return false; }
@@ -743,10 +744,13 @@ export class Use {
     if (B.TREE_TRUNKS.has(id)) v = B.voxel(id, face < 2 ? 1 : face > 3 ? 2 : 0);
     else if (whole !== undefined) v = B.voxel(id, (upper ? 1 : 0) | (voxel >> 8));
     else if (B.STAIRS.includes(id)) v = B.voxel(id, toward | (upper ? 4 : 0) | (voxel >> 8));
-    else if (id === B.WORKBENCH || B.KILNS.has(id) || id === B.CRATE || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
+    else if (id === B.CRATE) v = B.voxel(id, toward | (voxel >> 8));
+    else if (id === B.WORKBENCH || B.KILNS.has(id) || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
     else if (id === B.ANVIL) v = B.voxel(id, ((away + 1) & 3) | (voxel >> 8));
     else if (id === B.BARREL) v = B.voxel(id, side(look) ^ 1);
     else if (id === B.TORCH) { const f = FACES[face]!, side = B.voxel(id, 1 + heading(f[0], f[2])); v = face < 2 || face > 3 ? (g.sim.supported(x, y, z, side) ? side : id) : face === 2 ? id : -1; }
+    else if (id === B.GLOWCRYSTAL && voxel >> 8) { const f = FACES[face]!; v = B.voxel(id, voxel >> 8 < 8 ? 1 + face : face === 2 ? 8 | toward : face === 3 ? -1 : 12 | heading(f[0], f[2])); }
+    else if (voxel === PILLAR) v = B.voxel(id, face < 2 ? 4 : face > 3 ? 5 : 3);
     else if (id === B.THRUM_TORCH) { const f = FACES[face]!, side = B.voxel(id, 1 + heading(f[0], f[2])); v = face < 2 || face > 3 ? (g.sim.supported(x, y, z, side) ? side : id) : face === 2 ? id : -1; }
     else if (id === B.LEVER || id === B.STONE_BUTTON || id === B.WOOD_BUTTON) v = B.voxel(id, face | ((face === 2 || face === 3) && (away & 1) ? 16 : 0));
     else if (id === B.REPEATER || id === B.COMPARATOR) v = B.voxel(id, away);
@@ -805,6 +809,8 @@ export class Use {
   done(x: number, y: number, z: number, id: number) {
     const g = this.game, p = g.player;
     g.sim.placed(x, y, z, id, g.link ? undefined : p);
+    const full = id === B.CRATE ? read(p.inv.held).pack : '';
+    if (full) { if (g.link) g.link.send(['unpack', x, y, z, full]); else g.sim.unpack(x, y, z, full); }
     g.audio.place(B.BLOCKS[id]!.sound, x + 0.5, y + 0.5, z + 0.5);
     if (B.OPAQUE[id]) g.fx.dust(x + 0.5, y + 0.05, z + 0.5, B.voxel(id), 4);
     g.stats.placed++;

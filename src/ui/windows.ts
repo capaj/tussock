@@ -1,7 +1,7 @@
 import type { Mob } from '../entity/mobs.ts';
 import type { Game } from '../game/game.ts';
-import { SHOWN, pyrotechnics, telling } from '../game/fireworks.ts';
-import { HOTBAR, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
+import { SHOWN, pyrotechnics, repainted, telling } from '../game/fireworks.ts';
+import { HOTBAR, SHELLS, boxed as shelled, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
 import { ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
 import { newSeed } from '../game/player.ts';
 import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
@@ -471,6 +471,7 @@ export class Window implements Sheet {
         if (this.kind === 'whetstone') return s.key === 'rune_book' || wears(s.key);
         if (this.kind === 'still') return c.i === STIR ? STIRS.has(s.key) : c.i === HEAT ? s.key === 'coal' || s.key === 'charcoal' : VIALS(s.key);
         return true;
+      case 'box': return !shelled(s.key) || !SHELLS.has(c.list());
       default: return true;
     }
   }
@@ -630,7 +631,7 @@ export class Window implements Sheet {
     if (this.kind === 'whetstone') return grind(this.grid[0] ?? null, this.grid[1] ?? null)?.out ?? null;
     if (!this.crafts) return null;
     const r = this.result();
-    return pyrotechnics(this.grid) ?? (r ? (r.varies ? null : made(r)) : patched(this.grid));
+    return pyrotechnics(this.grid) ?? repainted(this.grid) ?? (r ? (r.varies ? null : made(r)) : patched(this.grid));
   }
   private work(): Work | null { return hammer(this.grid[0] ?? null, this.grid[1] ?? null, this.naming!.value, this.game.player.creative); }
   /** Is the work beyond what the player can pay? */

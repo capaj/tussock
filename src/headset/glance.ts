@@ -6,7 +6,7 @@ import { HOTBAR, mark } from '../game/inventory.ts';
 import { GLOW } from '../game/items.ts';
 import { clear } from '../game/physics.ts';
 import { FULL_AIR } from '../game/player.ts';
-import { EFFECT, badge, lasting } from '../game/potions.ts';
+import { EFFECT, badge, lasting, strength } from '../game/potions.ts';
 import { titled } from '../game/runes.ts';
 import type { Peer } from '../net/peers.ts';
 import { hour, spun } from '../ui/dial.ts';
@@ -184,7 +184,7 @@ class Wrist implements Part {
     const want = spun(game.day);
     this.spin = !clock || Number.isNaN(this.spin) ? want : this.spin + ((((want - this.spin + 180) % 360) + 360) % 360 - 180) * Math.min(1, dt * 7);
     this.cut = !voice?.on || voice.open ? 0 : this.cut + dt;
-    const all = [...p.effects].map(([e, s]) => ({ e, name: `${EFFECT[e].name}${s.level > 1 ? ' II' : ''}`, left: lasting(s.left + 19), ends: s.left < 200, bad: !!EFFECT[e].bad })), text = clock ? hour(game) : '';
+    const all = [...p.effects].map(([e, s]) => ({ e, name: `${EFFECT[e].name}${strength(s.level)}`, left: lasting(s.left + 19), ends: s.left < 200, bad: !!EFFECT[e].bad })), text = clock ? hour(game) : '';
     const mouth = !voice?.on ? '' : this.cut > 2.5 ? 'cut' : voice.live === 2 ? 'hushed' : voice.live ? 'live' : voice.ill || (!voice.push && voice.muted) ? 'muted' : '';
     if (!this.fresh('above', [text, clock && Math.round(this.spin), mouth, ...all.flatMap((q) => [q.name, q.left])].join())) return;
     part(g, 0, 0, W, end + 8, () => {

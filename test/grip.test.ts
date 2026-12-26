@@ -24,7 +24,7 @@ const EDGE: Record<string, readonly [number, number, number]> = { axe: [1, 0, 0]
 const tools = [...ITEMS.values()].flatMap((d) => (d.tool && d.tool.kind in EDGE && d.key !== 'harpoon' ? [{ key: d.key, edge: EDGE[d.tool.kind]! }] : [])), sides = [false, true];
 
 describe('how tools and weapons are held', () => {
-  it('knows them all', () => { expect(tools.length).toBe(25); });
+  it('knows them all', () => { expect(tools.length).toBe(30); });
   it('leads with the edge, in either hand and in a window of any shape', () => {
     for (const left of sides) for (const aspect of [16 / 9, 0.95, 0.46]) for (const { key, edge } of tools) {
       const { things: [tool] } = sees(left, { item: key }, aspect), e = along(tool!, ...edge), up = along(tool!, 0, 1, 0), at = `${key} ${left ? 'left' : 'right'} ${aspect}`;

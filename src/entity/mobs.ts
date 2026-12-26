@@ -57,7 +57,7 @@ const TRUCE = 300;
 const PREY = new Set<string>(['drumlin', 'lopkin']), BONY = new Set<string>(['skeleton', 'rimebones', 'mirebones', 'dustbones', 'sootbones']);
 const SOFT = new Set([B.TURF, B.DIRT, B.LITTER, B.MOSS]);
 /** Few enough as it is; no enchantment brings out more of these. */
-const RARE = new Set(['copper_ingot', 'nautilus_shell', 'harpoon', 'soot_skull', 'glowcrystal']);
+const RARE = new Set(['copper_ingot', 'gold_ingot', 'nautilus_shell', 'harpoon', 'soot_skull', 'glowcrystal']);
 /** Plants that give the collar of a wolf another colour, and the colour it starts with. */
 const RUSSET = 2;
 const TINTS: Record<string, string> = { flower_0: 'russet', flower_1: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', fern: 'moss', coal: 'charcoal', charcoal: 'charcoal' };
@@ -1336,6 +1336,13 @@ export class Mobs {
     for (const m of this.list) if (m.mind && !m.dead && !m.mind.stung && !m.grow && m !== foe && Math.hypot(m.body.x - x, m.body.y - y, m.body.z - z) < reach) { m.foe = foe; m.anger = g.rng.int(400, 780); }
   }
 
+  /** Somebody opens a chest or breaks what is made of gold: the brocks think that all of it is theirs. Those who only might have noticed must have `seen` it. */
+  envy(p: Person, seen: boolean) {
+    const g = this.game;
+    if (g.peaceful || p.creative || p.dead) return;
+    for (const m of this.list) if (m.kind === 'brock' && !m.dead && !m.grow && !m.held && m.foe !== p && m.near(p.body) < 16 && (!seen || m.wit!.sees(p))) { m.foe = p; m.anger = 600; m.say('alert'); }
+  }
+
   /** Places where somebody has just put a head on top of something, to be looked at as soon as it is the creatures' turn. */
   private readonly heads: [number, number, number][] = [];
   crown(x: number, y: number, z: number) { this.heads.push([x, y, z]); }
@@ -1356,6 +1363,7 @@ export class Mobs {
   arrive(c: Chunk) {
     const g = this.game, k = chunkKey(c.cx, c.cz), back = this.asleep.get(k);
     if (back) { this.asleep.delete(k); for (const s of back) this.wake(s); }
+    this.comers.lodge(c);
     const again = this.early.delete(k), anew = this.late.delete(k), fresh = this.recent.delete(k), only = again ? LATER : anew ? NEWEST : fresh ? LATEST : null;
     if (this.settled.has(k) && !only) return;
     this.settled.add(k);
@@ -1494,7 +1502,7 @@ export class Mobs {
     }
   }
 
-  save(): { chunks: number[]; early?: number[]; late?: number[]; recent?: number[]; doors?: number[][]; grudges?: [string, number][]; giants?: Tale[]; homes?: number[]; mobs: MobSave[]; asleep: [number, MobSave[]][] } { return { chunks: [...this.settled], doors: this.doors.save(), grudges: this.raids.save(), giants: this.giants.save(), homes: [...this.comers.homes], early: [...this.early], late: [...this.late], recent: [...this.recent], mobs: this.list.filter((m) => !m.dead && !m.lost && (this.kept(m) || (m.stray && !m.spec.hostile))).map((m) => m.save()), asleep: [...this.asleep] }; }
+  save(): { chunks: number[]; early?: number[]; late?: number[]; recent?: number[]; doors?: number[][]; grudges?: [string, number][]; giants?: Tale[]; homes?: number[]; lodged?: string[]; mobs: MobSave[]; asleep: [number, MobSave[]][] } { return { chunks: [...this.settled], doors: this.doors.save(), grudges: this.raids.save(), giants: this.giants.save(), homes: [...this.comers.homes], lodged: [...this.comers.lodgers], early: [...this.early], late: [...this.late], recent: [...this.recent], mobs: this.list.filter((m) => !m.dead && !m.lost && (this.kept(m) || (m.stray && !m.spec.hostile))).map((m) => m.save()), asleep: [...this.asleep] }; }
   restore(s: ReturnType<Mobs['save']>) {
     for (const k of s.chunks) this.settled.add(k);
     for (const k of s.early ?? s.chunks) this.early.add(k); // whoever was there before the newcomers has not met them yet
@@ -1504,6 +1512,7 @@ export class Mobs {
     this.raids.restore(s.grudges);
     this.giants.restore(s.giants);
     for (const k of s.homes ?? []) this.comers.homes.add(k);
+    for (const k of s.lodged ?? []) this.comers.lodgers.add(k);
     for (const [k, l] of s.asleep) this.asleep.set(k, l);
     for (const m of s.mobs) { const k = chunkKey(Math.floor(m.x) >> 5, Math.floor(m.z) >> 5), l = this.asleep.get(k); if (l) l.push(m); else this.asleep.set(k, [m]); }
   }

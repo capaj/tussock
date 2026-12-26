@@ -149,6 +149,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
   const dice = new Rng(hash3(cx, 11, cz, t.seed)), more: [at: number, ore: number][] = [];
   veins(dice, VEINS, (at, ore) => { if (rocky(blocks[at]!)) blocks[at] = ore; });
   veins(dice, MORE, (at, ore) => { if (rocky(blocks[at]!)) more.push([at, ore]); });
+  veins(dice, CANYON, (at, ore) => { if (biomes[at >> 8] === Biome.Canyon && rocky(blocks[at]!)) more.push([at, ore]); });
   placeHomestead(t, cx, cz, blocks);
 
   // trees may lean in from neighbouring chunks, so look past the border
@@ -189,13 +190,16 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
   return { blocks, biomes, climate, maxY };
 }
 
+const GOLD = B.ALIASES.get('gold_ore')!;
 const VEINS: [block: number, tries: number, size: number, lo: number, hi: number][] = [
   [B.COAL_ORE, 46, 13, 20, 150], [B.COPPER_ORE, 26, 9, 12, 92], [B.IRON_ORE, 34, 8, 5, 72], [B.AURORITE_ORE, 7, 5, 4, 20],
   [B.GRAVEL, 7, 26, 8, 90], [B.DIRT, 7, 26, 20, 100], [B.BASALT, 7, 30, 4, 40], [B.CLAY, 3, 20, 30, 62],
   [B.THRUM_ORE, 16, 8, 4, 30], // last, so that worlds already begun keep every vein they had
 ];
 /** What was added later, and is put in when everything else stands, so that worlds already begun lose nothing and only have more of it. */
-const MORE: typeof VEINS = [[B.IRON_ORE, 34, 9, 5, 64], [B.AURORITE_ORE, 16, 6, 4, 18], [B.AURORITE_ORE, 8, 5, 14, 36], [B.IRON_ORE, 68, 9, 5, 72], [B.LAPIS_ORE, 6, 8, 16, 44], [B.LAPIS_ORE, 12, 7, 4, 64]];
+const MORE: typeof VEINS = [[B.IRON_ORE, 34, 9, 5, 64], [B.AURORITE_ORE, 16, 6, 4, 18], [B.AURORITE_ORE, 8, 5, 14, 36], [B.IRON_ORE, 68, 9, 5, 72], [B.LAPIS_ORE, 6, 8, 16, 44], [B.LAPIS_ORE, 12, 7, 4, 64], [GOLD, 14, 9, 4, 40], [GOLD, 5, 9, 4, 18]];
+/** Only in the canyons, where the rock is full of it. */
+const CANYON: typeof VEINS = [[GOLD, 70, 9, 40, 140]];
 const rocky = (id: number) => id === B.STONE || id === B.SLATE || id === B.REDROCK;
 
 function veins(r: Rng, list: typeof VEINS, put: (at: number, ore: number) => void) {

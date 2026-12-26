@@ -376,9 +376,9 @@ export function meshChunk(job: MeshJob): MeshResult {
       let layer = guise ? guise.tex[d]! : B.FACE_TEX[id * 6 + d]!, fringe = 0;
       if ((id === B.TURF || id === B.SNOWTURF || id === B.LITTER) && d !== 2 && d !== 3 && !top && !B.OPAQUE[v[i + 1]! & 255]) fringe = id === B.TURF ? 1 : id === B.SNOWTURF ? 2 : 3;
       if (d === 2 && id === B.TURF && (get(i + 1, y + 1) & 255) === B.SNOW_LAYER) layer = B.FACE_TEX[B.SNOW * 6]!;
-      const dressed = cover?.get(p * 8 + d), on = dressed ? COVERS[dressed] : null, isLog = !on && B.TREE_TRUNKS.has(id) && B.stateOf(val) !== 0;
-      if (on) { layer = on.tex; fringe = 0; } else if (isLog) layer = logFace(id, B.stateOf(val), d);
-      const face = packFace(layer, convex, concave, 16, 16, d, fringe) | (isLog && logTurn(B.stateOf(val), d) ? 1 << 29 : 0);
+      const dressed = cover?.get(p * 8 + d), on = dressed ? COVERS[dressed] : null, lies = on ? 0 : B.TREE_TRUNKS.has(id) ? B.stateOf(val) : id === B.END_STONE ? Math.max(0, B.stateOf(val) - 3) : 0, isLog = lies > 0;
+      if (on) { layer = on.tex; fringe = 0; } else if (isLog && !guise) layer = logFace(id, lies, d);
+      const face = packFace(layer, convex, concave, 16, 16, d, fringe) | (isLog && logTurn(lies, d) ? 1 << 29 : 0);
       quad(out, ctx, d, x, y, z, face >>> 0, on ? on.tint : B.cubeTint(val, d), climate[z * 32 + x]!, on ? on.glow : guise?.glow ?? 0);
       if (on) { // panels stand out from the wall, and a papered one gets a skirting board and a cornice
         const s: Site = { ctx, x, y, z, out, clim: climate[z * 32 + x]!, front: 1, corners: unknown() };
@@ -624,6 +624,7 @@ function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) 
 function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y: number, z: number) => number, climate: Uint8Array, OFF: number[]) {
   const { v, H } = ctx, i = at(x, y, z), val = v[i]!, id = val & 255;
   const magma = id === B.MAGMA, glass = id === B.GLASS, water = B.WET[id] === 1;
+  const stain = glass ? val >> 8 : 0; // the colour of a pane takes the place of the way that water flows
   const out = magma ? (sky[i]! > 0 ? day : cave) : wet;
   const same = (j: number, yy: number) => yy >= 0 && yy < H && (water ? B.WET[v[j]! & 255] === 1 : (v[j]! & 255) === id);
   const fstate = (u: number) => (B.UNDERWATER[u & 255] ? 0 : B.stateOf(u));
@@ -671,7 +672,7 @@ function fluidBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
       out.pos[o + 3] = (u * 16) | ((w * 16) << 5) | ((magma ? 5 : 0) << 10);
       out.face[q * 4 + k] = face;
       out.light[o] = u8(vals[c]!); out.light[o + 1] = u8s(vals[c + 1]!); out.light[o + 2] = u8s(vals[c + 2]!); out.light[o + 3] = u8s(vals[c + 3]!);
-      out.extra[o] = u8(vals[c + 4]!); out.extra[o + 1] = u8(vals[c + 5]!); out.extra[o + 2] = magma ? 0 : flow; out.extra[o + 3] = magma || glass ? climate[z * 32 + x]! : deep[((pz & 1) << 1) | (px & 1)]!;
+      out.extra[o] = u8(vals[c + 4]!); out.extra[o + 1] = u8(vals[c + 5]!); out.extra[o + 2] = magma ? 0 : glass ? stain : flow; out.extra[o + 3] = magma || glass ? climate[z * 32 + x]! : deep[((pz & 1) << 1) | (px & 1)]!;
     }
   }
 }

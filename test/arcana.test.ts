@@ -16,7 +16,7 @@ const uses = (key: string) => item(key).tool?.uses ?? item(key).armor!.uses;
 describe('runes', () => {
   it('are written on a thing and read again', () => {
     const s = inscribed({ key: 'iron_blade', n: 1, wear: 4 }, { runes: new Map([['last', 3], ['keen', 2]]), worked: 2, name: 'Old Tooth' });
-    expect(read(s)).toEqual({ runes: new Map([['last', 3], ['keen', 2]]), worked: 2, name: 'Old Tooth', fire: '' });
+    expect(read(s)).toEqual({ runes: new Map([['last', 3], ['keen', 2]]), worked: 2, name: 'Old Tooth', fire: '', pack: '' });
     expect([rune(s, 'keen'), rune(s, 'shove'), titled(s), runic(s), s.wear]).toEqual([2, 0, 'Old Tooth', true, 4]);
     expect(inscribed(s, {})).toEqual({ key: 'iron_blade', n: 1, wear: 4 });
     expect(runic(inscribed({ key: 'coal', n: 1 }, { name: 'Lump' }))).toBe(false);

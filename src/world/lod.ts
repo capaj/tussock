@@ -3,6 +3,8 @@ import { mat } from '../data/materials.ts';
 import * as B from './blocks.ts';
 import { island } from './gen/end.ts';
 import { climateByte, strata } from './gen/generate.ts';
+import { ruinsIn } from './gen/ruins.ts';
+import { outline } from './gen/spires.ts';
 import { Biome, SEA, newColumn, type Terrain } from './gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TreeKind, newSite, treeShape, treeSite } from './gen/trees.ts';
 import { BIT, DIRS, TAN, packFace, type QuadMesh } from './mesher.ts';
@@ -14,7 +16,7 @@ export interface LodResult { solid: QuadMesh; fluid: QuadMesh; yMin: number; yMa
 /** Tree crowns reach across tile borders, so x and z are stored one whole tile (32 cells) to the positive side. */
 const LOD_BIAS = LOD_CELLS * 128;
 const M = LOD_CELLS + 4; // two cells of border for slopes and horizon shading
-const DIRT = mat('dirt');
+const DIRT = mat('dirt'), PURPUR = mat('purpur');
 let cap = 16384;
 let pos = new Uint16Array(cap * 16), face = new Uint32Array(cap * 4), light = new Uint8Array(cap * 16), extra = new Uint8Array(cap * 16), nq = 0;
 
@@ -74,6 +76,14 @@ function isles(t: Terrain, X0: number, Z0: number, size: number): LodResult {
     rect(2, x0, p.top, z0, x1, p.top, z1, glass, 1, 1, 128, 0, k);
     for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, 50, d === 4 ? z1 : z0, d === 1 ? x0 : x1, p.top, d === 5 ? z0 : z1, glass, 0.7, 0.9, 128, 0, k);
     yMin = Math.min(yMin, 50); yMax = Math.max(yMax, p.top);
+  }
+  for (const q of ruinsIn(t, X0, Z0, X0 + span, Z0 + span, 'spire')) for (const [a, y0, b, c, y1, e] of outline(q)) {
+    const x0 = a - X0, z0 = b - Z0, x1 = c - X0, z1 = e - Z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    if (x < 0 || z < 0 || x >= span || z >= span) continue; // belongs to the tile next door
+    rect(2, x0, y1, z0, x1, y1, z1, PURPUR, 1, 1, 128, 0, k);
+    rect(3, x0, y0, z0, x1, y0, z1, PURPUR, 0.4, 0.4, 128, 0, k);
+    for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, y0, d === 4 ? z1 : z0, d === 1 ? x0 : x1, y1, d === 5 ? z0 : z1, PURPUR, 0.7, 0.9, 128, 0, k);
+    yMin = Math.min(yMin, y0); yMax = Math.max(yMax, y1);
   }
   const solid = cut();
   nq = 0;

@@ -1,5 +1,5 @@
 /** What a drink can do to somebody. */
-export const EFFECTS = ['swift', 'leap', 'might', 'mend', 'renew', 'fireproof', 'gills', 'owl', 'drift', 'venom', 'harm', 'slow', 'weak', 'stout', 'blight', 'hunger', 'lift', 'gloom', 'tired', 'flow'] as const;
+export const EFFECTS = ['swift', 'leap', 'might', 'mend', 'renew', 'fireproof', 'gills', 'owl', 'drift', 'venom', 'harm', 'slow', 'weak', 'stout', 'blight', 'hunger', 'lift', 'gloom', 'tired', 'flow', 'tough'] as const;
 export type EffectKey = (typeof EFFECTS)[number];
 export type Grade = '' | 'long' | 'strong';
 export interface Dose { effect: EffectKey; level: number; /** How long it lasts; 0 = at once. */ ticks: number }
@@ -35,9 +35,12 @@ export const EFFECT: Record<EffectKey, EffectDef> = {
   gloom: { name: 'Gloom', bad: true, color: [0.02, 0.03, 0.05], what: () => 'Darkens the world around one', also: 'darkness' },
   tired: { name: 'Leaden Arms', bad: true, color: [0.30, 0.26, 0.12], what: () => 'Digs much slower', also: 'mining fatigue' },
   flow: { name: 'Flow', color: [0.30, 0.70, 0.85], what: () => 'Swims much faster', also: "dolphin's grace" },
+  tough: { name: 'Resistance', color: [0.42, 0.44, 0.50], what: (l) => `Softens every blow by ${20 * l} %`, also: 'resistance' },
 };
+/** How strong it is, behind its name. */
+export const strength = (level: number): string => ['', '', ' II', ' III', ' IV'][level] ?? ' V';
 /** What stands for an effect in pictures. */
-export const badge = (e: EffectKey): string => ({ stout: 'aurora_apple', blight: 'soot_skull', hunger: 'rotten_meat', lift: 'limpet_shell', gloom: 'ink', tired: 'stone_pick', flow: 'nautilus_shell' } as Partial<Record<EffectKey, string>>)[e] ?? `potion_${e}`;
+export const badge = (e: EffectKey): string => ({ stout: 'aurora_apple', blight: 'soot_skull', hunger: 'rotten_meat', lift: 'limpet_shell', gloom: 'ink', tired: 'stone_pick', flow: 'nautilus_shell', tough: 'shield' } as Partial<Record<EffectKey, string>>)[e] ?? `potion_${e}`;
 export const isEffect = (k: unknown): k is EffectKey => typeof k === 'string' && k in EFFECT;
 
 export type Vessel = 'potion' | 'flask';

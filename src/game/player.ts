@@ -500,7 +500,7 @@ export class Player implements Person {
       g.use.parry(amount);
       return false;
     }
-    const armor = o.through ? 0 : this.inv.protection, dealt = amount * (1 - Math.min(20, armor) * 0.04) * (o.kind === 'bare' ? 1 : this.inv.ward(o.kind)), soaked = Math.min(this.extra, dealt);
+    const armor = o.through ? 0 : this.inv.protection, dealt = amount * (1 - Math.min(20, armor) * 0.04) * (o.kind === 'bare' ? 1 : this.inv.ward(o.kind) * (1 - 0.2 * Math.min(4, this.effects.get('tough')?.level ?? 0))), soaked = Math.min(this.extra, dealt);
     if (!o.through && armor) for (const name of this.inv.hurtArmor(amount)) { g.ui.say(`Your ${name.toLowerCase()} fell apart`); g.audio.play('snap', b.x, b.y + 1, b.z); }
     this.extra -= soaked;
     this.health -= dealt - soaked;

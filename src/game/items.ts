@@ -90,7 +90,11 @@ B.SAPLING_KINDS.forEach((k, i) => add(`${k}_sapling`, `${k[0]!.toUpperCase()}${k
 const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
   crying_obsidian: { tab: 'nature', hint: 'Shines, but no portal holds in it' }, crimson_nylium: { tab: 'nature', also: 'nether grass' }, warped_nylium: { tab: 'nature', also: 'nether grass' }, crimson_stem: { tab: 'nature', also: 'nether wood log fungus' }, warped_stem: { tab: 'nature', also: 'nether wood log fungus' },
   crimson_cap: { tab: 'nature', also: 'fungus' }, warped_cap: { tab: 'nature', also: 'fungus' }, quartz_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it' }, sculk: { tab: 'nature', hint: 'Spreads where it is dark and quiet. Take it with a gentle hand', also: 'ancient city deep dark' }, end_bricks: { also: 'ender' },
+  gold_ore: { tab: 'nature', hint: 'Lies deep below ground, and high up in the walls of canyons. Takes an iron pick', also: 'golden' }, nether_gold_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it. Brocks do not like to see that', also: 'golden' }, gold_block: { hint: 'Brocks cannot take their eyes off it', also: 'golden bell' },
+  blackstone: { tab: 'nature', also: 'nether bastion rubble' }, polished_blackstone: { also: 'nether bastion' }, blackstone_bricks: { also: 'nether bastion' }, cracked_blackstone: { also: 'nether bastion' }, gilded_blackstone: { hint: 'Now and then some nuggets come out of it instead of the stone', also: 'gold nether bastion' },
+  purpur: { also: 'end city chorus' }, purpur_pillar: { also: 'end city chorus' }, end_rod: { hint: 'A cold light that stands, hangs, or sticks out of a wall', also: 'end city lamp light' }, dragon_head: { hint: 'From the bow of a ship that sails through the End', also: 'ender skull' }, glass_magenta: { hint: 'The windows of the cities in the End are made of it', also: 'coloured pink purple' },
 };
+for (const key of B.SHULKER_BOXES) ALIAS[key] = { hint: 'Holds 27 stacks, and keeps them when you break it and carry it away', also: 'chest crate portable backpack' };
 for (const [key, v] of B.ALIASES) add(key, B.nameOf(v), ALIAS[key]?.tab ?? 'build', { voxel: v, hint: ALIAS[key]?.hint, also: ALIAS[key]?.also });
 add('soul_lantern', 'Soul Lantern', 'build', { voxel: B.voxel(B.LANTERN, 2), hint: 'Burns with a cold light' });
 add('chorus_flower', 'Chorus Flower', 'nature', { voxel: B.voxel(B.CHORUS_PLANT, 1), also: 'end plant' });
@@ -113,8 +117,11 @@ add('coal', 'Coal', 'goods', { fuel: 80 });
 add('charcoal', 'Charcoal', 'goods', { fuel: 80 });
 add('raw_copper', 'Raw Copper', 'goods', { hint: 'Smelt it in a kiln' });
 add('raw_iron', 'Raw Iron', 'goods', { hint: 'Smelt it in a kiln' });
+add('raw_gold', 'Raw Gold', 'goods', { hint: 'Smelt it in a kiln' });
 add('copper_ingot', 'Copper Ingot', 'goods');
 add('iron_ingot', 'Iron Ingot', 'goods');
+add('gold_ingot', 'Gold Ingot', 'goods', { hint: 'Brocks swap things for it. Tools and armour made of it do not last, but take enchantments better than any other', also: 'golden bar piglin barter' });
+add('gold_nugget', 'Gold Nugget', 'goods', { hint: 'Nine of them make an ingot', also: 'golden' });
 add('aurorite', 'Diamond', 'goods', { hint: 'The hardest thing there is. Makes the best tools and armour', also: 'aurorite' });
 add('lapis', 'Lapis Lazuli', 'goods', { hint: 'An enchanting table takes it as payment. It also dyes wool and fireworks indigo', also: 'blue dye enchanting' });
 add('crystal_shard', 'Crystal Shard', 'goods');
@@ -146,7 +153,7 @@ add('soot_skull', 'Soot Skull', 'goods', { hint: 'Hang three of them over a camp
 add('ink', 'Ink', 'goods', { hint: 'Dyes wool black', also: 'squid' });
 add('glow_ink', 'Glowing Ink', 'goods', { hint: 'Fills a lantern', also: 'squid' });
 add('nautilus_shell', 'Nautilus Shell', 'goods', { hint: 'Some settlers pay well for it' });
-add('limpet_shell', 'Limpet Shell', 'goods', { hint: 'Hard as iron. Some settlers pay well for it', also: 'shulker' });
+add('limpet_shell', 'Limpet Shell', 'goods', { hint: 'Two of them around a crate make a box that keeps what is in it when you carry it away. Some settlers pay well for it', also: 'shulker' });
 add('scute', 'Turtle Scute', 'goods', { hint: 'Left behind by turtles that grow up. Five make a hood' });
 add('plate', 'Armadillo Plate', 'goods', { hint: 'Six make armour for a wolf', also: 'scute' });
 add('penny', 'Silver Penny', 'goods', { hint: 'Settlers and pedlars trade for it', also: 'emerald coin money' });
@@ -158,6 +165,7 @@ add('ender_eye', 'Eye of Ender', 'goods', { hint: 'Throw it, and it flies toward
 add('fire_charge', 'Fire Charge', 'goods', { hint: 'Lights a fire, a portal or TNT, once', also: 'flint steel fireball' });
 add('glowstone_dust', 'Glowstone Dust', 'goods', { hint: 'Four heaps make a block of light. Stirred into a potion it makes it stronger' });
 add('quartz', 'Nether Quartz', 'goods', { hint: 'As good as crystal shards in anything that watches or reckons' });
+add('popped_chorus', 'Popped Chorus Fruit', 'goods', { hint: 'No good to eat any more, but four of them make a block of purpur', also: 'end city' });
 add('nether_brick', 'Nether Brick', 'goods', { hint: 'Baked from netherrack' });
 add('star', 'Firework Star', 'goods', { hint: 'Put up to seven of them into a rocket. Mix one with a dye, and that is the colour it turns to', also: 'fireworks' });
 add('bowl', 'Wooden Bowl', 'goods', { fuel: 5 });
@@ -194,7 +202,8 @@ food('spider_eye', 'Spider Eye', 2, 3.2, { dose: [{ effect: 'venom', level: 1, t
 food('honey', 'Vial of Honey', 6, 1.2, { stack: 16, always: true, drink: true, hint: 'Ends venom. Use a vial on a nest or hive that drips', also: 'bottle bee' }, 'vial');
 add('cake', 'Cream Cake', 'food', { voxel: B.CAKE, stack: 1, hint: HINTS.cake });
 add('milk_bucket', 'Bucket of Milk', 'food', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'bucket' }, always: true, drink: true, hint: 'Ends every effect, good or bad. Use a bucket on a shagbrow' });
-food('aurora_apple', 'Aurora Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 100 }, { effect: 'stout', level: 1, ticks: 2400 }], hint: 'Heals quickly and gives two extra hearts for a while', also: 'golden apple' });
+food('aurora_apple', 'Golden Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 100 }, { effect: 'stout', level: 1, ticks: 2400 }], hint: 'Heals quickly and gives two extra hearts for a while', also: 'aurora apple gold' });
+food('enchanted_apple', 'Enchanted Golden Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 400 }, { effect: 'stout', level: 4, ticks: 2400 }, { effect: 'fireproof', level: 1, ticks: 6000 }, { effect: 'tough', level: 1, ticks: 6000 }], hint: 'Nobody knows how to make one. It lies in old chests, if you are very lucky', also: 'notch gold' });
 food('chorus_fruit', 'Chorus Fruit', 4, 2.4, { always: true, hint: 'Whoever eats it finds themselves a few steps away', also: 'end teleport' });
 food('sky_apple', 'Sky Apple', 4, 9.6, { always: true, dose: [{ effect: 'drift', level: 1, ticks: 1200 }], hint: 'The only thing a pegasus cannot resist. Whoever eats it falls softly for a minute', also: 'pegasus winged horse' });
 
@@ -216,13 +225,14 @@ export const GEAR = [
   { key: 'stone', name: 'Stone', from: '#stone', tier: 2, speed: 4, uses: 131, hit: 1, armor: null },
   { key: 'copper', name: 'Copper', from: 'copper_ingot', tier: 2, speed: 5, uses: 190, hit: 1, armor: { points: [2, 4, 3, 1], uses: 11 } },
   { key: 'iron', name: 'Iron', from: 'iron_ingot', tier: 3, speed: 6, uses: 250, hit: 2, armor: { points: [2, 6, 5, 2], uses: 15 } },
+  { key: 'gold', name: 'Golden', from: 'gold_ingot', tier: 1, speed: 12, uses: 32, hit: 0, armor: { points: [2, 5, 3, 1], uses: 7 } },
   { key: 'aurorite', name: 'Diamond', from: 'aurorite', tier: 4, speed: 8, uses: 1561, hit: 3, armor: { points: [3, 8, 6, 3], uses: 33 } },
 ] as const;
 for (const g of GEAR) {
-  const fuel = g.tier === 1 ? 10 : undefined;
+  const fuel = g.key === 'wood' ? 10 : undefined;
   const t = (kind: ToolKind, name: string, damage: number, rate: number, also?: string) => add(`${g.key}_${kind}`, `${g.name} ${name}`, 'gear', { fuel, also, tool: { kind, tier: g.tier, speed: g.speed, damage, rate, uses: g.uses } });
   t('pick', 'Pick', 2 + g.hit, 1.2, 'pickaxe');
-  t('axe', 'Axe', g.tier === 1 ? 7 : 9, g.tier < 3 ? 0.8 : 1);
+  t('axe', 'Axe', g.tier === 1 ? 7 : 9, g.tier < 3 && g.key !== 'gold' ? 0.8 : 1);
   t('shovel', 'Spade', 2.5 + g.hit, 1, 'shovel');
   t('hoe', 'Hoe', 1, 1 + g.hit);
   t('blade', 'Blade', 4 + g.hit, 1.6, 'sword');
@@ -289,7 +299,7 @@ export const TAGS: Record<string, (key: string) => boolean> = {
   '#planks': (k) => k.endsWith('_planks'),
   '#log': (k) => k.endsWith('_log'),
   '#wool': (k) => k.startsWith('wool_'),
-  '#stone': (k) => k === 'rubble' || k === 'mossy_rubble' || k === 'slate' || k === 'basalt',
+  '#stone': (k) => k === 'rubble' || k === 'mossy_rubble' || k === 'slate' || k === 'basalt' || k === 'blackstone',
   '#basalt': (k) => k === 'basalt' || k === 'obsidian',
   '#crystal': (k) => k === 'crystal_shard' || k === 'quartz',
   '#glow': (k) => k === 'glowcrystal' || k === 'glowstone',
@@ -337,7 +347,7 @@ for (const g of GEAR) {
   shaped(`${g.key}_hoe`, 1, ['MM', ' S', ' S'], L);
   shaped(`${g.key}_blade`, 1, ['M', 'M', 'S'], L);
 }
-for (const [key, M] of [['hide', 'hide'], ['copper', 'copper_ingot'], ['iron', 'iron_ingot'], ['aurorite', 'aurorite']] as const) {
+for (const [key, M] of [['hide', 'hide'], ['copper', 'copper_ingot'], ['iron', 'iron_ingot'], ['gold', 'gold_ingot'], ['aurorite', 'aurorite']] as const) {
   shaped(`${key}_hood`, 1, ['MMM', 'M M'], { M });
   shaped(`${key}_coat`, 1, ['M M', 'MMM', 'MMM'], { M });
   shaped(`${key}_leggings`, 1, ['MMM', 'M M', 'M M'], { M });
@@ -368,7 +378,7 @@ shaped('sandstone', 1, ['SS', 'SS'], { S: 'sand' });
 mix('plaster', 4, ['sand', 'sand', 'clay_lump', 'clay_lump']);
 mix('mossy_rubble', 1, ['rubble', 'moss']);
 shaped('glowcrystal', 1, ['CC', 'CC'], { C: 'crystal_shard' });
-for (const [bar, block] of [['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['aurorite', 'aurorite_block']] as const) {
+for (const [bar, block] of [['thrum_dust', 'thrum_block'], ['resin', 'resin_block'], ['copper_ingot', 'copper_block'], ['iron_ingot', 'iron_block'], ['gold_nugget', 'gold_ingot'], ['gold_ingot', 'gold_block'], ['aurorite', 'aurorite_block']] as const) {
   shaped(block, 1, ['III', 'III', 'III'], { I: bar });
   mix(bar, 9, [block]);
 }
@@ -404,7 +414,7 @@ shaped('trapdoor', 2, ['PPP', 'PPP'], { P: '#planks' });
 shaped('gate', 1, ['SPS', 'SPS'], { S: 'stick', P: '#planks' });
 // rails, carts and boats
 shaped('rail', 16, ['I I', 'ISI', 'I I'], { I: 'iron_ingot', S: 'stick' });
-shaped('drive_rail', 6, ['C C', 'CSC', 'CDC'], { C: 'copper_ingot', S: 'stick', D: 'thrum_dust' });
+shaped('drive_rail', 6, ['C C', 'CSC', 'CDC'], { C: 'gold_ingot', S: 'stick', D: 'thrum_dust' });
 shaped('sensor_rail', 6, ['I I', 'IPI', 'IDI'], { I: 'iron_ingot', P: 'stone_plate', D: 'thrum_dust' });
 shaped('cart', 1, ['I I', 'III'], { I: 'iron_ingot' });
 mix('crate_cart', 1, ['crate', 'cart']);
@@ -445,8 +455,8 @@ for (const [k] of B.DYES) shaped(`carpet_${k}`, 3, ['WW'], { W: `wool_${k}` });
 mix('firesteel', 1, ['iron_ingot', 'flint']);
 shaped('rod', 1, ['  S', ' ST', 'S T'], { S: 'stick', T: 'twine' });
 shaped('shield', 1, ['PIP', 'PPP', ' P '], { P: '#planks', I: 'iron_ingot' });
-shaped('clock', 1, [' C ', 'CDC', ' C '], { C: 'copper_ingot', D: 'thrum_dust' });
-const PARTS: [string, string][] = [['oak', 'oak_planks'], ['birch', 'birch_planks'], ['pine', 'pine_planks'], ['blossom', 'blossom_planks'], ['stone', 'stone'], ['ashlar', 'ashlar'], ['rubble', 'rubble'], ['mossy_rubble', 'mossy_rubble'], ['brick', 'brick'], ['sandstone', 'sandstone'], ['roof_tile', 'roof_tile'], ['roof_slate', 'roof_slate'], ['thatch', 'thatch']];
+shaped('clock', 1, [' C ', 'CDC', ' C '], { C: 'gold_ingot', D: 'thrum_dust' });
+const PARTS: [string, string][] = [['oak', 'oak_planks'], ['birch', 'birch_planks'], ['pine', 'pine_planks'], ['blossom', 'blossom_planks'], ['stone', 'stone'], ['ashlar', 'ashlar'], ['rubble', 'rubble'], ['mossy_rubble', 'mossy_rubble'], ['brick', 'brick'], ['sandstone', 'sandstone'], ['roof_tile', 'roof_tile'], ['roof_slate', 'roof_slate'], ['thatch', 'thatch'], ['blackstone', 'blackstone'], ['blackstone_brick', 'blackstone_bricks'], ['nether_brick', 'nether_bricks'], ['end_brick', 'end_bricks'], ['purpur', 'purpur']];
 for (const [k, from] of PARTS) {
   shaped(`${k}_slab`, 6, ['MMM'], { M: from });
   shaped(`${k}_stairs`, 4, ['M  ', 'MM ', 'MMM'], { M: from });
@@ -465,10 +475,17 @@ mix('fire_charge', 3, ['blaze_powder', '#coal', 'spore_dust']);
 shaped('end_crystal', 1, ['GGG', 'GEG', 'GTG'], { G: 'glass', E: 'ender_eye', T: 'tear' });
 shaped('glowstone', 1, ['DD', 'DD'], { D: 'glowstone_dust' });
 shaped('nether_bricks', 1, ['BB', 'BB'], { B: 'nether_brick' });
-shaped('nether_brick_slab', 6, ['MMM'], { M: 'nether_bricks' });
-shaped('nether_brick_stairs', 4, ['M  ', 'MM ', 'MMM'], { M: 'nether_bricks' });
-shaped('nether_brick_wall', 6, ['MMM', 'MMM'], { M: 'nether_bricks' });
+for (const [k, from] of [['nether_brick', 'nether_bricks'], ['blackstone', 'blackstone'], ['blackstone_brick', 'blackstone_bricks'], ['end_brick', 'end_bricks']] as const) shaped(`${k}_wall`, 6, ['MMM', 'MMM'], { M: from });
+shaped('polished_blackstone', 4, ['SS', 'SS'], { S: 'blackstone' });
+shaped('blackstone_bricks', 4, ['SS', 'SS'], { S: 'polished_blackstone' });
 shaped('end_bricks', 4, ['SS', 'SS'], { S: 'end_stone' });
+shaped('purpur', 4, ['CC', 'CC'], { C: 'popped_chorus' });
+shaped('purpur_pillar', 1, ['S', 'S'], { S: 'purpur_slab' });
+shaped('end_rod', 4, ['R', 'C'], { R: 'ember_rod', C: 'popped_chorus' });
+shaped('shulker_box', 1, ['L', 'C', 'L'], { L: 'limpet_shell', C: 'crate' });
+const TINCTURE: [string, string][] = [...DYE_FROM, ['teal', 'glow_ink'], ['indigo', 'lapis'], ['rose', 'flower_4'], ['charcoal', 'ink']];
+for (const [dye, from] of TINCTURE) { shaped(`glass_${dye}`, 8, ['GGG', 'GDG', 'GGG'], { G: 'glass', D: from }); mix(`shulker_box_${dye}`, 1, ['shulker_box', from], {}, true); }
+mix('glass_magenta', 2, ['glass_rose', 'glass_indigo']);
 mix('soul_lantern', 1, ['lantern', 'soul_sand']);
 mix('blossom_planks', 4, ['crimson_stem']);
 mix('pine_planks', 4, ['warped_stem']);
@@ -487,7 +504,7 @@ shaped('vial', 3, ['G G', ' G '], { G: 'glass' });
 mix('bitter_paste', 1, ['spore_dust', 'berries', 'mushroom']);
 mix('bitter_paste', 1, ['spider_eye', 'berries', 'mushroom']);
 mix('magma_cream', 1, ['resin', 'ember_rod']);
-shaped('aurora_apple', 1, ['RCR', 'CAC', 'RCR'], { R: 'crystal_shard', C: 'copper_ingot', A: 'apple' });
+shaped('aurora_apple', 1, ['CCC', 'CAC', 'CCC'], { C: 'gold_ingot', A: 'apple' });
 shaped('sky_apple', 1, ['FGF', 'KAK', 'F F'], { F: 'feather', G: 'gust', K: 'kite_membrane', A: 'aurora_apple' });
 mix('berry_tart', 1, ['wheat', 'wheat', 'berries', 'berries', 'berries']);
 shaped('cake', 1, ['MMM', 'BBB', 'WWW'], { M: 'milk_bucket', B: 'berries', W: 'wheat' });
@@ -543,7 +560,8 @@ export const leftover = (key: string): string | null => (key.endsWith('_bucket')
 
 export const SMELT: Record<string, string> = {
   raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', copper_ore: 'copper_ingot', iron_ore: 'iron_ingot', coal_ore: 'coal', aurorite_ore: 'aurorite', thrum_ore: 'thrum_dust', lapis_ore: 'lapis',
-  netherrack: 'nether_brick', quartz_ore: 'quartz',
+  netherrack: 'nether_brick', quartz_ore: 'quartz', chorus_fruit: 'popped_chorus', blackstone_bricks: 'cracked_blackstone', raw_gold: 'gold_ingot', gold_ore: 'gold_ingot', nether_gold_ore: 'gold_ingot',
+  ...Object.fromEntries([...['pick', 'axe', 'shovel', 'hoe', 'blade'], ...ARMOR_KEYS].map((k) => [`gold_${k}`, 'gold_nugget'])),
   sand: 'glass', redsand: 'glass', rubble: 'stone', clay_lump: 'fired_brick', clay: 'plaster', cactus: 'wool_moss',
   raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char',
 };
@@ -558,11 +576,11 @@ export const hangs = (key: string) => roasts(key) || key === SKULL;
 /** What comes out of one of the kilns: a forge takes only ore, a smokehouse and a kitchen stove only food. */
 export function bakes(id: number, key: string): string | null {
   const out = smelted(key);
-  if (!out || (id === B.FORGE && !/^raw_(copper|iron)$|_ore$/.test(key)) || ((id === B.SMOKER || id === B.STOVE) && !roasts(key))) return null;
+  if (!out || (id === B.FORGE && !/^raw_(copper|iron|gold)$|_ore$/.test(key) && out !== 'gold_nugget') || ((id === B.SMOKER || id === B.STOVE) && !roasts(key))) return null;
   return out;
 }
 /** Experience in one piece of what comes out of the fire. */
-export const lesson = (out: string): number => (out === 'aurorite' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
+export const lesson = (out: string): number => (out === 'aurorite' || out === 'gold_ingot' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
 /** Ticks it takes there. */
 export const bakeTime = (id: number) => (SMELT_SECONDS * 20) / (id === B.KILN ? 1 : 2);
 

@@ -175,7 +175,7 @@ describe('what the page shows around its edges', () => {
       glance.wrist.shown = true;
       for (const clock of [false, true]) for (const n of [1, 2, 3, 4, 6, 9]) for (let from = 0; from < all.length; from++) {
         inv.slots[0] = clock ? { key: 'clock', n: 1 } : null; p.effects.clear();
-        for (let i = 0; i < n; i++) p.effects.set(all[(from + i * 3) % all.length]!, { level: 2, left: (61 + i) * 20 });
+        for (let i = 0; i < n; i++) p.effects.set(all[(from + i * 4) % all.length]!, { level: 2, left: (61 + i) * 20 });
         pass(0.12);
         const { text } = look();
         for (let i = 0; i < Math.min(n, p.effects.size); i++) expect(text, `${clock} ${n} ${from}`).toContain(`1:0${i + 1}`);

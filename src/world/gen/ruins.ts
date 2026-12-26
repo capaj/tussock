@@ -1,15 +1,17 @@
 import { Rng, hash3, rand3 } from '../../core/math.ts';
 import * as B from '../blocks.ts';
 import { ID as PIECE } from '../furniture.ts';
-import { HUB, LAVA, NETHER, OVERWORLD, realmOf, type Realm } from '../realms.ts';
+import { bastionAt, buildBastion } from './bastions.ts';
+import { SPIRES, SPRAWL, buildSpire, spireAt } from './spires.ts';
+import { END, HUB, LAVA, NETHER, OVERWORLD, realmOf, type Realm } from '../realms.ts';
 import { homesteadAt } from './structures.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 
 /**
- * What others have left behind in all worlds: broken portals, strongholds, fortresses in the Nether and cities in the deep.
+ * What others have left behind in all worlds: broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
  * Each lies somewhere in its own large square of the map, so that whoever asks about a place has to look at few of them.
  */
-export type RuinKind = 'portal' | 'hold' | 'fort' | 'city';
+export type RuinKind = 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
 export interface Ruin {
   kind: RuinKind;
   /** The same in every session, for worlds that have to do without it. */
@@ -23,13 +25,13 @@ export interface Ruin {
   plan: unknown;
 }
 /** What lies in a chest, see game/loot.ts. */
-export type Hoard = 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice';
+export type Hoard = 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire';
 /** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city. */
-export type Mark = 'gate' | 'nest' | 'blaze' | 'heart';
+export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew';
 export interface Findings { chests: { x: number; y: number; z: number; hoard: Hoard }[]; marks: { what: Mark; x: number; y: number; z: number; f: number }[] }
 
 /** Whoever builds something: into a chunk, or only in thought, to find out where the chests are. */
-interface Hand { put(x: number, y: number, z: number, v: number): void; get(x: number, y: number, z: number): number; chest(x: number, y: number, z: number, f: number, hoard: Hoard): void; mark(what: Mark, x: number, y: number, z: number, f?: number): void; /** Is anything between these to be built at all? */ near(x0: number, z0: number, x1: number, z1: number): boolean }
+export interface Hand { put(x: number, y: number, z: number, v: number): void; get(x: number, y: number, z: number): number; chest(x: number, y: number, z: number, f: number, hoard: Hoard): void; mark(what: Mark, x: number, y: number, z: number, f?: number): void; /** Is anything between these to be built at all? */ near(x0: number, z0: number, x1: number, z1: number): boolean }
 
 const DX = [0, 1, 0, -1] as const, DZ = [1, 0, -1, 0] as const;
 const c = newColumn();
@@ -80,9 +82,9 @@ function portalAt(t: Terrain, realm: Realm, i: number, j: number): Ruin | null {
   });
 }
 function buildPortal(t: Terrain, q: Ruin, o: Hand) {
-  const p = q.plan as Wreck, r = new Rng(q.seed ^ 0x5bd1), reach = q.x1 - q.x, half = Math.floor(p.w / 2), nether = realmOf(q.x) === NETHER, own = nether ? B.voxel(B.BRICK, 1) : 0;
+  const p = q.plan as Wreck, r = new Rng(q.seed ^ 0x5bd1), reach = q.x1 - q.x, half = Math.floor(p.w / 2), nether = realmOf(q.x) === NETHER, own = nether ? (x: number, y: number, z: number) => B.ALIASES.get(rand3(x, y, z, q.seed) < 0.6 ? 'blackstone_bricks' : 'blackstone')! : null;
   const at = (a: number, y: number, b: number, v: number) => { if (p.axis) o.put(q.x + b, y, q.z + a, v); else o.put(q.x + a, y, q.z + b, v); };
-  const old = (x: number, y: number, z: number) => own || (rand3(x, y, z, q.seed) < p.moss ? B.MOSSY_RUBBLE : rand3(z, y, x, q.seed) < 0.25 ? B.RUBBLE : B.ASHLAR);
+  const old = (x: number, y: number, z: number) => own?.(x, y, z) ?? (rand3(x, y, z, q.seed) < p.moss ? B.MOSSY_RUBBLE : rand3(z, y, x, q.seed) < 0.25 ? B.RUBBLE : B.ASHLAR);
   // a patch of the Nether that has spread into the ground, thinner towards its edge
   for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) {
     const X = q.x + (p.axis ? b : a), Z = q.z + (p.axis ? a : b), d = Math.hypot(a * 0.9, b) / reach + 0.35 * (rand3(X, 1, Z, q.seed) - 0.5);
@@ -102,7 +104,7 @@ function buildPortal(t: Terrain, q: Ruin, o: Hand) {
   ring.forEach(([a, y], n) => { const weeps = r.chance(0.15); if (!gone.has(n)) at(a, y, 0, B.voxel(B.OBSIDIAN, weeps ? 1 : 0)); });
   // the walls it was set into
   for (const side of [left - 1, right + 1]) { const tall = r.int(1, p.h - 1); for (let k = 0; k < tall; k++) at(side, q.y + k, 0, old(q.x + side, q.y + k, q.z)); if (r.chance(0.5)) at(side, q.y, r.chance(0.5) ? 1 : -1, old(q.x, q.y, q.z + side)); }
-  for (let k = r.int(0, p.giant ? 6 : 3); k > 0; k--) at(r.int(left - 1, right + 1), q.y + (r.chance(0.6) ? 0 : p.h - 1), r.chance(0.5) ? 2 : -2, r.chance(0.55) ? B.COPPER_BLOCK : B.voxel(B.OBSIDIAN, r.int(0, 1)));
+  for (let k = r.int(0, p.giant ? 6 : 3); k > 0; k--) at(r.int(left - 1, right + 1), q.y + (r.chance(0.6) ? 0 : p.h - 1), r.chance(0.5) ? 2 : -2, r.chance(0.55) ? B.ALIASES.get('gold_block')! : B.voxel(B.OBSIDIAN, r.int(0, 1)));
   if (r.chance(0.6)) for (const [a, k] of [[left - 2, 0], [right + 2, 0], [right + 2, 1]] as const) at(a, q.y + k, 0, old(q.x + a, q.y + k, q.z));
   if (!p.giant || r.chance(0.5)) for (let a = left; a <= right; a++) if (r.chance(0.35)) at(a, top, 0, B.SLABS[2]!);
   const a = r.chance(0.5) ? left - 2 : right + 2, b = r.chance(0.5) ? 1 : -1, X = q.x + (p.axis ? b : a), Z = q.z + (p.axis ? a : b);
@@ -426,15 +428,19 @@ const a7 = (s: number, k: number) => s * (12 + k);
 
 // ------------------------------------------------------------------ all of them
 
-const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity };
+const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
 
 /** Whatever touches a part of the map, but for what this world has to do without. */
 export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: number, only?: RuinKind): Ruin[] {
   const out: Ruin[] = [], realm = realmOf(x0), add = (q: Ruin | null) => { if (q && q.x1 >= x0 && q.x0 <= x1 && q.z1 >= z0 && q.z0 <= z1 && !t.without.has(q.key)) out.push(q); };
-  if (realm > NETHER) return out;
   const cells = (size: number, reach: number, at: (i: number, j: number) => Ruin | null) => { const X = HUB[realm]; for (let j = Math.floor((z0 - reach) / size); j <= Math.floor((z1 + reach) / size); j++) for (let i = Math.floor((x0 - X - reach) / size); i <= Math.floor((x1 - X + reach) / size); i++) add(at(i, j)); };
+  if (realm === END) { if (!only || only === 'spire') cells(SPIRES, SPRAWL + 8, (i, j) => { const key = `s${i}:${j}`; return once(`${t.seed}${key}`, () => spireAt(t, i, j, key)); }); return out; }
   if (!only || only === 'portal') cells(PORTALS, 16, (i, j) => portalAt(t, realm, i, j));
-  if (realm === NETHER) { if (!only || only === 'fort') cells(FORTS, 80, (i, j) => fortAt(t, i, j)); return out; }
+  if (realm === NETHER) {
+    if (!only || only === 'fort') cells(FORTS, 80, (i, j) => fortAt(t, i, j));
+    if (!only || only === 'bastion') cells(FORTS, 80, (i, j) => { const key = `b${i}:${j}`; return once(`${t.seed}${key}`, () => bastionAt(t, i, j, FORTS, key)); });
+    return out;
+  }
   if (!only || only === 'hold') strongholds(t.seed).forEach((s, n) => { if (s.x + 64 >= x0 && s.x - 64 <= x1 && s.z + 64 >= z0 && s.z - 64 <= z1) add(holdAt(t, n)); });
   if (!only || only === 'city') cells(CITIES, 60, (i, j) => cityAt(t, i, j));
   return out;

@@ -182,10 +182,10 @@ export class Porter extends Wit {
   }
   /** What is in one of them, or null when it is gone. */
   private slots({ on: [x, y, z], take }: { on: Spot; take: boolean }) { const { g } = this; return (g.get(x, y, z) & 255) === (take ? B.BARREL : B.CRATE) ? g.sim.crates.get(pos(x, y, z)) ?? null : null; }
-  /** All of one kind around it that people have put up or opened, the closest first. */
+  /** All of one kind around it that people have put up or opened, the closest first. Boxes that somebody may carry away are none of its business. */
   private around(id: number): Spot[] {
     const { m, g } = this, b = m.body, out: Spot[] = [], far = ([x, y, z]: Spot) => Math.hypot(x + 0.5 - b.x, (y - b.y) * 2, z + 0.5 - b.z);
-    for (const k of g.sim.crates.keys()) { const at: Spot = [unX(k), unY(k), unZ(k)]; if (Math.abs(at[0] - b.x) < WAY && Math.abs(at[2] - b.z) < WAY && Math.abs(at[1] - b.y) < 8 && (g.get(...at) & 255) === id) out.push(at); }
+    for (const k of g.sim.crates.keys()) { const at: Spot = [unX(k), unY(k), unZ(k)]; if (Math.abs(at[0] - b.x) < WAY && Math.abs(at[2] - b.z) < WAY && Math.abs(at[1] - b.y) < 8 && (g.get(...at) & 255) === id && !B.shell(g.get(...at))) out.push(at); }
     return out.sort((p, q) => far(p) - far(q));
   }
   /** Where it can stand to reach into something. */

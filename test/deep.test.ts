@@ -75,41 +75,73 @@ describe('fire and stone that live', () => {
 });
 
 describe('the badger folk', () => {
-  it('leave people alone who wear copper, and nobody else', () => {
-    for (const copper of [true, false]) for (const coat of [0, 1]) {
+  it('leave people alone who wear gold, and nobody else', () => {
+    for (const gold of [true, false]) for (const coat of [0, 1]) {
       const { g, p, m } = scene('brock', 7, coat);
-      p.gear = copper ? [null, 'copper_chest', null, null] : [null, 'iron_chest', null, null];
+      p.gear = gold ? [null, 'gold_coat', null, null] : [null, 'iron_coat', null, null];
       g.live(400, () => p.body.put(0.5, Y, 0.5));
-      expect([copper, coat, m.foe === null, p.hurts.length === 0]).toEqual([copper, coat, copper, copper]);
+      expect([gold, coat, m.foe === null, p.hurts.length === 0]).toEqual([gold, coat, gold, gold]);
     }
   });
-  it('look at a copper ingot for six seconds and give something for it', () => {
+  it('look at a gold ingot for six seconds and give something for it', () => {
     const { g, p, m } = scene('brock', 2);
-    p.gear = ['copper_helmet', null, null, null];
-    p.holding = 'copper_ingot';
-    expect(m.accepts({ key: 'copper_ingot', n: 5 }, p)).toBe('give');
-    expect(m.offer({ key: 'copper_ingot', n: 5 }, p)).toBe(true);
-    expect([p.paid, m.held]).toEqual([['one'], 'copper_ingot']);
-    expect(m.offer({ key: 'copper_ingot', n: 4 }, p)).toBe(false);
+    p.gear = ['gold_hood', null, null, null];
+    p.holding = 'gold_ingot';
+    expect(m.accepts({ key: 'gold_ingot', n: 5 }, p)).toBe('give');
+    expect(m.offer({ key: 'gold_ingot', n: 5 }, p)).toBe(true);
+    expect([p.paid, m.held]).toEqual([['one'], 'gold_ingot']);
+    expect(m.offer({ key: 'gold_ingot', n: 4 }, p)).toBe(false);
     g.live(100);
     expect(g.things.drops).toHaveLength(0);
     g.live(30);
     expect(m.held).toBe(null);
     expect(g.things.drops).toHaveLength(1);
   });
-  it('pick up copper somebody drops', () => {
+  it('pick up gold somebody drops', () => {
     const { g, p, m } = scene('brock', 5);
-    p.gear = ['copper_helmet', null, null, null];
+    p.gear = ['gold_hood', null, null, null];
     p.body.put(0.5, Y, 6.5);
-    g.things.drop(2.5, Y + 0.5, 0.5, { key: 'copper_ingot', n: 2 }, [0, 0, 0]);
+    g.things.drop(2.5, Y + 0.5, 0.5, { key: 'gold_ingot', n: 2 }, [0, 0, 0]);
     let held = 0;
     for (let i = 0; i < 600; i++) { const was = m.held; g.live(1); if (m.held && !was) held++; }
     expect(held).toBe(2);
-    expect(g.things.drops.some((d) => d.s.key === 'copper_ingot')).toBe(false);
+    expect(g.things.drops.some((d) => d.s.key === 'gold_ingot')).toBe(false);
+  });
+  it('keep other things made of gold, the way they are, until somebody wins them back', () => {
+    const { g, p, m } = scene('brock', 5);
+    p.gear = ['gold_hood', null, null, null];
+    p.body.put(0.5, Y, 6.5);
+    g.things.drop(2.5, Y + 0.5, 0.5, { key: 'gold_blade', n: 1, wear: 7 }, [0, 0, 0]);
+    g.things.drop(2.5, Y + 0.5, 1.5, { key: 'gold_nugget', n: 3 }, [0, 0, 0]);
+    g.live(500);
+    expect([m.wit!.freight, m.held, g.things.drops.map((d) => d.s.key)]).toEqual([{ key: 'gold_blade', n: 1, wear: 7 }, null, ['gold_nugget']]);
+    const again = scene('brock').g.mobs.wake(m.save())!;
+    expect(again.wit!.freight).toEqual({ key: 'gold_blade', n: 1, wear: 7 });
+    m.hurt(99, p, null, 0);
+    expect(g.things.drops.some((d) => d.s.key === 'gold_blade' && d.s.wear === 7)).toBe(true);
+  });
+  it('do not like it when somebody opens a chest or breaks gold near them', () => {
+    const { g, p, m } = scene('brock', 5), wall = () => { for (let y = Y; y < Y + 3; y++) for (let z = -4; z < 5; z++) g.put(3, y, z, B.STONE); }, calm = () => { m.appease(); g.live(3); };
+    p.gear = ['gold_hood', null, null, null];
+    g.put(1, Y, 0, B.CRATE);
+    g.put(1, Y, 2, B.KILN);
+    g.world.set(-1, Y, 0, B.ALIASES.get('gold_block')!);
+    g.guard(1, Y, 2, p);
+    expect(m.foe).toBe(null);
+    g.guard(1, Y, 0, p);
+    expect(m.foe).toBe(p);
+    calm(); wall(); m.body.put(5.5, Y, 0.5);
+    g.guard(1, Y, 0, p); // nobody has seen that
+    expect(m.foe).toBe(null);
+    g.breakBlock(-1, Y, 0, { drops: false }); // but this is heard
+    expect(m.foe).toBe(p);
+    calm(); p.creative = true;
+    g.guard(1, Y, 0, p);
+    expect(m.foe).toBe(null);
   });
   it('stand by each other, whatever somebody wears', () => {
     const { g, p, m } = scene('brock', 4), other = g.mobs.add('brock', 8.5, Y, 3.5, false, 1), guard = g.mobs.add('brock_guard', 9.5, Y, 0.5);
-    p.gear = ['copper_helmet', null, null, null];
+    p.gear = ['gold_hood', null, null, null];
     m.hurt(1, p, null, 0);
     g.live(2);
     expect([m.foe, other.foe, guard.foe]).toEqual([p, p, p]);

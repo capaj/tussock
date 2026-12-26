@@ -74,8 +74,11 @@ export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 
 const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST]);
 const intact = (b: B.BlockDef, v: number) => { const key = B.guiseOf(v)?.key ?? b.key; return (b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(key) ? key : null; };
 /** Experience in a vein, and those a good hand gets many times as much from. The others give a few pieces more. */
-const VEINS: Record<number, [number, number]> = { [B.COAL_ORE]: [0, 2], [B.THRUM_ORE]: [1, 5], [B.AURORITE_ORE]: [3, 7], [B.LAPIS_ORE]: [2, 5], [B.GLOWCRYSTAL]: [0, 1] };
-const RICH = new Set([B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE]);
+const VEINS: Record<string, [number, number]> = { coal_ore: [0, 2], thrum_ore: [1, 5], aurorite_ore: [3, 7], lapis_ore: [2, 5], glowcrystal: [0, 1], nether_gold_ore: [0, 1], quartz_ore: [2, 5] };
+const RICH = new Set(['coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'nether_gold_ore', 'quartz_ore', 'aurorite_ore', 'lapis_ore']);
+const named = (v: number): string => B.guiseOf(v)?.key ?? B.BLOCKS[v & 255]!.key;
+/** What the brocks look upon as theirs. */
+const GUARDED = new Set(['crate', 'barrel', 'gold_block', 'gold_ore', 'nether_gold_ore', 'gilded_blackstone', ...B.SHULKER_BOXES]);
 /** How well each block stands up to a blast, as in the original: ores come loose easily, masonry hardly, and nothing moves an anvil. */
 const WITHSTANDS: Record<string, number> = { obsidian: 1200, reinforced_slate: 1200, end_stone: 9, dragon_egg: 9, anvil: 1200, rune_table: 1200, waystone: 1200, iron_door: 5, iron_trapdoor: 5, hopper: 4.8, lantern: 3.5, kiln: 3.5, forge: 3.5, dispenser: 3.5, dropper: 3.5, watcher: 3, piston: 1.5, sticky_piston: 1.5, piston_head: 1.5 };
 const TOUGH = Float32Array.from({ length: 256 }, (_, id) => {
@@ -187,6 +190,8 @@ export abstract class Stage {
     while (dins.length && (dins.length > 60 || this.tick - dins[0]!.at > 60)) dins.shift();
     dins.push({ x, y, z, loud, by, at: this.tick, no: ++this.noises });
   }
+  /** Somebody opens this, or has broken it: some creatures take that amiss. Nobody may be there at all. */
+  guard(x: number, y: number, z: number, by: Person | undefined, v = this.get(x, y, z), broken = false) { if (by && GUARDED.has(named(v))) this.mobs.envy(by, !broken); }
   /** Where music was heard last, and when. */
   readonly song = { x: 0, y: 0, z: 0, at: -1e9 };
   hark(x: number, y: number, z: number) { Object.assign(this.song, { x, y, z, at: this.tick }); }
@@ -207,11 +212,12 @@ export abstract class Stage {
     this.sheets = null;
     this.sim.hives.gently = false;
     this.crumble(x, y, z, v, o.quiet);
+    if (!o.quiet) this.guard(x, y, z, this.nearest({ x: x + 0.5, y, z: z + 0.5 }), v, true);
     if (y < 40 && !o.quiet) this.din(x + 0.5, y + 0.5, z + 0.5, 1.5, this.nearest({ x: x + 0.5, y: y + 0.5, z: z + 0.5 }));
     if (!o.drops || (this.creative && B.HALVED.has(id))) return;
     for (const key of sheets) this.strew(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });
     this.dropBlock(x, y, z, v, o.skill);
-    const vein = o.skill && !o.skill.gentle ? VEINS[id] : undefined;
+    const vein = o.skill && !o.skill.gentle ? VEINS[named(v)] : undefined;
     if (vein) this.things.shed(x + 0.5, y + 0.4, z + 0.5, this.rng.int(...vein));
   }
   /** Everything a blast has broken so far, while it is at work. */
@@ -242,7 +248,8 @@ export abstract class Stage {
     if (!quiet) audio.shatter(b.sound, x + 0.5, y + 0.5, z + 0.5); else if (d < 16) audio.dig(b.sound, x + 0.5, y + 0.5, z + 0.5);
   }
   dropBlock(x: number, y: number, z: number, v: number, { gentle = false, bounty = 0 }: Skill = {}) {
-    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b, v) : null, rich = RICH.has(b.id), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && b.id in VEINS;
+    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b, v) : null, key = named(v), rich = RICH.has(key), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && key in VEINS;
+    if (key === 'gilded_blackstone' && !gentle && r.chance([0.1, 0.14, 0.25, 1][Math.min(3, bounty)]!)) { this.strew(x + 0.5, y + 0.35, z + 0.5, { key: 'gold_nugget', n: r.int(2, 5) }); return; } // the gold in it, or the whole stone
     for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 && !rich ? Math.min(1, chance * (1 + bounty * 0.9)) : chance)) this.strew(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) });
   }
 

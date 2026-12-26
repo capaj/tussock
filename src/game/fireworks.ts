@@ -5,7 +5,7 @@ import type { Slot, Stack } from './inventory.ts';
 export const BURSTS = [
   { name: 'Small ball', from: null },
   { name: 'Large ball', from: 'ember_rod' },
-  { name: 'Star', from: 'copper_ingot' },
+  { name: 'Star', from: 'gold_nugget' },
   { name: 'Skull', from: 'soot_skull' },
   { name: 'Fountain', from: 'feather' },
 ] as const;
@@ -20,6 +20,11 @@ const TWINKLE = 'crystal_shard', TRAIL = 'aurorite', POWDER = 'spore_dust';
 const MOST = 8, STARS = 7, BATCH = 3;
 const colour = (key: string) => { const name = DYE[key]; return name === undefined ? -1 : DYES.findIndex(([k]) => k === name); };
 export const isDye = (key: string) => key in DYE;
+/** A shulker box and a dye: the same box with everything in it, in that colour. */
+export function repainted(grid: readonly Slot[]): Stack | null {
+  const got = grid.filter((s): s is Stack => !!s), box = got.find((s) => s.key.startsWith('shulker_box')), dye = got.find((s) => s !== box);
+  return got.length === 2 && box && dye && isDye(dye.key) ? { ...box, key: `shulker_box_${DYE[dye.key]}`, n: 1 } : null;
+}
 
 // ------------------------------------------------------------------ written on a rocket
 

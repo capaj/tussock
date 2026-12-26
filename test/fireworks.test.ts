@@ -66,7 +66,7 @@ describe('firework rockets', () => {
   });
   it('are in the recipe book, and in the catalogue with something in them', () => {
     expect(RECIPES.filter((r) => r.out === 'rocket' && !r.varies).map((r) => rocketOf(r).flight)).toEqual([1, 2, 3]);
-    expect(RECIPES.filter((r) => r.varies).map((r) => r.out).sort()).toEqual(['rocket', 'star']);
+    expect(RECIPES.filter((r) => r.varies && !r.out.startsWith('shulker_box')).map((r) => r.out).sort()).toEqual(['rocket', 'star']);
     for (const s of SHOWN()) expect([s.lore, sound(s)], s.lore).toEqual([proper(s.lore), s]);
     expect(new Set(SHOWN().flatMap((s) => (s.key === 'star' ? [starOf(s)!.shape] : [])))).toEqual(new Set([0, 1, 2, 3, 4]));
     expect([item('rocket').name, item('star').name, item('rocket').stack]).toEqual(['Firework Rocket', 'Firework Star', 64]);

@@ -1,4 +1,4 @@
-import { CAPS, CRIMSON, DYED, DYES, GOLD, PAGE, PALE, POLISHED, SHELLAC, SILVER, STEMS, WARPED, WRAPPER } from '../data/palette.ts';
+import { BLACKBRICK, BLACKRUBBLE, BLACKSTONE, CAPS, CRIMSON, DYED, DYES, GOLD, NERO, PAGE, PALE, POLISHED, SHELLAC, SILVER, STEMS, WARPED, WRAPPER } from '../data/palette.ts';
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
 import * as W from './gatework.ts';
@@ -102,7 +102,9 @@ export const AIR = def('air', 'Air', { kind: 'air', hardness: 0 });
 
 // ground
 export const STONE = def('stone', 'Fellstone', { tex: 'stone', hardness: 1.5, tool: 'pick', tier: 1, drops: [['rubble', 1]] });
-export const SLATE = def('slate', 'Deep Slate', { tex: 'slate', hardness: 2.6, tool: 'pick', tier: 1 });
+/** What the bastions of the Nether are built of, as states of slate: 1 as it was found, then as masonry, cracked, polished, and with gold in it. */
+export const BLACK = ['slate', 'blackstone', 'blackstone_bricks', 'cracked_blackstone', 'polished_blackstone', 'gilded_blackstone'] as const;
+export const SLATE = def('slate', 'Deep Slate', { tex: 'slate', hardness: 2.6, tool: 'pick', tier: 1, drops: (s) => (s === 5 ? [['gilded_blackstone', 1], ['gold_nugget', 2, 0.1]] : [[BLACK[s] ?? 'slate', 1]]) });
 export const DIRT = def('dirt', 'Loam', { tex: 'dirt', hardness: 0.5, tool: 'shovel', sound: 'dirt' });
 export const TURF = def('turf', 'Turf', { tex: ['grass_ground', 'dirt', 'dirt'], hardness: 0.6, tool: 'shovel', sound: 'grass', drops: [['dirt', 1]] });
 export const SNOWTURF = def('snowturf', 'Snowy Turf', { tex: ['snow', 'dirt', 'dirt'], hardness: 0.6, tool: 'shovel', sound: 'snow', drops: [['dirt', 1]] });
@@ -161,20 +163,22 @@ export const PLASTER = def('plaster', 'Limewash', { ...MASON, hardness: 1, tex: 
 export const ROOF_TILE = def('roof_tile', 'Roof Tiles', { ...MASON, hardness: 1.2, tex: 'roof_tile' });
 export const ROOF_SLATE = def('roof_slate', 'Slate Shingles', { ...MASON, hardness: 1.2, tex: 'roof_slate' });
 export const THATCH = def('thatch', 'Thatch', { tex: 'thatch', hardness: 0.6, tool: 'hoe', sound: 'grass' });
+/** Glass state: 1 to 8 = stained in the colours of the dyes, 9 = the magenta of the cities in the End. */
 export const GLASS = def('glass', 'Glass', { kind: 'glass', opaque: false, tex: 'ice', hardness: 0.3, sound: 'glass', drops: [] });
 
 export const WOOL = def('wool', 'Wool', { tex: 'wool', hardness: 0.8, tool: 'shears', sound: 'cloth', drops: (s) => [[`wool_${DYES[s & 7]![0]}`, 1]] });
 
 // ores and minerals
 const ORE = { hardness: 3, tool: 'pick' } as const;
-/** Coal ore state: 1 = quartz in netherrack. */
-export const COAL_ORE = def('coal_ore', 'Coal Ore', { ...ORE, tex: 'coal_ore', tier: 1, drops: (s) => (s === 1 ? [['quartz', 1]] : [['coal', 1], ['coal', 1, 0.35]]) });
+/** Coal ore state: 1 = quartz in netherrack, 2 = gold in it. */
+export const COAL_ORE = def('coal_ore', 'Coal Ore', { ...ORE, tex: 'coal_ore', tier: 1, drops: (s) => (s === 1 ? [['quartz', 1]] : s === 2 ? [['gold_nugget', 2], ['gold_nugget', 1, 0.8], ['gold_nugget', 1, 0.6], ['gold_nugget', 1, 0.4], ['gold_nugget', 1, 0.2]] : [['coal', 1], ['coal', 1, 0.35]]) });
 export const COPPER_ORE = def('copper_ore', 'Copper Ore', { ...ORE, tex: 'copper_ore', tier: 1, drops: [['raw_copper', 2]] });
 export const IRON_ORE = def('iron_ore', 'Iron Ore', { ...ORE, tex: 'iron_ore', tier: 2, drops: [['raw_iron', 1]] });
 /** Diamonds. They were called aurorite once, and still are in saved worlds. */
 export const AURORITE_ORE = def('aurorite_ore', 'Diamond Ore', { ...ORE, hardness: 4, tex: 'aurorite_ore', tier: 3, light: [0, 6], drops: [['aurorite', 1]] });
 export const COPPER_BLOCK = def('copper_block', 'Copper Block', { tex: 'metal', hardness: 3, tool: 'pick', tier: 1, sound: 'metal' });
-export const IRON_BLOCK = def('iron_block', 'Iron Block', { tex: 'metal', hardness: 4, tool: 'pick', tier: 2, sound: 'metal' });
+/** Iron block state: 1 = of gold. */
+export const IRON_BLOCK = def('iron_block', 'Iron Block', { tex: 'metal', hardness: 4, tool: 'pick', tier: 2, sound: 'metal', drops: (s) => [[s === 1 ? 'gold_block' : 'iron_block', 1]] });
 export const AURORITE_BLOCK = def('aurorite_block', 'Diamond Block', { tex: 'crystal', hardness: 5, tool: 'pick', tier: 3, sound: 'glass', light: [0, 11] });
 
 // furniture
@@ -197,9 +201,10 @@ export const KILN = def('kiln', 'Kiln', {
   ], s & 3),
 });
 export const KILN_LIT_STATE = 4;
+/** Crate state: bits 0-1 facing, above that 0 = a crate, 1 = a shulker box, and more for its colours: 2 to 9 are the dyes. What is in a shulker box stays in it, see Sim.spillCrate, so it has no drops here. */
 export const CRATE = def('crate', 'Crate', {
-  kind: 'model', tex: 'pine_planks', hardness: 2.5, tool: 'axe', sound: 'wood',
-  model: (s) => rotateBoxes([
+  kind: 'model', tex: 'pine_planks', hardness: 2.5, tool: 'axe', sound: 'wood', drops: (s) => (s >> 2 ? [] : [['crate', 1]]),
+  model: (s) => rotateBoxes(s >> 2 ? W.shulkerBox((s >> 2) - 1) : [
     box([1, 0, 1], [15, 10, 15], 'pine_planks'), box([0.6, 10, 0.6], [15.4, 14, 15.4], 'oak_planks'),
     box([2.5, 0, 0.6], [4.5, 10, 15.4], 'metal'), box([11.5, 0, 0.6], [13.5, 10, 15.4], 'metal'),
     box([2.5, 10, 0.3], [4.5, 14.3, 15.7], 'metal'), box([11.5, 10, 0.3], [13.5, 14.3, 15.7], 'metal'), box([7, 8, 15], [9, 11.5, 16], 'metal'),
@@ -230,9 +235,11 @@ export const LANTERN = def('lantern', 'Copper Lantern', {
     return b;
   },
 });
+/** Glow crystal state: 1 to 6 = an end rod that points to +x -x +y -y +z -z, from 8 on the head of a dragon, bits 0-1 facing, bit 2 on a wall. */
 export const GLOWCRYSTAL = def('glowcrystal', 'Glow Crystals', {
-  kind: 'model', solid: false, tex: 'crystal', hardness: 0.6, tool: 'pick', sound: 'glass', light: [0, 12], rooted: true, drops: [['crystal_shard', 2], ['crystal_shard', 1, 0.5]],
-  model: () => [
+  kind: 'model', solid: false, tex: 'crystal', hardness: 0.6, tool: 'pick', sound: 'glass', light: [0, 12], glows: (s) => (s && s < 8 ? 9 : 0), chills: (s) => (s ? (s < 8 ? 10 : 0) : 12), rooted: true,
+  drops: (s) => (s ? [[s < 8 ? 'end_rod' : 'dragon_head', 1]] : [['crystal_shard', 2], ['crystal_shard', 1, 0.5]]),
+  model: (s) => s ? (s < 8 ? aimBoxes(W.END_ROD, s - 1) : W.dragonHead(s)) : [
     box([6, 0, 6], [9.5, 13, 9.5], 'crystal', { glow: 4 }), box([10, 0, 7], [12.5, 8, 9.6], 'crystal', { glow: 4 }), box([3, 0, 8], [5.6, 9, 10.6], 'crystal', { glow: 4 }),
     box([7, 0, 11], [9, 6, 13], 'crystal', { glow: 4 }), box([8, 0, 3], [10.2, 7, 5.2], 'crystal', { glow: 4 }), box([4, 0, 4], [5.6, 4.6, 5.6], 'crystal', { glow: 4 }),
   ],
@@ -289,14 +296,24 @@ const SHAPED: [string, string, string, Opts][] = [
 ];
 export const SLABS: number[] = [];
 export const STAIRS: number[] = [];
-/** Slabs with state bit 1, stairs with bit 3 and walls with bit 0 are of the bricks of the Nether rather than of clay. */
-const OTHERLY = { slab: 2, stairs: 8, wall: 1 } as const;
+/** Slabs, stairs and walls of clay bricks are of something else where these three bits of their state, from this one on, say so. */
+const OTHERLY = { slab: 1, stairs: 3, wall: 0 } as const;
+/** What that is: what their keys and names begin with, the material and its tint, and the state of the whole block they are cut from. */
+export const CUTS = [
+  { key: 'brick', name: 'Brick', tex: 'brick', tint: 0, whole: 'brick' },
+  { key: 'nether_brick', name: 'Nether Brick', tex: 'nether_brick', tint: 0, whole: 'nether_bricks' },
+  { key: 'blackstone_brick', name: 'Polished Blackstone Brick', tex: 'ashlar', tint: BLACKBRICK, whole: 'blackstone_bricks' },
+  { key: 'blackstone', name: 'Blackstone', tex: 'stone', tint: BLACKSTONE, whole: 'blackstone' },
+  { key: 'purpur', name: 'Purpur', tex: 'purpur', tint: 0, whole: 'purpur' },
+  { key: 'end_brick', name: 'End Stone Brick', tex: 'ashlar', tint: PALE, whole: 'end_bricks' },
+] as const;
+const cutOf = (s: number, what: keyof typeof OTHERLY) => CUTS[(s >> OTHERLY[what]) & 7] ?? CUTS[0];
 function shapes(key: string, name: string, tex: string, o: Opts) {
-  const drops = (what: keyof typeof OTHERLY) => (s: number): Drop[] => [[key === 'brick' && s & OTHERLY[what] ? `nether_brick_${what}` : `${key}_${what}`, 1]], look = (s: number, bit: number) => (key === 'brick' && s & bit ? 'nether_brick' : tex);
-  SLABS.push(def(`${key}_slab`, `${name} Slab`, { ...o, kind: 'model', tex, drops: drops('slab'), model: (s) => [s & 1 ? box([0, 8, 0], [16, 16, 16], look(s, 2)) : box([0, 0, 0], [16, 8, 16], look(s, 2))] }));
+  const own = key === 'brick', drops = (what: 'slab' | 'stairs') => (s: number): Drop[] => [[`${own ? cutOf(s, what).key : key}_${what}`, 1]], look = (s: number, what: 'slab' | 'stairs'): [string, Partial<ModelBox>?] => { if (!own) return [tex]; const c = cutOf(s, what); return [c.tex, c.tint ? { tint: c.tint } : {}]; };
+  SLABS.push(def(`${key}_slab`, `${name} Slab`, { ...o, kind: 'model', tex, drops: drops('slab'), model: (s) => [s & 1 ? box([0, 8, 0], [16, 16, 16], ...look(s, 'slab')) : box([0, 0, 0], [16, 8, 16], ...look(s, 'slab'))] }));
   STAIRS.push(def(`${key}_stairs`, `${name} Stairs`, {
     ...o, kind: 'model', tex, drops: drops('stairs'),
-    model: (s) => { const t = look(s, 8); return rotateBoxes(s & 4 ? [box([0, 8, 0], [16, 16, 16], t), box([0, 0, 0], [16, 8, 8], t)] : [box([0, 0, 0], [16, 8, 16], t), box([0, 8, 0], [16, 16, 8], t)], s & 3); },
+    model: (s) => { const t = look(s, 'stairs'); return rotateBoxes(s & 4 ? [box([0, 8, 0], [16, 16, 16], ...t), box([0, 0, 0], [16, 8, 8], ...t)] : [box([0, 0, 0], [16, 8, 16], ...t), box([0, 8, 0], [16, 16, 8], ...t)], s & 3); },
   }));
 }
 for (const s of SHAPED) shapes(...s);
@@ -335,7 +352,8 @@ const DARK = 6, HONEY = 7, RESIN = 8, RED = 9;
 const PART = { kind: 'model', solid: false, opaque: false, hardness: 0 } as const;
 const GADGET = { hardness: 2.5, tool: 'pick', tier: 1, sound: 'stone', kind: 'model' } as const;
 
-export const THRUM_ORE = def('thrum_ore', 'Thrum Ore', { ...ORE, tex: 'thrum_ore', tier: 3, drops: [['thrum_dust', 4], ['thrum_dust', 1, 0.5]] });
+/** Thrum ore state: 1 = gold. */
+export const THRUM_ORE = def('thrum_ore', 'Thrum Ore', { ...ORE, tex: 'thrum_ore', tier: 3, drops: (s) => (s === 1 ? [['raw_gold', 1]] : [['thrum_dust', 4], ['thrum_dust', 1, 0.5]]) });
 /** Dust state: bits 0-3 signal, bit 4 = a lone heap that points nowhere. */
 export const DUST = def('thrum_dust', 'Thrum Dust', {
   ...PART, tex: 'thrum', sound: 'sand',
@@ -574,11 +592,11 @@ export const wallArms = (link: Link): boolean[] => WAYS.map(([dx, dz]) => { cons
 export const postless = (arms: readonly boolean[], above: number): boolean => { const [a, b, c, d] = arms; return idOf(above) === 0 && ((a && b && !c && !d) || (c && d && !a && !b)) === true; };
 export const WALLS = new Set<number>();
 for (const [key, name, stuff, lid] of [['rubble', 'Rubble', 'rubble', 'rubble'], ['mossy_rubble', 'Mossy Rubble', 'mossy_rubble', 'mossy_rubble'], ['ashlar', 'Ashlar', 'ashlar', 'ashlar'], ['brick', 'Brick', 'brick', 'ashlar']] as const) WALLS.add(def(`${key}_wall`, `${name} Wall`, {
-  ...MASON, kind: 'model', tex: stuff, drops: (s) => [[key === 'brick' && s & 1 ? 'nether_brick_wall' : `${key}_wall`, 1]],
+  ...MASON, kind: 'model', tex: stuff, drops: (s) => { const of = key === 'brick' ? cutOf(s, 'wall').key : key; return [[of === 'purpur' ? of : `${of}_wall`, 1]]; },
   model: (s, link) => {
-    const [tex, cap] = key === 'brick' && s & 1 ? ['nether_brick', 'nether_brick'] : [stuff, lid], arms = wallArms(link), [a, b, c, d] = arms, out: ModelBox[] = [], no = postless(arms, link(0, 1, 0)), h = 13;
-    if (!no) out.push(box([4, 0, 4], [12, 15, 12], tex), box([3.5, 15, 3.5], [12.5, 16, 12.5], cap));
-    const run = (from: V3, to: V3, lip: V3, end: V3) => out.push(box(from, to, tex), box(lip, end, cap));
+    const cut = key === 'brick' && s & 7 ? cutOf(s, 'wall') : null, [tex, cap] = cut ? [cut.tex, cut.tex] : [stuff, lid], dye = cut?.tint ? { tint: cut.tint } : {}, arms = wallArms(link), [a, b, c, d] = arms, out: ModelBox[] = [], no = postless(arms, link(0, 1, 0)), h = 13;
+    if (!no) out.push(box([4, 0, 4], [12, 15, 12], tex, dye), box([3.5, 15, 3.5], [12.5, 16, 12.5], cap, dye));
+    const run = (from: V3, to: V3, lip: V3, end: V3) => out.push(box(from, to, tex, dye), box(lip, end, cap, dye));
     if (no) { if (a) run([0, 0, 5], [16, h, 11], [0, h, 4.6], [16, h + 1.2, 11.4]); else run([5, 0, 0], [11, h, 16], [4.6, h, 0], [11.4, h + 1.2, 16]); return out; }
     if (a) run([12, 0, 5], [16, h, 11], [12, h, 4.6], [16, h + 1.2, 11.4]);
     if (b) run([0, 0, 5], [4, h, 11], [0, h, 4.6], [4, h + 1.2, 11.4]);
@@ -857,8 +875,8 @@ export const GLOWSTONE = def('glowstone', 'Glowstone', { tex: 'glowstone', hardn
 /** What the forests of the Nether are made of. State: bit 0 warped rather than crimson, bit 1 a cap rather than a stem. */
 export const FUNGUS = def('fungus', 'Crimson Stem', { tex: ['rings_dark', 'pine_bark', 'rings_dark'], hardness: 1.5, tool: 'axe', sound: 'wood', drops: (s) => [[FUNGI[s & 3]!, 1]] });
 export const FUNGI = ['crimson_stem', 'warped_stem', 'crimson_cap', 'warped_cap'] as const;
-/** End stone state: 1 = bricks of it. */
-export const END_STONE = def('end_stone', 'End Stone', { tex: 'end_stone', hardness: 3, tool: 'pick', tier: 1, drops: (s) => [[s === 1 ? 'end_bricks' : 'end_stone', 1]] });
+/** End stone state: 1 = bricks of it, 2 = purpur, 3 to 5 = a pillar of that, which stands or lies along x or z. */
+export const END_STONE = def('end_stone', 'End Stone', { tex: 'end_stone', hardness: 3, tool: 'pick', tier: 1, drops: (s) => [[s === 1 ? 'end_bricks' : s === 2 ? 'purpur' : s > 2 ? 'purpur_pillar' : 'end_stone', 1]] });
 /** Frame state: bits 0-1 the side it faces, bit 2 an eye in it. */
 export const END_FRAME = def('end_portal_frame', 'End Portal Frame', { kind: 'model', tex: ['end_stone', 'end_stone', 'end_stone'], hardness: Infinity, light: [0, 1], drops: [], model: W.endFrame });
 export const END_PORTAL = def('end_portal', 'End Portal', { kind: 'model', solid: false, tex: 'obsidian', hardness: Infinity, light: [0, 15], drops: [], model: () => W.NIGHT });
@@ -883,10 +901,10 @@ export const CORALS = ['Sea Fan', 'Staghorn Coral', 'Tube Coral', 'Sun Coral', '
 export const CORAL = def('coral', 'Coral', { ...SEA_PLANT, sound: 'stone', chills: (s) => (s === 5 ? 9 : 0), drops: (s) => [[`coral_${Math.min(5, s)}`, 1]] });
 
 /** Numbers of blocks are few. What some states of a cube are called, look like and shine like, where that is something else altogether. */
-export interface Guise { key: string; name: string; /** Its sides: +x -x +y -y +z -z. */ tex: number[]; tint: number; /** Only its upper side has that tint. */ lid: boolean; glow: number }
+export interface Guise { key: string; name: string; /** Its sides: +x -x +y -y +z -z. */ tex: number[]; tint: number; /** Only its upper side has that tint. */ lid: boolean; glow: number; /** How it breaks, where that is not as with the others of its number. */ dug?: BlockDef }
 const GUISES = new Map<number, Guise>();
 export const DISGUISED = new Uint8Array(256);
-const guise = (id: number, state: number, key: string, name: string, o: { tex?: string | string[]; tint?: number; lid?: boolean; glow?: number } = {}) => { DISGUISED[id] = 1; GUISES.set(voxel(id, state), { key, name, tex: o.tex ? faces(o.tex) : BLOCKS[id]!.tex, tint: o.tint ?? 0, lid: o.lid ?? false, glow: o.glow ?? 0 }); };
+const guise = (id: number, state: number, key: string, name: string, o: { tex?: string | string[]; tint?: number; lid?: boolean; glow?: number; dug?: Partial<Pick<BlockDef, 'hardness' | 'tier' | 'tool' | 'sound'>> } = {}) => { DISGUISED[id] = 1; GUISES.set(voxel(id, state), { key, name, tex: o.tex ? faces(o.tex) : BLOCKS[id]!.tex, tint: o.tint ?? 0, lid: o.lid ?? false, glow: o.glow ?? 0, ...(o.dug ? { dug: { ...BLOCKS[id]!, ...o.dug } } : {}) }); };
 guise(OBSIDIAN, 1, 'crying_obsidian', 'Crying Obsidian', { glow: W.TEARS });
 guise(NETHERRACK, 1, 'crimson_nylium', 'Crimson Nylium', { tex: ['moss', 'netherrack', 'netherrack'], tint: CRIMSON, lid: true });
 guise(NETHERRACK, 2, 'warped_nylium', 'Warped Nylium', { tex: ['moss', 'netherrack', 'netherrack'], tint: WARPED, lid: true });
@@ -894,13 +912,37 @@ FUNGI.forEach((key, i) => guise(FUNGUS, i, key, ['Crimson Stem', 'Warped Stem', 
 guise(END_STONE, 1, 'end_bricks', 'End Stone Bricks', { tex: 'ashlar', tint: PALE });
 guise(BRICK, 1, 'nether_bricks', 'Nether Bricks', { tex: 'nether_brick' });
 guise(COAL_ORE, 1, 'quartz_ore', 'Nether Quartz Ore', { tex: 'nether_quartz' });
-/** Shapes made of them. How these lie is in their state as well. */
-export const NETHER_SLAB = voxel(BLOCKS.find((b) => b.key === 'brick_slab')!.id, OTHERLY.slab), NETHER_STAIRS = voxel(BLOCKS.find((b) => b.key === 'brick_stairs')!.id, OTHERLY.stairs), NETHER_WALL = voxel(BLOCKS.find((b) => b.key === 'brick_wall')!.id, OTHERLY.wall);
-for (const [v, n, what, name] of [[NETHER_SLAB, 2, 'slab', 'Slab'], [NETHER_STAIRS, 8, 'stairs', 'Stairs'], [NETHER_WALL, 1, 'wall', 'Wall']] as const) for (let k = n - 1; k >= 0; k--) guise(v & 255, (v >> 8) | k, `nether_brick_${what}`, `Nether Brick ${name}`, { tex: 'nether_brick' });
+guise(COAL_ORE, 2, 'nether_gold_ore', 'Nether Gold Ore', { tex: 'nether_gold' });
+guise(THRUM_ORE, 1, 'gold_ore', 'Gold Ore', { tex: 'gold_ore' });
+guise(IRON_BLOCK, 1, 'gold_block', 'Gold Block', { tint: GOLD, dug: { hardness: 3, tier: 3 } });
+([['Blackstone', 'stone', BLACKSTONE], ['Polished Blackstone Bricks', 'ashlar', BLACKBRICK], ['Cracked Polished Blackstone Bricks', 'rubble', BLACKRUBBLE], ['Polished Blackstone', 'marble', NERO], ['Gilded Blackstone', 'gilded', 0]] as const).forEach(([name, tex, tint], i) => guise(SLATE, i + 1, BLACK[i + 1]!, name, { tex, tint, dug: { hardness: 1.5 } }));
+guise(END_STONE, 2, 'purpur', 'Purpur Block', { tex: 'purpur', dug: { hardness: 1.5 } });
+for (const [i, tex] of [[2, ['purpur_pillar', 'purpur_pillar', 'purpur_pillar', 'purpur_pillar', 'purpur', 'purpur']], [1, ['purpur', 'purpur', 'purpur_pillar', 'purpur_pillar', 'purpur_pillar', 'purpur_pillar']], [0, ['purpur', 'purpur_pillar', 'purpur']]] as const) guise(END_STONE, 3 + i, 'purpur_pillar', 'Purpur Pillar', { tex: [...tex], dug: { hardness: 1.5 } });
+/** Things cut from other bricks than those of clay. How they lie is in their state as well: that part of it is 0 here. */
+export const cut = (of: (typeof CUTS)[number]['key'], what: keyof typeof OTHERLY): number => voxel(BLOCKS.find((b) => b.key === `brick_${what}`)!.id, CUTS.findIndex((c) => c.key === of) << OTHERLY[what]);
+/** The whole block that two such halves make. */
+export const uncut = (v: number): number => ALIASES.get(cutOf(v >> 8, 'slab').whole) ?? BRICK;
+export const NETHER_STAIRS = cut('nether_brick', 'stairs'), NETHER_WALL = cut('nether_brick', 'wall');
+for (const c of CUTS.slice(1)) for (const [what, name] of [['slab', 'Slab'], ['stairs', 'Stairs'], ['wall', 'Wall']] as const) {
+  if (c.key === 'purpur' && what === 'wall') continue; // there are none
+  const v = cut(c.key, what);
+  for (let k = (1 << OTHERLY[what]) - 1; k >= 0; k--) guise(v & 255, (v >> 8) | k, `${c.key}_${what}`, `${c.name} ${name}`, { tex: c.tex, tint: c.tint });
+}
+[...DYES.map((d) => [d[0], d[1]] as const), ['magenta', 'Magenta'] as const].forEach(([key, name], i) => guise(GLASS, i + 1, `glass_${key}`, `${name} Stained Glass`));
+for (let i = 6; i > 0; i--) if (i !== 3) guise(GLOWCRYSTAL, i, 'end_rod', 'End Rod');
+guise(GLOWCRYSTAL, 3, 'end_rod', 'End Rod');
+for (let i = 15; i >= 8; i--) guise(GLOWCRYSTAL, i, 'dragon_head', 'Dragon Head', { tex: 'obsidian' });
+/** What a shulker box is called, by its colour: 0 undyed, then the dyes. */
+export const SHULKER_BOXES = ['shulker_box', ...DYES.map((d) => `shulker_box_${d[0]}`)];
+SHULKER_BOXES.forEach((key, i) => { for (let k = 3; k >= 0; k--) guise(CRATE, ((i + 1) << 2) | k, key, i ? `${DYES[i - 1]![1]} Shulker Box` : 'Shulker Box', { tex: 'plaster', dug: { hardness: 2, tool: 'pick', sound: 'stone' } }); });
 guise(MOSS, 1, 'sculk', 'Sculk', { tex: 'sculk' });
 /** The states of blocks that go by a name of their own, by key. */
 export const ALIASES: ReadonlyMap<string, number> = new Map([...GUISES].map(([v, g]) => [g.key, v]));
 export const guiseOf = (v: number): Guise | undefined => (DISGUISED[v & 255] ? GUISES.get(v & 0xffff) : undefined);
+/** Is it a shulker box? What it is called tells its colour. */
+export const shell = (v: number): string | null => ((v & 255) === CRATE && v >> 10 ? guiseOf(v)?.key ?? null : null);
+/** How a block breaks: what it is made of may differ from state to state. */
+export const dugAs = (v: number): BlockDef => guiseOf(v)?.dug ?? BLOCKS[v & 255]!;
 /** What a block is called. */
 export const nameOf = (v: number): string => guiseOf(v)?.name ?? BLOCKS[v & 255]!.name;
 /** Material of one side of a cube. */

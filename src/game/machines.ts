@@ -21,7 +21,7 @@ export function fullness(slots: readonly Slot[]): number {
 export const TONES = ['harp', 'bass', 'drum', 'snare', 'click', 'bell', 'flute', 'chime', 'guitar', 'xylo'] as const;
 export function toneOf(under: number): (typeof TONES)[number] {
   const id = under & 255, b = B.BLOCKS[id]!;
-  if (id === B.COPPER_BLOCK) return 'bell';
+  if (id === B.COPPER_BLOCK || B.guiseOf(under)?.key === 'gold_block') return 'bell';
   if (id === B.IRON_BLOCK) return 'xylo';
   if (id === B.CLAY) return 'flute';
   if (id === B.WOOL) return 'guitar';

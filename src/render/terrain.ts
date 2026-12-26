@@ -66,7 +66,8 @@ void main() {
 export const SURFACE = /* glsl */ `
 uniform sampler2DArray uMatA, uMatN, uPics;
 uniform vec4 uLayer[${MATERIALS.length}]; // 1/tile, crop per block, parallax, metal
-uniform vec4 uPalette[${PALETTE.length}]; // see data/palette.ts
+uniform uvec4 uPalette[${Math.ceil(PALETTE.length / 2)}]; // see data/palette.ts: two colours in each, as numbers of half the size
+vec4 tone(int i) { uvec4 p = uPalette[i >> 1]; uvec2 q = (i & 1) == 0 ? p.xy : p.zw; return vec4(unpackHalf2x16(q.x), unpackHalf2x16(q.y)); }
 #define SILVERED ${SILVER}
 #define POLISHED_ ${SILVER + 1}
 #define L_GRASS ${mat('grass_ground')}
@@ -263,7 +264,7 @@ void main() {
   float rim = 0.0;
   // tone varies per block and across the landscape
   float var = cropped ? 0.26 : vGlow == 5 ? 0.0 : 0.10; alb *= 1.0 + (cut ? fract(float(piece) * 0.618) - 0.5 : h.w - 0.5) * var; alb *= 0.90 + 0.2 * vnoise(wp.xz * 0.043 + wp.y * 0.05);
-  int tint = int(vExtra.b * 255.0 + 0.5); vec4 pal = uPalette[tint];
+  int tint = int(vExtra.b * 255.0 + 0.5); vec4 pal = tone(tint);
 #ifndef LOD
   if (vGlow == 6) { // a picture: painted canvas behind a little varnish
     // several frames show one picture together: which part this is, and how many there are; what does not fit is cut off at the sides

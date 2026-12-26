@@ -55,7 +55,7 @@ function wall(get: Get, x: number, y: number, z: number, top: number): Box[] {
 function solidShape(v: number): Box[] {
   const id = v & 255, s = v >> 8;
   if (id === B.TILLED || id === B.PATH) return [px(0, 0, 0, 16, 15, 16)];
-  if (id === B.CRATE) return [px(1, 0, 1, 15, 14, 15)];
+  if (id === B.CRATE) return [s >> 2 ? px(0, 0, 0, 16, 16, 16) : px(1, 0, 1, 15, 14, 15)];
   if (id === B.LANTERN) return [s & 1 ? px(4, 3, 4, 12, 14, 12) : px(4, 0, 4, 12, 11, 12)];
   if (B.DOORS.has(id)) return [turn(px(0, 0, 0, 16, 16, 3), ((s & 3) + (s & 4 ? 1 : 0)) & 3)];
   if (id === B.MIRROR) return [turn(px(1, 0, 0.5, 15, 16, 3.6), s & 3)];
@@ -168,7 +168,7 @@ function pickShape(v: number): Box[] {
     case B.CARPET: return [px(0, 0, 0, 16, 1, 16)];
     case B.POT: return [px(4.6, 0, 4.6, 11.4, s ? 14 : 6, 11.4)];
     case B.STILL: return [px(1, 0, 1, 15, 15.4, 15)];
-    case B.GLOWCRYSTAL: return [px(3, 0, 3, 13, 13, 13)];
+    case B.GLOWCRYSTAL: return [s > 7 ? turn(px(2, s & 4 ? 3 : 0, 0, 14, s & 4 ? 14 : 11, 16), s & 3) : s ? aimed(px(5, 5, 0, 11, 11, 16), s - 1) : px(3, 0, 3, 13, 13, 13)];
     case B.SNOW_LAYER: return [px(0, 0, 0, 16, 2, 16)];
     case B.WAYSTONE: return [px(1, 0, 1, 15, 16, 15)];
     default: return solidCache.get(v) ?? solidShape(v);

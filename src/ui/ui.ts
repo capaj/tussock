@@ -5,7 +5,7 @@ import type { Fitting } from '../game/fitting.ts';
 import type { Game } from '../game/game.ts';
 import { HOTBAR, mark, same, take, type Stack } from '../game/inventory.ts';
 import { GLOW } from '../game/items.ts';
-import { EFFECT, badge, lasting } from '../game/potions.ts';
+import { EFFECT, badge, lasting, strength } from '../game/potions.ts';
 import { WARM } from '../game/waystones.ts';
 import { titled } from '../game/runes.ts';
 import { Chat, Tags } from './company.ts';
@@ -334,7 +334,7 @@ export class Ui {
     this.brewsSeen = seen;
     const kids = this.brews.children as HTMLCollectionOf<HTMLElement>;
     if (all.length !== kids.length || all.some(([e, s], i) => kids[i]!.dataset.e !== `${e}${s.level}`)) {
-      this.brews.replaceChildren(...all.map(([e, s]) => { const d = h('div', EFFECT[e].bad ? 'bad' : '', icon(badge(e)), h('span', '', `${EFFECT[e].name}${s.level > 1 ? ' II' : ''}`), h('b')); d.dataset.e = `${e}${s.level}`; return d; }));
+      this.brews.replaceChildren(...all.map(([e, s]) => { const d = h('div', EFFECT[e].bad ? 'bad' : '', icon(badge(e)), h('span', '', `${EFFECT[e].name}${strength(s.level)}`), h('b')); d.dataset.e = `${e}${s.level}`; return d; }));
     }
     all.forEach(([, s], i) => { kids[i]!.lastChild!.textContent = lasting(s.left + 19); kids[i]!.classList.toggle('ends', s.left < 200); });
   }

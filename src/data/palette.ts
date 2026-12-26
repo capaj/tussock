@@ -18,7 +18,7 @@ export type Shade = [r: number, g: number, b: number, sheen: number];
  * Sheen 0 leaves it as the material is, up to 1 it is polished or varnished to that roughness, above 1 it is painted and only a hint of the grain is left, or glazed (up to GLOSSY above 1) and hardly anything is.
  */
 export const PAINTED = 0.3, GLAZED = 0.12, GLOSSY = 0.25;
-export const PALETTE: Shade[] = Array.from({ length: 77 }, () => [1, 1, 1, 0]);
+export const PALETTE: Shade[] = Array.from({ length: 82 }, () => [1, 1, 1, 0]);
 const set = (i: number, r: number, g: number, b: number, sheen = 0) => { PALETTE[i] = [r, g, b, sheen]; };
 /** The same for a colour one wants to end up with on a certain material. */
 const onto = (i: number, material: string, r: number, g: number, b: number, sheen = 0) => {
@@ -98,3 +98,10 @@ onto(JADE, 'end_stone', 0.060, 0.215, 0.165);
 onto(IRIS, 'crystal', 0.070, 0.300, 0.190);
 onto(SHELL, 'obsidian', 0.010, 0.006, 0.016, 0.30);
 onto(WARDED, 'metal', 0.105, 0.112, 0.122, 0.42);
+/** Blackstone as it was found, as masonry and as masonry that has cracked; and the shells of what lives in the cities of the End, and the window glass there. */
+export const BLACKSTONE = 77, BLACKBRICK = 78, BLACKRUBBLE = 79, VIOLET = 80, MAGENTA = 81;
+onto(BLACKSTONE, 'stone', 0.040, 0.033, 0.040);
+onto(BLACKBRICK, 'ashlar', 0.041, 0.034, 0.042);
+onto(BLACKRUBBLE, 'rubble', 0.036, 0.030, 0.036);
+onto(VIOLET, 'plaster', 0.300, 0.165, 0.300, 0.52);
+set(MAGENTA, 0.62, 0.10, 0.53); // light that has come through it

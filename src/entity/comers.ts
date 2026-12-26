@@ -87,6 +87,10 @@ export class Comers {
   private readonly out: Outland;
   constructor(g: Stage, m: Mobs) { this.g = g; this.m = m; this.out = new Outland(g, m, this); }
 
+  /** Those who live in old walls, and which of them have moved in already. */
+  get lodgers(): Set<string> { return this.out.lodged; }
+  lodge(c: Chunk) { this.out.settle(c); }
+
   /** A moment in the life of somebody, five times a second. */
   tick(p: Person) {
     if (realmOf(p.body.x)) { this.out.tick(p); return; } // nothing of the Overworld lives there

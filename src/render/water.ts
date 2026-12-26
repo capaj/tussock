@@ -6,6 +6,7 @@ import { BRDF, DIVE, WEATHERED } from './glsl.ts';
 import { SHADOW_GLSL, type Shadows } from './shadows.ts';
 import { GRID } from '../world/mesher.ts';
 import { SURFACE } from './terrain.ts';
+import { DYED, MAGENTA } from '../data/palette.ts';
 
 const VS = /* glsl */ `
 in vec4 aPos; in uint aFace; in vec4 aLight; in vec4 aExtra;
@@ -18,7 +19,11 @@ void main() {
   vEdge = vec2(packed & 31, (packed >> 5) & 31) / 16.0; vPos = w.xyz; vLight = aLight; vExtra = aExtra; vFace = aFace; gl_Position = uViewProj * w;
 }`;
 
-const FS = SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADOW_GLSL + DEPTH + DIVE + WEATHERED + /* glsl */ `
+/** Coloured glass: the colour it shows itself, and how much of the light behind it comes through. */
+const STAINED = /* glsl */ `
+vec3 stained(int i, out vec3 dye) { dye = tone(i > 8 ? ${MAGENTA} : ${DYED - 1} + i).rgb; float m = max(dye.r, max(dye.g, dye.b)); return mix(vec3(1.0), dye / max(m, 0.25), 0.88) * mix(0.4, 0.95, smoothstep(0.02, 0.6, m)); }`;
+
+const FS = SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADOW_GLSL + DEPTH + DIVE + WEATHERED + STAINED + /* glsl */ `
 in vec3 vPos; in vec2 vEdge; in vec4 vLight; in vec4 vExtra; flat in uint vFace; out vec4 o;
 uniform sampler2D uSceneDepth, uSceneNormal, uLit, uVol; uniform float uSteps, uVolOn; uniform vec4 uTorch; uniform vec3 uTorchAt;
 vec2 slope(vec2 p, float dist) { // three scrolling layers of measured looking wave slopes
@@ -63,6 +68,8 @@ void main() {
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;
     float nv = sat(-dot(n, dir)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0); vec3 R = reflect(dir, n), refl = skyView(normalize(vec3(R.x, abs(R.y) + 0.02, R.z)), false) * sky * 0.9 + up * 0.03; vec4 s = trace(vPos + n * 0.02, R, bn.x); refl = mix(refl, s.rgb, s.a);
     float sh = shadowAt(vPos, n, bn.yz, 1.0, fade); vec3 H = normalize(uLightDir - dir), sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02; vec3 rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3; float a = mix(F * 0.9 + 0.05, 0.55, edge);
+    int dyed = int(vExtra.b * 255.0 + 0.5); // stained: what is behind it takes on its colour
+    if (dyed > 0) { vec3 dye, through = stained(dyed, dye); o = vec4(textureLod(uLit, uv, 0.0).rgb * through * (1.0 - F) * (1.0 - 0.6 * edge) + refl * F + min(sp, vec3(20.0)) + dye * (up * 0.10 + uLightColor * sh * 0.012 + rim * (0.10 + 0.5 * edge)), 1.0); return; }
     o = vec4(refl * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + vec3(0.6, 0.9, 0.8) * up * 0.012, a); return;
   }
   uint fl = uint(vExtra.b * 255.0 + 0.5); bool still = fl == 255u, falling = !still && (((vFace >> 27) & 3u) != 0u || fd != 2); if (still) fl = 119u; // still: in a tub or behind glass
@@ -104,7 +111,7 @@ void main() {
  * The same for a headset, see eyes.ts. There is no picture of what lies beneath that could be bent, so the surface is laid over it, the thicker the deeper the water is
  * there (which only this shader wants to know), and what stands on the shore is not mirrored, only the sky.
  */
-export const LEAN_WATER = /* glsl */ `
+export const LEAN_WATER = STAINED + /* glsl */ `
 in vec3 vPos; in vec2 vEdge; in vec4 vLight; in vec4 vExtra; flat in uint vFace; out vec4 o; uniform vec4 uTorch; uniform vec3 uTorchAt;
 vec2 slope(vec2 p, float dist) {
   vec2 a = texture(uWave, p * 0.055 + uTime * vec2(0.0065, 0.0048)).rg * 2.0 - 1.0, b = texture(uWave, vec2(p.y, -p.x) * 0.145 + uTime * vec2(-0.013, 0.010)).rg * 2.0 - 1.0, c = texture(uWave, p * 0.43 + uTime * vec2(0.031, -0.024)).rg * 2.0 - 1.0;
@@ -125,7 +132,8 @@ void main() {
     float edge = 0.0; uint cvx = (vFace >> 8) & 15u; vec4 e = vec4(vEdge.x, 1.0 - vEdge.x, vEdge.y, 1.0 - vEdge.y); for (int i = 0; i < 4; i++) if ((cvx & (1u << uint(i))) != 0u) edge = max(edge, smoothstep(0.045, 0.028, e[i]));
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;
     float nv = sat(-dot(n, dir)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0), sh = shadowAt(vPos, n, vec2(0.0), 1.0, fade), a = mix(F * 0.9 + 0.05, 0.55, edge); vec3 R = reflect(dir, n), H = normalize(L - dir), sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02, rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3;
-    lay((skyView(normalize(vec3(R.x, abs(R.y) + 0.02, R.z)), false) * sky * 0.9 + up * 0.03) * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + vec3(0.6, 0.9, 0.8) * up * 0.012, a); return;
+    int dyed = int(vExtra.b * 255.0 + 0.5); vec3 body = vec3(0.6, 0.9, 0.8) * up * 0.012; if (dyed > 0) { vec3 dye; stained(dyed, dye); body = dye * (up * 0.30 + uLightColor * sh * 0.03 + rim * 0.15); a = max(a, 0.62); }
+    lay((skyView(normalize(vec3(R.x, abs(R.y) + 0.02, R.z)), false) * sky * 0.9 + up * 0.03) * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + body, a); return;
   }
   uint fl = uint(vExtra.b * 255.0 + 0.5); bool still = fl == 255u, falling = !still && (((vFace >> 27) & 3u) != 0u || fd != 2), below = uSubmerged > 0.5; if (still) fl = 119u;
   vec2 flow = vec2(float(fl & 15u), float(fl >> 4)) / 7.0 - 1.0; if (abs(flow.x) + abs(flow.y) < 0.08) flow = vec2(0.0); vec3 n; float foam = 0.0, deep = still ? 0.5 : fd == 2 ? vExtra.a * 15.0 : 0.7;

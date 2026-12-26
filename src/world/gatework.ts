@@ -1,4 +1,4 @@
-import { CHORUS, BLOOM, IRIS, JADE, SHELL, WARDED } from '../data/palette.ts';
+import { CHORUS, BLOOM, GLAZE, IRIS, JADE, SHELL, VIOLET, WARDED } from '../data/palette.ts';
 import { box, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
 /** What the ways into other worlds are made of, and what stands about there. Numbers of `glow` from here on are pictures that move, see render/terrain.ts. */
@@ -61,3 +61,29 @@ export const REINFORCED: ModelBox[] = (() => {
 
 /** The foot of an end crystal. What floats above it moves, so somebody else draws it. */
 export const CRYSTAL_FOOT: ModelBox[] = [box([2, 0, 2], [14, 2.6, 14], 'basalt'), box([3.4, 2.6, 3.4], [12.6, 3.6, 12.6], 'obsidian', { tint: SHELL }), box([5.6, 3.6, 5.6], [10.4, 3.9, 10.4], 'crystal', { glow: 4 })];
+
+/** A white rod on a small foot, that points to +z. It lights the cities of the End. */
+export const END_ROD: ModelBox[] = [box([5.4, 5.4, 0], [10.6, 10.6, 1], 'end_stone', { tint: SHELL }), box([6, 6, 1], [10, 10, 1.7], 'plaster', { tint: VIOLET }), box([7, 7, 1.7], [9, 9, 15.4], 'ice', { glow: 3 }), box([7.4, 7.4, 15.4], [8.6, 8.6, 16], 'ice', { glow: 3 })];
+
+/** A shell that opens at the top. dye: 0 as it grew, more for the dyes. */
+export function shulkerBox(dye: number): ModelBox[] {
+  const t = { tint: dye ? GLAZE + dye - 1 : VIOLET }, dark = { tint: SHELL }, p = (a: V3, b: V3) => box(a, b, 'plaster', t), out = [
+    p([0.6, 0, 0.6], [15.4, 5.2, 15.4]), box([1, 5.2, 1], [15, 6.4, 15], 'obsidian', dark), p([0.4, 6.4, 0.4], [15.6, 14.6, 15.6]), p([2, 14.6, 2], [14, 15.6, 14]), box([5, 15.5, 5], [11, 15.8, 11], 'obsidian', dark), p([5.8, 15.6, 5.8], [10.2, 16, 10.2]),
+  ];
+  // the two halves take hold of each other at the corners and in the middle of each side
+  for (const x of [0, 12.4]) for (const z of [0, 12.4]) out.push(p([x, 0, z], [x + 3.6, 4, z + 3.6]), p([x, 4.4, z], [x + 3.6, 15, z + 3.6]));
+  for (const [a, b] of [[[6, 3.4, 0.1], [10, 9, 15.9]], [[0.1, 3.4, 6], [15.9, 9, 10]]] as [V3, V3][]) out.push(p(a, b));
+  return out;
+}
+
+/** What is left of a dragon: bits 0-1 the side it looks to, bit 2 on a wall rather than on the ground. */
+export function dragonHead(s: number): ModelBox[] {
+  const h = s & 4 ? 3 : 0, d = { tint: SHELL }, b = (a: V3, c: V3, o: Partial<ModelBox> = d, tex = 'obsidian') => box([a[0], a[1] + h, a[2]], [c[0], c[1] + h, c[2]], tex, o), horn = (x: number) => [b([x, 9.6, 1], [x + 2, 11.4, 4.4]), b([x + 0.2, 10.6, -1.6], [x + 1.8, 12.2, 2]), b([x + 0.4, 11.6, -3.6], [x + 1.6, 12.8, -1])];
+  const eye = (x: number) => [b([x, 6.6, 7.4], [x + 0.4, 8.6, 10.4], { glow: 31 }, 'thrum'), b([x - 0.3, 8.6, 6.6], [x + 0.7, 9.4, 11])];
+  return rotateBoxes([
+    b([2, 0.4, 0], [14, 9.8, 11]), b([3, 9.6, 1.4], [13, 10.6, 9.6]), ...eye(1.8), ...eye(13.8), ...horn(2.6), ...horn(11.4),
+    // the snout with its nostrils, and the lower jaw a little open
+    b([4, 3.4, 11], [12, 8, 20]), b([4.6, 8, 11], [11.4, 8.8, 18]), b([5, 7.8, 17.2], [6.6, 9.2, 19.4]), b([9.4, 7.8, 17.2], [11, 9.2, 19.4]), { ...b([4.4, 0.6, 9], [11.6, 2.2, 19.4]), warp: ([x, y, z]: V3): V3 => [x, y - Math.max(0, z - 9) * 0.09, z] },
+    ...[4.3, 6.4, 8.6, 10.7].map((x) => b([x, 2.5, 18.6], [x + 0.9, 3.6, 19.5], {}, 'plaster')), ...[12.6, 15, 17].flatMap((z) => [4.15, 10.95].map((x) => b([x, 2.6, z], [x + 0.9, 3.6, z + 0.9], {}, 'plaster'))),
+  ], s & 3);
+}

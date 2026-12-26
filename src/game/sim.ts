@@ -5,7 +5,7 @@ import { NETHER, realmOf } from '../world/realms.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
 import { growTree, treeShape, type TreeKindId } from '../world/gen/trees.ts';
 import type { Chunk } from '../world/world.ts';
-import { clean, newKiln, portion, stow, type KilnState, type Slot, type Stack } from './inventory.ts';
+import { SHELLS, clean, newKiln, portion, stow, type KilnState, type Slot, type Stack } from './inventory.ts';
 import { Circuits, type CircuitSave } from './circuits.ts';
 import { Hives, type HiveSave } from './hives.ts';
 import { hoardAt, stocked } from './loot.ts';
@@ -13,7 +13,7 @@ import { Gates, type GateSave } from './gates.ts';
 import { Waystones, type StoneSave } from './waystones.ts';
 import { SKULL, bakeTime, bakes, hangs, item, lesson, rots, smelted } from './items.ts';
 import { BREW_TICKS, PER_COAL, brewed } from './potions.ts';
-import { draw, engraved } from './runes.ts';
+import { draw, engraved, inscribed } from './runes.ts';
 import { Machines } from './machines.ts';
 import { FACING, SIDES, pos, unX, unY, unZ } from './places.ts';
 import { stands } from './furnish.ts';
@@ -29,7 +29,7 @@ const AROUND = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 
 const SOIL = new Set([B.TURF, B.DIRT, B.SNOWTURF, B.LITTER, B.MOSS, B.TILLED]);
 const SAND = new Set([B.SAND, B.REDSAND]);
 
-export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][]; stones?: StoneSave; gates?: GateSave }
+export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][]; packed?: [string, Slot[]][]; stones?: StoneSave; gates?: GateSave }
 /** Everything one can look into. Those on wheels go by their number instead of a place. */
 export type BoxKind = 'crate' | 'kiln' | 'dispenser' | 'dropper' | 'hopper' | 'crate_cart' | 'hopper_cart' | 'crate_boat' | 'packs' | 'barrel' | 'forge' | 'smoker' | 'still' | Cupboard;
 /** Furniture with something inside. */
@@ -46,6 +46,8 @@ export const wording = (t: string) => t.replace(/[^\P{C}\n]/gu, '').split('\n').
 /** Something that hangs over a campfire. */
 export interface Roast { key: string; left: number }
 
+const { shell } = B;
+
 /** The upper half of a wardrobe has nothing in it; everything is in the lower one. */
 const upper = (v: number) => B.TALL.has(v & 255) && ((v >> 8) & 8) !== 0;
 
@@ -58,6 +60,8 @@ export class Sim {
   readonly fires = new Map<number, Roast[]>();
   /** What is on show: on plates and shelves, behind glass and on the wall. */
   readonly shown = new Map<number, Slot[]>();
+  /** What is in the shulker boxes that somebody carries about, by what is written on them. */
+  readonly packed = new Map<string, Slot[]>();
   readonly machines: Machines;
   readonly circuits: Circuits;
   readonly hives: Hives;
@@ -82,7 +86,7 @@ export class Sim {
     this.stones.changed(x, y, z, now, before);
     this.gates.changed(x, y, z, now, before);
     if (was !== is) {
-      if (was in B.ROOM && !upper(before)) this.spillCrate(x, y, z);
+      if (was in B.ROOM && !upper(before)) { const box = shell(before); if (box) this.pack(x, y, z, box); else this.spillCrate(x, y, z); }
       if (PIECE[was]?.show) { const l = this.shown.get(pos(x, y, z)); if (l) { this.shown.delete(pos(x, y, z)); this.scatter(x, y, z, l); this.game.exhibited(x, y, z); } }
       if (was === B.SIGN) this.signs.delete(pos(x, y, z));
       if (was === B.CAMPFIRE) { const l = this.fires.get(pos(x, y, z)); this.fires.delete(pos(x, y, z)); if (l) this.scatter(x, y, z, l.map((r) => ({ key: r.key, n: 1 }))); }
@@ -94,6 +98,23 @@ export class Sim {
     const c = this.crate(x, y, z);
     this.crates.delete(pos(x, y, z));
     this.scatter(x, y, z, c);
+  }
+  /** A shulker box comes along with everything that is in it. */
+  private pack(x: number, y: number, z: number, key: string) {
+    const k = pos(x, y, z), c = this.crates.get(k), full = !!c?.some(Boolean), r = this.game.rng;
+    this.crates.delete(k);
+    if (!full && this.game.creative) return;
+    const no = Array.from({ length: 10 }, () => r.int(0, 35).toString(36)).join('');
+    if (full) this.packed.set(no, c!);
+    this.scatter(x, y, z, [full ? inscribed({ key, n: 1 }, { pack: no }) : { key, n: 1 }]);
+  }
+  /** And once it stands somewhere again, they are in there. */
+  unpack(x: number, y: number, z: number, no: string): boolean {
+    const c = this.packed.get(no);
+    if (!c || !shell(this.game.get(x, y, z)) || this.crate(x, y, z).some(Boolean)) return false;
+    this.packed.delete(no);
+    this.crates.set(pos(x, y, z), c);
+    return true;
   }
   private scatter(x: number, y: number, z: number, slots: Slot[]) { for (const s of slots) if (s) this.game.things.drop(x + 0.5, y + 0.4, z + 0.5, s); }
 
@@ -169,7 +190,8 @@ export class Sim {
       case B.END_CRYSTAL: return bid === B.OBSIDIAN || bid === B.ROOTROCK;
       case B.DRYGRASS: return SAND.has(bid) || SOIL.has(bid) || bid === B.REDROCK || bid === B.OCHRE;
       case B.SNOW_LAYER: return !!top || !!B.IS_LEAF[bid];
-      case B.CAKE: case B.GLOWCRYSTAL: return B.SOLID[bid] === 1;
+      case B.CAKE: return B.SOLID[bid] === 1;
+      case B.GLOWCRYSTAL: { if (s > 7 && s & 4) { const [fx, fz] = FACING[s & 3]!; return B.SOLID[g.get(x - fx, y, z - fz) & 255] === 1; } return (s > 0 && s < 8) || B.SOLID[bid] === 1; } // rods need nothing to hold on to
       default: return B.KIND[id] === 3 ? SOIL.has(bid) || SAND.has(bid) || bid === B.CLAY : true;
     }
   }
@@ -433,12 +455,13 @@ export class Sim {
     const k = pos(x, y, z);
     let c = this.crates.get(k);
     if (!c) this.crates.set(k, (c = this.loot(x, y, z)));
+    if (shell(this.game.get(x, y, z))) SHELLS.add(c); else SHELLS.delete(c);
     return c;
   }
   /** A crate nobody has opened yet belongs to an abandoned homestead and still holds something. */
   private loot(x: number, y: number, z: number): Slot[] {
     const id = this.game.get(x, y, z) & 255, slots: Slot[] = Array(B.ROOM[id] ?? 27).fill(null), t = this.game.world.terrain;
-    if (id !== B.CRATE || !t) return slots;
+    if (id !== B.CRATE || !t || shell(this.game.get(x, y, z))) return slots;
     const old = hoardAt(t, x, y, z);
     if (old) return stocked(old, new Rng(hash3(x, y, z, t.seed)), slots);
     const i = Math.floor(x / 224), j = Math.floor(z / 224), h = homesteadAt(t, i, j);
@@ -592,7 +615,7 @@ export class Sim {
   /** Puts something into a container as far as it fits. */
   store(slots: Slot[], s: Stack): number { return stow(slots, s); }
 
-  save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save(), shown: [...this.shown], stones: this.stones.save(), gates: this.gates.save() }; }
+  save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save(), shown: [...this.shown], packed: [...this.packed], stones: this.stones.save(), gates: this.gates.save() }; }
   restore(s: Omit<SimSave, 'time'>) {
     for (const [k, c] of s.crates) this.crates.set(k, clean(c));
     for (const [k, c] of s.kilns) this.kilns.set(k, { ...c, slots: clean(c.slots) });
@@ -600,6 +623,7 @@ export class Sim {
     for (const [k, t] of s.signs ?? []) this.signs.set(k, t);
     for (const [k, l] of s.fires ?? []) this.fires.set(k, l);
     for (const [k, l] of s.shown ?? []) this.shown.set(k, clean(l));
+    for (const [k, l] of s.packed ?? []) this.packed.set(k, clean(l));
     this.hives.restore(s.hives ?? []);
     this.stones.restore(s.stones ?? []);
     this.gates.restore(s.gates);
