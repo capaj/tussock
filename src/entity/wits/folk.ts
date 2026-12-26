@@ -1,10 +1,12 @@
-import { clamp } from '../../core/math.ts';
+import { angleDelta, clamp } from '../../core/math.ts';
+import { seatAt } from '../../game/furnish.ts';
 import type { Stack } from '../../game/inventory.ts';
 import { FACING } from '../../game/places.ts';
 import type { Person, Stage } from '../../game/stage.ts';
 import { JOBS, RANKS, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
 import * as B from '../../world/blocks.ts';
 import { homesteadAt } from '../../world/gen/structures.ts';
+import { SITS, berthAt, berthOf, clash, clearOf, takenAround, type Berth } from '../berth.ts';
 import { handy, isDoor } from '../doors.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { standable } from '../path.ts';
@@ -18,6 +20,12 @@ export const gang = (q: Mob) => GANG.has(q.kind);
 const dread = (q: Mob) => (q.dead || !q.spec.hostile ? 0 : gang(q) ? 14 : q.spec.undead ? 9 : q.kind === 'spider' || q.kind === 'cave_spider' ? 7 : 0);
 /** Ticks for which somebody who was struck wants nothing to do with whoever did it. */
 const SULKS = 4800;
+
+const SIDES4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/** A place on the floor to sit: the cell, and where exactly in it and which way. */
+export interface Seat { cell: Spot; at: Berth }
+/** From how many metres on it makes no difference any more how far away the others sit, and how long it takes before somebody who found no place looks for one again. */
+const AMPLE = 2.6, AGAIN = 60;
 
 /** Somebody one can talk to, with things to sell. */
 export abstract class Merchant extends Wit {
@@ -109,6 +117,72 @@ export abstract class Merchant extends Wit {
     m.watch(p.body.x, p.eyeY, p.body.z);
     m.begs = true;
     return 0;
+  }
+
+  // ------------------------------------------------------------ sitting down
+
+  /** Where they sit when it gets late, or are going to. */
+  protected seat: Seat | null = null;
+  /** Ticks for which they have shuffled about to get into place, and until when it is no use to look for another one. */
+  private shuffled = 0;
+  private full = 0;
+  override get claim(): Berth | null { return this.seat?.at ?? null; }
+  /**
+   * The best place on one of these cells where nobody gets in the way of somebody else: away from the others as long as there is room, and next
+   * to them when there is not; with a wall behind, a view ahead, and not where people get out of bed or up from a chair. Somebody who sits in
+   * the middle of a cell with their legs stretched out needs more than that, so they move back a little. Then all of them fits in.
+   */
+  protected pick(cells: readonly Spot[]): Seat | null {
+    if (!cells.length) return null;
+    const { m, g } = this, { get } = g, b = m.body, taken = takenAround(g, m, { x: cells[0]![0], z: cells[0]![2] }, 24), [front, back] = SITS[m.kind]!, off = ((front - back) / 2) * m.big, solid = (x: number, y: number, z: number) => !!B.SOLID[get(x, y, z) & 255];
+    let best = -Infinity, found: Seat | null = null;
+    for (const cell of cells) {
+      const [x, y, z] = cell, near = taken.reduce((d, o) => (Math.abs(o.y - y) < 2 ? Math.min(d, Math.hypot(o.x - x - 0.5, o.z - z - 0.5)) : d), AMPLE);
+      const awkward = SIDES4.reduce((n, [dx, dz]) => { const id = get(x + dx, y, z + dz) & 255, s = seatAt(get, x + dx, y, z + dz); return n + (isDoor(id) ? 4 : id === B.BED ? 1.5 : s && (s.turn === null || (Math.round(Math.sin(s.turn)) === -dx && Math.round(Math.cos(s.turn)) === -dz)) ? 1.5 : 0); }, 0);
+      const good = near * 2 - awkward - Math.min(8, Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z)) * 0.12 + g.rng.next();
+      for (const [dx, dz] of SIDES4) {
+        const score = good + (solid(x - dx, y, z - dz) ? 1.2 : 0) + (solid(x + dx, y, z + dz) ? 0 : 1.6);
+        if (score <= best) continue;
+        const at = berthAt(m, x + 0.5 - dx * off, y, z + 0.5 - dz * off, Math.atan2(dx, dz))!;
+        if (clearOf(taken, at)) { best = score; found = { cell, at }; }
+      }
+    }
+    return found;
+  }
+  /** Looks for one, but not all the time while there is none. */
+  protected look(find: () => Seat | null): Seat | null {
+    const { g } = this;
+    if (this.seat || g.tick < this.full) return this.seat;
+    this.seat = find();
+    if (!this.seat) this.full = g.tick + AGAIN;
+    return this.seat;
+  }
+  /** The cells close by on which somebody can stand. */
+  protected around(reach = 3): Spot[] {
+    const b = this.m.body, X = Math.floor(b.x), Y = Math.floor(b.y + 0.1), Z = Math.floor(b.z), out: Spot[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dz = -reach; dz <= reach; dz++) for (let dx = -reach; dx <= reach; dx++) if (this.fits(X + dx, Y + dy, Z + dz)) out.push([X + dx, Y + dy, Z + dz]);
+    return out;
+  }
+  protected fits(x: number, y: number, z: number) { const { get } = this.g; return standable(this.ground, x, y, z, 0, 2) === 0 && (get(x, y, z) & 255) !== B.BED && !isDoor(get(x, y, z)); }
+  /** Goes there, turns around and sits down, and moves back if somebody pushes them. True once they sit, null when they cannot get there. */
+  protected settleOn({ cell, at }: Seat): boolean | null {
+    const { m } = this, b = m.body, dx = at.x - b.x, dz = at.z - b.z, d = Math.hypot(dx, dz), turn = angleDelta(m.yaw, at.yaw), level = Math.abs(cell[1] - b.y) < 0.7;
+    if (m.sits && d < 0.45 && level) {
+      m.halt();
+      if (d > 0.02) { b.vx += dx * 0.08; b.vz += dz * 0.08; }
+      m.yaw += clamp(turn, -0.15, 0.15);
+      return true;
+    }
+    m.sits = false;
+    if (d > 0.7 || !level) { const there = this.reach(cell); if (!there) { this.shuffled = 0; return there; } }
+    // the last bit they shuffle into place
+    m.halt();
+    const k = Math.min(1, 0.06 / (d || 1));
+    b.vx = dx * k; b.vz = dz * k;
+    m.yaw += clamp(turn, -0.25, 0.25);
+    if (d < 0.05 && level && b.onGround && Math.abs(turn) < 0.1) { b.vx = b.vz = 0; this.shuffled = 0; m.sits = true; return true; }
+    if (++this.shuffled > 80) { this.shuffled = 0; return null; }
+    return false;
   }
 
   // ------------------------------------------------------------ trouble
@@ -229,7 +303,6 @@ const WORKS: Record<(typeof JOBS)[number], Work> = {
   healer: { at: among(B.STILL, B.FLOWER, B.FERN, B.MUSHROOM, B.BERRYBUSH), tool: 'vial', swing: 22, wait: 50, reach: 14 },
   hunter: { at: among(B.WORKBENCH, B.FENCE), tool: 'bow', swing: 0, wait: 0, reach: 14 },
 };
-const SIDES4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const middle = ([x, y, z]: Spot): Spot => [x + 0.5, y, z + 0.5];
 
 /** Has a home, a trade and somebody to talk to. By day they work, stroll and visit each other, at night they sleep. */
@@ -242,8 +315,6 @@ export class Settler extends Merchant {
   /** How often they have stood in front of a door that somebody else was just going through, and for how many more ticks they let the others go first. */
   private jams = 0;
   private yields = 0;
-  /** Where they spend the night when all beds are taken. */
-  nook: Spot | null = null;
   private plan: 'stroll' | 'work' | 'visit' = 'stroll';
   private left = this.g.rng.int(20, 200);
   private site: { at: Spot; on: Spot } | null = null;
@@ -272,7 +343,7 @@ export class Settler extends Merchant {
     for (const v of [this.recover(), this.panic(), this.attend()]) if (v >= 0) return v;
     if (m.love) return m.live(); // has eyes for somebody
     if (this.late) return this.evening();
-    if (this.nook || this.bed || m.sits) { this.nook = this.bed = null; this.sought = this.jams = this.yields = 0; m.sits = false; this.left = 0; }
+    if (this.seat || this.bed || m.sits) { this.seat = this.bed = null; this.sought = this.jams = this.yields = 0; m.sits = false; this.left = 0; }
     if (this.follows()) return m.spec.walk * 1.8;
     return m.grow ? this.play() : this.day();
   }
@@ -387,31 +458,35 @@ export class Settler extends Merchant {
 
   private evening(): number {
     const { m, g } = this;
-    if (!this.nook && !this.bed && m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) > 40) this.home = this.settle(); // this is where they live from now on
+    if (!this.seat && !this.bed && m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) > 40) this.home = this.settle(); // this is where they live from now on
     m.held = null;
     m.begs = false;
     if (this.yields > 0) { this.yields--; return 0; }
     if (!this.bed && this.sought < 3 && !m.sits && (g.tick + m.id) % 20 === 0) { this.sought++; this.bed = this.resting(); }
     if (this.bed) {
+      this.seat = null; // somebody else may have that
       const at = this.beside(this.bed), there = at && this.reach(at);
       if (there) this.lie(); else if (there === null && !this.yield()) this.bed = null;
       return m.spec.walk * 1.4;
     }
-    this.nook ??= this.corner() ?? this.home!;
-    const there = this.reach(this.nook, 0.8);
-    if (there === false) return m.spec.walk * 1.4;
-    if (there === null) {
-      if (this.yield()) { this.nook = null; return 0; }
-      this.nook = [Math.floor(m.body.x), Math.floor(m.body.y + 0.1), Math.floor(m.body.z)];
+    const seat = this.look(() => this.corner());
+    if (!seat) { // not enough room for all of them: whoever comes last stays on their feet
+      m.sits = false;
+      if (this.reach(this.home!, 2.5) === false) return m.spec.walk * 1.4;
+      m.halt();
+      return 0;
     }
-    m.halt();
-    m.sits = true;
-    return 0;
+    const there = this.settleOn(seat);
+    if (there === null) { this.seat = null; if (!this.yield()) this.look(() => this.nearby()); }
+    return there ? 0 : m.spec.walk * 1.4;
   }
+  override get claim(): Berth | null { return this.bed ? this.lain(this.bed) : super.claim; }
+  /** What they take up in that bed. */
+  private lain(bed: Spot): Berth | null { const v = this.g.get(...bed), [x, y, z, yaw] = lies(bed, v); return (v & 255) === B.BED ? berthAt(this.m, x, y, z, yaw, true) : null; }
   /** Two at the same door only push each other aside. They wait for a moment, and not for the same time. False when that was of no use, or they are inside already. */
   private yield(): boolean {
-    const { m, g } = this, b = m.body;
-    if (this.jams >= 8 || this.room().some(([x, , z]) => x === Math.floor(b.x) && z === Math.floor(b.z))) return false;
+    const { m, g } = this;
+    if (this.jams >= 8 || this.inside()) return false;
     this.jams++;
     this.yields = g.rng.int(10, 110);
     this.tried = 0;
@@ -426,13 +501,15 @@ export class Settler extends Merchant {
       const v = g.get(hx + dx, hy + dy, hz + dz), k = Math.hypot(dx, dy * 2, dz);
       if ((v & 255) !== B.BED || (v >> 8) & 4 || k >= d) continue;
       const at: Spot = [hx + dx, hy + dy, hz + dz];
-      if (this.wanted(at) || g.mobs.list.some((q) => q !== m && q.wit instanceof Settler && !!q.wit.bed && same(q.wit.bed, at)) || !this.beside(at)) continue;
+      if (this.wanted(at) || g.mobs.list.some((q) => q !== m && q.wit instanceof Settler && !!q.wit.bed && same(q.wit.bed, at)) || !this.beside(at) || this.pets(at)) continue;
       best = at; d = k;
     }
     return best;
   }
   /** Some person lies in it. */
   private wanted([x, y, z]: Spot) { return this.g.people.some(({ asleep, body: b }) => asleep && Math.hypot(b.x - x - 0.5, b.z - z - 0.5) < 1.9 && Math.abs(b.y - y) < 2); }
+  /** Somebody's pet was told to stay on it. All others get up when they want to lie down. */
+  private pets(at: Spot) { const { g, m } = this, bed = this.lain(at); return !!bed && g.mobs.list.some((q) => { if (!q.nap?.sent || m.near(q.body) > 30) return false; const o = q.nap.claim ?? berthOf(q); return !!o && !!clash(bed, o); }); }
   /** Where they get in and out. */
   private beside([x, y, z]: Spot): Spot | null { for (const [dx, dz] of SIDES4) if ((this.g.get(x + dx, y, z + dz) & 255) !== B.BED && standable(this.ground, x + dx, y, z + dz, 0, 2) === 0) return [x + dx, y, z + dz]; return null; }
   /** Walls all around, and a roof above. The eaves do not count. */
@@ -440,34 +517,38 @@ export class Settler extends Merchant {
     const { get } = this.g, wall = (dx: number, dy: number, dz: number, far: number) => { for (let k = 1; k <= far; k++) { const id = get(x + dx * k, y + 1 + dy * k, z + dz * k) & 255; if ((B.SOLID[id] && !B.IS_LEAF[id]) || B.DOORS.has(id)) return true; } return false; };
     return wall(0, 1, 0, 9) && SIDES4.every(([dx, dz]) => wall(dx, 0, dz, 9));
   }
-  /** The room around the middle of their house: every cell one gets to from there without going through a door. */
-  private room(): Spot[] {
-    const { get } = this.g, [hx, y, hz] = this.home!, seen = new Set<number>(), out: Spot[] = [], next: [number, number][] = [[hx, hz]], shut = (x: number, h: number, z: number) => { const id = get(x, h, z) & 255; return B.DOORS.has(id) || !!B.SOLID[id]; };
+  /** The room around the middle of their house, or around somebody in it: every cell one gets to from there without going through a door, or through somebody who sits in the way. */
+  private room([hx, y, hz]: Spot = this.home!, sitters: readonly Berth[] = []): Spot[] {
+    const { get } = this.g, seen = new Set<number>(), out: Spot[] = [], shut = (x: number, h: number, z: number) => { const id = get(x, h, z) & 255; return B.DOORS.has(id) || !!B.SOLID[id]; };
+    const next: [number, number][] = shut(hx, y, hz) ? SIDES4.map(([dx, dz]) => [hx + dx, hz + dz]) : [[hx, hz]]; // somebody has put a table there
     while (next.length && out.length < 220) {
       const [x, z] = next.shift()!, k = (z - hz) * 64 + x - hx;
-      if (seen.has(k) || Math.abs(x - hx) > 9 || Math.abs(z - hz) > 9 || shut(x, y, z) || shut(x, y + 1, z)) continue;
+      if (seen.has(k) || Math.abs(x - hx) > 9 || Math.abs(z - hz) > 9 || shut(x, y, z) || shut(x, y + 1, z) || sitters.some((s) => Math.floor(s.x) === x && Math.floor(s.z) === z)) continue;
       seen.add(k);
       out.push([x, y, z]);
       for (const [dx, dz] of SIDES4) next.push([x + dx, z + dz]);
     }
     return out;
   }
-  /** A place inside, out of the way of the others and of the door. */
-  private corner(): Spot | null {
-    const { m, g } = this;
-    const free = this.room().filter(([x, y, z]) => standable(this.ground, x, y, z, 0, 2) === 0 && (g.get(x, y, z) & 255) !== B.BED && this.indoors(x, y, z) && !SIDES4.some(([dx, dz]) => isDoor(g.get(x + dx, y, z + dz)))
-      && !g.mobs.list.some((q) => q !== m && q.wit instanceof Settler && q.wit.nook && Math.hypot(q.wit.nook[0] - x, q.wit.nook[2] - z) < 1.1));
-    return free.length ? g.rng.pick(free) : null;
+  /** A place inside, out of the way of the others and of the door. If there is none left, then anywhere around the middle of where they live. */
+  private corner(): Seat | null {
+    const { get } = this.g, all = this.room().filter((c) => this.fits(...c)), inside = all.filter(([x, y, z]) => this.indoors(x, y, z) && !SIDES4.some(([dx, dz]) => isDoor(get(x + dx, y, z + dz))));
+    return this.pick(inside) ?? this.pick(all) ?? (this.m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) < 9 ? this.pick(this.around()) : null);
   }
+  /** Where they can sit when they do not get any further, mostly because somebody sits in their way: on this side of them, and as close as possible. */
+  private nearby(): Seat | null {
+    const { m, g } = this, b = m.body, here: Spot = [Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)], sit = g.mobs.list.map((q) => (q === m || m.near(q.body) > 12 ? null : berthOf(q))).filter((s) => s !== null);
+    const cells = this.room(here, sit).filter((c) => this.fits(...c)), within = (far: number) => this.pick(cells.filter(([x, , z]) => Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z) < far));
+    return within(1.2) ?? within(2.5) ?? within(6);
+  }
+  private inside(): boolean { const { x, z } = this.m.body; return this.room().some((c) => c[0] === Math.floor(x) && c[2] === Math.floor(z)); }
   private lie() {
     const { m, g } = this, b = m.body, [x, y, z] = this.bed!, v = g.get(x, y, z);
     if ((v & 255) !== B.BED) { this.bed = null; return; }
-    const [dx, dz] = FACING[(v >> 8) & 3]!;
     this.lying = true;
     m.halt();
     m.sits = false;
-    b.x = x + 0.5 - dx * 0.4; b.y = y + 0.5625; b.z = z + 0.5 - dz * 0.4;
-    m.yaw = Math.atan2(-dx, -dz);
+    [b.x, b.y, b.z, m.yaw] = lies([x, y, z], v);
     m.look = 0;
   }
   private rise() {
@@ -493,7 +574,7 @@ export class Settler extends Merchant {
     m.graze += ((this.lying ? 1 : 0) - m.graze) * 0.16;
     if (m.graze < 0.01 && !this.lying) m.graze = 0;
   }
-  protected override refuge(): Spot | null { if (!this.home) return null; return (this.nook ??= this.corner() ?? this.home); }
+  protected override refuge(): Spot | null { if (!this.home) return null; return this.look(() => this.corner())?.cell ?? this.home; }
   /** Their children look like themselves, not like one of the two. */
   override brood(mate: Mob): boolean {
     const { m, g } = this, b = m.body, f = mate.body, k = g.mobs.add(m.kind, (b.x + f.x) / 2, Math.max(b.y, f.y), (b.z + f.z) / 2, true);
@@ -507,6 +588,8 @@ export class Settler extends Merchant {
 }
 /** So many of them live in one place at most. */
 const CROWDED = 8;
+/** Where the feet of somebody are who lies in the bed with its foot there, and which way they point. */
+const lies = ([x, y, z]: Spot, v: number): [x: number, y: number, z: number, yaw: number] => { const [dx, dz] = FACING[(v >> 8) & 3]!; return [x + 0.5 - dx * 0.4, y + 0.5625, z + 0.5 - dz * 0.4, Math.atan2(-dx, -dz)]; };
 const same = (a: Spot, b: Spot) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 // ------------------------------------------------------------------ one who comes and goes
@@ -525,7 +608,12 @@ export class Pedlar extends Merchant {
     if (this.left > 0) this.left--;
     for (const v of [this.recover(), this.panic(), this.attend()]) if (v >= 0) return v;
     if (this.left <= 0) return this.leave();
-    if (g.isNight && !m.fear) { m.halt(); m.sits = true; return 0; }
+    if (g.isNight && !m.fear) {
+      const seat = this.look(() => this.pick(this.around())), there = seat ? this.settleOn(seat) : null;
+      if (there === null) { this.seat = null; m.halt(); }
+      return there ? 0 : m.spec.walk;
+    }
+    this.seat = null;
     m.sits = false;
     return m.walking || g.distance(b.x, b.z) > 5 ? this.idle(10, 0.006) : this.idle(3, 0.002);
   }

@@ -6,6 +6,7 @@ import type { Fx, Harm, Noises, Person, Stage, Steer } from '../game/stage.ts';
 import { ITEMS, SCOOPED, holds, smelted } from '../game/items.ts';
 import { SWARM } from '../game/hives.ts';
 import { Bee } from './bee.ts';
+import { keepOff } from './berth.ts';
 import { SORTS } from './bodies/folk.ts';
 import { EFFECT, type Dose, type EffectKey } from '../game/potions.ts';
 import type { FrameInfo } from '../render/engine.ts';
@@ -545,7 +546,7 @@ export class Mob {
     this.sits = !waits && !goes;
     this.waits = this.told;
     g.audio.voice(this.tongue, 'idle', b.x, b.y + b.h, b.z, 1.15 / this.size);
-    who.hear(waits ? `The ${name} ${this.follows ? 'comes along' : 'goes where it likes'}` : `The ${name} stays here${goes ? ' and makes itself comfortable' : ''}`);
+    who.hear(waits ? `The ${name} ${this.follows ? 'comes along' : 'goes where it likes'}` : `The ${name} stays here${goes ? (this.nap?.cosy ? ' and makes itself comfortable' : ', just a step aside') : ''}`);
     return true;
   }
   /** What a hand means to it that holds nothing it wants. */
@@ -1300,6 +1301,7 @@ export class Mobs {
       for (let j = i + 1; j < all; j++) { const r = (aw + W[j]!) * 0.47; if (Math.abs(ax - X[j]!) < r && Math.abs(az - Z[j]!) < r) { const b = awake[j]!; push(b.body, b.frozen ? 0 : 1); } }
       for (const p of afoot) push(p.body, 0.35);
     }
+    keepOff(awake);
     this.list = this.list.filter((m) => {
       if (m.dead) { const last = m.spec.dying ?? 20; if (m.gone === last - 2) g.fx.poof(m.body.x, m.body.y, m.body.z, m.body.w * 0.5, m.body.h * 0.6, 0.7); return m.gone < last; }
       if (m.body.y < -20 || m.lost || (g.peaceful && m.spec.hostile && !m.spec.boss && !m.wit?.stays)) return false;

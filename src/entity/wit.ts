@@ -6,6 +6,7 @@ import type { Harm, Person, Stage, Steer } from '../game/stage.ts';
 import type { Job, Trade } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { Airway } from './airway.ts';
+import type { Berth } from './berth.ts';
 import type { Deed, Mob } from './mobs.ts';
 import { called } from './species.ts';
 import { FALLS } from './missiles.ts';
@@ -39,6 +40,8 @@ export class Wit {
   get kin(): boolean { return false; }
   /** Is on its way somewhere, and only vanishes when it is really far from everybody. */
   get afield(): boolean { return false; }
+  /** Where it is going to sit or lie down, or does already: nobody else does there. */
+  get claim(): Berth | null { return null; }
   /** The world as its feet know it: what is solid ground for some is not for others. */
   ground: Get;
   constructor(m: Mob, g: Stage) { this.m = m; this.g = g; this.ground = g.get; }

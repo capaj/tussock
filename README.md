@@ -253,7 +253,7 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Settlers | Two or three grown-ups live in every homestead, some of them with a child. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
+| Settlers | Two or three grown-ups live in every homestead, some of them with a child. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Those without a bed sit down along the walls, each in a place of their own. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
 | Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
 | Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |

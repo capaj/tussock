@@ -4,7 +4,9 @@ import type { Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { ID, PIECE, read, type PieceKey } from '../world/furniture.ts';
 import { way } from '../world/pieces/piece.ts';
+import { berthAt, berthOf, clash, clearOf, takenAround, type Berth } from './berth.ts';
 import type { Mob } from './mobs.ts';
+import { standable } from './path.ts';
 
 /**
  * Where a dog or a cat makes itself comfortable: in a basket, on a bed, a sofa or whatever people build one from, on wool or on a rug.
@@ -98,6 +100,10 @@ export class Nap {
 
   /** Is on its way to such a place. */
   get drawn() { return this.goal !== null; }
+  /** It is on its way to something soft, not just out of somebody's way. */
+  get cosy() { return !!this.goal?.soft; }
+  /** What it is going to take up there. */
+  get claim(): Berth | null { const { goal: n } = this; return n && berthAt(this.m, n.x, n.y, n.z, n.yaw, n.soft); }
   /** For how long it lies there yet, -1 = until its human wants it to come along: to be kept with the world. */
   get lasts() { return this.sent && this.m.naps ? -1 : this.left; }
   /** Lies down where it is for as long as that. */
@@ -116,15 +122,30 @@ export class Nap {
       if (this.set(n)) return true;
       if (!--tries) break;
     }
+    const n = g.tethers.of(m) || b.wet > 0.2 ? null : this.aside();
+    if (n && this.set(n)) return true;
     m.halt();
     return false;
+  }
+  /** The closest place on the ground where it is in nobody's way, null when it is not anyway. */
+  private aside(): Nook | null {
+    const { m, g } = this, b = m.body, here = berthAt(m, b.x, b.y, b.z, m.yaw), all = takenAround(g, m, b, 7, false);
+    if (!here || clearOf(all, here)) return null;
+    const X = Math.floor(b.x), Y = Math.floor(b.y + 0.1), Z = Math.floor(b.z);
+    let best = Infinity, found: Nook | null = null;
+    for (let y = Y - 1; y <= Y + 1; y++) for (let z = Z - 3; z <= Z + 3; z++) for (let x = X - 3; x <= X + 3; x++) {
+      const d = Math.hypot(x + 0.5 - b.x, (y - b.y) * 2, z + 0.5 - b.z);
+      if (d >= best || standable(g.get, x, y, z, 0, 1) !== 0 || !clearOf(all, berthAt(m, x + 0.5, y, z + 0.5, null)!)) continue;
+      best = d; found = { x: x + 0.5, y, z: z + 0.5, cell: y, yaw: null, block: [x, y - 1, z, g.get(x, y - 1, z) & 255], soft: false, fond: 0 };
+    }
+    return found;
   }
   /** One tick of lying there. Returns false once it has had enough, and then it stands. */
   lies(): boolean {
     const { m, at, g } = this, b = m.body;
     if (!this.left && !this.sent) return false;
     // somebody has pushed it off, or taken its cushion away
-    const lost = b.wet > 0.2 || (!!at && (Math.hypot(at.x - b.x, at.z - b.z) > 0.9 || Math.abs(at.y - b.y) > 0.6 || (g.get(at.block[0], at.block[1], at.block[2]) & 255) !== at.block[3]));
+    const lost = b.wet > 0.2 || (!!at && (Math.hypot(at.x - b.x, at.z - b.z) > 0.9 || Math.abs(at.y - b.y) > 0.6 || (g.get(at.block[0], at.block[1], at.block[2]) & 255) !== at.block[3])) || (!this.sent && (g.tick + m.id) % 10 === 0 && this.evicted());
     if (this.sent && m.sits) { if (lost) { this.at = null; m.naps = false; } } else if (!m.sits || lost || !--this.left) { this.end(); return false; }
     if (!at || lost) return true;
     const dx = at.x - b.x, dz = at.z - b.z;
@@ -175,11 +196,16 @@ export class Nap {
     this.goal = n; this.patience = 240; this.still = 0;
     return true;
   }
+  /** Somebody who lives here wants to go to bed where it lies. */
+  private evicted(): boolean { const { m, g } = this, own = berthOf(m); return !!own && g.mobs.list.some((q) => { const bed = q !== m && !q.sits && !q.nap && m.near(q.body) < 3 ? q.wit?.claim : null; return !!bed && !!clash(bed, own); }); }
   /** Does somebody sit or lie there already, or is about to? */
   private taken(n: Nook): boolean {
     const { m, g } = this;
-    return g.people.some((p) => near(p.body, n) < (p.asleep ? 2 : 0.9)) || g.mobs.list.some((q) => q !== m && !q.dead && ((q.sits && near(q.body, n) < 0.8) || (!!q.nap?.goal && near(q.nap.goal, n) < 0.8)));
+    return g.people.some((p) => near(p.body, n) < (p.asleep ? 2 : 0.9)) || g.mobs.list.some((q) => q !== m && !q.dead && ((q.sits && near(q.body, n) < 0.8) || (!!q.nap?.goal && near(q.nap.goal, n) < 0.8)))
+      || !this.roomy(n);
   }
+  /** Is there enough room between all the others? People have been looked at already. */
+  private roomy(n: Nook): boolean { const { m, g } = this, own = berthAt(m, n.x, n.y, n.z, n.yaw, n.soft); return !own || clearOf(takenAround(g, m, n, 4, false), own); }
   private choose(): Nook | null {
     const { m, g } = this, who = m.master, all = nooks(g.get, m.body, m.body.w, this.cat).filter((n) => n.fond && (!who || near(who.body, n) < 9) && !this.taken(n));
     let roll = g.rng.next() * all.reduce((k, n) => k + n.fond, 0);
