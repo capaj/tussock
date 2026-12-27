@@ -130,6 +130,16 @@ describe('the way to a public server', () => {
     expect(there.went).toEqual(['/play/']);
     expect(ticket(page('https://example.com/play/?join=elsewhere.com/s/moor&name=Moss#over&key=secret').q)).toMatchObject({ host: 'example.com' });
   });
+  it('opens a new tab when played inside another site\'s frame', () => {
+    const inside = page('https://html-classic.itch.zone/html/123/index.html'), opened: unknown[][] = [];
+    vi.stubGlobal('window', { self: {}, top: {}, open: (...a: unknown[]) => { opened.push(a); return {}; } });
+    move(moss);
+    expect(opened).toEqual([[over(moss), '_blank', 'noopener']]);
+    expect(inside.went).toEqual([]);
+    vi.stubGlobal('window', { self: {}, top: {}, open: () => null });
+    move(moss);
+    expect(inside.went).toEqual([over(moss)]);
+  });
   it('shows the key of an owner to nobody but the site it is for', () => {
     page('https://example.com/play/');
     keep({ id: 'fell', name: 'Fell', key: 'k0' }); keep({ id: 'moor-abc123', name: 'Moor', key: 'k1' }); keep({ id: 'moor-abc123', name: 'Moorland', key: 'k1' });

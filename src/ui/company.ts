@@ -2,7 +2,7 @@ import type { Peer, Peers } from '../net/peers.ts';
 import type { Engine } from '../render/engine.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
 import type { World } from '../world/world.ts';
-import { SQUARE, abroad, address, lastHost, look, move, someName } from '../net/join.ts';
+import { SQUARE, abroad, address, framed, lastHost, look, move, someName } from '../net/join.ts';
 import { keyTo } from '../net/keys.ts';
 import { DIALECT, PORT, type Found } from '../net/wire.ts';
 import { clear } from '../game/physics.ts';
@@ -13,7 +13,7 @@ import type { Host } from './menus.ts';
 import { hears } from './parley.ts';
 
 const at = (f: Found) => (f.port ? `${f.host}:${f.port}` : f.host), same = (f: Found) => !f.dialect || f.dialect === DIALECT;
-const square = (text: string, to: string) => { const a = h('a', 'square', text); a.href = to; return a; };
+const square = (text: string, to: string) => { const a = h('a', 'square', text); a.href = to; if (framed()) { a.target = '_blank'; a.rel = 'noopener'; } return a; };
 /** Its owner needs no password. */
 const shut = (f: Found) => f.locked && !keyTo(at(f));
 const about = (s: Found) => `${s.mode === 'creative' ? 'Creative' : 'Survival'}, ${s.players} of ${s.max} here${s.locked ? ', password needed' : ''}`;

@@ -31,6 +31,8 @@ export const doorOf = (host: string) => `${web(host)}://${host}/lan`;
 export const abroad = (host: string) => (isPublic(host) ? !host.startsWith(`${location.host}/`) : location.protocol === 'https:' && !safely(host));
 /** Where all public servers are. */
 export const SQUARE = 'https://tussock.capaj.workers.dev/';
+/** This page sits inside another site's frame (itch.io, for example), where navigating the frame to another site is often refused. */
+export const framed = () => { try { return typeof window !== 'undefined' && window.self !== window.top; } catch { return true; } };
 
 /** Good until the player leaves: a page that has to start over, for whatever reason, goes back in. */
 export function book(t: Ticket) { sessionStorage.setItem(KEY, JSON.stringify(t)); try { localStorage.setItem(LAST, t.host); } catch { /* it only saves some typing */ } }
@@ -57,6 +59,7 @@ export function move(t: Ticket) {
   try { own = new URL(`http://${t.host}`).host; } catch { /* then it is not this one */ }
   if (own === location.host) { start(t); return; }
   tear();
+  if (framed() && window.open(over(t), '_blank', 'noopener')) return;
   location.replace(over(t));
 }
 /** How new this page is: when the newest of its sources was written. 0 = it comes straight from them. */
