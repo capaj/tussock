@@ -4,7 +4,9 @@
   "private": true,
   "description": "Tussock: a voxel survival sandbox with cinematic, physically based rendering in the browser",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "bun check && vite build",
@@ -13,6 +15,8 @@
     "binary": "vite build --logLevel warn && node tools/binary.mjs",
     "cloud": "node --disable-warning=ExperimentalWarning tools/site.mjs && wrangler dev",
     "deploy": "bun check && node --disable-warning=ExperimentalWarning tools/site.mjs && wrangler deploy",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
     "typecheck": "bun check",
     "test": "vitest run",
     "wasm": "cd native && cargo build --release --target wasm32-unknown-unknown --target-dir ../.cache/native && cp ../.cache/native/wasm32-unknown-unknown/release/nedo_fur.wasm ../src/render/coat.wasm && cd voice && cargo build --release --target wasm32-unknown-unknown --target-dir ../../.cache/native && cp ../../.cache/native/wasm32-unknown-unknown/release/tussock_voice.wasm ../../src/voicechat/opus.wasm",
@@ -21,6 +25,9 @@
     "bench": "node tools/bench.mjs"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@libsql/client": "^0.18.0",
+    "drizzle-orm": "^0.45.4",
     "three": "^0.188.0",
     "ws": "^8.23.4"
   },
@@ -28,6 +35,7 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
+    "drizzle-kit": "^0.31.11",
     "playwright-core": "^1.66.1",
     "sharp": "^0.35.6",
     "typescript": "^7.1.2",

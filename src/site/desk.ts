@@ -1,4 +1,4 @@
-import type { Trouble } from '../cloud/api.ts';
+import type { Feedback, Trouble } from '../cloud/api.ts';
 import { keep, own, type Mine } from '../net/keys.ts';
 
 // What the page with the public servers asks for, and the links that lead to them.
@@ -8,6 +8,15 @@ export interface No extends Trouble { status: number }
 export async function ask<T extends object>(path: string, method = 'GET', body?: unknown, key = ''): Promise<T | No> {
   try {
     const r = await fetch(`/api/servers${path}`, { method, cache: 'no-store', signal: AbortSignal.timeout(15000), headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(key ? { authorization: `Bearer ${key}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), a = (await r.json()) as T | Trouble;
+    return 'error' in a ? { error: a.error, status: r.status } : a;
+  } catch { return { error: 'Nobody answers at the moment. Check your connection and try again', status: 0 }; }
+}
+
+/** Sends visitor feedback to the site API. */
+export async function sendFeedback(body: Feedback): Promise<{ ok: true } | No> {
+  try {
+    const r = await fetch('/api/feedback', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15000), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const a = (await r.json()) as { ok: true } | Trouble;
     return 'error' in a ? { error: a.error, status: r.status } : a;
   } catch { return { error: 'Nobody answers at the moment. Check your connection and try again', status: 0 }; }
 }

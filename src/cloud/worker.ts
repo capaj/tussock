@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Lan } from '../net/wire.ts';
-import { PAGE, addressed, changes, isAddress, orders, searched, wishes, type Change, type Crowd, type Entry, type Founded, type Listing, type Order, type Search, type Trouble, type Wish } from './api.ts';
+import { PAGE, addressed, changes, feedbackOf, isAddress, orders, searched, wishes, type Change, type Crowd, type Entry, type Founded, type Listing, type Order, type Search, type Trouble, type Wish } from './api.ts';
+import { openTurso, saveFeedback, type TursoEnv } from './feedback.ts';
 import { handOut } from './files.ts';
 import type { House, Town } from './house.ts';
 import { Keep } from './keep.ts';
@@ -9,7 +10,7 @@ import { Register } from './register.ts';
 
 // The public part of Tussock on Cloudflare: the page with all servers, the game, and the servers themselves. See wrangler.jsonc.
 
-interface Env {
+interface Env extends TursoEnv {
   HOUSES: Kind<HouseObject>; REGISTER: Kind<RegisterObject>; ASSETS: Files;
   /** How often somebody may knock, how often they may found something, and how often they may ask how far away a server is, in a minute. */
   KNOCKS: Turnstile; WISHES: Turnstile; PINGS: Turnstile;
@@ -113,14 +114,36 @@ async function listing(env: Env, s: Partial<Search> = {}, size = PAGE): Promise<
   seen.set(key, { at: now, list });
   return list;
 }
-async function body(r: Request): Promise<unknown> {
+async function body(r: Request, limit = 4096): Promise<unknown> {
   // pages from elsewhere cannot send this kind without asking first, and nobody answers them
-  const long = Number(r.headers.get('content-length'));
-  if (!r.headers.get('content-type')?.startsWith('application/json') || !(long > 0 && long <= 4096)) return null;
-  try { return await r.json(); } catch { return null; }
+  if (!r.headers.get('content-type')?.startsWith('application/json')) return null;
+  const header = r.headers.get('content-length');
+  if (header !== null) {
+    const long = Number(header);
+    if (!(long > 0 && long <= limit)) return null;
+  }
+  try {
+    const text = await r.text();
+    if (!text || text.length > limit) return null;
+    return JSON.parse(text);
+  } catch { return null; }
 }
 
 async function api(r: Request, env: Env, [what, id, more]: string[]): Promise<Response> {
+  if (what === 'feedback' && id === undefined) {
+    if (r.method !== 'POST') return trouble('That is not possible', 405);
+    if (!(await env.WISHES.limit({ key: `feedback:${from(r)}` })).success) return trouble(BUSY, 429);
+    const item = feedbackOf(await body(r, 16384));
+    if ('error' in item) return trouble(item.error, 400);
+    const client = openTurso(env);
+    if (!client) return trouble('Feedback is not set up right now', 503);
+    try {
+      await saveFeedback(client, item, r.headers.get('user-agent') ?? '');
+      return json({ ok: true }, 201);
+    } finally {
+      client.close();
+    }
+  }
   if (what !== 'servers') return trouble('There is nothing here', 404);
   if (id === undefined) {
     if (r.method === 'GET') return json(await listing(env, searched(new URL(r.url).searchParams)), 200, OPEN);

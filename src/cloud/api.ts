@@ -33,9 +33,11 @@ export interface Change { name?: string; most?: number; listed?: boolean; voice?
 export interface Crowd { online: { name: string; owner?: boolean }[]; banned: string[] }
 /** Something an owner asks a server to do about somebody. */
 export interface Order { act: 'kick' | 'ban' | 'pardon'; name: string }
+/** Feedback written or dictated on the public site. */
+export interface Feedback { message: string; dictated: boolean; page: string }
 export interface Trouble { error: string }
 
-export const SEATS: readonly number[] = [4, 8, 16], LONGEST_NAME = 32, LONGEST_WORD = 64;
+export const SEATS: readonly number[] = [4, 8, 16], LONGEST_NAME = 32, LONGEST_WORD = 64, LONGEST_FEEDBACK = 4000;
 
 /** The name of a server: something to read, on one line. */
 export const named = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim().slice(0, LONGEST_NAME).trim() : '');
@@ -80,4 +82,12 @@ export function orders(v: unknown): Order | Trouble {
   if (o.act !== 'kick' && o.act !== 'ban' && o.act !== 'pardon') return { error: 'That is not possible' };
   if (!name) return { error: 'Choose somebody first' };
   return { act: o.act, name };
+}
+export function feedbackOf(v: unknown): Feedback | Trouble {
+  const o = record(v);
+  const message = typeof o.message === 'string' ? o.message.replace(/\r\n?/g, '\n').replace(/[^\P{C}\n\t]/gu, '').trim() : '';
+  if (!message) return { error: 'Write or dictate something first' };
+  if (message.length > LONGEST_FEEDBACK) return { error: `Keep feedback under ${LONGEST_FEEDBACK} characters` };
+  const page = typeof o.page === 'string' && o.page.startsWith('/') ? o.page.slice(0, 120) : '/';
+  return { message, dictated: o.dictated === true, page };
 }

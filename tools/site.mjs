@@ -9,11 +9,18 @@ const out = '.cache/site', picture = 'docs/together.jpg';
 const MAKER = 'capaj', CONTACT = 'capajj@gmail.com';
 /** The app in the store of Meta, see tools/headset. It only opens this site without the bars of a browser if the site knows it. */
 const APP = { package_name: 'com.capaj.tussock', sha256_cert_fingerprints: ['77:EF:84:4C:3A:86:1A:27:BD:46:5D:2F:42:52:1A:D5:A9:FC:4A:81:70:46:DA:45:9E:8A:AC:D9:33:A7:72:4D'] };
+// onnxruntime-web keeps a fallback URL to its 26 MiB .asyncify.wasm even though our worker loads pure WASM lazily from CDN; Cloudflare caps static assets at 25 MiB.
+const noOrtWasm = {
+  name: 'no-ort-wasm',
+  generateBundle(_, bundle) {
+    for (const k of Object.keys(bundle)) if (/ort-wasm.*\.wasm$/.test(k)) delete bundle[k];
+  },
+};
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await Promise.all([
   build({ logLevel: 'warn', build: { outDir: `${out}/play` } }),
-  build({ configFile: false, root: 'src/site', logLevel: 'warn', publicDir: false, build: { outDir: `../../${out}`, emptyOutDir: false, assetsDir: 'page', target: 'es2023', modulePreload: { polyfill: false }, rolldownOptions: { input: ['src/site/index.html', 'src/site/privacy.html'] } } }),
+  build({ configFile: false, root: 'src/site', logLevel: 'warn', publicDir: false, plugins: [noOrtWasm], worker: { format: 'es', plugins: () => [noOrtWasm] }, build: { outDir: `../../${out}`, emptyOutDir: false, assetsDir: 'page', target: 'es2023', modulePreload: { polyfill: false }, rolldownOptions: { input: ['src/site/index.html', 'src/site/privacy.html'] } } }),
   cp('public/icon.svg', `${out}/icon.svg`), cp('public/icon-180.png', `${out}/icon-180.png`),
   sharp(picture).webp({ quality: 80 }).toFile(`${out}/together.webp`),
   sharp(picture).extract({ left: 160, top: 130, width: 1280, height: 672 }).resize(1200, 630).jpeg({ quality: 82, mozjpeg: true }).toFile(`${out}/card.jpg`), // what others show of a link
