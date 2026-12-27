@@ -1,5 +1,5 @@
 import { CV, generateChunk } from '../world/gen/generate.ts';
-import { Terrain, WORLD_H } from '../world/gen/terrain.ts';
+import { Terrain, WORLD_H, worldKind } from '../world/gen/terrain.ts';
 import { PW, lightChunk } from '../world/light.ts';
 import { WorkerPool, type Send } from '../world/pool.ts';
 
@@ -25,7 +25,8 @@ export class Solo extends WorkerPool {
   private answer(j: Send) {
     if (j.type === 'light') return lightChunk(j, light);
     if (j.type !== 'gen') throw new Error(`A server has no use for a ${j.type}`);
-    if (this.terrain?.seed !== j.seed) this.terrain = new Terrain(j.seed);
+    const kind = worldKind(j);
+    if (!this.terrain || this.terrain.seed !== j.seed >>> 0 || this.terrain.kind !== kind) this.terrain = new Terrain(j.seed, kind);
     this.terrain.refuse(j.without);
     return generateChunk(this.terrain, j.cx, j.cz, blocks);
   }

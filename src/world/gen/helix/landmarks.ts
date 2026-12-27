@@ -53,7 +53,6 @@ function buildRedSunglassesHouse(c: Canvas) {
   c.fill(-22, Y + 5, 9, -22, Y + 9, 13, GLASS);
 
   // Front entrance under the sunglasses with white steps
-  c.fill(-22, Y, 7, -22, Y + 2, 9, AIR);
   c.door(-22, Y, 8, 1);
   c.fill(-21, Y - 1, 7, -20, Y - 1, 9, WHITE);
 
@@ -73,7 +72,7 @@ function buildRedSunglassesHouse(c: Canvas) {
 // ------------------------------------------------------------------ 8. Giant Red Mushroom House (f_012, f_019, f_027, hvUcb4T_iOM, Qn1LYmly8X8)
 
 function buildGiantMushroomHouse(c: Canvas) {
-  if (!c.hits(-43, -18, -21, -1)) return;
+  if (!c.hits(-43, -21, -21, 1)) return;
   const Y = HELIX_Y, cx = -32, cz = -10;
 
   // Curved white mushroom stem (Y = 66..73, radius 5.5)
@@ -109,7 +108,7 @@ function buildGiantMushroomHouse(c: Canvas) {
   }
 
   // Front doorway on South-East side & iconic wooden ladder climbing up the mushroom front (f_012!)
-  c.fill(cx + 4, Y, cz, cx + 6, Y + 2, cz, AIR);
+  c.fill(cx + 4, Y, cz, cx + 4, Y + 1, cz, AIR);
   c.door(cx + 5, Y, cz, 1);
   // Tall wooden ladder up the South face onto the red mushroom cap (f_012)
   for (let dy = 0; dy <= 11; dy++) {
@@ -146,7 +145,6 @@ function buildIkeaAndToy(c: Canvas) {
 
     // Blue-trimmed glass entry doors on South facade
     c.fill(-74, Y, 10, -64, Y + 3, 10, GLASS_BLUE);
-    c.fill(-70, Y, 10, -68, Y + 2, 10, AIR);
     c.door(-70, Y, 10, 0);
     c.door(-69, Y, 10, 0);
 
@@ -188,7 +186,7 @@ function buildIkeaAndToy(c: Canvas) {
     c.text(-106, Y + 9, 13, 1, 0, 'TOY', [RED, ORANGE, GOLD], 1);
     // Warm cream side entrance vestibule (f_018 lower right!)
     c.box(-104, Y - 1, 12, -95, Y + 5, 15, SANDSTONE, WHITE, SANDSTONE);
-    c.fill(-101, Y, 15, -98, Y + 2, 15, AIR);
+    c.fill(-100, Y, 12, -99, Y + 2, 12, AIR); // open inner archway from vestibule into TOY showroom
     c.door(-100, Y, 15, 0);
     c.door(-99, Y, 15, 0);
     // Toy displays inside
@@ -594,7 +592,6 @@ function buildRainbowTower(c: Canvas) {
   }
 
   // Front doorway & internal ladder all the way to the top observation deck
-  c.fill(-34, Y, z1, -32, Y + 2, z1, AIR);
   c.door(-33, Y, z1, 0);
   for (let fy = Y + 8; fy <= Y + 31; fy += 8) {
     c.fill(x0 + 1, fy, z0 + 1, x1 - 1, fy, z1 - 1, BIRCH);

@@ -1,6 +1,6 @@
 import * as B from '../../blocks.ts';
 import {
-  AIR, AQUA_GLOW, ASHLAR, ASHLAR_STAIRS, BARS, BIRCH_SLAB, BLACK, BOOKSHELF, BRICK,
+  AIR, AQUA_GLOW, ASHLAR, ASHLAR_STAIRS, BARS, BLACK, BOOKSHELF, BRICK,
   Canvas, CRATE, CYAN, DIRT, FENCE, furn, GLASS, GLASS_CYAN, GLASS_PINK, GLASS_WHITE,
   GLOWSTONE, GOLD, HANG_LANTERN, HEDGE, HELIX_Y, LAMP_ON, LANTERN,
   LIGHT_GRAY, OAK, OAK_STAIRS, ORANGE, PINE, PINE_LOG, PINK, PLASTER, RED,
@@ -541,11 +541,9 @@ function buildHelloKittyPizza(c: Canvas) {
   c.fill(23, Y + 1, -7, 23, Y + 8, 7, GLASS);
   // Pink-framed white doorway + crisp white quartz steps (f_002!)
   c.fill(23, Y, -2, 23, Y + 3, 2, WHITE);
-  c.fill(23, Y, -1, 23, Y + 2, 1, AIR);
   c.door(23, Y, 0, 3);
   c.fill(22, Y - 1, -1, 22, Y - 1, 1, WHITE);
   c.fill(21, Y - 1, -1, 21, Y - 1, 1, WHITE);
-  c.set(22, Y, 0, BIRCH_SLAB);
 
   // Cute white stripe motif on the South pink side wall (visible in f_002!)
   c.fill(29, Y + 2, 11, 30, Y + 8, 11, WHITE);
@@ -624,7 +622,7 @@ function buildBank(c: Canvas) {
   c.box(58, Y - 1, -6, 78, Y + 8, 13, WHITE, ASHLAR, WHITE);
   // Wide recessed glass storefront lobby facing West (X = 58)
   c.fill(58, Y, -3, 58, Y + 4, 10, GLASS_WHITE);
-  c.fill(58, Y, 2, 58, Y + 2, 5, AIR);
+  c.fill(58, Y, 2, 58, Y + 2, 5, WHITE);
   c.door(58, Y, 3, 3, B.IRON_DOOR);
   c.door(58, Y, 4, 3, B.IRON_DOOR);
   c.fill(56, Y - 1, 1, 57, Y - 1, 6, WHITE);

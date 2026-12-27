@@ -72,7 +72,7 @@ function buildHauntedMansion(c: Canvas) {
   c.fill(x1 + 1, Y + 4, -44, x1 + 3, Y + 4, -38, SLATE);
   c.fill(x1 + 3, Y, -44, x1 + 3, Y + 3, -44, SLATE);
   c.fill(x1 + 3, Y, -38, x1 + 3, Y + 3, -38, SLATE);
-  c.fill(x1, Y, -42, x1, Y + 2, -40, AIR);
+  c.fill(x1, Y, -42, x1, Y + 2, -39, ASHLAR);
   c.door(x1, Y, -41, 1);
   c.door(x1, Y, -40, 1);
 
@@ -102,7 +102,6 @@ function buildPixelLongHouse(c: Canvas) {
   c.fill(x0, Y - 1, z0, x1, Y - 1, z1, WHITE);
   // Wide colorful glass windows & East entrance
   c.fill(-76, Y + 2, z1, -58, Y + 5, z1, GLASS);
-  c.fill(x1, Y, -51, x1, Y + 2, -49, AIR);
   c.door(x1, Y, -50, 1);
   c.set(-72, Y, -50, furn('sofa', { facing: 0, colour: 5 }));
   c.set(-71, Y, -50, furn('sofa', { facing: 0, colour: 3 }));
@@ -161,7 +160,7 @@ function buildSkolaAndBlueHouse(c: Canvas) {
   c.fill(-74, Y, -64, -74, Y + 4, -64, ASHLAR);
   c.fill(-68, Y, -64, -68, Y + 4, -64, ASHLAR);
   c.fill(-74, Y + 4, -64, -68, Y + 4, -64, ASHLAR);
-  c.fill(-72, Y, -66, -70, Y + 2, -66, AIR);
+  c.fill(-72, Y, -66, -69, Y + 3, -66, YELLOW);
   c.door(-71, Y, -66, 0);
   c.door(-70, Y, -66, 0);
 
@@ -229,9 +228,9 @@ function buildRedBrickSchool(c: Canvas) {
     }
 
     // Double oak entrance doors & stone approach
-    c.fill(-69, Y, z1, -67, Y + 2, z1, AIR);
+    c.fill(-70, Y, z1, -66, Y + 2, z1, BRICK);
     c.door(-69, Y, z1, 0);
-    c.door(-67, Y, z1, 0);
+    c.door(-68, Y, z1, 0);
     c.fill(-70, Y - 1, z1 + 1, -66, Y - 1, -96, ASHLAR);
 
     // Interior hall & warm lighting
@@ -245,7 +244,7 @@ function buildRedBrickSchool(c: Canvas) {
   c.policeCar(-60, Y, -93, true);
 
   // Iconic Red-Rimmed Park Water Fountain Plaza (seen in f_051!)
-  if (c.hits(-47, -99, -41, -93)) {
+  if (c.hits(-47, -108, -41, -102)) {
     miniFountain(c, -44, Y, -105, RED);
   }
 }
@@ -264,7 +263,6 @@ function buildChestCottage(c: Canvas) {
   // Front windows & door
   c.fill(-37, Y + 1, -99, -35, Y + 2, -99, GLASS);
   c.fill(-27, Y + 1, -99, -25, Y + 2, -99, GLASS);
-  c.fill(-32, Y, -99, -31, Y + 1, -99, AIR);
   c.door(-31, Y, -99, 0);
 
   // Interior from m4uvvyyvQ-c: dark floor, stone fireplace chimney, enchanting table, gold piles & GIANT CHEST!
@@ -279,11 +277,11 @@ function buildChestCottage(c: Canvas) {
   c.set(-26, Y, -104, GOLD);
   c.set(-26, Y, -105, AQUA_GLOW);
   // Giant walk-in oak Chest centerpiece (direct nod to 'POSTAVIL NEJMENŠÍ DŮM V TRUHLE!'!)
-  c.box(-35, Y, -108, -29, Y + 4, -103, OAK, OAK, OAK);
+  c.box(-35, Y - 1, -108, -29, Y + 4, -103, OAK, OAK, OAK);
   c.walls(-35, Y + 3, -108, -29, Y + 3, -103, PINE);
   c.set(-32, Y + 2, -103, WHITE); // silver chest latch!
   c.door(-32, Y, -103, 0);
-  c.bed(-34, Y + 1, -106, 2); // tiny cozy bed inside the giant chest!
+  c.bed(-34, Y, -106, 2); // tiny cozy bed inside the giant chest!
   c.set(-31, Y + 4, -106, HANG_LANTERN);
   c.set(-26, Y + 4, -102, HANG_LANTERN);
 }
@@ -299,7 +297,6 @@ function buildGym(c: Canvas) {
   // Bright cyan accent entrance arch facing South toward Center Ave
   c.fill(66, Y, -25, 74, Y + 4, -25, TEAL_BRIGHT);
   c.fill(68, Y, -25, 72, Y + 3, -25, GLASS_CYAN);
-  c.fill(69, Y, -25, 71, Y + 2, -25, AIR);
   c.door(70, Y, -25, 0);
   // Huge bold 3D RED 'GYM' letters standing tall on the roof (exact match to ERM2vBwC9-g!)
   c.text(64, Y + 8, -25, 1, 0, 'GYM', RED, 1);
@@ -326,7 +323,7 @@ function buildModernWhiteVilla(c: Canvas) {
   c.fill(63, Y + 1, 26, 79, Y + 3, 26, GLASS);
   c.fill(63, Y + 1, 38, 79, Y + 3, 38, GLASS);
   c.fill(67, Y + 7, 39, 80, Y + 9, 39, GLASS);
-  c.fill(70, Y, 26, 72, Y + 2, 26, AIR);
+  c.fill(70, Y, 26, 72, Y + 3, 26, WHITE);
   c.door(71, Y, 26, 2);
   // Sun deck & coastal swimming pool (Z = 40..46)
   c.fill(61, Y - 1, 39, 81, Y - 1, 47, WHITE);

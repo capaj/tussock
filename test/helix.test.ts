@@ -255,4 +255,74 @@ describe("Helix's Town world", () => {
     const pc = B.modernVoxel('desktop_pc', 0);
     expect(rests((_x, y) => (y === 10 ? desk : 0), 0, 11, 0, pc)?.[1]).toBeCloseTo(-3 / 16, 4);
   });
+
+  it('frames every door across Helix town with no missing wall blocks or blocked thresholds', () => {
+    const t = new Terrain(7, 'helix'), cache = new Map<string, Uint16Array>();
+    const at = (x: number, y: number, z: number) => blockAt(t, cache, x, y, z);
+    const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
+    let doors = 0;
+
+    for (let cz = -4; cz <= 2; cz++) for (let cx = -4; cx <= 2; cx++) {
+      const blocks = blockAt(t, cache, cx << 5, 0, cz << 5), _ = blocks;
+      void _;
+      const raw = cache.get(`${cx}:${cz}`)!;
+      for (let lz = 0; lz < 32; lz++) for (let lx = 0; lx < 32; lx++) {
+        const base = ((lz << 5) | lx) << 8;
+        for (let y = 1; y < 254; y++) {
+          const v = raw[base + y]!, id = v & 255;
+          if (!B.DOORS.has(id) || ((v >> 8) & 8)) continue;
+          doors++;
+          const x = (cx << 5) + lx, z = (cz << 5) + lz, f = (v >> 8) & 3;
+          const [fx, fz] = DIRS[f]!, [sx, sz] = [fz, -fx];
+          const label = `door at (${x},${y},${z}) facing ${f}`;
+          // Matching upper half and solid threshold beneath
+          const top = at(x, y + 1, z);
+          expect(B.DOORS.has(top & 255) && !!((top >> 8) & 8), `${label} top half`).toBe(true);
+          expect(B.SOLID[at(x, y - 1, z) & 255], `${label} floor`).toBe(1);
+          // No missing air blocks on left/right jambs, lintel above, or upper corners
+          expect(at(x, y + 2, z) & 255, `${label} lintel`).not.toBe(B.AIR);
+          for (const side of [-1, 1] as const) {
+            for (const dy of [0, 1, 2] as const) {
+              expect(at(x + sx * side, y + dy, z + sz * side) & 255, `${label} side ${side} dy ${dy}`).not.toBe(B.AIR);
+            }
+          }
+          // Walkable threshold on both inside and outside faces
+          for (const dy of [0, 1] as const) {
+            expect(B.SOLID[at(x + fx, y + dy, z + fz) & 255], `${label} outside dy ${dy}`).toBe(0);
+            expect(B.SOLID[at(x - fx, y + dy, z - fz) & 255], `${label} inside dy ${dy}`).toBe(0);
+          }
+        }
+      }
+    }
+    expect(doors).toBeGreaterThanOrEqual(40);
+  });
+
+  it('generates true Helix and Flat chunks in Solo server pool so mobs stand grounded instead of floating', () => {
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'creative', peaceful: false, duel: false, most: 4 });
+    for (let cz = -2; cz <= 2; cz++) for (let cx = -2; cx <= 2; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    // Server world matches Helix's Town geometry (not normal hills)
+    expect(helix.world.get(0, HELIX_Y - 1, 0)).toBe(B.ASHLAR);
+    expect(helix.world.get(0, HELIX_Y, 1)).toBe(B.voxel(B.DOOR, 2));
+    expect(helix.world.get(-22, HELIX_Y, 8)).toBe(B.voxel(B.DOOR, 1));
+
+    // Every spawned land mob sits solidly on the Helix terrain surface (never floating)
+    expect(helix.mobs.list.length).toBeGreaterThan(0);
+    for (const m of helix.mobs.list) {
+      if (m.spec.flies || m.spec.swims) continue;
+      const bx = Math.floor(m.body.x), bz = Math.floor(m.body.z);
+      const surfaceY = helix.world.topSolid(bx, bz, false) + 1;
+      expect(m.body.y, `${m.kind} at (${bx},${bz})`).toBeCloseTo(surfaceY, 2);
+      expect(B.SOLID[helix.world.get(bx, Math.floor(m.body.y) - 1, bz) & 255], `${m.kind} standing on solid`).toBe(1);
+    }
+
+    // Switching the same Solo pool to Flat with the same seed regenerates true flat chunks
+    const flat = new Realm(pool, { name: 'Flatland', seed: 7, flat: true, mode: 'creative', peaceful: false, duel: false, most: 4 });
+    flat.world.request(0, 0);
+    while (pool.work()) {}
+    expect(flat.world.topSolid(0, 0, false)).toBe(3);
+    pool.dispose();
+  });
 });
