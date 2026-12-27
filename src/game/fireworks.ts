@@ -14,7 +14,7 @@ export interface Star { /** Number in BURSTS. */ shape: number; twinkle: boolean
 export interface Rocket { flight: number; stars: Star[] }
 
 /** What dyes a star, and with which colour. */
-const DYE: Readonly<Record<string, string>> = { flower_0: 'russet', flower_1: 'indigo', lapis: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', fern: 'moss', glow_ink: 'teal', coal: 'charcoal', charcoal: 'charcoal', ink: 'charcoal' };
+const DYE: Readonly<Record<string, string>> = { flower_0: 'russet', flower_1: 'indigo', lapis: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', flower_6: 'indigo', fern: 'moss', glow_ink: 'teal', coal: 'charcoal', charcoal: 'charcoal', ink: 'charcoal' };
 const TWINKLE = 'crystal_shard', TRAIL = 'aurorite', POWDER = 'spore_dust';
 /** Colours of one star, stars of one rocket, and rockets made at a time. */
 const MOST = 8, STARS = 7, BATCH = 3;

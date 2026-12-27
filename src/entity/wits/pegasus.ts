@@ -4,7 +4,7 @@ import { holds } from '../../game/items.ts';
 import { free, moveBy, sense } from '../../game/physics.ts';
 import type { Person, Stage, Steer } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
-import { Biome } from '../../world/gen/terrain.ts';
+import { Biome, habitat } from '../../world/gen/biomes.ts';
 import type { Deed } from '../mobs.ts';
 import { called } from '../species.ts';
 import { Flyer, type Being, type Spot } from '../wit.ts';
@@ -38,7 +38,7 @@ export function meadow(g: Stage, x: number, z: number, reach: number): Spot | nu
   for (let i = 0; i < 20; i++) {
     const X = Math.floor(x + g.rng.range(-reach, reach)), Z = Math.floor(z + g.rng.range(-reach, reach)), y = g.world.loaded(X, Z) ? g.world.topSolid(X, Z) + 1 : 0;
     if (y < 2 || y > 199) continue;
-    const on = g.get(X, y - 1, Z) & 255, high = g.world.biomeAt(X, Z) === Biome.Alpine;
+    const on = g.get(X, y - 1, Z) & 255, high = habitat(g.world.biomeAt(X, Z)) === Biome.Alpine;
     if ((MEADOW.has(on) || (high && FELL.has(on))) && free(g.get, X + 0.5, y + 0.6, Z + 0.5, high ? 2.4 : 3.4, 2.4)) return [X + 0.5, y, Z + 0.5];
   }
   return null;

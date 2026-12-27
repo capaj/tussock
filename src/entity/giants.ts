@@ -47,7 +47,7 @@ export class Giants {
     const { terrain } = this.g.world, k = `${i},${j}`, known = this.summits.get(k);
     if (known !== undefined || !terrain) return known ?? null;
     let x = 0, z = 0, h = 0;
-    const higher = (X: number, Z: number) => { const c = terrain.sample(X, Z, land); if (c.biome !== Biome.Alpine || c.h <= h) return false; h = c.h; x = X; z = Z; return true; };
+    const higher = (X: number, Z: number) => { const c = terrain.sample(X, Z, land, true); if (c.biome !== Biome.Alpine || c.h <= h) return false; h = c.h; x = X; z = Z; return true; };
     for (let Z = j * REALM + 12; Z < (j + 1) * REALM; Z += STEP) for (let X = i * REALM + 12; X < (i + 1) * REALM; X += STEP) higher(X, Z);
     // up to the very top from there
     if (h) for (let s = 12; s >= 1; s >>= 1) while (higher(x + s, z) || higher(x - s, z) || higher(x, z + s) || higher(x, z - s));

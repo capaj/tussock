@@ -498,6 +498,7 @@ mix('wool_teal', 1, ['#wool', 'flower_1', 'fern']);
 mix('wool_rose', 1, ['#wool', 'flower_4']);
 mix('wool_charcoal', 1, ['#wool', 'ink']);
 mix('wool_indigo', 1, ['#wool', 'lapis']);
+mix('wool_indigo', 1, ['#wool', 'flower_6']);
 // what the Nether and the End are good for
 mix('blaze_powder', 2, ['ember_rod']);
 mix('ender_eye', 1, ['blaze_powder', 'flicker_pearl']);

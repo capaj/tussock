@@ -3,10 +3,12 @@ import { mat } from '../data/materials.ts';
 import * as B from './blocks.ts';
 import { island } from './gen/end.ts';
 import { climateByte, strata } from './gen/generate.ts';
+import { surface } from './gen/ground.ts';
+import { BASE, HEIGHT, directions } from './gen/pyramids.ts';
 import { ruinsIn } from './gen/ruins.ts';
 import { outline } from './gen/spires.ts';
 import { Biome, SEA, newColumn, type Terrain } from './gen/terrain.ts';
-import { TREE_CELL, TREE_LEAF, TreeKind, newSite, treeShape, treeSite } from './gen/trees.ts';
+import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, newSite, treeShape, treeSite } from './gen/trees.ts';
 import { BIT, DIRS, TAN, packFace, type QuadMesh } from './mesher.ts';
 import { END, NETHER, pillars, realmOf } from './realms.ts';
 
@@ -120,18 +122,25 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
     const canyon = biome === Biome.Canyon, fold = canyon ? Math.round(4 * n.n2(wx / 120, wz / 120)) : 0;
     let top: number, soil = DIRT, fringe = 0;
     if (h < SEA) { water.push(x, z); top = B.SAND; soil = mat('sand'); }
+    else if (biome > Biome.End) {
+      top = surface(biome, patch, dither, slope, h - 1 > snowAt);
+      fringe = top === B.TURF ? 1 : top === B.SNOWTURF ? 2 : top === B.LITTER ? 3 : 0;
+      if (!fringe) soil = B.FACE_TEX[top * 6]!;
+    }
     else if (canyon) { top = slope < 1.3 ? (patch > 0.12 ? B.TURF : B.REDSAND) : B.REDROCK; soil = -1; }
     else if (biome === Biome.Dunes || biome === Biome.Beach || biome === Biome.Ocean) { top = temp[i]! < -0.2 && biome !== Biome.Dunes ? B.GRAVEL : B.SAND; soil = mat('sand'); }
     else if (h > snowAt) { top = slope > 2 + dither ? B.STONE : B.SNOW; soil = top === B.SNOW ? mat('snow') : mat('stone'); }
     else if (slope > 1.3 + dither * 0.5) { top = patch > 0.3 ? B.MOSS : B.STONE; soil = mat('stone'); }
     else if (h > snowAt - 30) { top = patch > 0.1 ? B.TURF : B.STONE; soil = mat('stone'); }
     else { top = biome === Biome.Snowfield ? B.SNOWTURF : biome === Biome.Taiga && patch > -0.05 ? B.LITTER : B.TURF; fringe = top === B.TURF ? 1 : top === B.SNOWTURF ? 2 : 3; }
-    let clim = climateByte(temp[i]!, moist[i]!), layer = B.FACE_TEX[top * 6 + 2]!;
+    let clim = climateByte(temp[i]!, moist[i]!, biome), layer = B.FACE_TEX[top * 6 + 2]!;
     const sky = horizon(i);
     // the coarsest rings are too far for single trees; the forest becomes a rougher, darker canopy surface
-    if (size >= 16 && forest[i]! > 0.3 && top !== B.SAND && (hash3(x, 1, z, X0 ^ Z0) & 255) / 255 < forest[i]!) {
-      const kind = biome === Biome.Taiga || biome === Biome.Snowfield ? TreeKind.Pine : biome === Biome.Blossom ? TreeKind.Blossom : biome === Biome.Maple ? TreeKind.Maple : TreeKind.Oak;
-      h += 6 + (hash3(x, 2, z, X0) & 3); layer = B.FACE_TEX[TREE_LEAF[kind]! * 6]!; soil = layer; fringe = 0; clim = 128;
+    if (size >= 16 && forest[i]! > 0.3 && h > SEA && (hash3(x, 1, z, X0 ^ Z0) & 255) / 255 < forest[i]!) {
+      const kind = canopyKind(biome), height = canopyHeight(kind);
+      if (height) {
+        h += height + (hash3(x, 2, z, X0) & 3); layer = B.FACE_TEX[TREE_LEAF[kind]! * 6]!; soil = layer; fringe = 0; clim = 128;
+      }
     }
     if (h > yMax) yMax = h;
     if (h < yMin) yMin = h;
@@ -161,6 +170,22 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
         wall(nh, mat('stone'));
       }
     }
+  }
+  // Keep the stepped silhouette visible before the individual blocks load.
+  const span = size * LOD_CELLS;
+  if (size <= 16) for (const q of ruinsIn(t, X0, Z0, X0 + span - 1, Z0 + span - 1, 'pyramid')) {
+    const x = q.x - X0, z = q.z - Z0;
+    if (x < 0 || z < 0 || x >= span || z >= span) continue;
+    const course = (x: number, z: number, radius: number, low: number, high: number, block: number) => {
+      const a = x - radius, b = z - radius, c = x + radius + 1, e = z + radius + 1, layer = B.FACE_TEX[block * 6]!;
+      rect(2, a, high, b, c, high, e, layer, 1, 1, 128, 0, k);
+      for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? c : a, low, d === 4 ? e : b, d === 1 ? a : c, high, d === 5 ? b : e, layer, 0.6, 0.85, 128, 0, k);
+    };
+    const accent = q.seed & 1 ? B.REDROCK : B.OCHRE;
+    for (let h = 0; h < HEIGHT; h++) course(x, z, BASE - h, q.y + (h === 0 ? -5 : h), q.y + h + 1, h === 2 || h === 8 ? accent : B.SANDSTONE);
+    const [dx, dz] = directions[q.plan as number]!;
+    for (const s of [-7, 7]) course(x + 10 * dx + s * dz, z + 10 * dz - s * dx, 1, q.y - 5, q.y + 9, B.SANDSTONE);
+    yMax = Math.max(yMax, q.y + HEIGHT);
   }
   if (size < 16) plantTrees(t, X0, Z0, size, k, (y) => { if (y > yMax) yMax = y; });
   const solid = cut();
@@ -195,14 +220,22 @@ function plantTrees(t: Terrain, X0: number, Z0: number, size: number, k: number,
       rect(2, x0, y1, z0, x1, y1, z1, leaf, shade, shade, 128, 0, k);
       for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, y0, d === 4 ? z1 : z0, d === 1 ? x0 : x1, y1, d === 5 ? z0 : z1, leaf, 0.22 * shade, 0.62 * shade, 128, 0, k);
     };
-    const trunk = (h: number) => { const l = B.FACE_TEX[[B.OAK_LOG, B.BIRCH_LOG, B.PINE_LOG, B.BLOSSOM_LOG, B.OAK_LOG, B.OAK_LOG][site.kind]! * 6]!; for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x + 1 : x, y, d === 4 ? z + 1 : z, d === 1 ? x : x + 1, y + h, d === 5 ? z : z + 1, l, 0.25, 0.3, 128, 0, k); };
-    if (site.kind === TreeKind.Pine) {
+    const trunk = (h: number) => { const l = B.FACE_TEX[TREE_LOG[site.kind]! * 6]!; for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x + 1 : x, y, d === 4 ? z + 1 : z, d === 1 ? x : x + 1, y + h, d === 5 ? z : z + 1, l, 0.25, 0.3, 128, 0, k); };
+    if (site.kind === TreeKind.Snag) { trunk(s.trunk); grow(y + s.trunk); continue; }
+    if (site.kind === TreeKind.Redwood) {
+      const h = s.trunk;
+      trunk(h * 0.6);
+      canopy(0, h * 0.62, 0, 4.5, h * 0.17, 4.5, 0.87);
+      canopy(0, h * 0.87, 0, 2.8, h * 0.19, 2.8, 1);
+      continue;
+    }
+    if (site.kind === TreeKind.Pine || site.kind === TreeKind.Fir) {
       const h = s.trunk, R = s.blobs[0]!.rx;
       if (size <= 4) { trunk(h * 0.3); canopy(0, h * 0.36, 0, R * 0.85, h * 0.14, R * 0.85, 0.85); canopy(0, h * 0.62, 0, R * 0.56, h * 0.14, R * 0.56, 0.95); canopy(0, h * 0.9, 0, R * 0.27, h * 0.17, R * 0.27, 1); }
       else { canopy(0, h * 0.42, 0, R * 0.75, h * 0.22, R * 0.75, 0.85); canopy(0, h * 0.82, 0, R * 0.36, h * 0.2, R * 0.36, 1); }
       continue;
     }
-    if (size <= 4 && s.trunk) trunk(s.trunk);
+    if ((size <= 4 || site.kind === TreeKind.Kapok || site.kind === TreeKind.Palm) && s.trunk) trunk(s.trunk);
     const count = size === 2 ? s.blobs.length : size === 4 ? Math.min(2, s.blobs.length) : 1;
     for (let b = 0; b < count; b++) { const q = s.blobs[b]!, f = size >= 8 ? 1.05 : 0.86; canopy(q.x, q.y, q.z, q.rx * f, q.ry * f, q.rz * f, b ? 0.85 : 1); }
   }

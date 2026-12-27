@@ -1,6 +1,6 @@
 import { Rng, clamp, damp, smoothstep } from '../core/math.ts';
 import type { SoundKind } from '../world/blocks.ts';
-import { Biome } from '../world/gen/terrain.ts';
+import { Biome, habitat } from '../world/gen/biomes.ts';
 import { realmOf } from '../world/realms.ts';
 import { Bench } from './bench.ts';
 import { Music } from './music.ts';
@@ -282,7 +282,7 @@ export class Sound {
     if (L.positionX) { L.positionX.value = s.x; L.positionY.value = s.y; L.positionZ.value = s.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; } else { L.setPosition(s.x, s.y, s.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
     if (!this.ready) return;
     this.quieten(c);
-    const t = performance.now() / 1000, k = (now: number, want: number) => damp(now, want, 1.6, dt), gust = 0.62 + 0.38 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2), high = smoothstep(20, 90, s.height), wood = [Biome.Broadleaf, Biome.Birchwood, Biome.Blossom, Biome.Maple, Biome.Taiga].includes(s.biome as 3) ? 1 : s.biome === Biome.Meadow || s.biome === Biome.Marsh ? 0.45 : 0.08;
+    const t = performance.now() / 1000, k = (now: number, want: number) => damp(now, want, 1.6, dt), gust = 0.62 + 0.38 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2), high = smoothstep(20, 90, s.height), home = habitat(s.biome), wood = [Biome.Broadleaf, Biome.Birchwood, Biome.Blossom, Biome.Maple, Biome.Taiga].includes(home as 3) ? 1 : home === Biome.Meadow || home === Biome.Marsh ? 0.45 : 0.08;
     const [wind, leaves, water, deep, rush, rain, drops] = this.loops as [Loop, Loop, Loop, Loop, Loop, Loop, Loop];
     wind.gain.gain.value = k(wind.gain.gain.value, s.open * (0.10 + 0.30 * high + 0.06 * s.snow + 0.30 * s.storm) * gust + (s.glide ? 0 : Math.min(0.3, Math.max(0, s.speed - 7) * 0.03)));
     wind.tone.frequency.value = 500 + 900 * gust * (0.5 + high);
@@ -303,8 +303,8 @@ export class Sound {
     const r = this.rng, day = 1 - s.night, calm = s.rain + s.snow < 0.35;
     const near = (name: string, vol: number, lo: number, hi: number, up: number) => { const a = r.range(0, 6.28), d = r.range(lo, hi), high = r.range(0.95, 1.06); this.bench.ask(name, (b) => this.emit(b, s.x + Math.cos(a) * d, s.y + up, s.z + Math.sin(a) * d, vol, high, this.ambient, 9), 2000); };
     if ((this.choir -= dt) <= 0) { this.choir = r.range(5, 16) / (0.3 + wood); if (day > 0.6 && s.open > 0.4 && wood > 0.2 && (calm || r.chance(0.25))) { const id = r.int(0, 8) + s.biome * 3; near(`song:${id}`, 0.4, 34, 60, 7); } else if (day < 0.3 && s.open > 0.4 && wood > 0.5 && r.chance(0.12)) near(`owl:${s.biome}`, 0.5, 20, 40, 9); }
-    if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2 && calm) { const id = r.int(0, 3); near(`cricket:${id}`, 0.5, 5, 16, 0); } if (s.biome === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(`frog:${id}`, 0.6, 6, 20, 0); } }
-    if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged && s.biome <= Biome.Marsh) near(`drip:${r.int(0, 3)}`, 0.7, 4, 16, 2); }
+    if ((this.insect -= dt) <= 0) { this.insect = r.range(0.5, 1.5); if (day < 0.4 && s.open > 0.3 && wood > 0.2 && calm) { const id = r.int(0, 3); near(`cricket:${id}`, 0.5, 5, 16, 0); } if (home === Biome.Marsh && r.chance(day < 0.5 ? 0.5 : 0.12)) { const id = r.int(0, 3); near(`frog:${id}`, 0.6, 6, 20, 0); } }
+    if ((this.drip -= dt) <= 0) { this.drip = r.range(2, 9); if (s.open < 0.2 && !s.submerged && home <= Biome.Marsh) near(`drip:${r.int(0, 3)}`, 0.7, 4, 16, 2); }
     this.music!.update(dt, { night: s.night, under: realmOf(s.x) ? 1 : 1 - s.open, other: this.discs.size > 0 });
   }
 }

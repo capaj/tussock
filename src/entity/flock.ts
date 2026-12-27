@@ -4,7 +4,7 @@ import { holds } from '../game/items.ts';
 import { clear, fluidLevel, pickBoxes, rayBox } from '../game/physics.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
-import { Biome } from '../world/gen/terrain.ts';
+import { Biome, habitat } from '../world/gen/biomes.ts';
 import { realmOf } from '../world/realms.ts';
 import { Act, flight, legsOf, rest, spot, trace, type Plan, type Spot } from './flight.ts';
 import { Meadow, TALL, bloomOf, type Cell } from './meadow.ts';
@@ -107,7 +107,7 @@ export class Flock {
   private gather(who: Person) {
     const g = this.game, r = g.rng, { x, y, z } = who.body, X = Math.floor(x), Z = Math.floor(z);
     for (const [dx, dz] of [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]] as const) if (!g.world.loaded(X + dx, Z + dz)) return;
-    const was = this.known.get(who), first = !was || Math.hypot(was[0] - x, was[1] - z) > 90, biome = g.world.biomeAt(X, Z), night = this.isNight();
+    const was = this.known.get(who), first = !was || Math.hypot(was[0] - x, was[1] - z) > 90, biome = habitat(g.world.biomeAt(X, Z)), night = this.isNight();
     this.known.set(who, [x, z]);
     if (realmOf(x) || y < g.world.topSolid(X, Z, false) - 14) return; // deep below nobody would see them
     for (const guild of GUILDS) {

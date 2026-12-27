@@ -1,6 +1,8 @@
 import { Rng, hash3, smoothstep } from '../../core/math.ts';
 import * as B from '../blocks.ts';
 import { NETHER, realmOf } from '../realms.ts';
+import { habitat, landscape } from './biomes.ts';
+import { surface, subsoil, understory } from './ground.ts';
 import { generateEnd } from './end.ts';
 import { generateNether } from './nether.ts';
 import { placeRuins } from './ruins.ts';
@@ -20,7 +22,11 @@ const M = 34; // columns are sampled with a one block border so slopes are known
 const LY = WORLD_H / 4 + 1;
 
 /** Surface climate as a byte: 0 = parched, 128 = temperate, 255 = lush. Drives grass and leaf colour. */
-export const climateByte = (temp: number, moist: number) => Math.max(0, Math.min(255, Math.round(128 + moist * 210 - Math.max(0, temp) * 170 - Math.max(0, -temp - 0.2) * 60)));
+export function climateByte(temp: number, moist: number, biome: number = Biome.Meadow): number {
+  const local = 128 + moist * 210 - Math.max(0, temp) * 170 - Math.max(0, -temp - 0.2) * 60;
+  const region = landscape(biome);
+  return Math.max(0, Math.min(255, Math.round(region ? 0.75 * region.green + 0.25 * local : local)));
+}
 
 /** Rock strata of the canyon lands, a fixed sequence of bands shifted by a gentle fold. */
 export function strata(y: number, fold: number): number {
@@ -79,7 +85,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     const slope = Math.max(Math.abs(H[k + 1]! - H[k - 1]!), Math.abs(H[k + M]! - H[k - M]!)) * 0.5;
     const base = cidx(x, 0, z);
     biomes[z * CS + x] = biome;
-    climate[z * CS + x] = climateByte(temp[k]!, mst[k]!);
+    climate[z * CS + x] = climateByte(temp[k]!, mst[k]!, biome);
     const dither = (hash3(wx, 3, wz, t.seed) & 255) / 255;
     const fold = biome === Biome.Canyon ? Math.round(4 * n.n2(wx / 120, wz / 120) + 1.2 * n.n2(wx / 17, wz / 17)) : 0;
     const snowAt = t.snowline(wx, wz, temp[k]!);
@@ -89,7 +95,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) low = Math.min(low, H[k + j * M + i]!);
     const wetland = low < SEA;
     const scan = Math.max(SEA, Math.min(WORLD_H - 2, Math.ceil(h + cr * 1.2) + 1)); // deep water has to fill up to the surface
-    let depth = 0;
+    let depth = 0, top = 0;
     let open = true; // still under open sky
     let carved = false; // tunnels that reach daylight stay dry, whatever their depth
     for (let y = scan; y >= 0; y--) {
@@ -120,7 +126,10 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
         if (open && depth < 5) {
           const wet = y < SEA + 1;
           if (wet && y < SEA - 1) v = depth < 3 ? (patch > 0.35 ? B.CLAY : patch < -0.25 || biome === Biome.Taiga ? B.GRAVEL : B.SAND) : v;
-          else switch (biome) {
+          else if (biome > Biome.End) {
+            if (!depth) top = surface(biome, patch, dither, slope, y > snowAt);
+            v = depth ? subsoil(top, depth, v) : top;
+          } else switch (biome) {
             case Biome.Dunes: v = depth < 4 ? B.SAND : B.SANDSTONE; break;
             case Biome.Beach: case Biome.Ocean: v = depth < 3 ? (temp[k]! < -0.2 ? B.GRAVEL : B.SAND) : B.SANDSTONE; break;
             case Biome.Marsh: v = depth === 0 ? (patch > 0.3 ? B.CLAY : B.TURF) : depth < 4 ? B.DIRT : v; break;
@@ -160,7 +169,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     const ox = site.x - X0, oz = site.z - Z0, oy = site.y;
     if (ox >= 0 && oz >= 0 && ox < CS && oz < CS) { // the neighbours count on this tree, so it always gets its soil
       const at = cidx(ox, oy - 1, oz), g = B.idOf(blocks[at]!);
-      if (g !== B.TURF && g !== B.LITTER && g !== B.SNOWTURF && g !== B.DIRT && g !== B.MOSS) blocks[at] = B.DIRT;
+      if (site.biome <= Biome.End && g !== B.TURF && g !== B.LITTER && g !== B.SNOWTURF && g !== B.DIRT && g !== B.MOSS) blocks[at] = B.DIRT;
     }
     const shape = treeShape(site.kind, site.seed, site.big), nest = nestOn(t, site, shape);
     if (nest) nests.push(nest);
@@ -237,7 +246,16 @@ function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biome
     }
     if (blocks[base + y + 1] !== B.AIR) { decorateCaves(blocks, base, y - 6, h); continue; }
     const put = (v: number) => { blocks[base + y + 1] = v; };
-    if (ground === B.TURF) {
+    if (biome > Biome.End) {
+      const drift = n.n2(wx / 23 + 3, wz / 23 - 8) + 0.5 * n.n2(wx / 7, wz / 7);
+      const plant = understory(biome, ground, under, drift, p, q);
+      if (plant) put(plant);
+      if (plant === B.CACTUS && q > 0.3 && !blocks[base + y + 2]) blocks[base + y + 2] = B.CACTUS;
+      if (ground === B.BASALT && biome === Biome.VolcanicPlains && drift > 0.42) {
+        const height = Math.round((drift - 0.42) * 6 + q);
+        for (let i = 1; i <= height && !blocks[base + y + i]; i++) blocks[base + y + i] = B.BASALT;
+      }
+    } else if (ground === B.TURF) {
       const meadow = biome === Biome.Meadow || biome === Biome.Blossom || biome === Biome.Birchwood;
       const lush = n.n2(wx / 23 + 3, wz / 23 - 8) + 0.5 * n.n2(wx / 7, wz / 7);
       const bloom = n.n2(wx / 38 - 60, wz / 38 + 12);
@@ -247,7 +265,7 @@ function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biome
       else if (under && q > 0.985) put(B.MUSHROOM);
       else if (q > 0.996 && (biome === Biome.Broadleaf || biome === Biome.Maple || biome === Biome.Birchwood)) put(B.voxel(B.BERRYBUSH, 3));
       else if (p < (meadow ? 0.055 : 0.018) * (0.25 + 2.6 * smoothstep(0.0, 0.55, bloom))) {
-        const species = Math.floor(((n.n2(wx / 64 + 11, wz / 64 + 4) * 0.5 + 0.5) * 5.2 + q * 1.6) % B.FLOWERS.length);
+        const species = Math.floor(((n.n2(wx / 64 + 11, wz / 64 + 4) * 0.5 + 0.5) * 5.2 + q * 1.6) % 6);
         put(B.voxel(B.FLOWER, species));
       } else if (p > 1 - (0.05 + 0.34 * smoothstep(0.05, 0.75, lush)) * (biome === Biome.Canyon ? 0.4 : 1)) put(biome === Biome.Broadleaf && q > 0.55 ? B.FERN : B.TALLGRASS);
     } else if (ground === B.LITTER) {
@@ -271,7 +289,7 @@ function decorateSea(t: Terrain, wx: number, wz: number, blocks: Uint16Array, ba
     const meadow = n.n2(wx / 26 + 14, wz / 26 - 9) + 0.45 * n.n2(wx / 9 - 4, wz / 9 + 7);
     const grove = n.n2(wx / 46 - 31, wz / 46 + 22) + 0.35 * n.n2(wx / 14 + 5, wz / 14 - 12);
     const reef = n.n2(wx / 32 + 73, wz / 32 - 41) + 0.4 * n.n2(wx / 11 + 19, wz / 11 + 3);
-    const river = biome === Biome.Marsh || riverBed > 0.14;
+    const river = habitat(biome) === Biome.Marsh || riverBed > 0.14;
     let placed = false;
     if (depth >= 4 && !frozen && tcol < 0.25 && grove > 0.18 && p < 0.08 + 0.14 * smoothstep(0.18, 0.72, grove)) {
       const tall = Math.max(2, Math.min(depth - 1, 11, Math.floor(2 + (depth - 2) * (0.35 + 0.55 * q) + n.n2(wx / 7, wz / 7) * 1.6)));

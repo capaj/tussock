@@ -338,7 +338,7 @@ export const FERN = def('fern', 'Fern', { ...PLANT, replaceable: true, drops: [[
 export const DRYGRASS = def('drygrass', 'Dry Grass', { ...PLANT, replaceable: true, drops: [['stick', 1, 0.15]] });
 export const REED = def('reed', 'Reeds', { ...PLANT, drops: [['reed', 1]] });
 /** Flower species live in the state byte. */
-export const FLOWERS = ['Field Poppy', 'Cornflower', 'Oxeye Daisy', 'Buttercup', 'Meadow Violet', 'Fireweed'] as const;
+export const FLOWERS = ['Field Poppy', 'Cornflower', 'Oxeye Daisy', 'Buttercup', 'Meadow Violet', 'Fireweed', 'Lavender'] as const;
 export const FLOWER = def('flower', 'Wildflower', { ...PLANT, drops: (s) => [[`flower_${s}`, 1]] });
 export const MUSHROOM = def('mushroom', 'Fell Mushroom', { ...PLANT, light: [0, 0], drops: [['mushroom', 1]] });
 /** Berry bush state: 0..3 growth, 3 = ripe. */
@@ -670,8 +670,8 @@ export const COMPOSTER = def('composter', 'Compost Bin', {
     ];
   },
 });
-/** What grows in a flower pot: 0 nothing, 1-6 flowers, 7-11 saplings, then a mushroom, a fern, a cactus and dry grass. The plants are drawn like those outside. */
-export const POTTED = ['', ...FLOWERS.map((_, i) => `flower_${i}`), ...SAPLING_KINDS.map((k) => `${k}_sapling`), 'mushroom', 'fern', 'cactus', 'drygrass'] as const;
+/** Pot states are saved in worlds. Keep the original six flowers and five saplings in place. */
+export const POTTED = ['', ...FLOWERS.slice(0, 6).map((_, i) => `flower_${i}`), ...SAPLING_KINDS.map((k) => `${k}_sapling`), 'mushroom', 'fern', 'cactus', 'drygrass', 'flower_6'] as const;
 export const POT = def('pot', 'Flower Pot', {
   ...PART, solid: true, tex: 'plaster', sound: 'stone', drops: (s) => (s && POTTED[s] ? [['pot', 1], [POTTED[s]!, 1]] : [['pot', 1]]),
   model: (s) => {

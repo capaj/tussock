@@ -49,8 +49,8 @@ const PLANTS: ((k: Kit, y: number, rnd: () => number) => void)[] = [
   },
 ];
 /** What stands in a vase, and how it is cut. The first is nothing. */
-export const BOUQUETS = ['', 'flower_0', 'flower_1', 'flower_2', 'flower_3', 'flower_4', 'flower_5', 'fern', 'drygrass', 'reed', 'cactus', 'mushroom'] as const;
-const PETALS: Record<string, readonly [petal: number, heart: number]> = { flower_0: [12, 7], flower_1: [16, 7], flower_2: [10, 7], flower_3: [11, 7], flower_4: [16, 13], flower_5: [13, 7] };
+export const BOUQUETS = ['', 'flower_0', 'flower_1', 'flower_2', 'flower_3', 'flower_4', 'flower_5', 'fern', 'drygrass', 'reed', 'cactus', 'mushroom', 'flower_6'] as const;
+const PETALS: Record<string, readonly [petal: number, heart: number]> = { flower_0: [12, 7], flower_1: [16, 7], flower_2: [10, 7], flower_3: [11, 7], flower_4: [16, 13], flower_5: [13, 7], flower_6: [16, 7] };
 /** A few cut flowers whose stems meet at the neck of a vase. */
 export function bouquet(k: Kit, what: string, y: number, rnd: () => number) {
   const tones = PETALS[what]; if (!tones && what !== 'fern' && what !== 'drygrass' && what !== 'reed') return;

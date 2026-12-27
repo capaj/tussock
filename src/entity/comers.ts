@@ -8,6 +8,7 @@ import { JOBS } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { CS } from '../world/gen/generate.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
+import { habitat } from '../world/gen/biomes.ts';
 import { Biome, SEA, newColumn } from '../world/gen/terrain.ts';
 import { PIECE } from '../world/furniture.ts';
 import { realmOf } from '../world/realms.ts';
@@ -138,7 +139,7 @@ export class Comers {
   }
   /** Which kind belongs to a dark place. */
   whom(x: number, y: number, z: number): MobKey {
-    const g = this.g, r = g.rng, open = g.world.lightAt(x, y, z).sky >= 7 || y > 58, biome = g.world.biomeAt(x, z);
+    const g = this.g, r = g.rng, open = g.world.lightAt(x, y, z).sky >= 7 || y > 58, biome = habitat(g.world.biomeAt(x, z));
     let kind = this.pick(open ? (biome === Biome.Marsh ? BOG : NIGHTLY) : y < 60 && this.out.within(x, y, z, 'hold') ? HOLLOWS : y < 27 ? EMBERS : y < 42 ? DEPTHS : HOLLOWS);
     if (kind === 'lankin' && g.skies.over(x, y, z) === RAIN) kind = 'zombie'; // rain burns it
     if (!open) return kind;
@@ -245,7 +246,7 @@ export class Comers {
     if (!at) return;
     const [x, z] = at, y = this.floor(x, z);
     if (!y) return;
-    const deep = SEA - y, marsh = g.world.biomeAt(x, z) === Biome.Marsh;
+    const deep = SEA - y, marsh = habitat(g.world.biomeAt(x, z)) === Biome.Marsh;
     if (marsh) { // ponds have their own
       if (r.chance(0.25) && this.around(p, (m) => m.kind === 'axolotl') < 3) this.school('axolotl', x, y, z, r.int(1, 3), true);
       return;
@@ -365,7 +366,7 @@ export class Comers {
   /** Hardly anybody has ever seen one. */
   private marvel(p: Person) {
     const g = this.g, r = g.rng, b = p.body;
-    if (!g.sunny || p.dead || b.y < 58 || !r.chance(MARVEL) || !(AIRY.has(g.world.biomeAt(Math.floor(b.x), Math.floor(b.z))) || r.chance(ELSEWHERE)) || this.around(p, (m) => m.kind === 'pegasus' && m.owner === null)) return;
+    if (!g.sunny || p.dead || b.y < 58 || !r.chance(MARVEL) || !(AIRY.has(habitat(g.world.biomeAt(Math.floor(b.x), Math.floor(b.z)))) || r.chance(ELSEWHERE)) || this.around(p, (m) => m.kind === 'pegasus' && m.owner === null)) return;
     for (let i = 0; i < 6; i++) { const at = this.aside(p, 26, 44); if (at && this.descend(p, ...at)) return; } // woods and steep slopes have few places for it
   }
   /** A pegasus comes down out of the sky to graze somewhere around there. Returns null when there is no meadow for it. */
@@ -389,7 +390,7 @@ export class Comers {
     if (!g.isNight || p.body.y < 58 || !r.chance(1 / 500) || this.around(p, (m) => m.kind === 'dirge') > 0) return;
     const at = this.aside(p, 32, 60);
     if (!at || [[p.body.x, p.body.z] as const, at].some(([x, z]) => this.m.giants.lived(x, z))) return;
-    const [x, z] = at, biome = g.world.biomeAt(x, z), y = g.world.topSolid(x, z) + r.int(10, 18);
+    const [x, z] = at, biome = habitat(g.world.biomeAt(x, z)), y = g.world.topSolid(x, z) + r.int(10, 18);
     if ((biome === Biome.Dunes || biome === Biome.Canyon) && y < 240 && free(g.get, x + 0.5, y, z + 0.5, 5, 5)) this.m.add('dirge', x + 0.5, y, z + 0.5);
   }
 

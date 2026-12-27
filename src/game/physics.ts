@@ -439,7 +439,9 @@ export function sense(get: Get, m: Mover, push = 0.014) {
   m.wet = wet; m.hot = hot;
   const l = Math.hypot(fx, fz);
   if (l > 0) { m.vx += (fx / l) * push; m.vz += (fz / l) * push; }
-  m.ladder = (get(Math.floor(m.x), Math.floor(m.y), Math.floor(m.z)) & 255) === B.LADDER;
+  const x = Math.floor(m.x), y = Math.floor(m.y), z = Math.floor(m.z), foot = get(x, y, z);
+  // An open hatch aligned with the ladder below carries the climber over the lip.
+  m.ladder = (foot & 255) === B.LADDER || (!!(foot & 0x400) && B.HATCHES.has(foot & 255) && get(x, y - 1, z) === B.voxel(B.LADDER, (foot >> 8) & 3));
 }
 
 export interface Drive {

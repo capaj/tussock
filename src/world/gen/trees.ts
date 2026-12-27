@@ -1,13 +1,24 @@
 import { Rng, hash3, smoothstep } from '../../core/math.ts';
+import { TreeKind, habitat, landscape, type TreeKindId } from './biomes.ts';
+import { surface } from './ground.ts';
+import { ruinsIn } from './ruins.ts';
 import { homesteadAt } from './structures.ts';
 import { Biome, SEA, newColumn, type Column, type Terrain } from './terrain.ts';
 import * as B from '../blocks.ts';
 
-export const TreeKind = { Oak: 0, Birch: 1, Pine: 2, Blossom: 3, Maple: 4, Bush: 5 } as const;
-export type TreeKindId = (typeof TreeKind)[keyof typeof TreeKind];
+export { TreeKind, type TreeKindId } from './biomes.ts';
 
-export const TREE_LOG = [B.OAK_LOG, B.BIRCH_LOG, B.PINE_LOG, B.BLOSSOM_LOG, B.OAK_LOG, B.OAK_LOG];
-export const TREE_LEAF = [B.OAK_LEAVES, B.BIRCH_LEAVES, B.PINE_LEAVES, B.BLOSSOM_LEAVES, B.MAPLE_LEAVES, B.OAK_LEAVES];
+const wood = {
+  [TreeKind.Oak]: [B.OAK_LOG, B.OAK_LEAVES], [TreeKind.Birch]: [B.BIRCH_LOG, B.BIRCH_LEAVES],
+  [TreeKind.Pine]: [B.PINE_LOG, B.PINE_LEAVES], [TreeKind.Blossom]: [B.BLOSSOM_LOG, B.BLOSSOM_LEAVES],
+  [TreeKind.Maple]: [B.OAK_LOG, B.MAPLE_LEAVES], [TreeKind.Bush]: [B.OAK_LOG, B.OAK_LEAVES],
+  [TreeKind.Aspen]: [B.BIRCH_LOG, B.BIRCH_LEAVES], [TreeKind.Fir]: [B.PINE_LOG, B.PINE_LEAVES],
+  [TreeKind.Redwood]: [B.PINE_LOG, B.PINE_LEAVES], [TreeKind.Willow]: [B.OAK_LOG, B.OAK_LEAVES],
+  [TreeKind.Palm]: [B.BLOSSOM_LOG, B.BIRCH_LEAVES], [TreeKind.Acacia]: [B.OAK_LOG, B.OAK_LEAVES],
+  [TreeKind.Snag]: [B.PINE_LOG, B.PINE_LEAVES], [TreeKind.Kapok]: [B.BLOSSOM_LOG, B.OAK_LEAVES],
+} satisfies Record<TreeKindId, [number, number]>;
+export const TREE_LOG = Object.values(wood).map(([log]) => log);
+export const TREE_LEAF = Object.values(wood).map(([, leaf]) => leaf);
 
 /** Ellipsoid of foliage relative to the trunk base. */
 export interface Blob { x: number; y: number; z: number; rx: number; ry: number; rz: number }
@@ -77,6 +88,57 @@ export function treeShape(kind: TreeKindId, seed: number, big = false): TreeShap
       }
       break;
     }
+    case TreeKind.Aspen: {
+      trunk = r.int(8, 13);
+      add(0, trunk - 1, 0, 1.65, 3.8);
+      add(0, trunk + 1.8, 0, 1.2, 1.9);
+      break;
+    }
+    case TreeKind.Fir: case TreeKind.Redwood: {
+      const giant = kind === TreeKind.Redwood;
+      trunk = giant ? (big ? r.int(29, 36) : r.int(22, 28)) : big ? r.int(14, 19) : r.int(9, 13);
+      const start = Math.round(trunk * (giant ? 0.48 : 0.19)), width = giant ? 4.2 : big ? 3.4 : 2.6;
+      for (let y = start; y <= trunk; y += 2) {
+        const radius = 0.9 + (trunk - y) / (trunk - start) * width;
+        add(giant ? 0.5 : 0, y, giant ? 0.5 : 0, radius, 1.35);
+      }
+      add(0, trunk + 1, 0, 1.15, 2.3);
+      break;
+    }
+    case TreeKind.Willow: {
+      trunk = r.int(5, 8);
+      add(0, trunk, 0, 4.2, 2.1);
+      // Curtains of leaves, with gaps to walk through.
+      for (let i = 0; i < 13; i++) {
+        const angle = i * 2.4, drop = r.range(1.0, trunk * 0.43);
+        add(3.4 * Math.cos(angle), trunk - drop, 3.4 * Math.sin(angle), 1.05, drop + 0.65);
+      }
+      break;
+    }
+    case TreeKind.Palm: {
+      trunk = r.int(6, 11);
+      const angle = r.next() * 6.28;
+      leanX = 1.8 * Math.cos(angle); leanZ = 1.8 * Math.sin(angle);
+      add(leanX, trunk + 1, leanZ, 1.7, 1.1);
+      for (let i = 0; i < 6; i++) for (let j = 1; j <= 3; j++) {
+        const a = angle + i * 1.047;
+        add(leanX + Math.cos(a) * j, trunk + 1 - 0.19 * j * j, leanZ + Math.sin(a) * j, 1.12, 0.94);
+      }
+      break;
+    }
+    case TreeKind.Acacia: case TreeKind.Kapok: {
+      const tall = kind === TreeKind.Kapok;
+      trunk = tall ? (big ? r.int(16, 23) : r.int(10, 15)) : big ? r.int(7, 9) : r.int(4, 6);
+      const a = r.next() * 6.28;
+      leanX = Math.cos(a); leanZ = Math.sin(a);
+      add(leanX, trunk + 1, leanZ, tall ? 4.3 : 3.6, tall ? 2.9 : 1.18);
+      for (let i = 0; i < 3; i++) {
+        const angle = a + i * 2.1;
+        add(3 * Math.cos(angle), trunk - r.range(0, tall ? 2 : 1), 3 * Math.sin(angle), 2.65, tall ? 2.1 : 1.1);
+      }
+      break;
+    }
+    case TreeKind.Snag: trunk = big ? r.int(8, 12) : r.int(3, 7); break;
     default: {
       trunk = 0;
       const q = r.range(0.9, 1.7);
@@ -103,11 +165,23 @@ export function growTree(
       if (dx * dx + dy * dy + dz * dz < 1 + ragged && soft(get(x, y, z))) set(x, y, z, leaf);
     }
   }
+  const timber = (x: number, y: number, z: number) => {
+    const v = get(x, y, z);
+    if (soft(v) || B.IS_LEAF[B.idOf(v)]) set(x, y, z, log);
+  };
+  if (s.kind === TreeKind.Snag) {
+    for (let i = 0; i < 2; i++) {
+      const d = (seed + i * 3) & 3, x = [0, 1, 0, -1][d]!, z = [1, 0, -1, 0][d]!, y = s.trunk - i * 2 - 1;
+      timber(x, y, z); timber(x, y + 1, z);
+      if (s.trunk > 6) timber(2 * x, y + 1, 2 * z);
+    }
+  }
   for (let y = 0; y <= s.trunk; y++) {
     const t = s.trunk ? y / s.trunk : 0;
     const x = Math.round(s.leanX * t * t), z = Math.round(s.leanZ * t * t);
-    const v = get(x, y, z);
-    if (soft(v) || B.IS_LEAF[B.idOf(v)]) set(x, y, z, log);
+    timber(x, y, z);
+    if (s.kind === TreeKind.Redwood && t < 0.82) { timber(1, y, 0); timber(0, y, 1); timber(1, y, 1); }
+    if (s.kind === TreeKind.Kapok && y < 3) { timber(1, y, 0); timber(-1, y, 0); timber(0, y, 1); timber(0, y, -1); }
   }
 }
 
@@ -126,9 +200,12 @@ function soil(t: Terrain, x: number, z: number, y: number, top: number, biome: n
   const n = t.detail, patch = n.n2(x / 17 + 31, z / 17);
   if (biome === Biome.Ocean || (biome === Biome.Marsh && patch > 0.3)) return false; // sand, clay
   if (crag > 0.3 && y > top - crag * 1.3 - 1 && y >= top + looseRock(t, x, y, z) * crag) return false;
-  const h = (dx: number, dz: number) => t.sample(x + 0.5 + dx, z + 0.5 + dz, near).h;
+  const h = (dx: number, dz: number) => t.sample(x + 0.5 + dx, z + 0.5 + dz, near, true).h;
   const slope = Math.max(Math.abs(h(1, 0) - h(-1, 0)), Math.abs(h(0, 1) - h(0, -1))) * 0.5;
-  if (biome === Biome.Canyon && y > 42) { if (slope >= 1.4 || patch <= 0.12) return false; }
+  if (biome > Biome.End) {
+    const floor = surface(biome, patch, (hash3(x, 3, z, t.seed) & 255) / 255, slope, y > t.snowline(x, z, temp));
+    if (floor === B.GRAVEL || floor === B.STONE || floor === B.SLATE || floor === B.ICE || floor === B.OCHRE || floor === B.REDROCK) return false;
+  } else if (biome === Biome.Canyon && y > 42) { if (slope >= 1.4 || patch <= 0.12) return false; }
   else if (biome !== Biome.Marsh) {
     const dither = (hash3(x, 3, z, t.seed) & 255) / 255, snow = t.snowline(x, z, temp);
     if (y > snow) return false;
@@ -161,11 +238,15 @@ export function treeSite(t: Terrain, i: number, j: number, out: TreeSite): TreeS
   const roll = ((h >>> 4) & 1023) / 1023;
   if (roll > 0.97) return out;
   const c = t.sample(x + 0.5, z + 0.5, col);
-  const bush = c.biome === Biome.Meadow || c.biome === Biome.Broadleaf || c.biome === Biome.Birchwood ? 0.06 : 0.015;
-  if (roll > c.forest + bush || c.h < SEA + 1 || c.crag > 0.9 || c.biome === Biome.Beach || c.biome === Biome.Dunes) return out;
+  const region = landscape(c.biome);
+  const bush = region ? 0 : c.biome === Biome.Meadow || c.biome === Biome.Broadleaf || c.biome === Biome.Birchwood ? 0.06 : 0.015;
+  if ((region && !c.forest) || roll > c.forest + bush || c.h < SEA + 1 || c.crag > 0.9 || c.biome === Biome.Beach || c.biome === Biome.Dunes) return out;
   const pick = ((h >>> 14) & 255) / 255, sz = ((h >>> 22) & 255) / 255;
   let kind: TreeKindId, big = false;
-  if (roll > c.forest) kind = TreeKind.Bush;
+  if (region) {
+    kind = pick < region.share ? region.other : region.tree;
+    big = sz < region.big;
+  } else if (roll > c.forest) kind = TreeKind.Bush;
   else switch (c.biome) {
     case Biome.Broadleaf: kind = pick < 0.78 ? TreeKind.Oak : pick < 0.92 ? TreeKind.Birch : TreeKind.Bush; big = sz > 0.72; break;
     case Biome.Birchwood: kind = pick < 0.85 ? TreeKind.Birch : TreeKind.Oak; break;
@@ -178,6 +259,8 @@ export function treeSite(t: Terrain, i: number, j: number, out: TreeSite): TreeS
   }
   out.y = Math.ceil(c.h);
   if (!soil(t, x, z, out.y - 1, c.h, c.biome, c.crag, c.temp)) return out;
+  // The oasis trees have to agree across the boundary even when only their crowns touch the masonry.
+  if (c.biome === Biome.LushDesert && ruinsIn(t, x - 3, z - 3, x + 3, z + 3, 'pyramid').length) return out;
   out.ok = true;
   out.x = x;
   out.z = z;
@@ -194,10 +277,18 @@ const BEES: Partial<Record<number, number>> = { [Biome.Meadow]: 0.12, [Biome.Blo
 export interface NestSite { x: number; y: number; z: number; f: number; honey: number }
 /** The nest on a tree, if bees have settled there: beside the trunk, below the crown, and rather where much is in bloom. */
 export function nestOn(t: Terrain, s: TreeSite, shape: TreeShape): NestSite | null {
-  const share = s.kind === TreeKind.Bush ? 0 : BEES[s.biome] ?? 0;
+  const share = s.kind === TreeKind.Bush || s.kind === TreeKind.Snag || s.kind === TreeKind.Redwood ? 0 : BEES[habitat(s.biome)] ?? 0;
   if (!share) return null;
   const h = hash3(s.x, 91, s.z, t.seed);
   if ((h & 0xffff) / 65535 > share * (0.4 + 1.6 * smoothstep(0, 0.55, t.detail.n2(s.x / 38 - 60, s.z / 38 + 12)))) return null;
   const y = Math.max(2, Math.min(3, shape.trunk - 2)), u = shape.trunk ? y / shape.trunk : 0, f = (h >>> 16) & 3;
   return { x: s.x + Math.round(shape.leanX * u * u) + [0, 1, 0, -1][f]!, y: s.y + y, z: s.z + Math.round(shape.leanZ * u * u) + [1, 0, -1, 0][f]!, f, honey: (h >>> 18) % 4 };
 }
+
+/** The crown most likely to be visible when single trees are too far away to resolve. */
+export function canopyKind(b: number): TreeKindId {
+  return landscape(b)?.tree ?? (b === Biome.Taiga || b === Biome.Snowfield ? TreeKind.Pine
+    : b === Biome.Blossom ? TreeKind.Blossom : b === Biome.Maple ? TreeKind.Maple : TreeKind.Oak);
+}
+export const canopyHeight = (tree: TreeKindId) => tree === TreeKind.Redwood ? 28 : tree === TreeKind.Kapok ? 17
+  : tree === TreeKind.Fir ? 13 : tree === TreeKind.Bush ? 2 : tree === TreeKind.Snag ? 0 : 6;

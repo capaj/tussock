@@ -2,16 +2,17 @@ import { Rng, hash3, rand3 } from '../../core/math.ts';
 import * as B from '../blocks.ts';
 import { ID as PIECE } from '../furniture.ts';
 import { bastionAt, buildBastion } from './bastions.ts';
+import { PYRAMIDS, buildPyramid, pyramidAt } from './pyramids.ts';
 import { SPIRES, SPRAWL, buildSpire, spireAt } from './spires.ts';
 import { END, HUB, LAVA, NETHER, OVERWORLD, realmOf, type Realm } from '../realms.ts';
 import { homesteadAt } from './structures.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 
 /**
- * What others have left behind in all worlds: broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
+ * What others have left behind in all worlds: desert pyramids, broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
  * Each lies somewhere in its own large square of the map, so that whoever asks about a place has to look at few of them.
  */
-export type RuinKind = 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
+export type RuinKind = 'pyramid' | 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
 export interface Ruin {
   kind: RuinKind;
   /** The same in every session, for worlds that have to do without it. */
@@ -25,7 +26,7 @@ export interface Ruin {
   plan: unknown;
 }
 /** What lies in a chest, see game/loot.ts. */
-export type Hoard = 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire';
+export type Hoard = 'pyramid' | 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire';
 /** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city. */
 export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew';
 export interface Findings { chests: { x: number; y: number; z: number; hoard: Hoard }[]; marks: { what: Mark; x: number; y: number; z: number; f: number }[] }
@@ -63,14 +64,14 @@ function portalAt(t: Terrain, realm: Realm, i: number, j: number): Ruin | null {
       let y: number, cold = false, moss = 0.2;
       if (realm === NETHER) y = r.int(LAVA + 1, 90);
       else {
-        t.sample(x, z, c);
+        t.sample(x, z, c, true);
         const h0 = Math.ceil(c.h), b = c.biome;
         cold = c.temp < -0.2; moss = b === Biome.Ocean || b === Biome.Marsh ? 0.8 : b === Biome.Broadleaf ? 0.5 : 0.2;
         if (under) y = Math.max(12, Math.min(h0 - h - 6, r.int(15, 60)));
         else {
           if (peopled(t, x, z, 14)) continue;
           let lo = h0, hi = h0;
-          for (const [dx, dz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]] as const) { t.sample(x + dx, z + dz, c); lo = Math.min(lo, c.h); hi = Math.max(hi, c.h); }
+          for (const [dx, dz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]] as const) { t.sample(x + dx, z + dz, c, true); lo = Math.min(lo, c.h); hi = Math.max(hi, c.h); }
           if (hi - lo > 7 && tries < 5) continue;
           y = Math.max(8, Math.round((lo + h0) / 2)) - (b === Biome.Dunes ? r.int(1, 3) : 0);
         }
@@ -360,7 +361,7 @@ function cityAt(t: Terrain, i: number, j: number): Ruin | null {
       const x = i * CITIES + r.int(60, CITIES - 60), z = j * CITIES + r.int(60, CITIES - 60);
       if (realmOf(x - 60) !== OVERWORLD || realmOf(x + 60) !== OVERWORLD || strongholds(t.seed).some((s) => Math.abs(s.x - x) < 120 && Math.abs(s.z - z) < 120)) continue;
       let low = Infinity;
-      for (const [dx, dz] of [[0, 0], [-HALL, -HALL], [HALL, -HALL], [-HALL, HALL], [HALL, HALL], [0, HALL], [HALL, 0], [-HALL, 0], [0, -HALL]] as const) { t.sample(x + dx, z + dz, c); low = Math.min(low, c.h); }
+      for (const [dx, dz] of [[0, 0], [-HALL, -HALL], [HALL, -HALL], [-HALL, HALL], [HALL, HALL], [0, HALL], [HALL, 0], [-HALL, 0], [0, -HALL]] as const) { t.sample(x + dx, z + dz, c, true); low = Math.min(low, c.h); }
       if (low < 72) continue; // only below high land
       const axis = r.int(0, 1), houses: Borough['houses'] = [];
       for (let k = 0; k < 60 && houses.length < 13; k++) {
@@ -428,7 +429,7 @@ const a7 = (s: number, k: number) => s * (12 + k);
 
 // ------------------------------------------------------------------ all of them
 
-const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
+const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { pyramid: buildPyramid, portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
 
 /** Whatever touches a part of the map, but for what this world has to do without. */
 export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: number, only?: RuinKind): Ruin[] {
@@ -441,6 +442,20 @@ export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: numb
     if (!only || only === 'bastion') cells(FORTS, 80, (i, j) => { const key = `b${i}:${j}`; return once(`${t.seed}${key}`, () => bastionAt(t, i, j, FORTS, key)); });
     return out;
   }
+  if (!only || only === 'pyramid') cells(PYRAMIDS, 0, (i, j) => {
+    const key = `d${i}:${j}`;
+    return once(`${t.seed}${key}`, () => pyramidAt(t, i, j, key, (x, z) => {
+      if (peopled(t, x, z, 23)) return true;
+      // Use the original portal sites even in worlds that have retired a portal.
+      for (let a = Math.floor((x - 30) / PORTALS); a <= Math.floor((x + 30) / PORTALS); a++) {
+        for (let b = Math.floor((z - 30) / PORTALS); b <= Math.floor((z + 30) / PORTALS); b++) {
+          const p = portalAt(t, OVERWORLD, a, b);
+          if (p && Math.abs(p.x - x) <= 30 && Math.abs(p.z - z) <= 30) return true;
+        }
+      }
+      return false;
+    }));
+  });
   if (!only || only === 'hold') strongholds(t.seed).forEach((s, n) => { if (s.x + 64 >= x0 && s.x - 64 <= x1 && s.z + 64 >= z0 && s.z - 64 <= z1) add(holdAt(t, n)); });
   if (!only || only === 'city') cells(CITIES, 60, (i, j) => cityAt(t, i, j));
   return out;

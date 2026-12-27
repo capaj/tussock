@@ -3,7 +3,8 @@ import { Rng, clamp, damp, lerp, smoothstep } from '../core/math.ts';
 import { Climes, DRY, RAIN, SNOW, roofOf } from '../game/weather.ts';
 import { solidBoxes } from '../game/physics.ts';
 import * as B from '../world/blocks.ts';
-import { Biome, newColumn } from '../world/gen/terrain.ts';
+import { arid } from '../world/gen/biomes.ts';
+import { newColumn } from '../world/gen/terrain.ts';
 import type { World } from '../world/world.ts';
 import { DEPTH, type Deferred } from './deferred.ts';
 import { G } from './globals.ts';
@@ -243,7 +244,7 @@ export class Downpour {
       t.sample(wx, wz, this.column);
       const { biome } = this.column;
       this.maps[at * 4 + 2] = clamp(Math.round(this.climes.snowline(Math.floor(wx), Math.floor(wz), biome)), 0, 255);
-      this.maps[at * 4 + 3] = biome === Biome.Dunes || biome === Biome.Canyon ? 0 : 255;
+      this.maps[at * 4 + 3] = arid(biome) ? 0 : 255;
       left--; news = true;
     }
     if (news) this.mapsTex.needsUpdate = true;

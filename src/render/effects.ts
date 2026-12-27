@@ -6,7 +6,7 @@ import type { Box, Get } from '../game/physics.ts';
 import { solidBoxes } from '../game/physics.ts';
 import { FACING } from '../game/sim.ts';
 import * as B from '../world/blocks.ts';
-import { Biome } from '../world/gen/terrain.ts';
+import { Biome, habitat } from '../world/gen/biomes.ts';
 import type { World } from '../world/world.ts';
 import type { BoxRenderer } from './boxes.ts';
 import type { Deferred } from './deferred.ts';
@@ -522,7 +522,7 @@ export class Effects implements Layer {
     if (G.uWeather.value.y > 0.1) return; // nothing dances in the rain
     if (this.night > 0.6 && r.chance(0.35)) {
       const y = this.world.topSolid(Math.floor(x), Math.floor(z), false) + r.range(1.2, 2.8), g = this.get(Math.floor(x), Math.floor(y) - 1, Math.floor(z)) & 255;
-      if ((g === B.TURF || B.KIND[g] === 3 || g === 0) && this.world.lightAt(Math.floor(x), Math.floor(y), Math.floor(z)).sky > 10 && ![7, 8, 9, 10, 11].includes(this.world.biomeAt(Math.floor(x), Math.floor(z)))) this.bit(Sprite.Firefly, x, y, z, { vx: r.range(-0.4, 0.4), vy: r.range(-0.1, 0.15), vz: r.range(-0.4, 0.4), size: 0.09, life: r.range(3, 6), r: 0.75, g: 1, b: 0.25 });
+      if ((g === B.TURF || B.KIND[g] === 3 || g === 0) && this.world.lightAt(Math.floor(x), Math.floor(y), Math.floor(z)).sky > 10 && ![7, 8, 9, 10, 11].includes(habitat(this.world.biomeAt(Math.floor(x), Math.floor(z))))) this.bit(Sprite.Firefly, x, y, z, { vx: r.range(-0.4, 0.4), vy: r.range(-0.1, 0.15), vz: r.range(-0.4, 0.4), size: 0.09, life: r.range(3, 6), r: 0.75, g: 1, b: 0.25 });
     } else if (this.night < 0.2 && r.chance(0.5)) this.bit(Sprite.Mote, x * 0.5 + e.x * 0.5, e.y + r.range(-1.4, 2.4), z * 0.5 + e.z * 0.5, { vx: r.range(-0.1, 0.1), vy: r.range(-0.04, 0.06), vz: r.range(-0.1, 0.1), size: r.range(0.004, 0.008), life: r.range(3, 6), a: 0.8, r: 1, g: 0.95, b: 0.8 });
   }
 

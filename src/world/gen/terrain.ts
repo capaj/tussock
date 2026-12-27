@@ -1,41 +1,14 @@
 import { Noise } from '../../core/noise.ts';
 import { clamp, lerp, saturate, smoothstep } from '../../core/math.ts';
 import { NETHER, ROOF, realmOf } from '../realms.ts';
+import { Biome, district, landscape, type BiomeId } from './biomes.ts';
 import { island } from './end.ts';
 import { netherBiome } from './nether.ts';
 
+export { Biome, BIOME_NAMES, type BiomeId } from './biomes.ts';
+
 export const SEA = 64;
 export const WORLD_H = 256;
-
-export const Biome = {
-  Ocean: 0,
-  Beach: 1,
-  Meadow: 2,
-  Broadleaf: 3,
-  Birchwood: 4,
-  Blossom: 5,
-  Maple: 6,
-  Taiga: 7,
-  Snowfield: 8,
-  Alpine: 9,
-  Dunes: 10,
-  Canyon: 11,
-  Marsh: 12,
-  // under the roof of the Nether, and at the End
-  Wastes: 13,
-  Crimson: 14,
-  Warped: 15,
-  Souls: 16,
-  Deltas: 17,
-  End: 18,
-} as const;
-export type BiomeId = (typeof Biome)[keyof typeof Biome];
-
-export const BIOME_NAMES = [
-  'Open Water', 'Shoreline', 'Wind Meadow', 'Broadleaf Forest', 'Birchwood', 'Blossom Terraces', 'Maple Hollow',
-  'Pine Reach', 'Snowfields', 'High Fells', 'Dunes', 'Red Canyon', 'Reed Marsh',
-  'Nether Wastes', 'Crimson Forest', 'Warped Forest', 'Soul Sand Valley', 'Basalt Deltas', 'The End',
-];
 
 /** Everything the generator knows about one column of the world. */
 export interface Column {
@@ -111,7 +84,7 @@ export class Terrain {
     return s / t;
   }
 
-  sample(x: number, z: number, out: Column): Column {
+  sample(x: number, z: number, out: Column, original = false): Column {
     const realm = realmOf(x);
     if (realm) {
       Object.assign(out, newColumn());
@@ -190,6 +163,12 @@ export class Terrain {
       else { biome = Biome.Meadow; forest = 0.03 + 0.5 * smoothstep(0.22, 0.6, grove); }
     }
 
+    // Retain the old relief and the original sites of settlements and portals.
+    if (!original) {
+      biome = district(this.seed, wx, wz, biome, alt, cold, moist, bed);
+      const region = landscape(biome);
+      if (region) forest = lerp(region.low, region.high, smoothstep(-0.3, 0.4, grove));
+    }
     out.h = h;
     out.crag = Math.max(cliff * 5.5, mountain * smoothstep(20, 60, alt) * 5.5) * (1 - bed);
     out.biome = biome;

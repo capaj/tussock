@@ -4,9 +4,10 @@ import { chunkKey, type World } from '../world/world.ts';
 
 export type Cell = readonly [number, number, number];
 /** How high the heads of the wildflowers are, by kind. */
-export const TALL = [0.44, 0.46, 0.38, 0.3, 0.13, 0.62] as const;
+export const TALL = [0.44, 0.46, 0.38, 0.3, 0.13, 0.62, 0.55] as const;
+const potFlowers = B.POTTED.map((key) => key.startsWith('flower_') ? Number(key.slice(7)) : -1);
 /** Which wildflower grows here or stands here in a pot, or -1. */
-export const bloomOf = (v: number): number => { const id = v & 255, s = v >> 8; return id === B.FLOWER ? s : id === B.POT && s > 0 && s <= B.FLOWERS.length ? s - 1 : -1; };
+export const bloomOf = (v: number): number => { const id = v & 255, s = v >> 8; return id === B.FLOWER ? s : id === B.POT ? potFlowers[s] ?? -1 : -1; };
 
 interface Bed { changes: number; since: number; flowers: Cell[] }
 

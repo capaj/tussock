@@ -14,7 +14,7 @@ import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
 import type { Wings } from '../render/wings.ts';
 import * as B from '../world/blocks.ts';
-import { Biome } from '../world/gen/terrain.ts';
+import { Biome, habitat } from '../world/gen/biomes.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
@@ -60,7 +60,7 @@ const SOFT = new Set([B.TURF, B.DIRT, B.LITTER, B.MOSS]);
 const RARE = new Set(['copper_ingot', 'gold_ingot', 'nautilus_shell', 'harpoon', 'soot_skull', 'glowcrystal']);
 /** Plants that give the collar of a wolf another colour, and the colour it starts with. */
 const RUSSET = 2;
-const TINTS: Record<string, string> = { flower_0: 'russet', flower_1: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', fern: 'moss', coal: 'charcoal', charcoal: 'charcoal' };
+const TINTS: Record<string, string> = { flower_0: 'russet', flower_1: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', flower_6: 'indigo', fern: 'moss', coal: 'charcoal', charcoal: 'charcoal' };
 const tint = (key: string) => { const k = TINTS[key]; return k ? B.DYES.findIndex((d) => d[0] === k) : -1; };
 
 export interface MobSave {
@@ -1283,7 +1283,7 @@ export class Mobs {
   add(kind: MobKey, x: number, y: number, z: number, young = false, coat = this.colour(kind, x, z), seed?: number): Mob { const m = new Mob(this.game, kind, x, y, z, young, seed); if (kind === 'drumlin') { const r = this.game.rng.next(); m.dye = r < 0.8 ? 0 : r < 0.88 ? 7 : r < 0.95 ? 1 : 2; } m.coat = coat; if (m.spec.sizes) { m.fit(); m.hp = m.full; } this.list.push(m); return m; }
   /** Wolves are pale where there is snow, and many of those that come at night are black. */
   colour(kind: MobKey, x: number, z: number, late = false): number {
-    const r = this.game.rng, { coats } = SPECIES[kind], biome = kind === 'wolf' || coats ? this.game.world.biomeAt(Math.floor(x), Math.floor(z)) : 0;
+    const r = this.game.rng, { coats } = SPECIES[kind], biome = kind === 'wolf' || coats ? habitat(this.game.world.biomeAt(Math.floor(x), Math.floor(z))) : 0;
     if (coats) return coats(r, biome);
     return kind === 'wolf' ? (r.chance(late ? 0.5 : 0.06) ? BLACK_WOLF : biome === Biome.Snowfield || biome === Biome.Alpine ? (r.chance(0.8) ? 2 : 0) : biome === Biome.Taiga ? (r.chance(0.8) ? 0 : 2) : r.chance(0.6) ? 1 : 0) : kind === 'pig' ? (r.chance(0.55) ? 0 : r.int(1, 2)) : kind === 'horse' ? r.int(0, HORSE_COATS - 1) : kind === 'hen' ? (r.chance(0.18) ? COCK : r.int(0, 2)) : 0;
   }
@@ -1372,7 +1372,7 @@ export class Mobs {
     const r = g.rng;
     this.comers.settle(c, !only);
     if (!r.chance(0.26)) return;
-    const x = c.cx * 32 + r.int(6, 25), z = c.cz * 32 + r.int(6, 25), who = FAUNA[g.world.biomeAt(x, z)];
+    const x = c.cx * 32 + r.int(6, 25), z = c.cz * 32 + r.int(6, 25), who = FAUNA[habitat(g.world.biomeAt(x, z))];
     if (!who) return;
     const kind = this.comers.pick(who);
     if (only && !only.has(kind)) return;

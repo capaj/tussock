@@ -83,7 +83,7 @@ export function bowBoxes(draw: number): ItemBox[] {
 }
 export const arrowBoxes = (): ItemBox[] => [box([7.55, 0, 7.55], [8.45, 14, 8.45], pale), box([7.1, 13.6, 7.3], [8.9, 15.4, 8.7], { tex: mat('slate'), scale: 3 }), box([7.5, 15, 7.6], [8.5, 16.6, 8.4], { tex: mat('slate'), scale: 3 }), box([6.8, 0.6, 7.9], [9.2, 3.4, 8.1], tone('plaster', 0.62, 0.14, 0.06)), box([7.9, 0.6, 6.8], [8.1, 3.4, 9.2], tone('plaster', 0.72, 0.66, 0.52))];
 
-const FLOWER: V3[] = [[0.72, 0.05, 0.02], [0.09, 0.17, 0.75], [0.85, 0.85, 0.8], [0.9, 0.62, 0.03], [0.34, 0.12, 0.58], [0.75, 0.16, 0.45]];
+const FLOWER: V3[] = [[0.72, 0.05, 0.02], [0.09, 0.17, 0.75], [0.85, 0.85, 0.8], [0.9, 0.62, 0.03], [0.34, 0.12, 0.58], [0.75, 0.16, 0.45], [0.38, 0.12, 0.72]];
 const leafy = (r = 0.09, g = 0.2, b = 0.025) => tone('moss', r, g, b);
 function blossom(c: V3, eye: V3): ItemBox[] {
   const p = tone('plaster', ...c), e = tone('plaster', ...eye);
@@ -545,7 +545,7 @@ special.waystone = () => [
 special.paintbrush = () => brushModel().flatMap((q) => looseParts(q));
 function build(key: string): ItemModel {
   const make = special[key], d = ITEMS.get(key);
-  if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i === 5 ? spike(FLOWER[5]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
+  if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i >= 5 ? spike(FLOWER[i]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }
   if (key.endsWith('_sapling')) { const k = key.slice(0, -8), leaf: Record<string, string> = { oak: 'leaves_oak', birch: 'leaves_birch', pine: 'leaves_pine', blossom: 'leaves_blossom', maple: 'leaves_maple' }; return { boxes: sapling(leaf[k]!, k === 'birch' ? 'birch_bark' : k === 'pine' ? 'pine_bark' : 'oak_bark'), pose: 'plant' }; }
   if (key.endsWith('_boat') || key === 'cart' || key.endsWith('_cart')) return { boxes: packed(key), pose: 'block' };
   if (make) return { boxes: make(), pose: key === 'glass' || key === 'waystone' ? 'block' : key === 'rod' || key === 'stick' || key === 'bow' || key === 'shears' || key === 'arrow' || key === 'spectral_arrow' || key === 'bone' || key === 'harpoon' || key === 'ember_rod' || key === 'paintbrush' || key === 'rocket' ? 'tool' : key.startsWith('coral_') || ['tallgrass', 'drygrass', 'fern', 'reed', 'seagrass', 'kelp', 'mushroom', 'wheat'].includes(key) ? 'plant' : 'flat', turn: key === 'harpoon' ? Math.PI / 2 : 0 };

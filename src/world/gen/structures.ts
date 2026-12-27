@@ -19,12 +19,12 @@ export function homesteadAt(t: Terrain, i: number, j: number): Homestead | null 
   const seed = hash3(i, 909, j, t.seed), r = new Rng(seed);
   if (r.chance(0.7)) for (let k = 0; k < 14 && !found; k++) {
     const x = i * CELL + r.int(20, CELL - 34), z = j * CELL + r.int(20, CELL - 34), w = r.int(7, 9), d = r.int(8, 11);
-    t.sample(x + w / 2, z + d / 2, c);
+    t.sample(x + w / 2, z + d / 2, c, true);
     const mid = c.h, biome = c.biome;
     if (mid < SEA + 2 || mid > 120 || (biome !== Biome.Meadow && biome !== Biome.Birchwood && biome !== Biome.Blossom && biome !== Biome.Broadleaf && biome !== Biome.Maple)) continue;
     let lo = mid, hi = mid;
     for (const [dx, dz] of [[-1, -1], [w, -1], [-1, d], [w, d], [w / 2, d + 4]] as const) {
-      t.sample(x + dx, z + dz, c);
+      t.sample(x + dx, z + dz, c, true);
       lo = Math.min(lo, c.h); hi = Math.max(hi, c.h);
     }
     if (hi - lo < 2.6) found = { x, z, y: Math.ceil((lo + hi) / 2), w, d, tall: r.int(4, 5), style: r.int(0, 2), seed };

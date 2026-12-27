@@ -322,7 +322,7 @@ const POTS = B.POTTED.map((k) => (!k || k === 'cactus' ? null : `pot:${k.startsW
 /** Remembers an answer for each kind and state of a block: they are asked for with every plant in every picture. */
 const once = (f: (id: number, st: number) => string | null) => { const known: (string | null | undefined)[] = []; return (c: number) => { const k = c & 0xffff, was = known[k]; return was === undefined ? (known[k] = f(k & 255, k >> 8)) : was; }; };
 const plantKey = once((id, st) =>
-  id === B.POT ? POTS[st] ?? null : id === B.TALLGRASS ? 'tallgrass' : id === B.FERN ? 'fern' : id === B.DRYGRASS ? 'drygrass' : id === B.REED ? 'reed' : id === B.CACTUS ? 'spines' : id === B.WHEAT ? 'wheat' : id === B.MUSHROOM ? 'mushroom' : id === B.BERRYBUSH ? 'bramble' : id === B.FLOWER ? `flower${Math.min(5, st)}` : id === B.SAPLING ? `sapling${Math.min(4, st)}` : null);
+  id === B.POT ? POTS[st] ?? null : id === B.TALLGRASS ? 'tallgrass' : id === B.FERN ? 'fern' : id === B.DRYGRASS ? 'drygrass' : id === B.REED ? 'reed' : id === B.CACTUS ? 'spines' : id === B.WHEAT ? 'wheat' : id === B.MUSHROOM ? 'mushroom' : id === B.BERRYBUSH ? 'bramble' : id === B.FLOWER ? `flower${Math.min(B.FLOWERS.length - 1, st)}` : id === B.SAPLING ? `sapling${Math.min(4, st)}` : null);
 const seaKey = once((id, st) =>
   id === B.SEAGRASS ? `seagrass${Math.min(2, st)}` : id === B.KELP ? 'kelp' : id === B.CORAL ? `coral${Math.min(5, st)}` : null);
 

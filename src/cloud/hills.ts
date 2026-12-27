@@ -1,8 +1,11 @@
 import { smoothstep } from '../core/math.ts';
 import { vista } from '../game/spawn.ts';
+import * as B from '../world/blocks.ts';
+import { habitat } from '../world/gen/biomes.ts';
+import { surface } from '../world/gen/ground.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import { Biome, SEA, Terrain, newColumn } from '../world/gen/terrain.ts';
-import { TREE_CELL, TreeKind, growTree, newSite, treeShape, treeSite, type TreeSite } from '../world/gen/trees.ts';
+import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, growTree, newSite, treeShape, treeSite, type TreeSite } from '../world/gen/trees.ts';
 import { FINE, HIGH, LEVEL, Thing, WIDE, cell, depthOf, written, type ThingId } from './view.ts';
 
 export type Spot = [x: number, y: number, z: number, yaw: number];
@@ -15,8 +18,8 @@ export function start(seed: number): { spawn: Spot; view: string } {
 
 /** From the feet to the horizon. Single trees stand as far as the second, and with each of their leaves up to the first. */
 const NEAR = 9, FAR = 1700, LEAVES = 130, TREES = 420;
-const CROWN: ThingId[] = [], STEM: ThingId[] = [];
-for (const [k, crown, stem] of [[TreeKind.Oak, Thing.Oak, Thing.Trunk], [TreeKind.Birch, Thing.Birch, Thing.Bark], [TreeKind.Pine, Thing.Pine, Thing.Trunk], [TreeKind.Blossom, Thing.Blossom, Thing.Trunk], [TreeKind.Maple, Thing.Maple, Thing.Trunk], [TreeKind.Bush, Thing.Oak, Thing.Trunk]] as const) { CROWN[k] = crown; STEM[k] = stem; }
+const CROWN = TREE_LEAF.map((id) => [Thing.Oak, Thing.Birch, Thing.Pine, Thing.Blossom, Thing.Maple][id - B.OAK_LEAVES]!);
+const STEM = TREE_LOG.map((id) => id === B.BIRCH_LOG ? Thing.Bark : Thing.Trunk);
 
 /** Paints the real hills, trees and old houses from the back to the front, by the same rules as the distant land in the game. */
 function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
@@ -50,7 +53,7 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
       return;
     }
     const all: [x: number, y: number, z: number, v: number][] = [];
-    growTree(shape, s.seed, () => 0, (x, y, z) => all.push([x, y, z, y <= shape.trunk && x === Math.round(shape.leanX * (y / (shape.trunk || 1)) ** 2) && z === Math.round(shape.leanZ * (y / (shape.trunk || 1)) ** 2) && s.kind !== TreeKind.Bush ? stem : leaf]));
+    growTree(shape, s.seed, () => 0, (x, y, z, v) => all.push([x, y, z, B.IS_LEAF[v] ? leaf : stem]));
     const placed = all.map(([x, y, z, v]) => ({ ...seen(s.x + x + 0.5, s.z + z + 0.5), y: s.y + y, v })).sort((a, b) => b.away - a.away);
     for (const b of placed) { const w = FINE / b.away / 2, lo = row(b.y, b.away); fill(b.at - w, b.at + w, lo, lo + w * 2, b.v); }
   }
@@ -74,10 +77,17 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
       let v: ThingId = h < SEA ? Thing.Water : c.biome === Biome.Canyon ? (steep > 0.8 || t.detail.n2(x / 17 + 31, z / 17) < 0.12 ? Thing.Clay : Thing.Grass) : c.biome === Biome.Dunes || c.biome === Biome.Beach || c.biome === Biome.Ocean ? Thing.Sand
         : h > snow ? (steep > 2.2 ? Thing.Rock : Thing.Snow) : steep > 1.4 ? Thing.Rock : h > snow - 30 ? (t.detail.n2(x / 17 + 31, z / 17) > 0.1 ? Thing.Grass : Thing.Rock)
         : c.biome === Biome.Snowfield ? Thing.Snow : c.biome === Biome.Taiga ? Thing.Needles : c.biome === Biome.Marsh ? Thing.Marsh : c.biome === Biome.Broadleaf || c.biome === Biome.Birchwood ? Thing.Wood : Thing.Grass;
+      if (h >= SEA && c.biome > Biome.End) {
+        const top = surface(c.biome, t.detail.n2(x / 17 + 31, z / 17), 0.5, steep, h - 1 > snow);
+        v = top === B.SAND || top === B.SANDSTONE ? Thing.Sand : top === B.REDSAND || top === B.REDROCK || top === B.OCHRE || top === B.CLAY ? Thing.Clay
+          : top === B.SNOWTURF || top === B.SNOW || top === B.ICE ? Thing.Snow : top === B.LITTER ? Thing.Needles : top === B.MOSS ? Thing.Wood
+          : top === B.TURF || top === B.DIRT ? (habitat(c.biome) === Biome.Marsh ? Thing.Marsh : Thing.Grass) : Thing.Rock;
+      }
       let y = Math.max(h, SEA);
       if (d > TREES && c.forest > 0.3 && h > SEA && h < snow && ((k * 7 + i * 13) % 10) / 10 < c.forest) {
-        y += 6 + ((k * 5 + i * 3) & 3);
-        v = c.biome === Biome.Taiga || c.biome === Biome.Snowfield ? Thing.Pine : c.biome === Biome.Blossom ? Thing.Blossom : c.biome === Biome.Maple ? Thing.Maple : Thing.Oak;
+        const kind = canopyKind(c.biome);
+        y += canopyHeight(kind) + ((k * 5 + i * 3) & 3);
+        v = kind === TreeKind.Snag ? Thing.Trunk : CROWN[kind]!;
       }
       heights[i]![k] = y; lands[i]![k] = v;
     }

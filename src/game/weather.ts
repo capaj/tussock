@@ -1,6 +1,7 @@
 import { Rng, clamp, lerp, smoothstep } from '../core/math.ts';
 import type { Mob } from '../entity/mobs.ts';
 import * as B from '../world/blocks.ts';
+import { arid, snowy } from '../world/gen/biomes.ts';
 import { Biome, newColumn, type Terrain } from '../world/gen/terrain.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type World } from '../world/world.ts';
@@ -104,14 +105,14 @@ export class Climes {
   }
   /** From this height on it snows. */
   snowline(x: number, z: number, biome: number): number {
-    if (biome === Biome.Snowfield) return -1;
+    if (snowy(biome)) return -1;
     const t = this.terrain;
     if (!t) return biome === Biome.Alpine ? 128 : 999;
     const u = x / GRAIN, v = z / GRAIN, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, temp = lerp(lerp(this.at(t, i, j), this.at(t, i + 1, j), a), lerp(this.at(t, i, j + 1), this.at(t, i + 1, j + 1), a), b);
     return temp < FROST ? -1 : t.snowline(x, z, temp);
   }
   /** What would come down there, if the sky was closed. */
-  kind(x: number, y: number, z: number, biome: number): Fall { return biome === Biome.Dunes || biome === Biome.Canyon || realmOf(x) ? DRY : y >= this.snowline(x, z, biome) ? SNOW : RAIN; }
+  kind(x: number, y: number, z: number, biome: number): Fall { return arid(biome) || realmOf(x) ? DRY : y >= this.snowline(x, z, biome) ? SNOW : RAIN; }
 }
 
 const lids = new Map<number, boolean>(), nothing = () => 0;

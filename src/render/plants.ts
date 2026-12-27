@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng, clamp, lerp, smoothstep } from '../core/math.ts';
-import { CACTUS_RIBS } from '../world/blocks.ts';
+import { CACTUS_RIBS, FLOWERS } from '../world/blocks.ts';
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -237,7 +237,7 @@ function bramble(m: Model, r: Rng) {
 export const HEADS: { at: V3; up: V3; bend: number }[][] = [];
 function flower(m: Model, r: Rng, kind: number) {
   HEADS[kind] = [];
-  const count = [5, 6, 7, 8, 9, 4][kind]!, tall = [0.44, 0.46, 0.38, 0.3, 0.13, 0.7][kind]!;
+  const count = [5, 6, 7, 8, 9, 4, 7][kind]!, tall = [0.44, 0.46, 0.38, 0.3, 0.13, 0.7, 0.57][kind]!;
   for (let i = 0; i < count; i++) {
     const [x, z] = spread(r, 0.38), a = r.next() * 6.283, h = tall * (0.75 + r.next() * 0.5), l = h * (0.08 + r.next() * 0.22), path = arc(x, z, h, Math.cos(a) * l, Math.sin(a) * l, 4), top = path[4]!;
     const up = norm([Math.cos(a) * (0.35 + r.next() * 0.4), 1, Math.sin(a) * (0.35 + r.next() * 0.4)]), s0 = norm(cross(up, [0.3, 0.1, 0.9])), s1 = cross(up, s0), v = 0.85 + r.next() * 0.3;
@@ -265,6 +265,16 @@ function flower(m: Model, r: Rng, kind: number) {
     } else if (kind === 4) {
       ring(5, i, (d, k) => m.petal(top, add(d, up, 0.25), up, k === 0 ? 0.026 : 0.023, 0.0125, k === 0 ? [0.8, 0.7, 0.6] : [0.24, 0.10, 0.5], [0.24 * v, 0.065, 0.62], b, 0.12));
       m.ball(add(top, up, 0.004), 0.0035, [0.85, 0.5, 0.05], b);
+    } else if (kind === 6) {
+      // Narrow purple spires with progressively paler whorls of florets.
+      HEADS[kind]!.push({ at: top, up, bend: b });
+      const base: RGB = [0.14, 0.036, 0.38], tip: RGB = [0.55 * v, 0.26, 0.87];
+      m.tube(path.slice(3), (t) => 0.021 - t * 0.01, 5, (t) => mixc(base, tip, t));
+      for (let k = 0; k < 12; k++) {
+        const t = 0.73 + k * 0.023, q = k * 2.4 + a;
+        const p: V3 = [x + Math.cos(a) * l * t * t, h * t, z + Math.sin(a) * l * t * t];
+        m.leaf(p, [Math.cos(q), 0.95, Math.sin(q)], [0, 1, 0], 0.042, 0.016, base, tip, p[1]);
+      }
     } else {
       for (let k = 0; k < 30; k++) { // tapering spike, open flowers below and buds above
         const t = 0.58 + (k / 30) * 0.42, p: V3 = [x + Math.cos(a) * l * t * t, h * t, z + Math.sin(a) * l * t * t], q = k * 2.4, open = smoothstep(1, 0.45, k / 30), d: V3 = [Math.cos(q), 0.1 + 0.6 * (1 - open), Math.sin(q)], o = add(p, d, 0.018 + 0.02 * open);
@@ -488,7 +498,7 @@ export function buildPlants(coarse = false): Map<string, PlantMesh> {
   make('wheat', wheat);
   make('mushroom', mushroom);
   make('bramble', bramble);
-  for (let k = 0; k < 6; k++) make(`flower${k}`, (m, r) => flower(m, r, k));
+  for (let k = 0; k < FLOWERS.length; k++) make(`flower${k}`, (m, r) => flower(m, r, k));
   for (let k = 0; k < 5; k++) make(`sapling${k}`, (m, r) => sapling(m, r, k));
   return out;
 }

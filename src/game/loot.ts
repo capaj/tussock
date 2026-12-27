@@ -17,6 +17,13 @@ const each = (of: string, parts: readonly string[], w: number, o: Partial<Find> 
  * What lies in the chests of all those ruins, after the original, as far as there is such a thing here.
  */
 export const STORES: Record<Hoard, Store> = {
+  pyramid: { rolls: [2, 4], finds: [
+    { key: 'gold_ingot', n: [2, 6], w: 22 }, { key: 'iron_ingot', n: [1, 5], w: 19 }, { key: 'penny', n: [3, 9], w: 14 },
+    { key: 'lapis', n: [4, 9], w: 11 }, { key: 'saddle', w: 8 }, { key: 'aurorite', n: [1, 3], w: 6 },
+    { key: 'rune_book', rune: true, w: 8 }, { key: 'aurora_apple', w: 4 }, { key: 'enchanted_apple', w: 1 },
+  ], more: [{ rolls: [2, 4], finds: [
+    { key: 'bone', n: [2, 8], w: 4 }, { key: 'spore_dust', n: [1, 6], w: 3 }, { key: 'twine', n: [1, 5], w: 3 }, { key: 'sand', n: [2, 6], w: 2 },
+  ] }] },
   portal: { rolls: [4, 8], finds: [
     { key: 'lodestone', w: 5 },
     { key: 'obsidian', n: [1, 2], w: 40 }, { key: 'flint', n: [1, 4], w: 40 }, { key: 'iron_ingot', n: [1, 3], w: 40 }, { key: 'firesteel', w: 40 }, { key: 'fire_charge', w: 40 }, { key: 'aurora_apple', w: 15 },
