@@ -57,6 +57,8 @@ const SWEEP = 3, ASIDE = 1, ABOVE = 0.25;
 /** What it does to run into somebody behind a harpoon. */
 const RAM = 8;
 
+export type Impact = Hit | Mob | Peer | Ride;
+
 /** Begins there and goes that way. */
 interface Line { readonly x: number; readonly y: number; readonly z: number; readonly d: readonly [number, number, number] }
 
@@ -124,8 +126,11 @@ export class Use {
   private fray = 0;
   /** The button that gave an order is still down: it does not dig as well. */
   private told = false;
-  /** Whoever the arm of somebody with a headset on has just met. */
-  private lashed: Mob | Peer | null = null;
+  /** The actual contact from an XR frame, kept until the next game tick. */
+  private impact: { target: Impact; held: Slot } | null = null;
+  /** A block stays cracked between strokes, even when the player draws the pick back. */
+  private chipped: Hit | null = null;
+  private between = 0;
   readonly cast: Cast;
   /** Furniture, paint and paper. */
   readonly house: Housework;
@@ -153,7 +158,7 @@ export class Use {
   private barred({ x, y, z }: Line): Hit | null { const g = this.game, h = g.wearer?.head; if (!h) return null; const dx = x - h.x, dy = y - h.y, dz = z - h.z, l = Math.hypot(dx, dy, dz); return l < 0.01 ? null : raycast(solids(g.get), h.x, h.y, h.z, dx / l, dy / l, dz / l, l); }
   /** Finds what the crosshair or the finger rests on. */
   aim() {
-    if (this.touch && !this.finger) { this.hit = this.mob = this.called = null; return; }
+    if (!this.game.wearer && this.touch && !this.finger) { this.hit = this.mob = this.called = null; return; }
     const g = this.game, p = g.player, { line } = this, { x, y, z, d } = line, reach = p.creative ? 5 : 4.5, arm = p.creative ? 5 : 3, bar = this.barred(line), hit = bar ?? raycast(g.get, x, y, z, d[0], d[1], d[2], reach);
     // grass gives way to a hand that holds something out, and to a blow against whoever attacks from behind it
     const first = bar ? 0 : hit ? hit.t : Infinity, wall = hit && !B.SOLID[hit.v & 255] ? raycast(solids(g.get), x, y, z, d[0], d[1], d[2], reach)?.t ?? Infinity : first;
@@ -258,16 +263,15 @@ export class Use {
     if (this.left ? other !== this.inLeft : key !== this.inHand) this.drop();
     if (p.hurtTime > this.sore) this.calling = 0;
     this.sore = p.hurtTime;
-    if (key !== this.inHand) { this.inHand = key; this.rest = 0; }
+    if (key !== this.inHand) { this.inHand = key; this.rest = 0; if (this.chipped) this.stop(); }
     this.inLeft = other;
     const idle = p.dead || g.travelling;
     this.cast.tick((key === 'rod' || other === 'rod') && !idle);
     if (p.surging && !idle) this.ram();
-    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.drop(); this.petting = 0; this.asked = this.lashed = null; return; }
+    if (idle) { this.digPressed = this.usePressed = this.tapped = false; this.finger = null; this.stop(); this.drop(); this.petting = 0; this.asked = this.impact = null; return; }
     this.aim();
     if (this.petting) this.stroke();
     if (this.tapped) this.tap();
-    if (this.lashed) { if (!this.lashed.dead) this.strike(this.lashed); this.lashed = null; }
     // left button
     if (this.digPressed) {
       this.asked = null;
@@ -279,7 +283,22 @@ export class Use {
       else if ((this.hit.v & 255) === B.CHIME) g.sim.machines.ring(this.hit.x, this.hit.y, this.hit.z, (this.hit.v >> 8) & 31);
     }
     if (!this.digHeld) this.told = false;
-    if (this.digHeld && !this.busy && !this.told) this.dig(); else this.stop();
+    const contact = this.impact, chip = this.chipped;
+    this.impact = null;
+    if (chip && (--this.between <= 0 || this.busy || g.get(chip.x, chip.y, chip.z) !== chip.v)) this.stop();
+    if (contact && contact.held === p.inv.main) {
+      const t = contact.target;
+      if ('fz' in t) {
+        if (!this.busy && g.get(t.x, t.y, t.z) === t.v) {
+          if ((t.v & 255) === B.CHIME) g.sim.machines.ring(t.x, t.y, t.z, (t.v >> 8) & 31);
+          this.dig(t, true);
+        }
+      } else {
+        this.stop();
+        if (t instanceof Ride ? g.rides.list.includes(t) : this.foes().includes(t)) this.strike(t, true);
+      }
+    } else if (this.digHeld && !this.busy && !this.told) this.dig(this.hit);
+    else if (!this.chipped) this.stop();
     // right button
     if (this.useHeld || this.usePressed) {
       if (this.eating) busy(() => this.chew());
@@ -330,16 +349,14 @@ export class Use {
 
   // ------------------------------------------------------------ fighting
 
-  /** Somebody with a headset on swings their arm along there. Whoever it meets gets a blow with the next tick, except friends: nobody strikes those by accident. */
-  lash(l: Line, reach: number): boolean {
-    let best = this.barred(l) ? 0 : raycast(solids(this.game.get), l.x, l.y, l.z, l.d[0], l.d[1], l.d[2], reach)?.t ?? reach;
-    this.lashed = null;
-    for (const m of this.foes()) {
-      const box = (q: Limb) => { const r = q.w / 2 + 0.15; return rayBox(l.x, l.y, l.z, l.d[0], l.d[1], l.d[2], q.x - r, q.y - 0.1, q.z - r, q.x + r, q.y + q.h + 0.15, q.z + r); }, t = Math.min(box(m.body), ...(m instanceof Mob && m.wit ? m.wit.limbs.map(box) : []));
-      if (t < best) { best = t; this.lashed = m; }
-    }
-    return this.lashed !== null;
+  /** The main trigger can still give orders in swing mode. Never redirect it to an enemy behind the pet. */
+  tellPet() {
+    const m = this.called ?? this.mob;
+    if (m instanceof Mob && m.heeds(this.game.player)) this.order(m);
   }
+  /** One collision, one action. A new aim on the following tick cannot change what was hit. */
+  lash(target: Impact) { this.impact ??= { target, held: this.game.player.inv.main }; }
+  restArm() { this.impact = null; if (this.chipped) this.stop(); }
   /** Sends a ball of fire that is about to arrive back to where it came from. */
   private swat(): boolean {
     const g = this.game, p = g.player, { x, y, z, d } = this.line, r = 0.75;
@@ -347,7 +364,7 @@ export class Use {
     return !!a && g.things.bat(a, p, d);
   }
 
-  private strike(m: Mob | Peer | Ride) {
+  private strike(m: Mob | Peer | Ride, contact = false) {
     const g = this.game, p = g.player, b = p.body, s = this.ready, tool = p.inv.held ? item(p.inv.held.key).tool : undefined;
     if (m instanceof Ride) { this.wave(); this.rest = 0; g.rides.strike(m, Math.max(1, (sturdy(tool) ? tool!.damage : 1) * (0.2 + s * s * 0.8)), p); return; }
     const fierce = s > 0.9 && b.vy < -0.08 && !b.onGround && !b.ladder && b.wet < 0.1 && !p.sprinting && !p.flying, rush = p.sprinting && s > 0.9;
@@ -355,7 +372,7 @@ export class Use {
     this.rest = 0;
     this.fray = FRAY;
     const by = p.inv.held, force = Math.max(0.5, (sturdy(tool) ? tool!.damage : 1) + 3 * p.has('might') - 4 * p.has('weak')) * (0.2 + s * s * 0.8);
-    const wide = s > 0.9 && !fierce && !rush && b.onGround && !p.flying && !p.ride && sweeps(by);
+    const wide = !contact && s > 0.9 && !fierce && !rush && b.onGround && !p.flying && !p.ride && sweeps(by);
     if (!this.blow(m, force * (fierce ? 1.5 : 1), (rush ? 0.8 : 0.4) + 0.4 * rune(by, 'shove'), s)) return;
     g.wearer?.feel(p.inv.lefty, 0.7, 70);
     p.tire(0.1);
@@ -372,7 +389,7 @@ export class Use {
     return g.strike(m, force + edge(by, spec) * s, push, { fire: 80 * rune(by, 'scorch'), spoils: rune(by, 'spoils'), slow: crippled(by, spec, g.rng) });
   }
   /** Everybody the player may strike. */
-  private foes(): (Mob | Peer)[] { return [...this.game.mobs.list, ...this.game.rivals()].filter((q) => !q.dead && !spared(q)); }
+  foes(): (Mob | Peer)[] { return [...this.game.mobs.list, ...this.game.rivals()].filter((q) => !q.dead && !spared(q)); }
   /** A blade that had all the time it needed cuts a wide arc on firm ground, and those close to the enemy get their share. */
   private sweep(m: Mob | Peer, force: number, s: number) {
     const g = this.game, p = g.player, b = p.body, t = m.body, hurt = swept(p.inv.held, force) * s;
@@ -408,15 +425,15 @@ export class Use {
 
   // ------------------------------------------------------------ digging
 
-  private stop() { if (this.share > 0) { this.share = 0; this.game.fx.crack(0, 0, 0, 0); } }
+  private stop() { this.chipped = null; if (this.share > 0) { this.share = 0; this.game.fx.crack(0, 0, 0, 0); } }
 
-  private dig() {
-    const g = this.game, p = g.player, h = this.hit;
+  private dig(h: Hit | null, contact = false) {
+    const g = this.game, p = g.player;
     if (!h) { this.stop(); return; }
     if (h.x !== this.spot[0] || h.y !== this.spot[1] || h.z !== this.spot[2]) { this.stop(); this.spot = [h.x, h.y, h.z]; }
     if (this.wait) return;
     const b = B.dugAs(h.v), held = p.inv.held, tool = held ? item(held.key).tool : undefined;
-    if (!this.swing) this.wave();
+    if (contact || !this.swing) this.wave();
     if (p.creative) {
       if (tool?.kind === 'blade') return;
       g.breakBlock(h.x, h.y, h.z, { drops: false });
@@ -424,10 +441,12 @@ export class Use {
       return;
     }
     const wetHead = p.headUnder && !rune(p.inv.armor[0], 'diver'), aloft = !p.body.onGround && !p.body.ladder;
-    this.share += digRate(b, tool, wetHead || aloft, rune(held, 'deft')) * (wetHead && aloft ? 0.2 : 1) * 0.3 ** p.has('tired');
+    // One physical impact does the work of one animated tool stroke. Resting against the block adds nothing.
+    this.share += (contact ? SWING : 1) * digRate(b, tool, wetHead || aloft, rune(held, 'deft')) * (wetHead && aloft ? 0.2 : 1) * 0.3 ** p.has('tired');
     if (this.share < 1) {
+      if (contact) { this.chipped = h; this.between = 40; }
       g.fx.crack(h.x, h.y, h.z, this.share);
-      if (g.tick % 4 === 0) {
+      if (contact || g.tick % 4 === 0) {
         const f = FACES[h.face]!;
         g.audio.dig(b.sound, h.x + 0.5, h.y + 0.5, h.z + 0.5);
         g.fx.peck(h.x + h.fx, h.y + h.fy, h.z + h.fz, f[0], f[1], f[2], h.v, 3);

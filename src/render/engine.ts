@@ -13,7 +13,8 @@ import { Effects } from './effects.ts';
 import { Coats } from './coats.ts';
 import { Cords } from './cords.ts';
 import type { Eyes } from './eyes.ts';
-import { FurRenderer } from './fur.ts';
+import type { ItemBox } from './models.ts';
+import { FurRenderer, type Skin } from './fur.ts';
 import { Mirrors } from './mirrors.ts';
 import { painter } from './painter.ts';
 import { Rehearsal, acts } from './rehearsal.ts';
@@ -25,7 +26,12 @@ import { WorldView, frustumPlanes } from './worldview.ts';
 
 export interface View { pos: THREE.Vector3; yaw: number; pitch: number; roll: number; fov: number; /** Where in the picture that is what the camera points at, from -1 on the left to 1 on the right. */ shift: number }
 
-export interface FrameInfo { dt: number; now: number; eye: THREE.Vector3; origin: THREE.Vector3; look: THREE.Vector3; planes: Float64Array; view: WorldView; renderer: THREE.WebGLRenderer; /** What the mirrors in the picture show. */ mirrors: readonly Sight[] }
+/** A moving VR tool can meet these models while their bones are posed for this frame. */
+export interface Contact {
+  body(who: object, at: THREE.Matrix4, skin: Skin): void;
+  item(who: object, at: THREE.Matrix4, boxes: ItemBox[]): void;
+}
+export interface FrameInfo { contact?: Contact; dt: number; now: number; eye: THREE.Vector3; origin: THREE.Vector3; look: THREE.Vector3; planes: Float64Array; view: WorldView; renderer: THREE.WebGLRenderer; /** What the mirrors in the picture show. */ mirrors: readonly Sight[] }
 
 /** Something that draws itself into the G-buffer, the shadow maps or the transparent pass. */
 export interface Layer {

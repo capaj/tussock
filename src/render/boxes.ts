@@ -150,7 +150,7 @@ const prepared = new WeakMap<ItemBox[], Ready[]>();
 /** Sticks and handles are cut along one plank, so no joint shows. The scale fits a row of the texture. */
 const GRAIN = new Map([[mat('pine_planks'), 1.4], [mat('birch_planks'), 1.0]]);
 const euler = new THREE.Euler(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), tmp = new THREE.Matrix4();
-function prepare(boxes: ItemBox[]): Ready[] {
+export function prepare(boxes: ItemBox[]): Ready[] {
   let out = prepared.get(boxes);
   if (out) return out;
   out = boxes.map((b) => {

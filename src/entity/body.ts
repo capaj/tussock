@@ -265,7 +265,7 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
       const key = (m.sheared ? 100 : 0) + m.dye + 1, cache = (COATS[key] ??= {});
       skin = cache[i + p.bone * 64] ??= makeCoat(p.skin, m.sheared, m.dye >= 0 ? dye(m.dye) : null);
     }
-    fur.add(at, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone]);
+    fur.add(at, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone], who);
   });
 }
 const RUGS = new WeakMap<Piece, Skin[]>();

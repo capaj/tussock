@@ -14,6 +14,8 @@ export { tone };
 export type V3 = [number, number, number];
 /** One box of an item, in sixteenths of a block. */
 export interface ItemBox {
+  /** The grip or guard of a tool, outside its striking surface. */
+  handle?: boolean;
   from: V3;
   to: V3;
   tex: number | number[];
@@ -57,14 +59,14 @@ const HEADS: Record<string, Partial<ItemBox> & Pick<ItemBox, 'tex'>> = {
 };
 
 function toolBoxes(kind: string, head: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] {
-  const handle = (top: number, w = 0.85): ItemBox[] => [box([8 - w, -1, 8 - w], [8 + w, top, 8 + w], wood), box([8 - w - 0.22, 0, 8 - w - 0.22], [8 + w + 0.22, 3.6, 8 + w + 0.22], leather)];
+  const handle = (top: number, w = 0.85): ItemBox[] => [box([8 - w, -1, 8 - w], [8 + w, top, 8 + w], { ...wood, handle: true }), box([8 - w - 0.22, 0, 8 - w - 0.22], [8 + w + 0.22, 3.6, 8 + w + 0.22], { ...leather, handle: true })];
   switch (kind) {
     case 'pick': return [...handle(14), box([6.2, 12.2, 6.3], [9.8, 15.4, 9.7], head), box([2.2, 12.9, 6.9], [6.6, 15, 9.1], head, [0, 0, 0.16]), box([9.4, 12.9, 6.9], [13.8, 15, 9.1], head, [0, 0, -0.16]), box([-0.9, 11.7, 7.3], [3, 13.6, 8.7], head, [0, 0, 0.42]), box([13, 11.7, 7.3], [16.9, 13.6, 8.7], head, [0, 0, -0.42])];
     case 'axe': return [...handle(15.4), box([6.4, 10.4, 6.6], [9.6, 14.6, 9.4], head), box([9.2, 10, 7], [12.6, 15, 9], head), box([12.2, 8.8, 7.4], [14, 16, 8.6], head), box([4.6, 11.4, 7], [6.6, 13.6, 9], head)];
     case 'shovel': return [...handle(11), box([6.6, 9.6, 6.9], [9.4, 11.6, 9.1], head), box([5.1, 11, 7.35], [10.9, 16.6, 8.65], head), box([6.1, 16.2, 7.5], [9.9, 17.8, 8.5], head)];
     case 'hoe': return [...handle(14.6), box([6.6, 13, 6.7], [9.6, 15.2, 9.3], head), box([2.2, 13.3, 7], [7, 14.9, 9], head), box([1.4, 10.6, 7.1], [3, 14.7, 8.9], head, [0, 0, -0.12])];
     default: return [ // blade
-      box([7.15, -2.2, 7.15], [8.85, 2.4, 8.85], leather), box([6.8, -3.4, 6.8], [9.2, -1.8, 9.2], head), box([4.4, 2.2, 6.9], [11.6, 3.6, 9.1], head), box([6.7, 3.4, 7.45], [9.3, 15.2, 8.55], head), box([7.7, 3.6, 7.2], [8.3, 13.8, 8.8], { ...head, color: head.color ? [head.color[0] * 0.6, head.color[1] * 0.6, head.color[2] * 0.6] : [0.6, 0.6, 0.6] }), box([7.15, 14.6, 7.55], [8.85, 16.6, 8.45], head), box([7.55, 16.4, 7.62], [8.45, 17.8, 8.38], head)];
+      box([7.15, -2.2, 7.15], [8.85, 2.4, 8.85], { ...leather, handle: true }), box([6.8, -3.4, 6.8], [9.2, -1.8, 9.2], { ...head, handle: true }), box([4.4, 2.2, 6.9], [11.6, 3.6, 9.1], { ...head, handle: true }), box([6.7, 3.4, 7.45], [9.3, 15.2, 8.55], head), box([7.7, 3.6, 7.2], [8.3, 13.8, 8.8], { ...head, color: head.color ? [head.color[0] * 0.6, head.color[1] * 0.6, head.color[2] * 0.6] : [0.6, 0.6, 0.6] }), box([7.15, 14.6, 7.55], [8.85, 16.6, 8.45], head), box([7.55, 16.4, 7.62], [8.45, 17.8, 8.38], head)];
   }
 }
 /** Where the string of a bow is held that is drawn 0..1, in sixteenths. */

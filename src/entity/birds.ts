@@ -375,7 +375,7 @@ export function drawCritter(fur: FurRenderer, wings: Wings, k: Critter, m: Pose,
   poseBones(k.bones, root, pool, (set) => k.pose(m, set, form));
   const no = fur.movers.of(who, pool, (k.used ??= usedBones(k.pieces, k.leaves)), k.reach * scale * 2);
   const near = dist < k.reach * scale * 75 + 2, last = near ? k.pieces.length : k.fine;
-  for (let i = 0; i < last; i++) { const p = k.pieces[i]!; fur.add(place(p, pool), p.skin, light, (m.seed + i * 0.137) % 1, hurt, 1, scale, false, !near || i >= k.fine, no[p.bone]); }
+  for (let i = 0; i < last; i++) { const p = k.pieces[i]!; fur.add(place(p, pool), p.skin, light, (m.seed + i * 0.137) % 1, hurt, 1, scale, false, !near || i >= k.fine, no[p.bone], who); }
   for (const q of k.leaves) {
     const { card } = q, glass = card.sheet >= Sheet.Bee;
     sheet.copy(pool[q.bone]!);

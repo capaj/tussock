@@ -8,6 +8,7 @@ import type { Mode } from '../game/player.ts';
 import type { WorldInfo } from '../game/save.ts';
 import type { Settings } from '../game/settings.ts';
 import { ago, bounds, button, choice, h, headset, hide, pick, someLand } from './h.ts';
+import { actionChoices } from './vr-actions.ts';
 import { logo } from './logo.ts';
 import { nearby, togetherSheet } from './company.ts';
 import { Looks, type Wardrobe } from './looks.ts';
@@ -66,11 +67,12 @@ export function settingsSheet(host: Host, back: () => void): HTMLElement {
   const s = host.settings, set = <K extends keyof Settings>(k: K, v: Settings[K]) => { s[k] = v; host.changed(); }, pct = (v: number) => `${Math.round(v * 100)}%`;
   const note = h('p', 'note', ''), tell = () => { note.textContent = s.quality === 'auto' ? `Automatic picks what keeps the game fluid. Right now: ${host.tier()}` : 'Resolution still adapts a little to keep the game fluid'; };
   tell();
-  const worn = headset(), flat = !worn, two = (label: string, k: 'smooth' | 'points' | 'lefty' | 'blinkers' | 'swings' | 'hop', yes: string, no: string) => h('div', 'row', h('span', '', label), choice([['on', yes], ['off', no]], s[k] ? 'on' : 'off', (v) => set(k, v === 'on')));
+  const worn = headset(), flat = !worn, two = (label: string, k: 'smooth' | 'points' | 'lefty' | 'blinkers' | 'hop', yes: string, no: string) => h('div', 'row', h('span', '', label), choice([['on', yes], ['off', no]], s[k] ? 'on' : 'off', (v) => set(k, v === 'on')));
   /** What only matters to somebody who stands in the middle of it. */
   const inside = () => [
+    h('h3', '', 'Mining and fighting in VR'), actionChoices(s, (mode) => set('vrAction', mode)), h('div', 'gap'),
     two('Turn with the stick', 'smooth', 'Smoothly', 'In steps'), slider('Turning speed', 0.2, 3, 0.05, s.stick, pct, (v) => set('stick', v)), two('Walk where', 'points', 'Your hand points', 'You look'), two('Climb blocks', 'hop', 'By itself', 'With a jump'),
-    two('Dig with', 'lefty', 'The left hand', 'The right hand'), two('A swing of the arm', 'swings', 'Strikes', 'Does nothing'), two('Dark edges while you move', 'blinkers', 'On', 'Off'),
+    two('Main hand', 'lefty', 'Left', 'Right'), two('Dark edges while you move', 'blinkers', 'On', 'Off'),
     slider(worn ? 'Interface size' : 'Interface size in VR', 0.7, 1.5, 0.05, s.large, pct, (v) => set('large', v)),
   ];
   const sheet = h('div', 'panel sheet', h('h2', '', 'Settings'),
@@ -95,7 +97,7 @@ export function settingsSheet(host: Host, back: () => void): HTMLElement {
 /** `worn`: also for somebody who is about to put on a headset. */
 export function helpSheet(host: Host, back: () => void, worn = headset()): HTMLElement {
   const k = h('div', 'keys');
-  for (const [a, b] of worn ? hands(host.settings.lefty) : sticks() ? PRESSES : fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
+  for (const [a, b] of worn ? hands(host.settings.lefty, host.settings.vrAction) : sticks() ? PRESSES : fingers() ? TOUCHES : KEYS) k.append(h('kbd', '', a), h('span', '', b));
   return h('div', 'panel sheet help', h('h2', '', 'Controls'), worn && !headset() && h('p', 'note', 'Begin a world or join one, then choose “Play in VR”. In there this is what your hands do:'), k, h('p', 'note', 'Punch a tree for logs, turn them into planks, build a workbench. Stone needs a pick. Be under a roof with a light before it gets dark.'), h('div', 'acts', button('Done', 'btn main', back)));
 }
 export function newWorldSheet(host: Host, back: () => void): HTMLElement {
@@ -175,6 +177,14 @@ export function titleMenu(host: Host, news = ''): HTMLElement {
   home();
   return root;
 }
+export function vrActionMenu(host: Host): HTMLElement {
+  const { settings, door } = host;
+  return h('div', 'menu dark vr-choice', h('div', 'panel sheet',
+    h('h2', '', 'How do you want to mine and fight?'),
+    actionChoices(settings, (mode) => { settings.vrAction = mode; host.changed(); host.resume(); }),
+    h('div', 'vr-foot', h('span', '', 'Point and pull a trigger to choose. You can switch in Settings.'), door && !launch.app && button('Leave VR', 'btn', () => void door.leave()))));
+}
+
 /** The way into the world with a headset on, or out of it again. */
 function gateway(door: Door): HTMLButtonElement {
   const b = button('', 'btn', () => void (door.state === 'on' ? door.leave() : door.enter()));

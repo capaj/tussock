@@ -6,7 +6,7 @@ import type { VoiceChat } from '../voicechat/voicechat.ts';
 import { Controller, plugged } from './controller.ts';
 import type { Game } from './game.ts';
 import { HOTBAR } from './inventory.ts';
-import type { Settings } from './settings.ts';
+import type { Settings, VrAction } from './settings.ts';
 
 export const KEYS: [string, string][] = [
   ['W A S D', 'Walk'], ['Space', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['Shift', 'Sneak, never step off an edge. Get out of a boat or cart, get off an animal. On a pegasus in the air: come down'], ['W twice, Ctrl or R', 'Sprint'],
@@ -39,18 +39,19 @@ export const PRESSES: [string, string][] = [
 ];
 
 /** With a headset on. For those who play with the left hand the two change places. */
-const HANDS: [string, string][] = [
-  ['Left stick', 'Walk. Press it, or push it all the way, to sprint'], ['Right stick', 'To the side: turn. Press it to sneak, and again to stop'], ['Right trigger', 'Dig, attack. On an animal of your own: tell it to stay, or to come along again'],
+const HANDS = (mode: VrAction | null): [string, string][] => [
+  ...(mode === 'buttons' ? [] : [['Mining and fighting', mode === 'swings' ? 'Swing your right hand. Your tool must touch the block or enemy. Punch with an empty fist.' : 'Choose the trigger or physical swings when you enter VR. You can switch in Settings.'] as [string, string]]),
+  ['Left stick', 'Walk. Press it, or push it all the way, to sprint'], ['Right stick', 'To the side: turn. Press it to sneak, and again to stop'], ['Right trigger', (mode === 'buttons' ? 'Hold to mine, tap to attack. ' : '') + 'Tell a pet to stay or follow you'],
   ['Left trigger', 'Place, use, eat, get in, draw the bow, hold up the shield. On an animal: feed, saddle, ride, put on a rope. On a dog or a cat: stroke it'],
   ['A', 'Jump, swim up, climb. On a horse: hold it, then let go to leap. On a pegasus: take off and climb'], ['A twice', 'Fly (creative)'], ['B', 'Hold it for a ring of other things to do. Lean towards one with your hand, or push a stick there, and let go'], ['X', 'Swap your hands. In the left one a torch gives light, a shield guards'], ['Y', 'Satchel and crafting'],
-  ['Grips', 'Choose what to hold'], ['Your arms', 'Strike a creature with what is in your hand, and you hit it. Crouch down to sneak, hop to jump'], ['Your wrist', 'Look at the back of the left one: it shows what you carry, how you are, and the way home'],
+  ['Grips', 'Choose what to hold'], ['Your body', 'Crouch down to sneak, hop to jump'], ['Your wrist', 'Look at the back of the left one: it shows what you carry, how you are, and the way home'],
   ['Meta button', 'Hold it to begin anew where you stand: which way is ahead, and how tall you are'], ['In a window', 'Point with the right hand. The trigger clicks and draws like the left mouse button, A like the right mouse button. Hold the left grip to send things across. The right stick scrolls, or moves what is in a slot across one by one. B closes'],
   ['Recipes', 'In the list beside the satchel the trigger shows how something is made, A what it is good for. The star keeps it at hand'],
   ['Waystone', 'Use it once to remember it. From then on, use any of them to travel to the others. Sneak and use your own to give it another name'], ['Nether portal', 'A frame of obsidian, at least 4 wide and 5 high. Light it inside with a firesteel, then stand in it'],
 ];
 const ACROSS: Record<string, string> = { left: 'right', right: 'left', Left: 'Right', Right: 'Left', A: 'X', X: 'A', B: 'Y', Y: 'B' };
 /** For those who dig with their left hand the two controllers have changed places. */
-export const hands = (lefty: boolean): [string, string][] => (lefty ? HANDS.map((l) => l.map((t) => t.replace(/\b([Ll]eft|[Rr]ight|[ABXY])\b(?! mouse)/g, (w) => ACROSS[w]!)) as [string, string]) : HANDS);
+export const hands = (lefty: boolean, mode: VrAction | null = 'buttons'): [string, string][] => (lefty ? HANDS(mode).map((l) => l.map((t) => t.replace(/\b([Ll]eft|[Rr]ight|[ABXY])\b(?! mouse)/g, (w) => ACROSS[w]!)) as [string, string]) : HANDS(mode));
 
 /** Browsers refuse the pointer for a good second after Esc (BAN), and some count: Brave 159 allows ten requests in two seconds. All in ms. */
 const BAN = 1300, SPAN = 2200, MOST = 8;
@@ -319,7 +320,7 @@ export class Controls {
   }
   private button(e: MouseEvent, on: boolean) {
     if (this.speak(e, on)) { e.preventDefault(); return; } // or the browser turns back to the last page
-    if (this.touch) return; // the pad has dealt with it
+    if (this.touch || this.worn) return; // the pad or the controllers have dealt with it
     const u = this.game.use, took = on && this.took;
     if (on) this.took = false;
     if (!on) { if (e.button === 0) u.digHeld = false; if (e.button === 2) u.useHeld = false; return; }

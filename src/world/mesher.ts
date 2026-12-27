@@ -533,7 +533,7 @@ function facing(n: V3): number {
 /** How far a part curves on the way up, in the four bits there are for it: 8 is not at all. Seen from inside it is hollow by as much. */
 const belly = (bx: B.ModelBox) => Math.max(0, Math.min(14, 8 + Math.round((bx.swell ?? 0) / 4)));
 /** A turned part: a leg, a shade, a vase, a round table top. */
-function turnedPart(s: Site, bx: B.ModelBox) {
+function turnedPart(s: Site | FaceVisitor, bx: B.ModelBox) {
   const n = bx.round!, [x0, y0, z0] = bx.from, [x1, y1, z1] = bx.to, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2, [kx, kz] = bx.taper ?? [1, 1], hide = bx.hide ?? 0, F = bx.frame, step = (Math.PI * 2) / n;
   const at = (x: number, y: number, z: number): V3 => (F ? B.placed(F, x, y, z) : [x, y, z]), sin: number[] = [], cos: number[] = [];
   for (let k = 0; k <= n + 1; k++) { sin.push(Math.sin((k - 0.5) * step)); cos.push(Math.cos((k - 0.5) * step)); }
@@ -551,6 +551,7 @@ function turnedPart(s: Site, bx: B.ModelBox) {
     for (let k = 0; k < n; k++) {
       const [i, j] = bx.inside ? [k + 1, k] : [k, k + 1], P = [foot[i]!, foot[j]!, head[j]!, head[i]!], N = [footN[i]!, footN[j]!, headN[j]!, headN[i]!], dir = facing(normal(P));
       const face = (packFace(tex(0), bend, swell, w16, h16, dir, bx.inside ? 1 : 0) | (grain === 1 ? TURNED : 0) | CUT | LOOSE) >>> 0;
+      if (typeof s === 'function') { s(dir, P); continue; }
       facet(s, s.out, dir, P, [0, w16, w16, 0], [0, 0, h16, h16], face, glow, tint, ((seed + (bx.inside ? n - k : k) * w16) & 15) | (seed & 240), N);
     }
   }
@@ -560,6 +561,7 @@ function turnedPart(s: Site, bx: B.ModelBox) {
     for (let k = 0; k < n; k += 2) {
       const a = rim(k, top), b = rim(k + 1, top), c = rim(k + 2, top), L = up ? [mid, a, b, c] : [mid, c, b, a], P = L.map((p) => at(...p)), lean = normal(P), dir = facing(lean), in16 = (v: number) => Math.max(0, Math.min(31, Math.round(v)));
       const face = (bx.fluid ? packFace(0, 0, 0, 16, 16, dir) : packFace(tex(top ? 2 : 3), 0, F ? 15 : 0, 16, 16, dir) | CUT | (F ? LOOSE : 0)) >>> 0;
+      if (typeof s === 'function') { s(dir, P); continue; }
       facet(s, bx.fluid ? wet : s.out, dir, P, L.map((p) => in16(p[0] - cx + rx * k2[0]!)), L.map((p) => in16(up ? cz + rz * k2[1]! - p[2] : p[2] - cz + rz * k2[1]!)), face, glow, bx.fluid ? 255 : tint, seed, F && [lean, lean, lean, lean]);
     }
   }
@@ -574,8 +576,22 @@ function modelBlock(ctx: Ctx, x: number, y: number, z: number, at: (x: number, y
   for (const bx of boxes) parts(s, bx, (d) => !(d === 2 && y === H - 1) && !(d === 3 && y === 0) && (B.OPAQUE[v[i + OFF[d]!]! & 255] === 1 || (bx.glass === true && (v[i + OFF[d]!]! & 255) === (val & 255))));
 }
 
+type FaceVisitor = (face: number, points: readonly V3[]) => void;
+const cube: B.ModelBox = { from: [0, 0, 0], to: [16, 16, 16], tex: 0 };
+/** Recreate just the faces of a touched block, including connected, turned and tapered parts.
+ * Points are in the same sixteenths as facet(), before applying rests() and grid rounding. */
+export function blockFaces(get: Get, x: number, y: number, z: number, v: number, visit: FaceVisitor) {
+  const id = v & 255, def = B.BLOCKS[id]!, adjacent = (dx: number, dy: number, dz: number) => get(x + dx, y + dy, z + dz);
+  if (B.PASSAGES.has(id) || def.kind === 'air' || def.kind === 'fluid' || def.kind === 'plant') return;
+  const boxes = def.model?.(v >> 8, adjacent, hash3(x, y, z, 21) & 7) ?? [cube];
+  for (const bx of boxes) if (!bx.fluid) parts(visit, bx, (d) => {
+    const [dx, dy, dz] = DIRS[d]!, next = adjacent(dx, dy, dz) & 255;
+    return !!B.OPAQUE[next] || ((bx.glass || id === B.GLASS) && next === id);
+  });
+}
+
 /** All sides of a box; those that lie on the edge of the cell are left out where something is `shut` in front of them. `lit`: all of them get the light that falls on that side of the block. */
-function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) {
+function parts(s: Site | FaceVisitor, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) {
   if (bx.round) { turnedPart(s, bx); return; }
   const { from, to, taper, frame, warp } = bx, bent = frame !== undefined || taper !== undefined, seed = bx.cut, fine = seed !== undefined;
   const long = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], grain = bx.grain ?? (seed === 255 ? -1 : long[0]! >= long[1]! && long[0]! >= long[2]! ? 0 : long[1]! >= long[2]! ? 1 : 2); // masonry lies in rows, however tall the part
@@ -604,6 +620,7 @@ function parts(s: Site, bx: B.ModelBox, shut: (d: number) => boolean, lit = -1) 
     if (taper) { const cx = (from[0] + to[0]) / 2, cz = (from[2] + to[2]) / 2; P = P.map((p) => { const h = (p[1] - from[1]) / Math.max(1e-6, long[1]!); return [cx + (p[0] - cx) * (1 + (taper[0] - 1) * h), p[1], cz + (p[2] - cz) * (1 + (taper[1] - 1) * h)]; }); }
     if (warp) P = P.map(warp);
     if (frame) { P = P.map((p) => B.placed(frame, p[0], p[1], p[2])); const lean = normal(P); dir = facing(lean); N = [lean, lean, lean, lean]; }
+    if (typeof s === 'function') { s(dir, P); continue; }
     const layer = typeof bx.tex === 'number' ? bx.tex : bx.tex[d]!;
     let face: number;
     if (bx.glass) face = packFace(bx.veil ? 2 : 1, 12, 0, 16, 16, dir, 0);

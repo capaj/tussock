@@ -27,7 +27,8 @@ const BOW = lies(Z, Y, not(X)), SPEAR = lies(X, not(Z), Y);
 
 const grip = M(), arm = M(), it = M(), t = M(), q = new THREE.Quaternion(), turned = new THREE.Quaternion(), p = V(), s = V(1, 1, 1), ONE = V(1, 1, 1);
 const ARROW = arrowBoxes(), RUNED = { flash: -1 };
-const short = ({ boxes, cuff }: Limb): Limb => ({ cuff, boxes: boxes.flatMap((b) => (b.to[1] <= CUT ? [] : [{ ...b, from: [b.from[0], Math.max(CUT, b.from[1]), b.from[2]] }])) });
+type Sleeve = Limb & { fist: ItemBox[] };
+const short = ({ boxes, cuff }: Limb): Sleeve => ({ cuff, fist: boxes.filter((b) => b.from[1] >= -1.2), boxes: boxes.flatMap((b) => (b.to[1] <= CUT ? [] : [{ ...b, from: [b.from[0], Math.max(CUT, b.from[1]), b.from[2]] }])) });
 
 /** One of the two hands of somebody who wears a headset: where it is in their room, which way it points, and what they see of it. */
 export class Arm {
@@ -50,11 +51,11 @@ export class Arm {
   readonly flame = new THREE.Vector4();
   /** Where the tip of a rod is, relative to the head. */
   readonly end = V();
-  /** Until then the arm itself strikes, in seconds. What is in the hand need not make a show of it. */
-  private strikes = 0;
+  /** The model as actually drawn, relative to the head, before adding any accessories. */
+  readonly edge = { at: M(), boxes: [] as ItemBox[] };
   private look: Look = AVATARS[1]!.look;
   /** Open, and closed around a handle. */
-  private limbs: [Limb, Limb] | null = null;
+  private limbs: [Sleeve, Sleeve] | null = null;
   private bow = { at: 0, boxes: bowBoxes(0) };
   private bare: ItemBox[] | null = null;
 
@@ -62,8 +63,6 @@ export class Arm {
 
   /** Pulls something else over it. */
   wear(l: Look) { if (!same(l, this.look)) { this.look = { ...l }; this.limbs = null; } }
-  /** The next blow is one that the arm itself has struck. */
-  struck(now: number) { this.strikes = now + 0.4; }
   /** The headset has seen it there. `dt` since the last time. */
   seen(at: THREE.Vector3, turn: THREE.Quaternion, tip: THREE.Vector3, aim: THREE.Quaternion, dt: number) {
     this.at.copy(at); this.turn.copy(turn); this.tip.copy(tip); this.aim.copy(aim); this.fore.multiplyQuaternions(aim, FORE);
@@ -78,18 +77,19 @@ export class Arm {
   way(to: THREE.Vector3, calm = false) { return to.set(0, 0, -1).applyQuaternion(calm ? this.calm : this.aim); }
 
   /** `near`: from the room to the directions of the world, reckoned from the head. `bare`: without what it holds. `out`: the line of its rod is in the water. */
-  draw(h: HandState, near: THREE.Matrix4, boxes: BoxRenderer, fur: FurRenderer, bare: boolean, out: boolean, now: number) {
+  draw(h: HandState, near: THREE.Matrix4, boxes: BoxRenderer, fur: FurRenderer, bare: boolean, out: boolean, now: number, physical = false) {
     this.flame.w = 0;
     if (!this.there) return;
-    const nod = now < this.strikes ? 0 : -Math.sin(Math.sqrt(h.swing) * Math.PI) * 0.9;
+    const nod = physical ? 0 : -Math.sin(Math.sqrt(h.swing) * Math.PI) * 0.9;
     grip.multiplyMatrices(near, t.compose(this.at, this.turn, ONE));
     arm.multiplyMatrices(near, t.compose(this.at, this.fore, ONE));
     this.sleeve(h, boxes, fur, !!h.item && !bare && (h.item === 'shield' || /tool|plant/.test(itemModel(h.item).pose)));
     if (h.item && !bare) this.hold(h.item, h, near, boxes, fur, nod, out, now);
   }
   private sleeve(h: HandState, boxes: BoxRenderer, fur: FurRenderer, grips: boolean) {
-    const { left } = this, sewn = (closed: boolean) => short(left ? mirrored(limbOf(this.look, closed)) : limbOf(this.look, closed)), { boxes: all, cuff } = (this.limbs ??= [sewn(false), sewn(true)])[grips ? 1 : 0], way = left ? ARM.left : ARM.right;
+    const { left } = this, sewn = (closed: boolean) => short(left ? mirrored(limbOf(this.look, closed)) : limbOf(this.look, closed)), { boxes: all, cuff, fist } = (this.limbs ??= [sewn(false), sewn(true)])[grips ? 1 : 0], way = left ? ARM.left : ARM.right;
     it.multiplyMatrices(arm, t.compose(p.set(0, 0, 0), way, s.set(LIMB, LIMB, LIMB)));
+    this.edge.at.copy(it); this.edge.boxes = fist;
     boxes.hold(it, all, h.light);
     if (cuff) fur.hold(it.multiplyMatrices(arm, t.compose(p.set(0, 0.128 * LIMB, 0), way, ONE)), shrink(cuff, LIMB), h.light);
   }
@@ -109,6 +109,7 @@ export class Arm {
       const d = Math.max(0, h.draw), k = 0.85, trembles = d >= 1 ? Math.sin(now * 40) * 0.0015 : 0;
       if (Math.abs(this.bow.at - d) > 0.02) this.bow = { at: d, boxes: bowBoxes(d) };
       along(BOW, k, 0.5, 0.5, 0.5 + trembles);
+      this.edge.at.copy(it); this.edge.boxes = this.bow.boxes;
       boxes.hold(it, this.bow.boxes, h.light, look);
       if (h.draw >= 0) boxes.hold(it.multiply(t.compose(p.set(0.5 + (2.7 + 6 * d) / 16, 0.5, 0.5), turned.setFromAxisAngle(Z, Math.PI / 2), s.set(0.86, 0.86, 0.86))).multiply(t.makeTranslation(-0.5, 0, -0.5)), ARROW, h.light);
       return;
@@ -125,7 +126,8 @@ export class Arm {
     else if (m.pose === 'lamp') { // hangs from the fist, however that is turned
       it.multiplyMatrices(near, t.compose(this.at, q.setFromAxisAngle(Y, Math.atan2(-p.set(0, -1, 0).applyQuaternion(this.turn).x, -p.z)), s.set(0.4, 0.4, 0.4))).multiply(t.makeTranslation(-0.5, -0.82, -0.5));
     } else put(0, -0.115, -0.02, CARD, 0.27, 0.5, 0.5, 0.5);
-    boxes.hold(it, out && key === 'rod' ? (this.bare ??= m.boxes.slice(0, 4)) : m.boxes, h.light, look);
+    this.edge.at.copy(it); this.edge.boxes = out && key === 'rod' ? (this.bare ??= m.boxes.slice(0, 4)) : m.boxes;
+    boxes.hold(it, this.edge.boxes, h.light, look);
     if (key === 'rod') this.end.set(0.5, 1.3, 0.5).applyMatrix4(it);
     if (key === 'torch') { p.set(0.5, 0.66, 0.5).applyMatrix4(it); this.flame.set(p.x, p.y, p.z, 0.17 * it.getMaxScaleOnAxis()); }
     const cover = COVER[key];

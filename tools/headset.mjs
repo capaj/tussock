@@ -51,6 +51,30 @@ await g.page.click('#go');
 await g.page.waitForFunction(() => window.__t.door.on, null, { timeout: 20000, polling: 100 });
 await g.ev((t, [w, h]) => { t.engine.renderer.setSize(w, h, false); }, [w, h]);
 
+const point = async (selector, minSiblings = 0) => {
+  await pose('right', [0.2, 1.3, -0.44]);
+  const [yaw, pitch] = await g.ev((t, [selector, minSiblings]) => {
+    const { panel: p } = t.door.head.around.page, V = p.at.constructor, b = [...document.querySelectorAll(selector)].find((e) => e.offsetParent && e.parentElement.children.length > minSiblings).getBoundingClientRect(), page = document.getElementById('ui'), wide = page.offsetWidth, k = p.wide / wide, hand = window.__headset.controllers.right.position;
+    const d = new V((b.x + b.width / 2 - wide / 2) * k, (page.offsetHeight / 2 - b.y - b.height / 2) * k, 0).applyQuaternion(p.turn).add(p.at).sub(new V(hand.x, hand.y, hand.z)).normalize();
+    return [Math.atan2(-d.x, -d.z), Math.asin(d.y)].map((v) => (v * 180) / Math.PI);
+  }, [selector, minSiblings]);
+  await pose('right', [0.2, 1.3, -0.44], yaw, pitch);
+};
+
+// A fresh headset needs a deliberate choice. Back can't skip it and the same squeeze can't dig.
+await g.page.waitForFunction(() => window.__t.ui.surface?.querySelector('.vr-action.buttons') && window.__t.door.head.around.page.panel.shown, null, { polling: 100 });
+await tap('right', 'b-button');
+if (await g.ev(({ ui }) => ui.playing)) throw Error('Back skipped the VR controls');
+if (process.env.VR_MENU) {
+  await wait(1200);
+  const png = await g.ev(({ door }) => door.head.around.page.panel.canvas.toDataURL());
+  await sharp(Buffer.from(png.split(',')[1], 'base64')).trim().toFile(process.env.VR_MENU);
+}
+await point('.vr-action.buttons');
+await wait(400); await tap('right', 'trigger');
+if (!await g.ev(({ ui, game }) => ui.playing && !game.use.digHeld && JSON.parse(localStorage.getItem('tussock.settings')).vrAction === 'buttons')) throw Error('Choosing VR buttons failed');
+await pose('right', [0.22, 1.28, -0.42]);
+
 if (picture) { // a meadow by the water, animals that stand still for it, and an open satchel
   await g.page.evaluate(async () => {
     const { AVATARS } = await import('/src/entity/look.ts'), { game: g } = window.__t, { player: p, mobs, world } = g, { x: X, z: Z } = p.body, yaw = 1.25;
@@ -66,12 +90,7 @@ if (picture) { // a meadow by the water, animals that stand still for it, and an
   await pose('head', [0, 1.6, 0], -12, -6); await wait(900); await tap('left', 'y-button'); await wait(1500);
   await pose('head', [0, 1.6, 0], 1, -8); await pose('left', [-0.19, 1.38, -0.5], -72, 12, -115); await pose('right', [0.2, 1.3, -0.44]);
   // the hand points at the eighth thing in the satchel
-  const [yaw, pitch] = await g.ev((t) => {
-    const { panel: p } = t.door.head.around.page, V = p.at.constructor, b = [...document.querySelectorAll('.slot:nth-child(8)')].find((e) => e.offsetParent && e.parentElement.children.length > 20).getBoundingClientRect(), page = document.getElementById('ui'), wide = page.offsetWidth, k = p.wide / wide, hand = window.__headset.controllers.right.position;
-    const d = new V((b.x + b.width / 2 - wide / 2) * k, (page.offsetHeight / 2 - b.y - b.height / 2) * k, 0).applyQuaternion(p.turn).add(p.at).sub(new V(hand.x, hand.y, hand.z)).normalize();
-    return [Math.atan2(-d.x, -d.z), Math.asin(d.y)].map((v) => (v * 180) / Math.PI);
-  });
-  await pose('right', [0.2, 1.3, -0.44], yaw, pitch);
+  await point('.slot:nth-child(8)', 20);
   await wait(2500);
   await g.page.addStyleTag({ content: 'body > canvas, canvas#view { position: fixed !important; inset: 0 !important; z-index: 2147483646 !important }' }); // the page lies over it otherwise
   await wait(100);
@@ -111,6 +130,40 @@ ok('a metre on real feet is one in the world', Math.abs(Math.hypot(b.eye[0] - a.
 await pose('head', [0, 1.05, -1]); await wait(400); b = await now(); ok('who goes down on their knees sneaks', tall(b) < 1.2, tall(b));
 await pose('head', [0, 1.6, -1]); await wait(400); for (const y of [1.64, 1.7, 1.76, 1.8, 1.76, 1.68, 1.6]) { await pose('head', [0, y, -1]); await wait(16); }
 a = await now(); let top = 0; for (let i = 0; i < 12; i++) { await wait(30); top = Math.max(top, (await now()).at[1]); } ok('a hop is a jump', top > 121.4, top);
+// Change modes from the headset itself. A trigger over the target leaves it untouched.
+// A downward stroke has to bring the pick down onto the stone.
+await pose('head', [0, 1.6, 0]); await wait(650);
+await g.ev(({ game: { player: p }, world, door }) => {
+  p.body.put(0.5, 121, 0.5); p.yaw = 0; p.inv.selected = 1;
+  door.head.rig.begin(); world.set(0, 121, -1, 1);
+});
+const lowerPick = async () => {
+  for (const y of [1.21, 1.11]) { await pose('right', [0.1, y, -0.46], 0, -30); await wait(25); }
+  await wait(400);
+};
+await pose('right', [0.1, 1.32, -0.46], 0, -30); await wait(650); await lowerPick();
+ok('swinging in button mode leaves the block alone', await block([0, 121, -1], 0) === 1);
+await g.ev(({ ui }) => { ui.pause(); [...ui.surface.querySelectorAll('button')].find((b) => b.textContent === 'Settings').click(); });
+await wait(450); await point('.vr-action.swings'); await wait(450); await tap('right', 'trigger');
+ok('Settings switches to hand swings', await g.ev(({ ui }) => ui.surface.querySelector('.vr-action.swings').getAttribute('aria-pressed') === 'true'));
+await tap('right', 'b-button'); await tap('right', 'b-button');
+await pose('right', [0.1, 1.32, -0.46], 0, -30); await wait(650); await tap('right', 'trigger', 250);
+ok('the trigger cannot mine in swing mode', await block([0, 121, -1], 0) === 1);
+await lowerPick();
+ok('the pickaxe mines on contact', await block([0, 121, -1], 0) === 0);
+await pose('right', [-0.56, 1.23, -0.46], 0, -45); await wait(300);
+await g.ev(({ game }) => {
+  const { player: p, mobs } = game; game.peaceful = false;
+  p.inv.slots[1] = { key: 'iron_blade', n: 1 };
+  const m = mobs.add('zombie', 0.5, 121, -0.46);
+  m.tick = () => {}; m.hp = m.full;
+});
+await wait(600);
+const hurt = () => g.ev(({ game: { mobs } }) => { const m = mobs.list.find((m) => m.kind === 'zombie'); return m.hp < m.full; });
+ok('a stationary blade leaves the enemy unharmed', !await hurt());
+for (const x of [-0.38, -0.2, -0.02, 0.16]) { await pose('right', [x, 1.23, -0.46], 0, -45); await wait(18); }
+await wait(400);
+ok('a sword cuts sideways across the enemy', await hurt());
 await g.ev((t) => t.door.leave()); await wait(600); ok('and it comes off again', await g.ev((t) => !t.door.on && !t.engine.eyes));
 console.log(bad ? `${bad} of them did not work` : 'all of it works');
 await g.close();

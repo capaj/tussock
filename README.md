@@ -495,11 +495,16 @@ What browsers do not allow a controller is to turn on sound and full screen: one
 
 Put on a Meta Quest 3, open [a public server](https://tussock.capaj.workers.dev) in its browser, join it as on any other device and press *Play in VR*. You stand in the same world as everybody else, and the two controllers are your hands. There is nothing to install: the browser of the headset does all of it (WebXR). It works just as well with a world of your own, and with a server in the local network at its https address (see below).
 
+The first time you enter a world in VR, point at one of the two pictures and pull a trigger to choose how to mine and fight. You can change your choice in **Settings → Mining and fighting in VR**.
+
+- **Button mashing** is easier on your arms and shoulders. Aim with your main hand. Hold the trigger to mine or tap it to attack.
+- **Full hand swings** take more effort. Leave room to swing. Strike the block with the head of your pickaxe or hit an enemy with your blade. Pull back between blows. Each impact counts once, and resting a tool against a block does no extra work. With an empty hand you can punch.
+
 | Controller | Does |
 | --- | --- |
 | Left stick | Walk. Pressed, or pushed all the way: sprint |
 | Right stick | To the side: turn. Pressed: sneak, and again to stop |
-| Right trigger | Dig, attack |
+| Right trigger | Mine and attack in button mode. Tell a pet to stay or follow in either mode |
 | Left trigger | Place, use, eat, get in or on, draw the bow, hold up the shield |
 | Grips | Choose what to hold, one place further with every squeeze. Your belt shows for a moment where you are |
 | A | Jump, swim up, climb. Twice: fly (creative). On a horse: hold and let go to leap |
@@ -508,11 +513,11 @@ Put on a Meta Quest 3, open [a public server](https://tussock.capaj.workers.dev)
 | Y | Satchel and crafting |
 | Meta button | Held: begin anew where you stand. That tells which way is ahead, and how tall you are |
 
-- **Your hands** do what they point at, wherever you look meanwhile: dig, place, use, aim a bow. Swing what you hold at a creature, and you hit it. A torch in one of them lights the place where that hand is.
+- **Your hands** let you place blocks, use things and aim a bow wherever you point, even when you look elsewhere. A torch in one of them lights the place where that hand is.
 - **Your body** counts, too. Crouch down to sneak, hop to jump, lean around a corner. If you sit down in the middle of it all, hold the Meta button once, or you go on sneaking. Whoever would rather sit in a chair can do all of it with the buttons.
 - **Your wrist:** look at the back of the left one as if at a watch. It shows what you carry, how you are, the time and the compass. Air under water, and food when it runs low, also show up in front of you.
 - **Windows** hang in the air in front of you. Point at them with the right hand: its trigger clicks and drags like the left mouse button, A like the right one, and with the left grip held a click sends things across. The right stick scrolls, B closes. Where there is something to write, a keyboard lies below, and both hands can write on it. In front of a mirror the window opens beside you, so that you can see what you put on.
-- **What feels right** is different for everybody: turning smoothly or in steps and how fast, walking to where you look or to where your left hand points, dark edges while you move, digging with the left hand, blows by swinging, and how large everything is that you read. All of that is in the settings. The size has one of its own there, 120 % to begin with, because letters that are easy to read on a screen are small in a headset.
+- **What feels right** is different for everybody: turning smoothly or in steps and how fast, walking to where you look or to where your left hand points, dark edges while you move, digging with the left hand, mining and fighting by swinging, and how large everything is that you read. All of that is in the settings. The size has one of its own there, 120 % to begin with, because letters that are easy to read on a screen are small in a headset.
 - **Voice chat** needs a microphone, and the browser cannot ask you for one while you are in VR. Turn it on before you press *Play in VR* and it goes on in there. If you have allowed it once, the ring turns it on as well.
 - **Like an app:** *Add this page to your library* in the menu of the Quest's browser puts the game among your apps.
 

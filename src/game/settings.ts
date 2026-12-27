@@ -1,6 +1,7 @@
 import { AVATARS, pack, unpack, type Look } from '../entity/look.ts';
 
 export type Tier = 'lowest' | 'low' | 'medium' | 'high' | 'ultra';
+export type VrAction = 'buttons' | 'swings';
 export interface Settings {
   /** What others call the player. */
   name: string;
@@ -26,8 +27,8 @@ export interface Settings {
   lefty: boolean;
   /** … the edges of the view go dark while the stick moves the player, … */
   blinkers: boolean;
-  /** … a swing of the arm strikes, … */
-  swings: boolean;
+  /** How to mine and fight in VR. The old optional swing shortcut was on by default, so it cannot tell us what somebody chose. */
+  vrAction: VrAction | null;
   /** … and the interface is that large: what is easy to read on a screen is small in there. `scale` is for the screen. */
   large: number;
   fps: boolean;
@@ -39,12 +40,13 @@ export interface Settings {
   /** How loud other players are, 1 = as they are. */
   voices: number;
 }
-export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, smooth: true, points: false, lefty: false, blinkers: false, swings: true, large: 1.2, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5, voices: 1 };
+export const DEFAULTS: Settings = { name: '', look: [], since: 0, quality: 'auto', auto: null, fov: 74, sensitivity: 1, stick: 1, invert: false, bobbing: true, hop: true, smooth: true, points: false, lefty: false, blinkers: false, vrAction: null, large: 1.2, fps: false, scale: 1, master: 0.8, effects: 1, ambient: 0.8, music: 0.5, voices: 1 };
 const KEY = 'tussock.settings';
 
 export function loadSettings(): Settings {
   let s = { ...DEFAULTS };
   try { s = { ...s, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) }; } catch { /* then as if for the first time */ }
+  if (s.vrAction !== 'buttons' && s.vrAction !== 'swings') s.vrAction = null;
   // somebody new looks like one of the ready-made people until they choose for themselves
   if (!Array.isArray(s.look) || !s.look.length) { s.look = pack(AVATARS[Math.floor(Math.random() * AVATARS.length)]!.look); s.since = 0; storeSettings(s); }
   return s;

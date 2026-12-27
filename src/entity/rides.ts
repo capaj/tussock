@@ -437,6 +437,7 @@ export class Rides {
         if (!i) oar.multiply(t.makeRotationY(Math.PI));
       }
       const no = boxes.movers.of(r, parts, r.boat ? BOAT : CART, 1);
+      f.contact?.item(r, mtx, model.body);
       boxes.add(mtx, model.body, light, { flash: keg && r.lit && Math.floor(this.game.tick / 5) % 2 ? 0.6 : 0, part: no[0] });
       if (r.boat) for (const i of [1, 2]) boxes.add(parts[i]!, model.oar!, light, { part: no[i] });
     }

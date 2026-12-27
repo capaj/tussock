@@ -13,7 +13,7 @@ import { FULL_AIR } from '../game/player.ts';
 import { Steed } from '../entity/rides.ts';
 import { button, catchUp, glyph, h, icon, nameOf, svg } from './dom.ts';
 import { LARGEST, SHEET, hide } from './h.ts';
-import { deathMenu, lostMenu, pauseMenu, titleMenu, type Gone, type Host } from './menus.ts';
+import { deathMenu, lostMenu, pauseMenu, titleMenu, vrActionMenu, type Gone, type Host } from './menus.ts';
 import { ownTaps, touchIcon, upright } from './touch.ts';
 import { Dial } from './dial.ts';
 import { Finder } from './finder.ts';
@@ -119,6 +119,7 @@ export class Ui {
     const { classList: c } = document.documentElement;
     this.crier = crier;
     c.toggle('worn', !!crier);
+    if (!crier && this.menu?.classList.contains('vr-choice')) this.show(pauseMenu(this.host));
     // hands that point are no fingers on a screen
     if (crier) c.remove('touch'); else { if (this.game.use.touch) c.add('touch'); catchUp(); }
     for (const f of this.root.querySelectorAll('input')) f.inputMode = crier ? 'none' : '';
@@ -163,7 +164,16 @@ export class Ui {
     this.game.paused = true;
     this.show(pauseMenu(this.host));
   }
-  resume() { this.show(null); this.game.paused = false; this.controls.capture(); }
+  /** Also covers a session offered by the browser or handed over by the app. No Back or Escape past an unanswered choice. */
+  chooseVrAction() {
+    this.controls.letGo();
+    this.game.paused = true;
+    this.show(vrActionMenu(this.host));
+  }
+  resume() {
+    if (this.worn && !this.host.settings.vrAction && this.menu?.classList.contains('vr-choice')) return;
+    this.show(null); this.game.paused = false; this.controls.capture();
+  }
   /** The browser wants a click before it hands over the pointer. */
   waitForClick() {
     if (!this.playing) return;

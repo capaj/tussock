@@ -341,6 +341,11 @@ export class Vegetation implements Layer {
   private readonly models = buildPlants();
   private readonly seaModels = buildSea(false);
   private readonly coarseSea = buildSea(true);
+  /** The near mesh of an individual plant, for contact with a hand-held tool. */
+  plant(v: number) {
+    const sea = B.UNDERWATER[v & 255], key = sea ? seaKey(v) : plantKey(v);
+    return key ? (sea ? this.seaModels : this.models).get(key) : undefined;
+  }
   /** The same for a headset, for whatever stands further away than this. */
   private coarse: ReturnType<typeof buildPlants> | null = null;
   /** Reach of blades, leaves, plants and underwater flora in metres. */

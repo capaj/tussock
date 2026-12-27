@@ -3,20 +3,21 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hands } from '../src/game/controls.ts';
 import { noInput } from '../src/game/player.ts';
-import { loadSettings } from '../src/game/settings.ts';
+import { loadSettings, type VrAction } from '../src/game/settings.ts';
 import { Arm } from '../src/headset/hands.ts';
 import { Pace, STEPS } from '../src/headset/pace.ts';
 import { Panel, type Target } from '../src/headset/panel.ts';
 import { Pulse } from '../src/headset/pulse.ts';
 import { hints } from '../src/headset/headset.ts';
+import { Swing } from '../src/headset/swing.ts';
 import { Rig } from '../src/headset/rig.ts';
 import { Touches, report, type Within } from '../src/headset/touches.ts';
+import { Vegetation } from '../src/render/detail.ts';
+import { buildPlants } from '../src/render/plants.ts';
 import { SHEET } from '../src/ui/h.ts';
 import * as B from '../src/world/blocks.ts';
 import { openCanvas } from './canvas.ts';
 import { Play } from './workshop.ts';
-
-type Line = Parameters<Play['use']['lash']>[0];
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const held = (yaw: number, pitch = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
@@ -173,7 +174,7 @@ const pad = () => ({ buttons: Array.from({ length: 6 }, () => ({ value: 0 })), a
 
 describe('both controllers of a headset', () => {
   let w: Play, rig: Rig, main: Arm, other: Arm, right: ReturnType<typeof pad> | null, left: ReturnType<typeof pad>, touches: Touches, target: Target, keys: Target, all: Target[], ring: Panel, ui: { playing: boolean; strolling: boolean; surface: string; back: () => void }, now: number;
-  const o = { satchel: vi.fn(), swap: vi.fn(), leap: vi.fn(), fan: vi.fn(), press: vi.fn(), point: vi.fn(), scroll: vi.fn(), type: vi.fn(), aims: vi.fn(), close: vi.fn(), lean: vi.fn(), choose: vi.fn() }, settings = { smooth: true, swings: true, stick: 1 };
+  const o = { satchel: vi.fn(), swap: vi.fn(), leap: vi.fn(), fan: vi.fn(), press: vi.fn(), point: vi.fn(), scroll: vi.fn(), type: vi.fn(), aims: vi.fn(), close: vi.fn(), lean: vi.fn(), choose: vi.fn() }, settings = { smooth: true, vrAction: 'buttons' as VrAction | null, stick: 1 };
   const step = (n = 1) => { for (let i = 0; i < n; i++) { now += 14; touches.sense(now, right as unknown as Gamepad, left as unknown as Gamepad); } };
   const tap = (p: ReturnType<typeof pad>, i: number) => { p.buttons[i]!.value = 1; step(); p.buttons[i]!.value = 0; step(); };
   /** Points an arm at the window, or down at the floor. */
@@ -181,7 +182,7 @@ describe('both controllers of a headset', () => {
   beforeEach(() => {
     openCanvas();
     for (const f of Object.values(o)) f.mockClear();
-    Object.assign(settings, { smooth: true, swings: true, stick: 1 });
+    Object.assign(settings, { smooth: true, vrAction: 'buttons' as VrAction | null, stick: 1 });
     w = new Play(); rig = new Rig(); main = new Arm(false); other = new Arm(true); right = pad(); left = pad(); now = 1e6;
     rig.sense(at(0, 1.6, 0), held(0), now); rig.settle(0.014, 0.5, 11, 0.5, 1.62, at(0, 0, 0));
     const panel = new Panel(1180, 860, 1.8);
@@ -350,24 +351,29 @@ describe('both controllers of a headset', () => {
     expect(w.use.digHeld).toBe(false); // until it is pressed again
   });
 
-  it('strike with whatever is swung, once for every swing, and never by a slow hand', () => {
-    const lash = vi.spyOn(w.use, 'lash').mockReturnValue(true);
-    let z = 0;
-    const move = (speed: number, n: number) => { for (let i = 0; i < n; i++) { z -= speed * 0.014; const p = at(0.2, 1.3, z); main.seen(p, held(0), p, held(0), 0.014); step(); } };
-    move(0, 5); move(1, 40); expect(lash).not.toHaveBeenCalled();
-    move(5, 12); expect(lash).toHaveBeenCalledOnce();
-    move(0.2, 12); move(-5, 12); expect(lash).toHaveBeenCalledTimes(2); // and back again
-    const [l] = lash.mock.calls[0] as [Line, number];
-    expect(l.d[2]).toBeCloseTo(-1); expect(l.x).toBeCloseTo(0.7);
-    // an arm that the headset has lost for a moment turns up somewhere else
-    move(0.2, 12); main.there = false; step(3); z -= 0.5; move(0.2, 5); expect(lash).toHaveBeenCalledTimes(2);
-    settings.swings = false; move(0, 12); move(5, 12); expect(lash).toHaveBeenCalledTimes(2);
+  it('lets the trigger build but never mine or attack in swing mode or before choosing', () => {
+    for (const mode of ['swings', null] as const) {
+      settings.vrAction = mode;
+      right!.buttons[TRIGGER]!.value = 1; step(20);
+      expect([w.use.digHeld, w.use.digPressed]).toEqual([false, false]);
+      right!.buttons[TRIGGER]!.value = 0; step();
+    }
+    settings.vrAction = 'swings';
+    left.buttons[TRIGGER]!.value = 1; step();
+    expect([w.use.useHeld, w.use.usePressed]).toEqual([true, true]);
   });
 });
 
 describe('the interface in a headset', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   const stored = (o: object) => { vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(o), setItem: () => {} }); return loadSettings(); };
+  it('requires an explicit choice, including for old settings, and remembers either mode', () => {
+    for (const old of [{}, { swings: true }, { swings: false }, { vrAction: 'bad' }]) expect(stored(old).vrAction).toBeNull();
+    for (const vrAction of ['buttons', 'swings']) expect(stored({ vrAction }).vrAction).toBe(vrAction);
+    expect(hints(true, 'swings')[1]).toContain('Swing your left hand');
+    expect(new Map(hands(true, 'swings')).get('Mining and fighting')).toContain('Swing your left hand');
+    expect(new Map(hands(false, 'swings')).get('Right trigger')).not.toContain('mine');
+  });
   it('is larger than usual, also for whoever has been here before there was a size of its own', () => {
     expect(stored({ look: [1], scale: 1 })).toMatchObject({ scale: 1, large: 1.2 });
     expect(stored({ look: [1], scale: 0.8 })).toMatchObject({ scale: 0.8, large: 1.2 }); // that was for the screen
@@ -394,37 +400,135 @@ describe('what is told to somebody who has just put it on', () => {
 });
 
 describe('a swing of the arm', () => {
-  const Y = 11, line: Line = { x: 0.5, y: Y + 1, z: 0, d: [0, 0, -1] };
-  const meet = (kind: 'zombie' | 'wolf' = 'zombie', z = -1) => { const w = new Play(), m = w.mobs.add(kind, 0.5, Y, z); m.hp = m.full; w.use.rest = 100; return { w, m }; };
-  it('is a blow for whoever it meets', () => {
-    const { w, m } = meet();
-    expect(w.use.lash(line, 0.9)).toBe(true);
-    expect(m.hp).toBe(m.full); // it counts with the next tick, as every blow does
+  // Use the real rendered hand and tool, with a grip pointing along -z. Positions are in metres.
+  function setup(key = 'iron_pick') {
+    const w = new Play(), game = w as unknown as Within['game'], arm = new Arm(false), rig = new Rig(), swing = new Swing(), lash = vi.spyOn(w.use, 'lash');
+    rig.head.set(0.5, 12.62, 1);
+    rig.near.makeTranslation(-0.5, -12.62, -1);
+    w.hands(key ? { key, n: 1 } : null, null);
+    w.player.body.onGround = true;
+    w.use.tick(); w.use.rest = 100;
+    let now = 0;
+    const frame = (z: number, x = 0.5, y = 12.5, rotation = held(0), dt = 0.03) => {
+      now += dt;
+      const p = at(x, y, z), render = { hold: () => {} }, state = { item: w.player.inv.main?.key ?? null, swing: w.use.swing, draw: -1, eat: -1 };
+      arm.seen(p, rotation, p, rotation, dt);
+      type Draw = Parameters<Arm['draw']>;
+      arm.draw(state as Draw[0], rig.near, render as unknown as Draw[2], render as unknown as Draw[3], false, false, now, true);
+      return swing.begin(game, rig, arm, now);
+    };
+    const finish = () => swing.finish(game);
+    const move = (...args: Parameters<typeof frame>) => { frame(...args); finish(); };
+    return { w, lash, frame, finish, move, swing, rig };
+  }
+  it('chips only at the pick head, with one increment per impact, and keeps the cracks on that block between blows', () => {
+    const { w, move, lash } = setup();
+    w.put(0, 12, -1, B.STONE);
+    move(0.84); move(0.61); // aimed straight at the stone but still short
+    expect(lash).not.toHaveBeenCalled();
+    move(0.49); w.use.tick();
+    expect(lash).toHaveBeenCalledWith(expect.objectContaining({ x: 0, y: 12, z: -1, face: 4, fz: 1 }));
+    const first = w.use.share;
+    expect(first).toBeGreaterThan(0);
+    move(0.3); move(0.3);
+    for (let i = 0; i < 12; i++) { move(0.3); w.use.tick(); }
+    expect(w.use.share).toBe(first);
+    move(0.68); move(0.68); w.use.tick();
+    expect(lash).toHaveBeenCalledOnce();
+    move(0.52); w.use.tick();
+    expect(lash).toHaveBeenCalledTimes(2);
+    expect(w.id(0, 12, -1)).toBe(B.AIR);
+  });
+  it('misses the space above a slab and beside a block, including where the controller points', () => {
+    const { w, move, lash } = setup();
+    w.put(0, 12, -1, B.SLABS[0]!);
+    move(0.7, 0.5, 12.94); move(0.45, 0.5, 12.94);
+    expect(lash).not.toHaveBeenCalled();
+    move(0.45, 0.5, 12.72); // only the pick's lower tooth touches
+    expect(lash).toHaveBeenCalledOnce();
+    const other = setup();
+    other.w.put(0, 12, -1, B.STONE);
+    other.move(0.7, 1.09); other.move(0.45, 1.09);
+    expect(other.lash).not.toHaveBeenCalled();
+  });
+  it('touches the actual stalks of a crop, above which the pick passes freely', () => {
+    const { w, move, lash } = setup();
+    const vegetation = Object.assign(Object.create(Vegetation.prototype), { models: buildPlants() });
+    Object.assign(w, { engine: { origin: at(0, 0, 0), vegetation } });
+    w.put(0, 12, -1, B.WHEAT, 0);
+    move(0.13, 0.5, 12.98); move(0.13, 0.5, 12.7);
+    expect(lash).not.toHaveBeenCalled();
+    move(0.13, 0.5, 12.4);
+    expect(lash).toHaveBeenCalledWith(expect.objectContaining({ v: B.WHEAT }));
+  });
+  it('requires the bare fist to reach the surface', () => {
+    const { w, move, lash } = setup('');
+    w.put(0, 12, -1, B.STONE);
+    move(0.3); move(0.12);
+    expect(lash).not.toHaveBeenCalled();
+    move(-0.02);
+    expect(lash).toHaveBeenCalledOnce();
+  });
+  it('ignores a slow hand, turning the world, lost tracking and a change of tool', () => {
+    const { w, move, lash, rig, swing } = setup();
+    w.put(0, 12, -1, B.STONE);
+    for (let i = 0; i < 20; i++) move(0.73 - i * 0.012);
+    rig.turnBy(0.45); move(0.51);
+    swing.reset(); move(0.7);
+    w.hands({ key: 'iron_blade', n: 1 }, null); move(0.48);
+    expect(lash).not.toHaveBeenCalled();
+  });
+  it('expires cracks and discards a pending impact if the block, held tool or menu changed', () => {
+    for (const change of ['wait', 'block', 'item', 'menu']) {
+      const { w, move } = setup();
+      w.put(0, 12, -1, B.STONE); move(0.7); move(0.49);
+      if (change === 'block') w.put(0, 12, -1, B.DIRT);
+      if (change === 'item') w.hands(null, null);
+      if (change === 'menu') w.use.restArm();
+      if (change === 'wait') for (let i = 0; i < 40; i++) w.use.tick();
+      w.use.tick();
+      expect(w.use.share).toBe(0);
+      expect(w.id(0, 12, -1)).toBe(change === 'block' ? B.DIRT : B.STONE);
+    }
+  });
+
+  const limb = { half: [0.04, 0.12, 0.04] as [number, number, number], round: 0.01 };
+  const place = (x: number, z = -0.4) => new THREE.Matrix4().makeTranslation(x, 12.5, z);
+  it('meets only the first posed body part along the stroke, even between frames, without sweep damage', () => {
+    const { w, frame, finish, move, swing, lash } = setup('iron_blade');
+    const m = w.mobs.add('zombie', 0.5, 11, -0.4), far = w.mobs.add('zombie', 0.7, 11, -0.4);
+    m.hp = m.full; far.hp = far.full;
+    move(0.33, 0.32); expect(frame(0.33, 0.82, 12.5, held(0), 0.05)).toBe(true);
+    swing.body(far, place(0.7), limb); swing.body(m, place(0.5), limb); finish();
+    expect(lash.mock.calls[0]?.[0]).toBe(m);
+    expect(m.hp).toBe(m.full);
     w.use.tick();
-    expect(m.hp).toBeLessThan(m.full);
+    expect(m.hp).toBeLessThan(m.full); expect(far.hp).toBe(far.full);
     const { hp } = m;
     for (let i = 0; i < 30; i++) w.use.tick();
     expect(m.hp).toBe(hp);
   });
-  it('goes past those it does not reach, and never hurts a friend', () => {
-    expect(meet('zombie', -2.4).w.use.lash(line, 0.9)).toBe(false);
-    expect(meet().w.use.lash({ ...line, d: [1, 0, 0] }, 0.9)).toBe(false);
-    const { w, m } = meet('wolf');
-    m.owner = 'fern';
-    expect(w.use.lash(line, 0.9)).toBe(false);
+  it('can hit with a turn of the wrist and no translation of the controller', () => {
+    const { w, frame, finish, move, swing, lash } = setup('iron_blade'), m = w.mobs.add('zombie', 0.5, 11, -0.4);
+    move(0.33, 0.5, 12.5, held(0.3)); frame(0.33, 0.5, 12.5, held(-0.3), 0.05);
+    swing.body(m, place(0.5), limb); finish();
+    expect(lash.mock.calls[0]?.[0]).toBe(m);
   });
-  it('meets the nearest of several', () => {
-    const { w, m } = meet(), far = w.mobs.add('zombie', 0.5, Y, -1.3);
-    far.hp = far.full;
-    w.use.lash({ ...line, z: 0.2 }, 1.6); w.use.tick();
-    expect([m.hp < m.full, far.hp]).toEqual([true, far.full]);
+  it('misses between limbs, beyond the sword tip, on the handle and on a friendly animal', () => {
+    const { w, frame, finish, move, swing, lash } = setup('iron_blade');
+    const m = w.mobs.add('zombie', 0.5, 11, -0.4), wolf = w.mobs.add('wolf', 0.5, 11, -0.4);
+    wolf.owner = 'fern';
+    move(0.6); frame(0.33);
+    swing.body(m, place(0.4), limb); swing.body(m, place(0.6), limb);
+    swing.body(m, place(0.5, -0.52), limb); swing.body(m, place(0.5, 0.53), limb);
+    swing.body(wolf, place(0.5), limb); finish();
+    expect(lash).not.toHaveBeenCalled();
   });
-  it('does not go through a wall, neither with the arm nor with what is in the hand', () => {
-    const { w } = meet('zombie', -1.5);
-    for (const y of [0, 1]) w.put(0, Y + y, -1, B.GLASS);
-    expect(w.use.lash({ ...line, z: 0.3 }, 1.6)).toBe(false);
-    expect(w.use.lash({ ...line, z: -1.1 }, 0.9)).toBe(true); // as far as the arm knows
-    Object.assign(w, { wearer: { head: at(0.5, Y + 1.6, 0.6), from: at(0.5, Y + 1, -1.1), way: [0, 0, -1] } });
-    expect(w.use.lash({ ...line, z: -1.1 }, 0.9)).toBe(false); // but the head is on the other side
+  it('does not attack through a wall even with the hand on the other side', () => {
+    const { w, frame, finish, move, swing, lash } = setup('iron_blade'), m = w.mobs.add('zombie', 0.5, 11, -1.9);
+    w.put(0, 12, -1, B.GLASS);
+    move(-1.1); frame(-1.32);
+    swing.body(m, place(0.5, -2.04), limb); finish();
+    expect(lash).not.toHaveBeenCalled();
   });
 });

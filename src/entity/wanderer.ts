@@ -235,7 +235,7 @@ export class Wanderer {
     const { pieces, from } = this.dress(gear.map((k) => k ?? '').join()), unseen = hidden && !fur.mirrored, far = unseen || this.hand.distanceToSquared(fur.eye) > FINE * FINE, no = unseen ? null : this.parts(fur.movers), shut = !!this.act && (this.act.shut ?? eyelids(this.act.time, this.seed));
     for (let i = 0; i < (far ? from : pieces.length); i++) {
       const p = pieces[i]!;
-      if (p.tag !== 'lid' || (shut && !far)) fur.add(place(p, this.bones), p.tag === 'hem' ? giveWay(p, this.ease.along[p.bone - SKIRT]!, this.ease.aside) : p.tag === 'web' ? spanned(p, this.ease.web) : p.skin, light, (this.seed + i * 0.13715) % 1, hurt, 1, 1, hidden, i >= from, no?.[p.bone]);
+      if (p.tag !== 'lid' || (shut && !far)) fur.add(place(p, this.bones), p.tag === 'hem' ? giveWay(p, this.ease.along[p.bone - SKIRT]!, this.ease.aside) : p.tag === 'web' ? spanned(p, this.ease.web) : p.skin, light, (this.seed + i * 0.13715) % 1, hurt, 1, 1, hidden, i >= from, no?.[p.bone], this);
     }
   }
 }

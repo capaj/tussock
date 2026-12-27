@@ -463,7 +463,8 @@ export class FurRenderer implements Layer {
   dispose() { this.edge.mat.dispose(); this.mask.dispose(); scrap([this.gbuffer, this.shadowScene, this.outlines]); }
 
   /** m: part to world transform. The box may be scaled uniformly through the matrix. The seed has to stay the same from frame to frame, the simulation recognises a coat by it. Hidden parts cast a shadow and are seen in mirrors, but not by the camera; slight ones cast none. `part` is its number, see movers.ts. */
-  add(m: THREE.Matrix4, s: Skin, l: PartLight, seed: number, hurt = 0, glow = 1, scale = 1, hidden = false, slight = false, part = 0) {
+  add(m: THREE.Matrix4, s: Skin, l: PartLight, seed: number, hurt = 0, glow = 1, scale = 1, hidden = false, slight = false, part = 0, who?: object) {
+    if (who && !hidden) this.frame.contact?.body(who, m, s);
     const e = m.elements, f = this.frame, x = e[12]! - f.origin.x, y = e[13]!, z = e[14]! - f.origin.z, h = s.half, r = Math.sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]) * scale + s.fur * 1.7;
     this.tell(x, y, z, seed, hurt, glow, part);
     if (!slight && (this.casts === Infinity || this.apart(f.eye) < this.casts)) this.write(this.casters, e, s, l, -1);

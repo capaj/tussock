@@ -7,7 +7,7 @@ import type { Governor } from '../game/governor.ts';
 import { ASKS } from '../game/launch.ts';
 import { rayBox, raycast, solids } from '../game/physics.ts';
 import type { Input } from '../game/player.ts';
-import type { Settings } from '../game/settings.ts';
+import type { Settings, VrAction } from '../game/settings.ts';
 import { WARM } from '../game/waystones.ts';
 import type { Names, Wearer } from '../game/wearer.ts';
 import { WIRED, WORN, type Engine, type FrameInfo } from '../render/engine.ts';
@@ -23,6 +23,7 @@ import { Arm } from './hands.ts';
 import { Pace } from './pace.ts';
 import { Pulse } from './pulse.ts';
 import { Rig, facing } from './rig.ts';
+import { Swing } from './swing.ts';
 import { Touches } from './touches.ts';
 import { SIGNS, type Spoke } from './wheel.ts';
 
@@ -43,9 +44,9 @@ const SETTLED = 72;
 /** Whoever walks about for so many seconds as low as somebody who sneaks may just have sat down. */
 const SITS = 12;
 /** What is new to everybody who puts it on for the first time. For those who play with the left hand the two controllers have changed places. */
-export function hints(lefty: boolean): readonly string[] {
+export function hints(lefty: boolean, action: VrAction = 'buttons'): readonly string[] {
   const [main, other, ring, satchel] = lefty ? ['left', 'right', 'Y', 'B'] : ['right', 'left', 'B', 'Y'];
-  return [`The ${other} stick walks, the ${main} one turns`, `The ${main} trigger digs and strikes, the ${other} one builds and uses`, `Hold ${ring} for a ring of other things. ${satchel} opens your satchel`, `Look at the back of your ${other} wrist: it shows what you carry and how you are`];
+  return [`The ${other} stick walks, the ${main} one turns`, action === 'swings' ? `Swing your ${main} hand to hit. The ${other} trigger builds and uses` : `The ${main} trigger digs and strikes, the ${other} one builds and uses`, `Hold ${ring} for a ring of other things. ${satchel} opens your satchel`, `Look at the back of your ${other} wrist: it shows what you carry and how you are`];
 }
 
 /** What it needs from the rest of the program. */
@@ -82,6 +83,7 @@ export class Headset implements Wearer {
   private readonly fists = [new THREE.Vector3(), new THREE.Vector3()] as const;
   private readonly eyes: Eyes;
   private readonly around: Around;
+  private readonly swing = new Swing();
   private readonly touches: Touches;
   private readonly pulse = new Pulse();
   private readonly pace: Pace;
@@ -218,7 +220,7 @@ export class Headset implements Wearer {
     this.session = this.space = null;
     this.views = NONE;
     this.went = this.pace.told ?? '';
-    this.touches.drop();
+    this.touches.drop(); this.swing.reset();
     game.wearer = null;
     eyes.undress(); eyes.each.length = 0; eyes.target = null;
     engine.eyes = null;
@@ -236,7 +238,7 @@ export class Headset implements Wearer {
     const { ui } = this.o, seen = this.session?.visibilityState;
     if (!seen) return;
     if (seen === 'visible') { if (this.unseen) this.first(); else if (this.brief) this.goOn(); this.brief = false; this.before = performance.now(); return; }
-    this.touches.drop();
+    this.touches.drop(); this.swing.reset();
     this.brief = (seen === 'visible-blurred' || this.shown < SETTLED) && (this.brief || ui.playing);
     ui.pause();
     if (seen === 'hidden') { this.fresh = true; this.o.save(); }
@@ -261,6 +263,7 @@ export class Headset implements Wearer {
     const start = performance.now(), { rig, o, work } = this, ms = at - this.before, dt = clamp(ms / 1000, 0, 0.1), pose = f.getViewerPose(space);
     this.before = at; this.dt = dt;
     this.views = pose?.views ?? NONE;
+    if (!pose || this.fresh) this.swing.reset();
     if (pose) {
       if (rig.sense(vec(v, pose.transform.position), quat(q, pose.transform.orientation), at)) this.eyes.shut.value = 1; // they have got up from a chair
       // as long as the headset still asks where the walls are, nobody stands where they want to play
@@ -269,6 +272,7 @@ export class Headset implements Wearer {
     this.reach(f, space, dt);
     this.pulse.beat(at);
     o.beat(at);
+    this.swing.finish(o.game);
     this.views = NONE;
     if (pose && session.visibilityState === 'visible') this.shown++;
     this.display?.end();
@@ -332,7 +336,11 @@ export class Headset implements Wearer {
   /** For those who play with the left hand the two controllers change places. */
   get names(): Names { const { lefty } = this.o.settings, side = lefty ? 'left' : 'right'; return { aside: lefty ? 'X' : 'A', jump: lefty ? 'the X button' : 'the A button', sneak: `the ${side} stick`, strike: `The ${side} trigger` }; }
 
-  sense(now: number) { const [main, other] = this.arms; this.touches.sense(now, main.pad, other.pad); }
+  sense(now: number) {
+    const { ui, settings } = this.o, [main, other] = this.arms;
+    if (ui.playing && !settings.vrAction) ui.chooseVrAction();
+    this.touches.sense(now, main.pad, other.pad);
+  }
 
   /** Boats and carts turn whoever sits in them, and whoever wakes up or comes through a gate looks where the game wants them to. */
   private turned() {
@@ -389,22 +397,25 @@ export class Headset implements Wearer {
   }
   private hint() {
     const { ui, settings } = this.o, now = performance.now();
-    if (!this.hints.length || now < this.hintAt || !ui.playing) return;
+    if (!settings.vrAction || !this.hints.length || now < this.hintAt || !ui.playing) return;
     this.hintAt = now + 4600;
-    ui.say(hints(settings.lefty)[this.hints.shift()!]!);
+    ui.say(hints(settings.lefty, settings.vrAction)[this.hints.shift()!]!);
   }
 
   fist(left: boolean) { return this.fists[left ? 1 : 0]; }
 
   draw(f: FrameInfo, hands: readonly HandState[]) {
     const { rig, eyes: { heldAt }, around, tip, o: { engine: { boxes, fur }, game, ui } } = this, { use: { cast }, player } = game, bare = player.dead || game.asleep > 0 || !ui.playing; // nothing in a hand is in the way of a window, or of what is on the wrist
+    const physical = this.o.settings.vrAction === 'swings', [main] = this.arms;
     this.arms.forEach((arm, i) => {
       const { flame, end } = arm;
       arm.wear(game.look);
-      arm.draw(hands[i]!, rig.near, boxes, fur, bare || (i === 1 && around.reads), cast.out && cast.left === (i === 1), f.now);
+      arm.draw(hands[i]!, rig.near, boxes, fur, bare || (i === 1 && around.reads), cast.out && cast.left === (i === 1), f.now, physical && i === 0);
       if (flame.w > 0) game.fx.brand[i]!.set(flame.x + f.eye.x, flame.y + f.eye.y, flame.z + f.eye.z, flame.w);
       if (cast.left === (i === 1)) tip.addVectors(end, f.eye);
     });
+    if (!physical || bare || !main.there || !this.views.length || around.wheel.panel.shown || game.travelling || !game.settled || game.use.petting || (game.use.busy && !game.use.left)) this.swing.reset();
+    else if (this.swing.begin(game, rig, main, f.now)) f.contact = this.swing;
     this.point(f.eye, heldAt);
     around.place(rig, f.eye, heldAt);
   }

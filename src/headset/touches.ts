@@ -20,12 +20,10 @@ const TURN = 1.9, FINE = 1.7, BEGINS = 9, ENDS = 20;
 const RUN = 0.98, WALK = 0.8;
 /** Pixels a second a window scrolls with the stick pushed all the way. */
 const SCROLL = 1500;
-/** How fast the tip of what is in a hand has to move for a blow, how slow for the next one, in metres a second, and how much further than its tip it reaches. */
-const SWING = 2.6, REST = 1.3, MARGIN = 0.3;
 /** How far a stick is pushed that chooses something from the ring, and how far the hand has to lean after that before it is meant to choose: 1 = to the edge of it. */
 const CHOOSES = 0.3, LEANS = 0.3;
 
-const from = new THREE.Vector3(), way = new THREE.Vector3(), tip = new THREE.Vector3();
+const way = new THREE.Vector3();
 const none = { value: 0 };
 
 /**
@@ -89,11 +87,6 @@ export class Touches {
   /** What went down on what, and by which hand. It gets to hear when that comes up again, wherever the hand points by then. */
   private readonly down = new Map<Key, readonly [Target, Press, Hand]>();
   private readonly lit: [string, string] = ['', ''];
-  /** Where the tip of the thing in the hand was, when, and how fast it has been lately. */
-  private readonly was = new THREE.Vector3();
-  private wasAt = 0;
-  private fast = 0;
-  private swings = false;
 
   constructor(o: Within) { this.o = o; }
 
@@ -105,6 +98,7 @@ export class Touches {
   drop() {
     const u = this.o.game.use;
     this.keys.spend();
+    u.tapped = false; u.finger = null; u.restArm();
     this.release();
     this.sprints = this.ran = this.sneaks = this.leads = false;
     this.spins = 0;
@@ -145,30 +139,17 @@ export class Touches {
     // once for every squeeze: many hold on to what they have in their hand
     if (c.hit('LB')) choose(-1);
     if (c.hit('RB')) choose(1);
-    if (c.hit('RT')) u.digPressed = true;
+    if (c.hit('RT')) {
+      if (settings.vrAction === 'buttons') u.digPressed = true;
+      else if (settings.vrAction === 'swings') u.tellPet();
+    }
     if (c.hit('LT')) u.usePressed = true;
-    u.digHeld = c.held('RT');
+    u.digHeld = settings.vrAction === 'buttons' && c.held('RT');
     u.useHeld = c.held('LT');
     if (c.hit('LS')) { this.sprints = !this.sprints; this.ran = false; }
     if (c.left.y > 0.3) this.ran ||= this.sprints; else if (this.ran) this.sprints = this.ran = false;
     // on foot it stays down until the next press; everywhere else it leads down, or out, for as long as it is held
     if (this.leads || p.flying || p.ride || p.seat || (p.body.wet > 0.4 && !p.body.onGround)) this.sneaks = this.leads = c.held('RS'); else if (c.hit('RS')) this.sneaks = !this.sneaks;
-    if (settings.swings) this.swing(now);
-  }
-  /** Whoever swings what they hold hits with it what it meets, as they would expect. */
-  private swing(now: number) {
-    const { game: g, rig, arms, feel } = this.o, [arm] = arms(), key = g.player.inv.main?.key, dt = (now - this.wasAt) / 1000, long = key ? 0.6 : 0.1;
-    if (!arm.there) { this.wasAt = 0; return; } // wherever it turns up again, it did not swing there
-    tip.set(0, 0, -long).applyQuaternion(key ? arm.turn : arm.aim).add(arm.at);
-    if (dt > 0 && dt < 0.1) this.fast += (tip.distanceTo(this.was) / dt - this.fast) * (1 - Math.exp(-dt * 45)); else this.fast = 0;
-    this.was.copy(tip); this.wasAt = now;
-    if (this.fast < REST) this.swings = false;
-    if (this.swings || this.fast < SWING) return;
-    way.set(0, 0, -1).applyQuaternion(key ? arm.turn : arm.aim).applyQuaternion(rig.spin); rig.out(arm.at, from); // a fist strikes along the arm
-    if (!g.use.lash({ x: from.x, y: from.y, z: from.z, d: [way.x, way.y, way.z] }, long + MARGIN)) return;
-    this.swings = true;
-    arm.struck(now / 1000);
-    feel(false, 0.8, 60);
   }
 
   /** The ring is open for as long as the key is down. One leans towards something with the hand, or pushes a stick there: the thumb that holds the key cannot reach its own one, so the other one does as well. */

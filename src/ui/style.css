@@ -337,6 +337,25 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .list { display: flex; flex-direction: column; gap: .5em; align-items: stretch; }
 .menu .panel .btn { transform: none; }
 .foot { position: absolute; left: 5.8em; bottom: 1.4em; font-size: .82em; color: rgba(236, 229, 211, .5); }
+/* Both choices are whole buttons, easy to point at even with an unsteady hand. */
+.vr-choice .sheet { width: 48em; padding: 1.6em; }
+.vr-choice h2 { font-size: 1.7em; text-align: center; margin-bottom: .95em; }
+.vr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .8em; }
+.vr-action { --accent: #c1e49b; display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: .8em; border-radius: .7em; background: var(--hair); box-shadow: inset 0 0 0 1px var(--faint); }
+.vr-action.swings { --accent: #ffc686; }
+.vr-action.on, .vr-action:hover { box-shadow: inset 0 0 0 2px var(--accent); background: var(--faint); }
+.vr-action.on strong::after { content: "✓"; float: right; color: var(--accent); }
+.vr-action svg { display: block; width: 100%; margin-bottom: .7em; padding: .35em 0; border-radius: .4em; background: radial-gradient(ellipse at 50% 70%, #384d3d, #182520); }
+.vr-action.swings svg { background: radial-gradient(ellipse at 50% 70%, #554433, #282522); }
+.vr-action strong { font: 600 1.15em/1.2 var(--serif); }
+.vr-action span { flex: 1; margin: .45em 0 .8em; font-size: .91em; }
+.vr-action b { font-size: .86em; font-weight: 600; color: var(--accent); }
+.vr-choice .vr-action { padding: 1em; }
+.vr-choice .vr-action strong { font-size: 1.42em; }
+.vr-choice .vr-action span { font-size: 1.03em; }
+.vr-choice .vr-action b { border-top: 1px solid var(--faint); padding-top: .75em; font-size: .97em; }
+.vr-foot { display: flex; gap: 1em; margin-top: 1.2em; align-items: center; justify-content: space-between; color: var(--dim); }
+.vr-foot .btn { font-size: .94em; color: var(--bone); }
 .sheet { width: 34em; max-height: 84vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(236, 229, 211, .25) transparent; }
 .row output { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
 .row input[type=range] { width: 100%; accent-color: var(--copper); height: 1.3em; }
