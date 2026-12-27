@@ -19,6 +19,12 @@ export type FromTranscriber =
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const tell = (m: FromTranscriber) => scope.postMessage(m);
 
+// Hugging Face's CloudFront WAF returns a 404 without CORS headers when Referer ends in workers.dev; omitting Referer lets normal CORS succeed.
+const rawFetch = scope.fetch.bind(scope);
+const noReferrerFetch: typeof fetch = (input, init) => rawFetch(input, { ...init, referrerPolicy: 'no-referrer' });
+scope.fetch = noReferrerFetch;
+env.fetch = noReferrerFetch;
+
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 // Pure CPU WASM is ~12 MB smaller than the WebGPU asyncify build and works reliably on Meta Quest and desktop browsers.
