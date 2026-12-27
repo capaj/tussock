@@ -5,7 +5,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist' | 'hide_and_seek' | 'lucky_blocks';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist' | 'hide_and_seek' | 'lucky_blocks' | 'rising_lava';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -140,6 +140,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#f0c428',
     duration: 1500,
     icon: '<path d="M4 4h16v16H4zm7 10.5v2h2v-2zm1-8.5a3.2 3.2 0 00-3.2 3.1h2a1.2 1.2 0 112.4 0c0 1.2-1.8 1.2-2.2 2.9h2c.3-.9 2.2-1.3 2.2-3A3.2 3.2 0 0012 6z"/>',
+  },
+  {
+    id: 'rising_lava',
+    name: 'Floor Is Lava',
+    tagline: 'Molten lava steadily rises across Helix’s Town — climb the Villa roof, Rainbow Tower, Treehouse, or Skyscraper!',
+    accent: '#ff5a1f',
+    duration: 1100,
+    icon: '<path d="M12.6 2.2c.6 3.5 5.4 6.2 5.4 11.1a6 6 0 01-12 0c0-2.7 1.3-4.6 2.6-6.1.2 1.7 1.1 2.7 2 3.1-.7-2.7.2-5.6 2-8.1zM4 20h16v2H4z"/>',
   },
 ];
 
@@ -1582,6 +1590,118 @@ const luckyBlocksHandler: EventHandler = {
   },
 };
 
+const LAVA_X0 = -82, LAVA_X1 = 78;
+const LAVA_Z0 = -84, LAVA_Z1 = 26;
+const LAVA_WARN = 240; // 12 seconds warning
+const LAVA_MAX_H = 9;  // rises from HELIX_Y up to HELIX_Y + 9
+
+const touchesWater = (stage: Stage, x: number, y: number, z: number): boolean =>
+  (stage.get(x, y - 1, z) & 255) === B.WATER ||
+  (stage.get(x + 1, y, z) & 255) === B.WATER ||
+  (stage.get(x - 1, y, z) & 255) === B.WATER ||
+  (stage.get(x, y, z + 1) & 255) === B.WATER ||
+  (stage.get(x, y, z - 1) & 255) === B.WATER;
+
+const risingLavaHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'warning';
+    run.banner = 'FLOOR IS LAVA — CLIMB!';
+    run.detail = 'Lava rises in 12s — climb Helix’s rooftop ladder, Rainbow Tower, Treehouse, or Skyscraper!';
+    run.data.lavaY = HELIX_Y - 1;
+    run.data.sweepZ = LAVA_Z1 + 1;
+    run.data.drainY = HELIX_Y + LAVA_MAX_H;
+    mgr.playAll('hornLow', 0.9);
+    mgr.announce(`FLOOR IS LAVA! Triggered by ${run.startedBy} — 12 seconds to get to high ground!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+
+    if (t < LAVA_WARN) {
+      if (t === 80 || t === 160 || t === 220) mgr.playAll('hornLow', 0.85);
+      const sec = Math.ceil((LAVA_WARN - t) / 20);
+      run.banner = `FLOOR IS LAVA — CLIMB! (${sec}s)`;
+      run.detail = `Get off the ground in ${sec}s! Climb Villa roof, Rainbow Tower, Treehouse, or Skyscraper!`;
+      return;
+    }
+
+    if (t < 840) {
+      // Rising phase: 1 new layer every 60 ticks (3s), swept across Z at 10 rows/tick
+      const step = Math.min(LAVA_MAX_H, Math.floor((t - LAVA_WARN) / 60));
+      const targetY = HELIX_Y + step;
+      if (targetY > (run.data.lavaY as number)) {
+        run.data.lavaY = targetY;
+        run.data.sweepZ = LAVA_Z0;
+        run.phase = 'rising';
+        mgr.playAll('fireball', 0.75);
+        if (step === 0) mgr.announce('THE FLOOR IS LAVA! Molten magma is flooding the streets!');
+      }
+
+      const curY = run.data.lavaY as number;
+      let sweepZ = run.data.sweepZ as number;
+      if (sweepZ <= LAVA_Z1) {
+        const endZ = Math.min(LAVA_Z1, sweepZ + 9);
+        for (let z = sweepZ; z <= endZ; z++) {
+          for (let x = LAVA_X0; x <= LAVA_X1; x++) {
+            if (!stage.world.loaded(x, z)) continue;
+            const cur = stage.get(x, curY, z);
+            if (!replaceableByFluid(cur)) continue;
+            if (touchesWater(stage, x, curY, z)) continue;
+            mgr.edit(x, curY, z, B.MAGMA);
+          }
+        }
+        run.data.sweepZ = endZ + 1;
+      }
+
+      // Dramatic embers rising above the lava surface near players
+      if (t % 10 === 0) {
+        for (const p of stage.people) {
+          stage.fx.burst(p.body.x + stage.rng.range(-8, 8), curY + 1.2, p.body.z + stage.rng.range(-8, 8), [1.0, 0.45, 0.08]);
+        }
+      }
+
+      const living = stage.people.filter((p) => !p.dead);
+      const safe = living.filter((p) => p.body.y > curY + 0.6).length;
+      run.banner = `FLOOR IS LAVA — LEVEL Y=${curY}`;
+      run.detail = `Safe above lava: ${safe}/${living.length} — keep climbing before lava reaches Y=${HELIX_Y + LAVA_MAX_H}!`;
+      return;
+    }
+
+    // Draining phase: remove lava top-down cleanly
+    if (run.phase !== 'draining') {
+      run.phase = 'draining';
+      run.banner = 'LAVA DRAINING!';
+      run.detail = 'The magma is receding back underground...';
+      run.data.drainY = run.data.lavaY as number;
+    }
+    const drainY = run.data.drainY as number;
+    if (drainY >= HELIX_Y && (t - 840) % 20 === 0) {
+      for (let z = LAVA_Z0 - 2; z <= LAVA_Z1 + 2; z++) {
+        for (let x = LAVA_X0 - 2; x <= LAVA_X1 + 2; x++) {
+          if (!stage.world.loaded(x, z)) continue;
+          mgr.restoreBlock(x, drainY, z);
+          const v = stage.get(x, drainY, z);
+          if ((v & 255) === B.MAGMA && (v >> 8) !== 0) stage.world.set(x, drainY, z, B.AIR);
+        }
+      }
+      run.data.drainY = drainY - 1;
+    }
+  },
+
+  end(mgr, _run, aborted) {
+    mgr.addFluidCleanup({
+      x0: LAVA_X0 - 6, x1: LAVA_X1 + 6,
+      y0: HELIX_Y, y1: HELIX_Y + LAVA_MAX_H + 2,
+      z0: LAVA_Z0 - 6, z1: LAVA_Z1 + 6,
+      fluid: B.MAGMA,
+    });
+    mgr.restoreAll();
+    mgr.playAll('level', 0.85);
+    mgr.announce(aborted ? 'Rising Lava stopped — Helix’s Town has cooled down!' : 'The lava drained away — Helix’s Town is safe again!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
@@ -1593,6 +1713,7 @@ const HANDLERS: Record<HelixEventId, EventHandler> = {
   bank_heist: bankHeistHandler,
   hide_and_seek: hideAndSeekHandler,
   lucky_blocks: luckyBlocksHandler,
+  rising_lava: risingLavaHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);

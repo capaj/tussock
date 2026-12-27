@@ -337,4 +337,26 @@ describe("Helix's Town events", () => {
     expect(r.events.saved.size).toBe(0);
     expect(r.get(-16, HELIX_Y, -15)).toBe(B.AIR);
   }, 30000);
+
+  it('runs Rising Lava (Floor Is Lava), floods streets layer-by-layer while sparing pool water, and drains cleanly on stop', async () => {
+    const { r, a } = await makeHelixRealm(pool);
+    const streetBefore = r.get(-16, HELIX_Y, -21);
+    expect(streetBefore).toBe(B.AIR);
+
+    send(r, a, ['helixEvent', 'start', 'rising_lava']);
+    expect(r.events.active?.phase).toBe('warning');
+
+    // Advance past 12s warning (240 ticks) + layer 0 sweep
+    await stepTicks(r, 260);
+    expect(r.events.active?.phase).toBe('rising');
+    expect(r.get(-16, HELIX_Y, -21) & 255).toBe(B.MAGMA);
+    // Helix's Backyard Pool water at (0, HELIX_Y - 1, -11) stays untouched water!
+    expect(r.get(0, HELIX_Y - 1, -11) & 255).toBe(B.WATER);
+
+    // Stopping drains all lava completely
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.get(-16, HELIX_Y, -21)).toBe(streetBefore);
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
 });
