@@ -24,6 +24,7 @@ import { MADE, SKIES, wished, type WeatherSave } from '../game/weather.ts';
 import { ABSENT, AUDIO, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS, UNDER } from '../world/covers.ts';
+import { worldKind } from '../world/gen/terrain.ts';
 import type { WorkerPool } from '../world/pool.ts';
 import { World, chunkKey } from '../world/world.ts';
 import { Bans } from './bans.ts';
@@ -31,7 +32,7 @@ import { Earshot } from './earshot.ts';
 import { Guest, num, proper, slotOf, spot, tidy, triple, voxelOk, whole, type Line } from './guest.ts';
 
 export interface RealmSave {
-  name: string; seed: number; flat?: boolean; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
+  name: string; seed: number; flat?: boolean; helix?: boolean; mode: Mode; peaceful: boolean; clock: number; days: number; spawn: [number, number, number, number];
   sim: Omit<SimSave, 'time'>; weather?: WeatherSave; mobs: { chunks: number[]; mobs: never[]; asleep: [number, never[]][] }; drops: DropSave[]; rides?: RideSave[]; ropes?: number[][]; people: [string, PlayerSave][]; numbers?: [string, number][]; looks?: [name: string, look: number[], since: number][]; laid?: [number, number[]][]; slept?: [string, number][]; barred?: [string, string[]][];
 }
 /** What the owner of a server may do with its guests. Without one, nobody has such powers. */
@@ -43,7 +44,7 @@ export interface Ruler {
 }
 /** What somebody who knocks says about their looks. */
 export interface Likeness { look?: unknown; since?: unknown }
-export interface RealmOptions { name: string; seed: number; flat?: boolean; mode: Mode; peaceful: boolean; duel: boolean; most: number; /** Whether people may talk to each other, yes if it is missing. */ voice?: boolean }
+export interface RealmOptions { name: string; seed: number; flat?: boolean; helix?: boolean; mode: Mode; peaceful: boolean; duel: boolean; most: number; /** Whether people may talk to each other, yes if it is missing. */ voice?: boolean }
 
 /** How close to a waystone somebody has to be to go to another one, and for how many ticks their animals wait to be brought along. */
 const AT_STONE = 12, WAITS = 200;
@@ -137,7 +138,7 @@ export class Realm extends Stage {
   sent = 0;
 
   constructor(pool: WorkerPool, o: RealmOptions, spawn?: Realm['spawn']) {
-    const world = new World(o.seed, pool, !!o.flat);
+    const world = new World(o.seed, pool, worldKind(o));
     super(world);
     this.name = o.name; this.mode = o.mode; this.peaceful = o.peaceful; this.duel = o.duel; this.most = Math.min(MOST_PEOPLE, Math.max(1, o.most));
     this.things = new HouseThings(this);
@@ -195,7 +196,7 @@ export class Realm extends Stage {
     this.shout(['join', id, name, pack(look)]);
     this.guests.set(id, g);
     const a = id * 2.4, r = id === 1 ? 0 : 1.5 + (id % 4), [sx, sy, sz, yaw] = this.spawn, w: Welcome = {
-      id, world: this.name, seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
+      id, world: this.name, seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), ...(this.world.terrain.helix ? { helix: true } : {}), mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], stones: this.sim.stones.of(g).map(([k, s]) => [k, s.name, this.sim.stones.owns(g, k)]), fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
       without: [...this.world.terrain.without], laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
       ...(line.owner ? { owner: true, barred: this.ruler?.barred() ?? [] } : {}),
@@ -656,7 +657,7 @@ export class Realm extends Stage {
 
   save(): RealmSave {
     for (const g of this.guests.values()) this.store(g);
-    return { name: this.name, seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, weather: this.weather.save(), spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept], ...(this.bans.size ? { barred: this.bans.save() } : {}) };
+    return { name: this.name, seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), ...(this.world.terrain.helix ? { helix: true } : {}), mode: this.mode, peaceful: this.peaceful, clock: this.clock, days: this.days, weather: this.weather.save(), spawn: this.spawn, laid: this.world.laidOut(), sim: this.sim.save(), mobs: this.mobs.save() as RealmSave['mobs'], drops: this.things.save(), rides: this.rides.save(), ropes: this.tethers.save(), people: [...this.belongings], numbers: [...this.numbers], looks: [...this.looks].map(([name, { look, since }]) => [name, pack(look), since]), slept: [...this.slept], ...(this.bans.size ? { barred: this.bans.save() } : {}) };
   }
   restore(s: RealmSave) {
     this.world.layOut(s.laid ?? []);

@@ -36,7 +36,7 @@ export type Server = Lan['servers'][number];
 /** Those that somebody can go to right away. A password is nothing for a first page, and full is full. */
 export const open = (all: readonly Server[]) => all.filter((s) => !s.locked && s.players < s.max);
 export const about = (s: Server) => `${s.mode === 'creative' ? 'Creative' : 'Survival'}, ${s.players ? `${s.players} of ${s.max} here` : 'nobody here right now'}`;
-const days = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.peaceful ? 'Peaceful survival' : 'Survival'}${w.flat ? ', flat' : ''}, day ${w.days + 1}`;
+const days = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.peaceful ? 'Peaceful survival' : 'Survival'}${w.helix ? ", Helix's Town" : w.flat ? ', flat' : ''}, day ${w.days + 1}`;
 
 /** Where they want to go. */
 export type Way = { host: string } | { world: string };
@@ -181,8 +181,8 @@ export class Lobby implements Room {
     const { worlds, servers, settings, page } = this, [last] = worlds;
     if (this.view === 'stuck') return [{ text: 'That did not work', kind: 'head' }, { text: this.news, kind: 'note' }, { text: 'Choose again', kind: 'main', act: () => { tear(); location.replace(between()); } }];
     if (this.view === 'new') {
-      const make = (mode: WorldInfo['mode'], peaceful: boolean, flat = false) => () => { void createWorld({ name: someLand(), seed: (Math.random() * 4294967296) >>> 0, mode, peaceful, ...(flat ? { flat: true } : {}) }).then((w) => this.go({ world: w.id }), () => { this.news = 'This headset does not let the game store worlds'; this.show('home'); }); };
-      return [{ text: 'A new world', kind: 'head' }, { text: 'Survival', about: 'Gather, craft, eat, and get through the night', act: make('survival', false) }, { text: 'Peaceful survival', about: 'The same without anybody who means you harm', act: make('survival', true) }, { text: 'Creative', about: 'Fly, build with everything, and take no harm', act: make('creative', false) }, { text: 'Flat creative', about: 'Open grass plain all the way to the horizon', act: make('creative', false, true) }, { text: 'Back', act: () => this.show('home') }];
+      const make = (mode: WorldInfo['mode'], peaceful: boolean, kind: 'normal' | 'flat' | 'helix' = 'normal') => () => { void createWorld({ name: kind === 'helix' ? "Helix's Town" : someLand(), seed: (Math.random() * 4294967296) >>> 0, mode, peaceful, ...(kind === 'flat' ? { flat: true } : {}), ...(kind === 'helix' ? { helix: true } : {}) }).then((w) => this.go({ world: w.id }), () => { this.news = 'This headset does not let the game store worlds'; this.show('home'); }); };
+      return [{ text: 'A new world', kind: 'head' }, { text: 'Survival', about: 'Gather, craft, eat, and get through the night', act: make('survival', false) }, { text: 'Peaceful survival', about: 'The same without anybody who means you harm', act: make('survival', true) }, { text: 'Creative', about: 'Fly, build with everything, and take no harm', act: make('creative', false) }, { text: 'Flat creative', about: 'Open grass plain all the way to the horizon', act: make('creative', false, 'flat') }, { text: "Helix's Town", about: "Helix's colourful town with villa, pool, IKEA, Mario, castle and pirate ship", act: make('creative', false, 'helix') }, { text: 'Back', act: () => this.show('home') }];
     }
     if (this.view === 'worlds') return [{ text: 'Your worlds', kind: 'head' }, ...worlds.slice(page * 6, page * 6 + 6).map((w): Row => ({ text: w.name, about: days(w), act: () => this.go({ world: w.id }) })), ...(worlds.length > 6 ? [{ text: 'More of them', act: () => this.turn(worlds.length, 6) }] : []), { text: 'Back', act: () => this.show('home') }];
     const some = servers && open(servers), out: Row[] = [];

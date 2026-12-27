@@ -2,6 +2,7 @@ import { DEBRIS, ALLOY, SOIL, CARVED, BLACKBRICK, BLACKRUBBLE, BLACKSTONE, CAPS,
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
 import * as W from './gatework.ts';
+import * as M from './modern.ts';
 import { aimBoxes, box, faces, moved, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
 /**
@@ -906,6 +907,26 @@ export const KELP = def('kelp', 'Kelp', { ...SEA_PLANT, drops: [['kelp', 1]] });
 export const CORALS = ['Sea Fan', 'Staghorn Coral', 'Tube Coral', 'Sun Coral', 'Sea Anemone', 'Sea Pickle'] as const;
 export const CORAL = def('coral', 'Coral', { ...SEA_PLANT, sound: 'stone', chills: (s) => (s === 5 ? 9 : 0), drops: (s) => [[`coral_${Math.min(5, s)}`, 1]] });
 
+// ------------------------------------------------------------------ modern interior blocks (creative-only, packed into two block IDs)
+
+/** Single-block modern interior pieces: state = (kind << 2) | facing. */
+export const MODERN: number = def('modern', 'Modern Interior', {
+  kind: 'model', tex: 'metal', hardness: 1.5, tool: 'pick', sound: 'metal',
+  chills: (s) => M.modernCoolLight(s),
+  drops: () => [],
+  model: (s, link) => M.buildModern(MODERN, s, link),
+});
+/** Two-block-tall modern interior pieces: state = (kind << 4) | (up ? 8 : 0) | facing. */
+export const MODERN_TALL: number = def('modern_tall', 'Modern Tall Interior', {
+  kind: 'model', tex: 'metal', hardness: 1.5, tool: 'pick', sound: 'metal',
+  drops: () => [],
+  model: (s) => M.buildModernTall(s),
+});
+/** Helper to construct a voxel for a single-block modern interior prop by key and facing (0=+z, 1=+x, 2=-z, 3=-x). */
+export const modernVoxel = (key: string, facing = 0): number => voxel(MODERN, ((M.MODERN_BY_KEY.get(key) ?? 0) << 2) | (facing & 3));
+/** Helper to construct a voxel for a two-block-tall modern interior prop by key, facing, and upper half. */
+export const modernTallVoxel = (key: string, facing = 0, up = false): number => voxel(MODERN_TALL, ((M.MODERN_TALL_BY_KEY.get(key) ?? 0) << 4) | (up ? 8 : 0) | (facing & 3));
+
 /** Numbers of blocks are few. What some states of a cube are called, look like and shine like, where that is something else altogether. */
 export interface Guise { key: string; name: string; /** Its sides: +x -x +y -y +z -z. */ tex: number[]; tint: number; /** Only its upper side has that tint. */ lid: boolean; glow: number; /** How it breaks, where that is not as with the others of its number. */ dug?: BlockDef }
 const GUISES = new Map<number, Guise>();
@@ -952,6 +973,12 @@ for (let i = 15; i >= 8; i--) guise(GLOWCRYSTAL, i, 'dragon_head', 'Dragon Head'
 export const SHULKER_BOXES = ['shulker_box', ...DYES.map((d) => `shulker_box_${d[0]}`)];
 SHULKER_BOXES.forEach((key, i) => { for (let k = 3; k >= 0; k--) guise(CRATE, ((i + 1) << 2) | k, key, i ? `${DYES[i - 1]![1]} Shulker Box` : 'Shulker Box', { tex: 'plaster', dug: { hardness: 2, tool: 'pick', sound: 'stone' } }); });
 guise(MOSS, 1, 'sculk', 'Sculk', { tex: 'sculk' });
+M.MODERN_PIECES.forEach((m, i) => {
+  for (let f = 3; f >= 0; f--) guise(MODERN, (i << 2) | f, m.key, m.name, { tex: m.tex, dug: { sound: m.sound } });
+});
+M.MODERN_TALL_PIECES.forEach((m, i) => {
+  for (const up of [8, 0]) for (let f = 3; f >= 0; f--) guise(MODERN_TALL, (i << 4) | up | f, m.key, m.name, { tex: m.tex, dug: { sound: m.sound } });
+});
 /** The states of blocks that go by a name of their own, by key. */
 export const ALIASES: ReadonlyMap<string, number> = new Map([...GUISES].map(([v, g]) => [g.key, v]));
 export const guiseOf = (v: number): Guise | undefined => (DISGUISED[v & 255] ? GUISES.get(v & 0xffff) : undefined);
@@ -983,10 +1010,10 @@ export const AT_HOME = 1024;
 
 const PETTY: ReadonlySet<number> = new Set([POT, CAKE, STILL, ...F.PIECES.filter((p) => p.small).map((p) => F.ID[p.key]!)]);
 /** Is it something small that stands on what is below it, be that a table or a chest of drawers? */
-export const petty = (v: number): boolean => { const id = v & 255, s = v >> 8; return PETTY.has(id) || (id === LANTERN && !(s & 1)) || (id === TORCH && s === 0) || (id === THRUM_TORCH && (s & 7) === 0); };
+export const petty = (v: number): boolean => { const id = v & 255, s = v >> 8; return PETTY.has(id) || (id === MODERN && M.isModernPetty(s)) || (id === LANTERN && !(s & 1)) || (id === TORCH && s === 0) || (id === THRUM_TORCH && (s & 7) === 0); };
 
 /** What stands two blocks high: both halves are one thing, bit 3 of the state is the upper one. */
-export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR, WAYSTONE, ...F.PIECES.filter((p) => p.tall).map((p) => F.ID[p.key]!)]);
+export const TALL: ReadonlySet<number> = new Set([...DOORS, MIRROR, WAYSTONE, MODERN_TALL, ...F.PIECES.filter((p) => p.tall).map((p) => F.ID[p.key]!)]);
 /** What takes up two blocks, one on top of or behind the other. If one half goes, so does the other. */
 export const HALVED: ReadonlySet<number> = new Set([...TALL, ...BEDS, ...F.PIECES.filter((p) => p.twin).map((p) => F.ID[p.key]!)]);
 /** Where bees live. */

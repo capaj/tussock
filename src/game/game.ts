@@ -381,6 +381,14 @@ export class Game extends Stage {
   land() {
     const p = this.player, b = p.body, x = Math.floor(b.x), z = Math.floor(b.z);
     if (!this.world.loaded(x, z)) return;
+    if (this.world.terrain.helix) {
+      const y = this.world.topSolid(x, z, false) + 1;
+      const spot: [number, number, number] = [x + 0.5, y >= SEA ? y : b.y, z + 0.5];
+      b.put(...spot);
+      p.spawn = spot;
+      this.unsettled = false;
+      return;
+    }
     let best: [number, number, number] | null = null, score = -Infinity;
     for (let dz = -10; dz <= 10; dz++) for (let dx = -10; dx <= 10; dx++) {
       if (!this.world.loaded(x + dx, z + dz)) continue;

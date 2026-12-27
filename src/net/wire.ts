@@ -18,7 +18,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['25', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['26', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -85,7 +85,7 @@ export type FromClient =
   | ['pong', n: number]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; /** Flat superflat terrain instead of hills and seas. */ flat?: boolean; /** Ruins that are not there, see `Terrain.without`. */ without: string[]; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** The waystones they remember: where, what it is called, and whether they may give it another name. */ stones: [at: number, name: string, mine: boolean][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null; /** Whether this player owns the server, and who they do not let in. */ owner?: boolean; barred?: string[] }
+export interface Welcome { id: number; world: string; seed: number; /** Flat superflat terrain instead of hills and seas. */ flat?: boolean; /** Helix's custom town map. */ helix?: boolean; /** Ruins that are not there, see `Terrain.without`. */ without: string[]; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** The waystones they remember: where, what it is called, and whether they may give it another name. */ stones: [at: number, name: string, mine: boolean][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null; /** Whether this player owns the server, and who they do not let in. */ owner?: boolean; barred?: string[] }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']

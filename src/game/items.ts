@@ -4,6 +4,7 @@ import * as B from '../world/blocks.ts';
 import type { ToolKind } from '../world/blocks.ts';
 import { COVERINGS, COVERS } from '../world/covers.ts';
 import * as F from '../world/furniture.ts';
+import * as M from '../world/modern.ts';
 import { SPECIES, type MobKey } from '../entity/species.ts';
 import { SPARK, isDye, rocket, starred } from './fireworks.ts';
 import { BREWS, EFFECT, brewName, type Dose } from './potions.ts';
@@ -34,6 +35,8 @@ export interface ItemDef {
   hint?: string;
   /** Other words people look for it by. */
   also?: string;
+  /** Hidden in survival UI and lookup; shown only in creative inventory. */
+  creative?: boolean;
 }
 /** Tools made for digging and fighting; the others only wear out by what they are for. */
 export const sturdy = (t: ToolInfo | undefined) => !!t && t.kind !== 'bow' && t.kind !== 'steel' && t.kind !== 'rod' && t.kind !== 'shield' && t.kind !== 'warp';
@@ -47,7 +50,7 @@ const add = (key: string, name: string, tab: Tab, o: Partial<ItemDef> = {}) => {
 // ------------------------------------------------------------------ things that can be placed
 
 const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SEAGRASS, B.KELP, B.SNOW_LAYER, B.BEE_NEST, B.OBSIDIAN, B.NETHERRACK, B.SOUL_SAND, B.GLOWSTONE, B.END_STONE, B.CHORUS_PLANT, B.DRAGON_EGG]);
-const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.CORAL, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS]);
+const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.CORAL, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS, B.MODERN, B.MODERN_TALL]);
 /** Signals, machines and everything that moves. */
 const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
 const FUEL: Record<string, number> = { ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
@@ -103,7 +106,18 @@ const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
   purpur: { also: 'end city chorus' }, purpur_pillar: { also: 'end city chorus' }, end_rod: { hint: 'A cold light that stands, hangs, or sticks out of a wall', also: 'end city lamp light' }, dragon_head: { hint: 'From the bow of a ship that sails through the End', also: 'ender skull' }, glass_magenta: { hint: 'The windows of the cities in the End are made of it', also: 'coloured pink purple' },
 };
 for (const key of B.SHULKER_BOXES) ALIAS[key] = { hint: 'Holds 27 stacks, and keeps them when you break it and carry it away', also: 'chest crate portable backpack' };
-for (const [key, v] of B.ALIASES) add(key, B.nameOf(v), ALIAS[key]?.tab ?? 'build', { voxel: v, hint: ALIAS[key]?.hint, also: ALIAS[key]?.also });
+for (const [key, v] of B.ALIASES) {
+  const id = v & 255;
+  if (id === B.MODERN) {
+    const m = M.MODERN_PIECES[v >> 10]!;
+    add(key, m.name, 'build', { voxel: v, creative: true, hint: m.hint, also: m.also });
+  } else if (id === B.MODERN_TALL) {
+    const m = M.MODERN_TALL_PIECES[v >> 12]!;
+    add(key, m.name, 'build', { voxel: v, creative: true, hint: m.hint, also: m.also });
+  } else {
+    add(key, B.nameOf(v), ALIAS[key]?.tab ?? 'build', { voxel: v, hint: ALIAS[key]?.hint, also: ALIAS[key]?.also });
+  }
+}
 add('soul_lantern', 'Soul Lantern', 'build', { voxel: B.voxel(B.LANTERN, 2), hint: 'Burns with a cold light' });
 add('chorus_flower', 'Chorus Flower', 'nature', { voxel: B.voxel(B.CHORUS_PLANT, 1), also: 'end plant' });
 add('seeds', 'Wheat Seeds', 'nature', { voxel: B.WHEAT, hint: 'Sow on tilled soil near water, or feed hens with them' });

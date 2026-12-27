@@ -4,6 +4,7 @@ import { NETHER, realmOf } from '../realms.ts';
 import { habitat, landscape } from './biomes.ts';
 import { surface, subsoil, understory } from './ground.ts';
 import { generateEnd } from './end.ts';
+import { generateHelixChunk } from './helix/district.ts';
 import { generateNether } from './nether.ts';
 import { placeRuins } from './ruins.ts';
 import { Biome, FLAT_Y, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
@@ -57,6 +58,10 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
       blocks[base + 3] = B.TURF;
     }
     return { blocks, biomes, climate, maxY: FLAT_Y - 1 };
+  }
+  if (t.helix) {
+    const maxY = generateHelixChunk(t, cx, cz, blocks, biomes, climate);
+    return { blocks, biomes, climate, maxY };
   }
   const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M);
   const c = newColumn();

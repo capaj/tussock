@@ -1,9 +1,11 @@
+import { HELIX_SPAWN } from '../world/gen/helix/layout.ts';
 import { homesteadAt } from '../world/gen/structures.ts';
 import { Biome, FLAT_Y, SEA, newColumn, type Terrain } from '../world/gen/terrain.ts';
 
 /** Finds a pleasant place to start: open ground, water close by, hills on the horizon, perhaps an old homestead. */
 export function vista(t: Terrain): { x: number; y: number; z: number; yaw: number } {
   if (t.flat) return { x: 0, y: FLAT_Y, z: 0, yaw: 0 };
+  if (t.helix) return { ...HELIX_SPAWN };
   const c = newColumn(), spots: { x: number; z: number; h: number; s: number }[] = [];
   const liked: Partial<Record<number, number>> = { [Biome.Meadow]: 3, [Biome.Blossom]: 3.4, [Biome.Birchwood]: 1.4, [Biome.Maple]: 2.2, [Biome.Broadleaf]: 0.6, [Biome.Field]: 3, [Biome.LavenderField]: 3.4, [Biome.AspenGlade]: 2.2, [Biome.FirClearing]: 2.4, [Biome.LushSavanna]: 2.6, [Biome.Prairie]: 2.7 };
   for (let j = -26; j <= 26; j++) for (let i = -26; i <= 26; i++) {

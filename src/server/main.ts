@@ -37,7 +37,7 @@ const log = (text: string) => console.log(`${time()}  ${text}`);
 
 /** `built` and `worker` say where the game and the worker are when everything is packed into one program. */
 export async function serve(args: string[], built?: Site, worker?: string) {
-  const o = (() => { try { return parseArgs({ args, allowNegative: true, options: { name: { type: 'string' }, world: { type: 'string' }, port: { type: 'string' }, mode: { type: 'string' }, seed: { type: 'string' }, flat: { type: 'boolean' }, peaceful: { type: 'boolean' }, pvp: { type: 'boolean' }, password: { type: 'string' }, max: { type: 'string' }, hidden: { type: 'boolean' }, voice: { type: 'boolean' }, help: { type: 'boolean' } } }).values; } catch (e) { return wrong((e as Error).message); } })();
+  const o = (() => { try { return parseArgs({ args, allowNegative: true, options: { name: { type: 'string' }, world: { type: 'string' }, port: { type: 'string' }, mode: { type: 'string' }, seed: { type: 'string' }, flat: { type: 'boolean' }, helix: { type: 'boolean' }, peaceful: { type: 'boolean' }, pvp: { type: 'boolean' }, password: { type: 'string' }, max: { type: 'string' }, hidden: { type: 'boolean' }, voice: { type: 'boolean' }, help: { type: 'boolean' } } }).values; } catch (e) { return wrong((e as Error).message); } })();
   if (o.help) { console.log(HELP); return; }
   const port = Number(o.port ?? PORT), max = Number(o.max ?? MOST_PEOPLE), name = (o.name ?? `${hostname().split('.')[0]}'s valley`).trim().slice(0, 40);
   if (!Number.isInteger(port) || port < 1 || port > 65535) wrong('The port has to be a number up to 65535.');
@@ -53,7 +53,7 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   const pool = new WorkerPool(Math.max(1, Math.min(4, availableParallelism() - 2)), () => hire(worker));
   const realm = new Realm(pool, {
     name: o.name ? name : (old?.save.name ?? name), seed: old?.save.seed ?? (o.seed ? seedFromText(o.seed) : randomBytes(4).readUInt32LE()),
-    flat: o.flat ?? old?.save.flat ?? false, mode: (o.mode as 'survival' | undefined) ?? old?.save.mode ?? 'survival', peaceful: o.peaceful ?? old?.save.peaceful ?? false, duel: o.pvp ?? true, most: max, voice: o.voice ?? true,
+    flat: o.flat ?? old?.save.flat ?? false, helix: o.helix ?? old?.save.helix ?? false, mode: (o.mode as 'survival' | undefined) ?? old?.save.mode ?? 'survival', peaceful: o.peaceful ?? old?.save.peaceful ?? false, duel: o.pvp ?? true, most: max, voice: o.voice ?? true,
   }, old?.save.spawn);
   if (old) { for (const [k, m] of old.edits) realm.world.edits.set(k, m); realm.restore(old.save); }
   realm.log = log;
@@ -66,7 +66,7 @@ export async function serve(args: string[], built?: Site, worker?: string) {
   await door.listen(port).catch((e: NodeJS.ErrnoException) => wrong(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Is a server already running? Otherwise choose another with --port.` : e.message));
 
   const at = addresses().map((a) => `http://${a.address}:${port}`);
-  console.log(`\n  ${realm.name}\n  ${realm.mode}${realm.world.terrain.flat ? ', flat' : ''}${realm.peaceful ? ', peaceful' : ''}${realm.duel ? '' : ', players cannot hurt each other'}, day ${realm.days + 1}, up to ${max} players${o.password ? ', with password' : ''}\n\n  You:     http://localhost:${port}\n${at.length ? `  Others:  ${at.join('\n           ')}\n\n  With https:// instead they are good for VR headsets and voice chat. Browsers do not know this server and warn once: choose Advanced, and go on.\n` : ''}\n  The world is kept in ${path}\n  Type "help" for commands, "stop" or Ctrl+C to end.\n`);
+  console.log(`\n  ${realm.name}\n  ${realm.mode}${realm.world.terrain.helix ? ", Helix's Town" : realm.world.terrain.flat ? ', flat' : ''}${realm.peaceful ? ', peaceful' : ''}${realm.duel ? '' : ', players cannot hurt each other'}, day ${realm.days + 1}, up to ${max} players${o.password ? ', with password' : ''}\n\n  You:     http://localhost:${port}\n${at.length ? `  Others:  ${at.join('\n           ')}\n\n  With https:// instead they are good for VR headsets and voice chat. Browsers do not know this server and warn once: choose Advanced, and go on.\n` : ''}\n  The world is kept in ${path}\n  Type "help" for commands, "stop" or Ctrl+C to end.\n`);
 
   // ------------------------------------------------------------ running
 

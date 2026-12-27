@@ -3,7 +3,7 @@ import type { GameSave } from './game.ts';
 import type { Mode } from './player.ts';
 
 /** Saved worlds live in the browser's own database. Only changes are stored, the rest grows from the seed again. */
-export interface WorldInfo { id: string; name: string; seed: number; mode: Mode; peaceful: boolean; flat?: boolean; created: number; played: number; days: number; picture?: string }
+export interface WorldInfo { id: string; name: string; seed: number; mode: Mode; peaceful: boolean; flat?: boolean; helix?: boolean; created: number; played: number; days: number; picture?: string }
 export interface Saved { info: WorldInfo; state: GameSave | null; edits: [number, Uint32Array][] }
 
 let db: Promise<IDBDatabase> | null = null;
@@ -21,7 +21,7 @@ export async function listWorlds(): Promise<WorldInfo[]> {
   const d = await open(), all = await wait(d.transaction('worlds').objectStore('worlds').getAll() as IDBRequest<WorldInfo[]>);
   return all.sort((a, b) => b.played - a.played);
 }
-export async function createWorld(o: Pick<WorldInfo, 'name' | 'seed' | 'mode' | 'peaceful' | 'flat'>): Promise<WorldInfo> {
+export async function createWorld(o: Pick<WorldInfo, 'name' | 'seed' | 'mode' | 'peaceful' | 'flat' | 'helix'>): Promise<WorldInfo> {
   const info: WorldInfo = { ...o, id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, created: Date.now(), played: Date.now(), days: 0 }, t = (await open()).transaction('worlds', 'readwrite');
   t.objectStore('worlds').put(info);
   await done(t);

@@ -3,16 +3,17 @@ import { vista } from '../game/spawn.ts';
 import * as B from '../world/blocks.ts';
 import { habitat } from '../world/gen/biomes.ts';
 import { surface } from '../world/gen/ground.ts';
+import { HELIX_FOOTPRINTS, type HelixFootprint } from '../world/gen/helix/layout.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
-import { Biome, FLAT_Y, SEA, Terrain, newColumn } from '../world/gen/terrain.ts';
+import { Biome, FLAT_Y, SEA, Terrain, newColumn, type WorldKind } from '../world/gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, growTree, newSite, treeShape, treeSite, type TreeSite } from '../world/gen/trees.ts';
 import { FINE, HIGH, LEVEL, Thing, WIDE, cell, depthOf, written, type ThingId } from './view.ts';
 
 export type Spot = [x: number, y: number, z: number, yaw: number];
 
 /** Where everybody starts who comes into the world of this seed, and what they see from there. */
-export function start(seed: number, flat = false): { spawn: Spot; view: string } {
-  const t = new Terrain(seed, flat), v = vista(t), spawn: Spot = [v.x + 0.5, v.y, v.z + 0.5, v.yaw];
+export function start(seed: number, kind: boolean | WorldKind = false): { spawn: Spot; view: string } {
+  const t = new Terrain(seed, kind), v = vista(t), spawn: Spot = [v.x + 0.5, v.y, v.z + 0.5, v.yaw];
   return { spawn, view: written(painted(t, spawn)) };
 }
 
@@ -35,7 +36,13 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
 
   // everything that stands on the ground, the farthest last
   const things: { away: number; paint: () => void }[] = [], half = WIDE / 2 / FINE + 0.12;
-  if (!t.flat) {
+  if (t.helix) {
+    for (const fp of HELIX_FOOTPRINTS) {
+      const mx = (fp.x0 + fp.x1) * 0.5, mz = (fp.z0 + fp.z1) * 0.5, { away } = seen(mx, mz);
+      if (away < TREES && away > 3) things.push({ away, paint: () => blockBox(fp) });
+    }
+    things.sort((a, b) => a.away - b.away);
+  } else if (!t.flat) {
     const i0 = Math.floor((px - TREES) / TREE_CELL), i1 = Math.floor((px + TREES) / TREE_CELL), j0 = Math.floor((pz - TREES) / TREE_CELL), j1 = Math.floor((pz + TREES) / TREE_CELL);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = (i + 0.5) * TREE_CELL - px, dz = (j + 0.5) * TREE_CELL - pz, front = -dx * sin - dz * cos, away = Math.hypot(dx, dz);
@@ -66,6 +73,14 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
     fill(l, r, row(s.y - 1, away), eaves, cell(Thing.Wall, d));
     for (let k = 0; k < 4; k++) fill(l + (k - 0.6) * size, r - (k - 0.6) * size, eaves + k * size, eaves + (k + 1) * size, cell(Thing.Roof, d));
     for (const f of [0.28, 0.72]) { const x = l + (r - l) * f; fill(x - size / 2, x + size / 2, row(s.y + 1.4, away), row(s.y + 2.6, away), cell(Thing.Pane, d)); }
+  }
+  function blockBox(fp: HelixFootprint) {
+    const corners = [[fp.x0, fp.z0], [fp.x1 + 1, fp.z0], [fp.x0, fp.z1 + 1], [fp.x1 + 1, fp.z1 + 1]].map(([x, z]) => seen(x!, z!));
+    const away = Math.min(...corners.map((k) => k.away)), l = Math.min(...corners.map((k) => k.at)), r = Math.max(...corners.map((k) => k.at));
+    if (away < 3 || r - l > WIDE) return;
+    const d = depthOf(away), id = B.idOf(fp.block);
+    const kind = id === B.OAK_LEAVES ? Thing.Oak : id === B.BRICK || id === B.FUNGUS ? Thing.Roof : id === B.ASHLAR || id === B.SLATE ? Thing.Rock : Thing.Wall;
+    fill(l, r, row(fp.y0, away), row(fp.y1, away), cell(kind, d));
   }
 
   const rings: number[] = [];

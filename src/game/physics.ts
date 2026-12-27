@@ -1,5 +1,6 @@
 import * as B from '../world/blocks.ts';
 import { PIECE, shape } from '../world/furniture.ts';
+import { modernBounds, modernTallBounds } from '../world/modern.ts';
 
 /** x0 y0 z0 x1 y1 z1 in blocks, relative to the voxel. */
 export type Box = readonly [number, number, number, number, number, number];
@@ -83,6 +84,8 @@ function solidShape(v: number): Box[] {
   if (id === B.DRAGON_EGG) return [px(1, 0, 1, 15, 16, 15)];
   if (id === B.CHORUS_PLANT) return [s & 1 ? px(1, 1, 1, 15, 15, 15) : px(3, 0, 3, 13, 16, 13)];
   if (id === B.END_CRYSTAL) return [px(2, 0, 2, 14, 15, 14)];
+  if (id === B.MODERN) return modernBounds(s >> 2).map((b) => turn(px(...b), s & 3));
+  if (id === B.MODERN_TALL) return modernTallBounds(s >> 4).map((b) => turn(px(...b), s & 3));
   if (B.SLABS.includes(id)) return [s & 1 ? px(0, 8, 0, 16, 16, 16) : px(0, 0, 0, 16, 8, 16)];
   if (B.STAIRS.includes(id)) return s & 4 ? [px(0, 8, 0, 16, 16, 16), turn(px(0, 0, 0, 16, 8, 8), s & 3)] : [px(0, 0, 0, 16, 8, 16), turn(px(0, 8, 0, 16, 16, 8), s & 3)];
   return FULL;

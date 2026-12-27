@@ -232,5 +232,5 @@ export function finder(text: string): (d: ItemDef) => boolean {
   };
   return (d) => any.some((all) => all.every((q) => hit(d, q.sign, q.word) !== q.not));
 }
-/** Everything there is on the shelves, furniture aside. Creatures are only for those who put them there. */
-export const shelved = (creative: boolean): ItemDef[] => TABS.filter(([t]) => t !== 'home' && (creative || t !== 'beasts')).flatMap(([t]) => [...ITEMS.values()].filter((d) => d.tab === t));
+/** Everything there is on the shelves, furniture aside. Creatures and creative-only interior props stay hidden in survival. */
+export const shelved = (creative: boolean): ItemDef[] => TABS.filter(([t]) => t !== 'home' && (creative || t !== 'beasts')).flatMap(([t]) => [...ITEMS.values()].filter((d) => d.tab === t && (creative || !d.creative)));

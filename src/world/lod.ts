@@ -4,6 +4,7 @@ import * as B from './blocks.ts';
 import { island } from './gen/end.ts';
 import { climateByte, strata } from './gen/generate.ts';
 import { surface } from './gen/ground.ts';
+import { HELIX_FOOTPRINTS } from './gen/helix/layout.ts';
 import { BASE, HEIGHT, directions } from './gen/pyramids.ts';
 import { ruinsIn } from './gen/ruins.ts';
 import { outline } from './gen/spires.ts';
@@ -181,6 +182,18 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
   }
   // Keep the stepped silhouette visible before the individual blocks load.
   const span = size * LOD_CELLS;
+  if (t.helix) {
+    for (const fp of HELIX_FOOTPRINTS) {
+      const cx = (fp.x0 + fp.x1) * 0.5 - X0, cz = (fp.z0 + fp.z1) * 0.5 - Z0;
+      if (cx < 0 || cz < 0 || cx >= span || cz >= span) continue;
+      const a = Math.max(-span * 0.5, fp.x0 - X0), b = Math.max(-span * 0.5, fp.z0 - Z0);
+      const c2 = Math.min(span * 1.5, fp.x1 + 1 - X0), e = Math.min(span * 1.5, fp.z1 + 1 - Z0);
+      const layer = B.faceTex(fp.block, 2), sideLayer = B.faceTex(fp.block, 0), tint = B.cubeTint(fp.block);
+      rect(2, a, fp.y1, b, c2, fp.y1, e, layer, 1, 1, 128, tint, k);
+      for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? c2 : a, fp.y0, d === 4 ? e : b, d === 1 ? a : c2, fp.y1, d === 5 ? b : e, sideLayer, 0.65, 0.92, 128, tint, k);
+      yMax = Math.max(yMax, fp.y1);
+    }
+  }
   if (size <= 16) for (const q of ruinsIn(t, X0, Z0, X0 + span - 1, Z0 + span - 1, 'pyramid')) {
     const x = q.x - X0, z = q.z - Z0;
     if (x < 0 || z < 0 || x >= span || z >= span) continue;

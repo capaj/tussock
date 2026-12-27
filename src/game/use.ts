@@ -809,6 +809,8 @@ export class Use {
     else if (B.DOORS.has(id)) return this.placeTall(x, y, z, away, id);
     else if (id === B.MIRROR) return this.placeTall(x, y, z, toward, id);
     else if (id === B.WAYSTONE) { if (!this.placeTall(x, y, z, toward, id)) return false; g.ui.christen(pos(x, y, z)); return true; }
+    else if (id === B.MODERN) { const kind = (voxel >> 8) & ~3, f = FACES[face]!; v = B.voxel(id, kind | (kind === 4 && (face < 2 || face > 3) ? heading(f[0], f[2]) : toward)); }
+    else if (id === B.MODERN_TALL) return this.placeTall(x, y, z, ((voxel >> 8) & ~11) | toward, id);
     else if (id === B.BED) return this.placeBed(x, y, z, away);
     if (v < 0) return false;
     if ((b.kind === 'plant' || b.kind === 'model') && !g.sim.supported(x, y, z, v)) return false;
@@ -848,8 +850,8 @@ export class Use {
     g.stats.placed++;
     if (!p.creative) p.inv.spend();
   }
-  private placeTall(x: number, y: number, z: number, facing: number, id: number): boolean {
-    const g = this.game, lower = B.voxel(id, facing), upper = B.voxel(id, facing | 8);
+  private placeTall(x: number, y: number, z: number, state: number, id: number): boolean {
+    const g = this.game, lower = B.voxel(id, state), upper = B.voxel(id, state | 8);
     if (!B.SOLID[g.get(x, y - 1, z) & 255] || y + 1 >= WORLD_H || !g.sim.passable(g.get(x, y + 1, z)) || this.blocked(x, y, z, lower) || this.blocked(x, y + 1, z, upper)) return false;
     g.world.set(x, y, z, lower);
     g.world.set(x, y + 1, z, upper);

@@ -210,7 +210,7 @@ export class Lookup {
     this.mark();
     this.draw();
   }
-  private mark() { this.keeps.replaceChildren(h('h3', '', 'Kept'), h('div', 'all', ...kept.marks.map((key) => { const el = h('div', 'slot', icon(key)); el.dataset.key = key; return el; }))); }
+  private mark() { this.keeps.replaceChildren(h('h3', '', 'Kept'), h('div', 'all', ...kept.marks.filter((key) => this.desk.creative || !ITEMS.get(key)?.creative).map((key) => { const el = h('div', 'slot', icon(key)); el.dataset.key = key; return el; }))); }
 
   // ------------------------------------------------------------ recipes
 

@@ -11,7 +11,7 @@ const cache = new Map<string, Homestead | null>();
 
 /** Finds the abandoned homestead of a lattice cell, if the ground there is level enough. */
 export function homesteadAt(t: Terrain, i: number, j: number): Homestead | null {
-  if (t.flat) return null;
+  if (t.flat || t.helix) return null;
   const key = `${t.seed}:${i}:${j}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;

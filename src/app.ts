@@ -24,7 +24,7 @@ import { Ui } from './ui/ui.ts';
 import { VoiceChat } from './voicechat/voicechat.ts';
 import { isSky } from './game/weather.ts';
 import * as B from './world/blocks.ts';
-import { BIOME_NAMES, FLAT_Y } from './world/gen/terrain.ts';
+import { BIOME_NAMES, FLAT_Y, worldKind } from './world/gen/terrain.ts';
 import { WorkerPool } from './world/pool.ts';
 import { REALM_NAMES, local, realmOf } from './world/realms.ts';
 import { World } from './world/world.ts';
@@ -103,7 +103,8 @@ async function boot() {
 
   const seedText = q.get('seed'), seed = link?.welcome.seed ?? saved?.info.seed ?? (seedText ? seedFromText(seedText) : TITLE_SEED);
   const flat = link?.welcome.flat ?? saved?.info.flat ?? q.has('flat');
-  const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool, flat);
+  const helix = link?.welcome.helix ?? saved?.info.helix ?? q.has('helix');
+  const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool, worldKind({ flat, helix }));
   if (saved) applyEdits(world, saved.edits);
   if (link) { for (const [k, m] of link.edits) world.edits.set(k, m); world.terrain.refuse(link.welcome.without); }
   loading.set(0.52, 'Raising the hills');

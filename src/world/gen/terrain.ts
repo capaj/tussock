@@ -3,9 +3,13 @@ import { clamp, lerp, saturate, smoothstep } from '../../core/math.ts';
 import { NETHER, ROOF, realmOf } from '../realms.ts';
 import { Biome, district, landscape, type BiomeId } from './biomes.ts';
 import { island } from './end.ts';
+import { helixColumn } from './helix/layout.ts';
 import { netherBiome } from './nether.ts';
 
 export { Biome, BIOME_NAMES, type BiomeId } from './biomes.ts';
+
+export type WorldKind = 'normal' | 'flat' | 'helix';
+export const worldKind = (o?: { flat?: boolean; helix?: boolean }): WorldKind => (o?.helix ? 'helix' : o?.flat ? 'flat' : 'normal');
 
 export const SEA = 64;
 export const FLAT_Y = 4;
@@ -49,7 +53,9 @@ const CONTINENT = [[-0.75, 26], [-0.42, 44], [-0.27, 58], [-0.19, 66], [0.05, 70
  */
 export class Terrain {
   readonly seed: number;
+  readonly kind: WorldKind;
   readonly flat: boolean;
+  readonly helix: boolean;
   private readonly a: Noise;
   private readonly b: Noise;
   private readonly c: Noise;
@@ -58,9 +64,11 @@ export class Terrain {
   without: ReadonlySet<string> = new Set();
   refuse(keys: readonly string[] = []) { if (keys.length !== this.without.size || keys.some((k) => !this.without.has(k))) this.without = new Set(keys); }
 
-  constructor(seed: number, flat = false) {
+  constructor(seed: number, kind: boolean | WorldKind = false) {
     this.seed = seed >>> 0;
-    this.flat = flat;
+    this.kind = typeof kind === 'string' ? kind : kind ? 'flat' : 'normal';
+    this.flat = this.kind === 'flat';
+    this.helix = this.kind === 'helix';
     this.a = new Noise(this.seed ^ 0x1b56c4e9);
     this.b = new Noise(this.seed ^ 0x7f4a7c15);
     this.c = new Noise(this.seed ^ 0x3c6ef372);
@@ -96,6 +104,11 @@ export class Terrain {
     }
     if (this.flat) {
       out.h = FLAT_Y; out.crag = 0; out.biome = Biome.Meadow; out.temp = 0; out.moist = 0.1; out.mountain = 0; out.bed = 0; out.forest = 0;
+      return out;
+    }
+    if (this.helix) {
+      const hc = helixColumn(x, z);
+      out.h = hc.h; out.crag = 0; out.biome = hc.biome; out.temp = 0.05; out.moist = 0.25; out.mountain = 0; out.bed = hc.h < SEA ? 1 : 0; out.forest = 0;
       return out;
     }
     const a = this.a, b = this.b, c = this.c;

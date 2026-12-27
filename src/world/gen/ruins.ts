@@ -436,7 +436,7 @@ export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: numb
   const out: Ruin[] = [], realm = realmOf(x0), add = (q: Ruin | null) => { if (q && q.x1 >= x0 && q.x0 <= x1 && q.z1 >= z0 && q.z0 <= z1 && !t.without.has(q.key)) out.push(q); };
   const cells = (size: number, reach: number, at: (i: number, j: number) => Ruin | null) => { const X = HUB[realm]; for (let j = Math.floor((z0 - reach) / size); j <= Math.floor((z1 + reach) / size); j++) for (let i = Math.floor((x0 - X - reach) / size); i <= Math.floor((x1 - X + reach) / size); i++) add(at(i, j)); };
   if (realm === END) { if (!only || only === 'spire') cells(SPIRES, SPRAWL + 8, (i, j) => { const key = `s${i}:${j}`; return once(`${t.seed}${key}`, () => spireAt(t, i, j, key)); }); return out; }
-  if (realm === OVERWORLD && t.flat) return out;
+  if (realm === OVERWORLD && (t.flat || t.helix)) return out;
   if (!only || only === 'portal') cells(PORTALS, 16, (i, j) => portalAt(t, realm, i, j));
   if (realm === NETHER) {
     if (!only || only === 'fort') cells(FORTS, 80, (i, j) => fortAt(t, i, j));
@@ -463,7 +463,7 @@ export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: numb
 }
 /** The stronghold that is nearest to a place, for eyes that know the way. */
 export function nearestHold(t: Terrain, x: number, z: number): Ruin | null {
-  if (t.flat) return null;
+  if (t.flat || t.helix) return null;
   let best = Infinity, n = -1;
   strongholds(t.seed).forEach((s, i) => { const d = Math.hypot(s.x - x, s.z - z); if (d < best && !t.without.has(`h${i}`)) { best = d; n = i; } });
   return n < 0 ? null : holdAt(t, n);

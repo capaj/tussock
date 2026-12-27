@@ -68,9 +68,10 @@ export function create(done: (id: string, enter: boolean) => void) {
   const name = field(someLand(), LONGEST_NAME, 'What it is called'), seed = field('', LONGEST_WORD), password = secret('None, everybody may come in'), note = h('p', 'note'), pane = new Window(), view = h('div', 'view', pane.el), make = go('Create');
   let seen = '', shown = '', timer = 0;
   const look = async () => {
-    const text = seed.value.trim(), key = `${w.flat ? 'flat:' : ''}${text}`, { start } = await import('../cloud/hills.ts').catch(() => ({ start: null }));
-    if (!start || text !== seed.value.trim() || key !== `${w.flat ? 'flat:' : ''}${seed.value.trim()}`) return;
-    seen = start(seedFromText(text), !!w.flat).view; shown = key;
+    const kind = w.helix ? 'helix' : w.flat ? 'flat' : 'normal';
+    const text = seed.value.trim(), key = `${kind}:${text}`, { start } = await import('../cloud/hills.ts').catch(() => ({ start: null }));
+    if (!start || text !== seed.value.trim() || key !== `${w.helix ? 'helix' : w.flat ? 'flat' : 'normal'}:${seed.value.trim()}`) return;
+    seen = start(seedFromText(text), kind).view; shown = key;
     pane.show(seen, DAWN);
   };
   const roll = () => { seed.value = String(crypto.getRandomValues(new Uint32Array(1))[0]); void look(); };
@@ -79,14 +80,14 @@ export function create(done: (id: string, enter: boolean) => void) {
   const nights = group('Nights', choice([['wild', 'Dangerous'], ['calm', 'Peaceful']], 'wild', (v) => { w.peaceful = v === 'calm'; }));
   const form = h('form', '', view,
     row('Name', name), group('World', choice([['survival', 'Survival'], ['creative', 'Creative']], w.mode, (v) => { w.mode = v; nights.hidden = v === 'creative'; })), nights,
-    group('Terrain', choice([['normal', 'Normal'], ['flat', 'Flat']], 'normal', (v) => { w.flat = v === 'flat' ? true : undefined; void look(); })),
+    group('Terrain', choice([['normal', 'Normal'], ['flat', 'Flat'], ['helix', "Helix's Town"]], 'normal', (v) => { w.flat = v === 'flat' ? true : undefined; w.helix = v === 'helix' ? true : undefined; void look(); })),
     group('Fighting', choice([['no', 'Only creatures'], ['yes', 'Each other too']], 'no', (v) => { w.duel = v === 'yes'; })), group('Room for', seats(w.most, (n) => { w.most = n; })), group('Who finds it', finding(w.listed, (l) => { w.listed = l; })), group('Voice chat', voices(w.voice, (v) => { w.voice = v; })),
     row('Password', password), row('Seed', h('div', 'pair', seed, button('Other hills', 'btn', roll))), note, h('div', 'acts', button('Not now', 'btn', () => d.close()), make));
   const d = sheet('Create a server', form);
   submit(form, make, note, 'Creating', async () => {
     const wish: Wish = { ...w, name: name.value.trim(), password: password.value, seed: seed.value.trim() }, a = await ask<Founded>('', 'POST', wish);
     if ('error' in a) { if (!wish.name) name.focus(); return a.error; }
-    if (shown === `${wish.flat ? 'flat:' : ''}${wish.seed}`) know(a.id, seen);
+    if (shown === `${wish.helix ? 'helix' : wish.flat ? 'flat' : 'normal'}:${wish.seed}`) know(a.id, seen);
     const kept = keep({ ...a, name: wish.name });
     d.close();
     ready({ ...a, name: wish.name }, seen, kept, done);

@@ -556,6 +556,7 @@ function build(key: string): ItemModel {
   if (d?.cover) { const c = COVERS[d.cover]!; return { boxes: sampleOf(c).flatMap((q) => looseParts(q)), pose: c.kind === 'wallpaper' || c.kind === 'panelling' || c.kind === 'paint' ? 'flat' : 'block' }; }
   const p = PIECE[(d?.voxel ?? 0) & 255];
   if (d?.voxel !== undefined && p) return { boxes: carried(d.voxel), pose: p.kinds || p.key === 'display_frame' || p.key === 'wall_clock' ? 'flat' : 'block' }; // what hangs on a wall is seen from the front
+  if (d?.voxel !== undefined && (d.voxel & 255) === B.MODERN_TALL) return { boxes: [...mini(voxelBoxes(d.voxel), 0.5, [4, 0, 4]), ...mini(voxelBoxes(d.voxel | 0x800), 0.5, [4, 8, 4])], pose: 'block' };
   if (d?.voxel !== undefined) return { boxes: voxelBoxes(d.voxel), pose: key === 'lantern' || key === 'soul_lantern' ? 'lamp' : key === 'torch' || key === 'thrum_torch' || key === 'glowcrystal' ? 'plant' : 'block' };
   return { boxes: [box([4, 4, 4], [12, 12, 12], { tex: mat('wool') })], pose: 'flat' };
 }

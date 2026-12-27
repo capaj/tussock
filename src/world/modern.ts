@@ -1,0 +1,511 @@
+import { ALLOY, CHROME, DYED, FINISH, GLAZE, GOLD, HIDE, LIME, NERO, SHELLAC, STEEL, WRAPPER } from '../data/palette.ts';
+import { Kit } from './joinery.ts';
+import type { Link, ModelBox } from './shapes.ts';
+
+/*
+ * Modern interior props (desktop PCs, flat-screen TVs, modern fridge, kitchen appliances, billiards table,
+ * gaming chairs, studio speakers, armor display stands). Packed into two compact block IDs (MODERN and
+ * MODERN_TALL) and kept hidden in survival — visible only in creative inventory and built into Helix's Town.
+ */
+
+export interface ModernMeta {
+  readonly key: string;
+  readonly name: string;
+  readonly hint: string;
+  readonly also: string;
+  readonly tex: string;
+  readonly sound: 'wood' | 'metal' | 'stone' | 'cloth' | 'glass';
+  /** Sits flush on desks, counters, and tables via rests(). */
+  readonly petty?: boolean;
+  /** Emits subtle cool screen glow (0..15). */
+  readonly cool?: number;
+}
+
+/** Single-block modern interior pieces: state = (kind << 2) | facing. */
+export const MODERN_PIECES: readonly ModernMeta[] = [
+  { key: 'desktop_pc', name: 'Desktop PC', tex: 'metal', sound: 'metal', petty: true, cool: 5, hint: 'Modern gaming desktop PC with widescreen monitor, RGB tower, keyboard and mouse', also: 'computer gaming setup monitor pc desk helix electronics' },
+  { key: 'flat_tv', name: 'Flat-Screen TV', tex: 'metal', sound: 'glass', cool: 5, hint: 'Wall-mounted smart TV. Place two side by side for a wide cinema screen', also: 'television screen monitor wall tv electronics living room helix' },
+  { key: 'microwave', name: 'Microwave', tex: 'plaster', sound: 'metal', petty: true, hint: 'Countertop microwave oven for modern kitchens', also: 'kitchen appliance oven electronics helix' },
+  { key: 'coffee_maker', name: 'Coffee Maker', tex: 'metal', sound: 'metal', petty: true, hint: 'Modern red espresso and coffee machine for kitchen islands', also: 'espresso kitchen appliance helix' },
+  { key: 'gaming_chair', name: 'Gaming Chair', tex: 'leather', sound: 'cloth', hint: 'Ergonomic swivel racing gaming chair', also: 'seat desk office chair computer helix' },
+  { key: 'billiards_table', name: 'Billiards Table', tex: 'fine_wood', sound: 'wood', hint: 'Green-felt pool table. Place in a rectangle and the rails join into one table', also: 'pool table snooker game room helix' },
+  { key: 'game_console', name: 'Game Console', tex: 'plaster', sound: 'metal', petty: true, cool: 3, hint: 'Modern gaming console with wireless controller', also: 'playstation xbox console tv electronics helix' },
+  { key: 'dual_monitor_pc', name: 'Streaming PC Setup', tex: 'metal', sound: 'metal', petty: true, cool: 6, hint: 'Twin-monitor streaming PC desk setup with boom microphone and backlit keyboard', also: 'desktop pc computer streaming dual monitor gaming helix' },
+  { key: 'tv_cabinet', name: 'Media Console', tex: 'fine_wood', sound: 'wood', hint: 'Low modern TV stand and media cabinet. Several side by side become one unit', also: 'tv stand cabinet entertainment console living room helix' },
+  { key: 'sun_lounger', name: 'Pool Lounger', tex: 'plaster', sound: 'wood', hint: 'Reclining poolside sun lounger with headrest cushion', also: 'beach chair pool patio deck helix' },
+] as const;
+
+/** Two-block-tall modern interior pieces: state = (kind << 4) | (up ? 8 : 0) | facing. */
+export const MODERN_TALL_PIECES: readonly ModernMeta[] = [
+  { key: 'modern_fridge', name: 'Modern Fridge', tex: 'plaster', sound: 'metal', hint: 'Two blocks high. Sleek white modern double-door refrigerator with water dispenser', also: 'refrigerator freezer kitchen appliance helix' },
+  { key: 'speaker_tower', name: 'Studio Speaker', tex: 'metal', sound: 'wood', hint: 'Two blocks high. Tall black speaker tower with dual red woofers', also: 'music audio sound system subwoofer electronics helix' },
+  { key: 'armor_stand_netherite', name: 'Netherite Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full netherite armour', also: 'armour display statue trophy helix' },
+  { key: 'armor_stand_diamond', name: 'Diamond Armor Stand', tex: 'ice', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full diamond armour', also: 'armour aurorite display statue trophy helix' },
+  { key: 'armor_stand_iron', name: 'Iron Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full iron armour', also: 'armour display statue trophy helix' },
+  { key: 'armor_stand_gold', name: 'Gold Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full golden armour', also: 'armour display statue trophy helix' },
+] as const;
+
+export const MODERN_BY_KEY = new Map(MODERN_PIECES.map((m, i) => [m.key, i]));
+export const MODERN_TALL_BY_KEY = new Map(MODERN_TALL_PIECES.map((m, i) => [m.key, i]));
+
+/** Steps in world coordinates for a piece facing `facing` (+z = 0, +x = 1, -z = 2, -x = 3). */
+function step(facing: number, dx: number, dz: number): [number, number] {
+  for (let i = 0; i < facing; i++) [dx, dz] = [dz, -dx];
+  return [dx, dz];
+}
+
+/** 4-way neighbor mask for same block id & kind: bit 0 = +x (local right), bit 1 = -x (local left), bit 2 = +z (front), bit 3 = -z (back). */
+function sameNeighbors(id: number, kind: number, facing: number, link: Link, matchFacing: boolean): number {
+  let m = 0;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+  for (let i = 0; i < 4; i++) {
+    const [wx, wz] = step(facing, dirs[i]![0], dirs[i]![1]);
+    const n = link(wx, 0, wz);
+    if ((n & 255) !== id) continue;
+    const ns = n >> 8;
+    if ((ns >> 2) !== kind) continue;
+    if (matchFacing && (ns & 3) !== facing) continue;
+    m |= 1 << i;
+  }
+  return m;
+}
+
+const singleCache = new Map<number, ModelBox[]>();
+const tallCache = new Map<number, ModelBox[]>();
+
+/** Builds the 3D geometry for a single-block modern interior piece. */
+export function buildModern(id: number, s: number, link: Link): ModelBox[] {
+  const kind = s >> 2, facing = s & 3;
+  const meta = MODERN_PIECES[kind];
+  if (!meta) return [];
+  let mask = 0;
+  if (kind === 1 || kind === 8) mask = sameNeighbors(id, kind, facing, link, true) & 3;
+  else if (kind === 5) mask = sameNeighbors(id, kind, facing, link, false);
+  const key = (s << 4) | mask;
+  let cached = singleCache.get(key);
+  if (cached) return cached;
+
+  const k = new Kit(FINISH + 7, DYED + 7);
+  switch (kind) {
+    case 0: buildDesktopPc(k); break;
+    case 1: buildFlatTv(k, mask); break;
+    case 2: buildMicrowave(k); break;
+    case 3: buildCoffeeMaker(k); break;
+    case 4: buildGamingChair(k); break;
+    case 5: buildBilliardsTable(k, mask); break;
+    case 6: buildGameConsole(k); break;
+    case 7: buildDualMonitorPc(k); break;
+    case 8: buildTvCabinet(k, mask); break;
+    case 9: buildSunLounger(k); break;
+  }
+  const boxes = k.done(facing);
+  if (singleCache.size > 1024) singleCache.clear();
+  singleCache.set(key, boxes);
+  return boxes;
+}
+
+/** Builds the 3D geometry for a 2-block-tall modern interior piece. */
+export function buildModernTall(s: number): ModelBox[] {
+  const kind = s >> 4, up = (s & 8) !== 0, facing = s & 3;
+  if (!MODERN_TALL_PIECES[kind]) return [];
+  let cached = tallCache.get(s);
+  if (cached) return cached;
+
+  const k = new Kit(FINISH, DYED);
+  switch (kind) {
+    case 0: buildModernFridge(k, up); break;
+    case 1: buildSpeakerTower(k, up); break;
+    case 2: buildArmorStand(k, up, 'metal', ALLOY, STEEL); break;
+    case 3: buildArmorStand(k, up, 'crystal', 0, CHROME, 4); break;
+    case 4: buildArmorStand(k, up, 'metal', CHROME, 2); break;
+    case 5: buildArmorStand(k, up, 'metal', GOLD, GOLD); break;
+  }
+  const boxes = k.done(facing);
+  if (tallCache.size > 512) tallCache.clear();
+  tallCache.set(s, boxes);
+  return boxes;
+}
+
+// ------------------------------------------------------------------ single-block piece builders (facing +z)
+
+function buildDesktopPc(k: Kit) {
+  // Wide monitor on left-center (x = 0.6..10.6, z = 2.6..4.4)
+  k.metal(3.4, 0, 2.2, 7.8, 0.7, 5.2, STEEL); // stand foot
+  k.metal(5.1, 0.7, 2.8, 6.1, 4.4, 3.8, STEEL); // stand neck
+  k.part(0.6, 3.6, 3.4, 10.6, 11.4, 4.3, 'plaster', SHELLAC, { soft: 2 }); // matte black bezel
+  k.part(1.1, 4.2, 4.25, 10.1, 10.8, 4.5, 'crystal', 0, { glow: 4 }); // bright glowing cyan OLED desktop screen
+  k.part(1.6, 4.8, 4.46, 5.2, 7.8, 4.58, 'plaster', GLAZE + 6); // cobalt desktop app window
+  k.part(5.8, 5.4, 4.46, 9.6, 9.8, 4.58, 'plaster', GLAZE + 5); // teal code/game pane
+  k.part(1.1, 4.2, 4.46, 10.1, 4.65, 4.58, 'plaster', SHELLAC); // taskbar strip
+
+  // Sleek RGB Gaming PC Tower on right side (x = 11.4..15.4, z = 1.6..10.8) — inspired by Helix's tempered-glass RGB case!
+  k.part(11.4, 0, 1.6, 15.4, 9.8, 10.6, 'plaster', SHELLAC, { soft: 2 }); // black tower shell
+  k.metal(11.25, 0.8, 2.4, 11.45, 9.0, 9.8, NERO); // dark tempered glass side window
+  // Glowing internal RGB fans & rainbow front strip (crystal glow:4 = electric cyan, thrum = neon magenta-purple!)
+  k.part(11.18, 2.2, 3.4, 11.35, 4.2, 5.4, 'crystal', 0, { glow: 4 }); // cyan rear fan
+  k.part(11.18, 5.4, 5.8, 11.35, 7.4, 7.8, 'thrum', 0); // neon purple-pink CPU cooler glow
+  k.part(11.7, 1.0, 10.55, 12.3, 8.8, 10.85, 'crystal', 0, { glow: 4 }); // vertical cyan RGB bar
+  k.part(12.6, 6.2, 10.55, 14.9, 8.4, 10.78, 'thrum', 0); // top neon magenta RGB fan ring
+  k.part(12.6, 3.6, 10.55, 14.9, 5.6, 10.78, 'crystal', 0, { glow: 4 }); // middle electric cyan RGB fan ring
+  k.part(12.6, 1.2, 10.55, 14.9, 3.1, 10.78, 'plaster', GLAZE + 4); // lower emerald RGB fan ring
+
+  // Desk mat, backlit gaming keyboard, and RGB mouse
+  k.part(0.8, 0, 7.6, 10.8, 0.2, 13.8, 'plaster', NERO); // dark gaming mousepad
+  k.part(1.2, 0.2, 8.4, 7.8, 0.9, 11.6, 'plaster', SHELLAC, { soft: 1 }); // mechanical keyboard frame
+  k.part(1.5, 0.85, 8.8, 7.5, 1.05, 11.2, 'crystal', 0, { glow: 4 }); // cyan RGB keycap backlight
+  k.part(8.6, 0.2, 9.2, 10.3, 1.0, 11.6, 'plaster', SHELLAC, { soft: 4 }); // gaming mouse
+  k.part(9.2, 0.95, 9.6, 9.7, 1.12, 10.3, 'crystal', 0, { glow: 4 }); // glowing scroll wheel
+}
+
+function buildDualMonitorPc(k: Kit) {
+  // Twin angled widescreen streaming monitors + mic boom arm + keyboard (seen in Helix's 2nd floor studio!)
+  k.metal(4.2, 0, 1.8, 11.8, 0.6, 4.4, STEEL);
+  k.metal(7.4, 0.6, 2.2, 8.6, 5.2, 3.2, STEEL);
+  // Left angled monitor
+  k.group([0.96, 0, 0.28, 0.4, 0, 1, 0, 0, -0.28, 0, 0.96, 3.4], () => {
+    k.part(0, 3.8, 0, 7.6, 11.2, 0.9, 'plaster', SHELLAC, { soft: 1 });
+    k.part(0.5, 4.3, 0.82, 7.1, 10.7, 1.05, 'crystal', 0, { glow: 4 });
+    k.part(1.0, 5.0, 1.02, 4.4, 9.8, 1.12, 'plaster', GLAZE + 5);
+  });
+  // Right angled monitor
+  k.group([0.96, 0, -0.28, 8.1, 0, 1, 0, 0, 0.28, 0, 0.96, 1.4], () => {
+    k.part(0, 3.8, 0, 7.6, 11.2, 0.9, 'plaster', SHELLAC, { soft: 1 });
+    k.part(0.5, 4.3, 0.82, 7.1, 10.7, 1.05, 'crystal', 0, { glow: 4 });
+    k.part(1.2, 5.4, 1.02, 6.4, 9.6, 1.12, 'thrum', 0);
+  });
+  // Streaming boom microphone on left edge
+  k.rod([1.4, 0.4, 4.8], [2.4, 6.8, 7.2], 0.24, 'metal', STEEL, 6);
+  k.rod([2.4, 6.8, 7.2], [5.4, 6.0, 9.4], 0.22, 'metal', STEEL, 6);
+  k.lathe(5.7, 9.6, [[4.7, 0.65], [6.7, 0.65], [7.0, 0.4]], 'metal', STEEL, 8);
+  // Keyboard + mouse
+  k.part(2.0, 0, 8.2, 13.8, 0.2, 13.8, 'plaster', NERO);
+  k.part(2.6, 0.2, 8.8, 10.2, 0.9, 12.0, 'plaster', SHELLAC, { soft: 1 });
+  k.part(3.0, 0.85, 9.2, 9.8, 1.05, 11.6, 'thrum', 0);
+  k.part(11.2, 0.2, 9.4, 13.0, 1.0, 11.8, 'plaster', SHELLAC, { soft: 4 });
+  k.part(11.85, 0.95, 9.8, 12.35, 1.12, 10.5, 'crystal', 0, { glow: 4 });
+}
+
+function buildFlatTv(k: Kit, mask: number) {
+  const R = (mask & 1) !== 0, L = (mask & 2) !== 0;
+  const x0 = L ? 0 : 0.6, x1 = R ? 16 : 15.4;
+  // Wall mount bracket
+  k.metal(L ? 2 : 4, 5.5, 0, R ? 14 : 12, 10.5, 1.2, STEEL);
+  // Thin matte black outer bezel
+  k.part(x0, 2.2, 1.0, x1, 14.4, 2.2, 'plaster', SHELLAC, { soft: 1 });
+  // Glowing vibrant cool-blue Smart-TV OLED display panel
+  const sx0 = L ? 0 : 1.3, sx1 = R ? 16 : 14.7;
+  k.part(sx0, 3.0, 2.1, sx1, 13.6, 2.42, 'crystal', 0, { glow: 4 });
+  // Crisp Smart-TV streaming tiles (clean dark-blue UI bar + colorful app cards, zero fire glow!)
+  k.part(sx0 + 0.5, 3.4, 2.38, sx1 - 0.5, 6.8, 2.50, 'plaster', SHELLAC);
+  k.part(sx0 + 0.9, 3.8, 2.48, (sx0 + sx1) * 0.48, 6.4, 2.58, 'plaster', GLAZE + 5);
+  k.part((sx0 + sx1) * 0.53, 3.8, 2.48, sx1 - 0.9, 6.4, 2.58, 'thrum', 0);
+  // Sleek slim soundbar mounted just beneath the TV
+  k.part(L ? 0 : 2.2, 0.4, 0.8, R ? 16 : 13.8, 1.8, 2.5, 'metal', STEEL, { soft: 2 });
+  if (!L) k.part(3.0, 0.9, 2.45, 3.8, 1.3, 2.65, 'crystal', 0, { glow: 4 }); // cyan power LED
+}
+
+function buildMicrowave(k: Kit) {
+  // Sleek white countertop microwave oven (Helix's kitchen counter in tbr5atDHlQs sb_00)
+  k.part(1.4, 0, 1.4, 14.6, 8.8, 11.4, 'plaster', GLAZE, { soft: 3 }); // white enamel body
+  k.metal(2.0, 0.9, 11.2, 10.6, 7.9, 11.7, STEEL, { soft: 1 }); // door frame
+  k.part(2.6, 1.5, 11.55, 10.0, 7.3, 11.9, 'plaster', NERO); // dark tinted glass window
+  k.glass(2.6, 1.5, 11.82, 10.0, 7.3, 12.0, { hide: 0b101111 });
+  k.metal(10.0, 2.2, 11.8, 10.6, 6.8, 12.5, CHROME); // vertical chrome handle
+  // Right digital control panel with glowing clock
+  k.part(11.1, 1.0, 11.25, 14.0, 7.8, 11.65, 'plaster', SHELLAC);
+  k.part(11.5, 5.8, 11.6, 13.6, 7.1, 11.85, 'crystal', 0, { glow: 4 }); // glowing cyan digital clock
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+    k.metal(11.55 + col * 0.72, 2.6 + row * 0.85, 11.62, 12.05 + col * 0.72, 3.15 + row * 0.85, 11.8, CHROME);
+  }
+  k.part(11.6, 1.4, 11.62, 13.5, 2.1, 11.82, 'plaster', GLAZE + 4); // green start button
+}
+
+function buildCoffeeMaker(k: Kit) {
+  // Iconic red modern coffee/espresso machine on Helix's white kitchen island (tbr5atDHlQs sb_00, sb_01!)
+  k.part(3.8, 0, 3.2, 12.2, 1.4, 12.4, 'plaster', SHELLAC, { soft: 2 }); // black base & drip tray
+  k.metal(4.6, 1.35, 7.4, 11.4, 1.6, 11.8, CHROME); // chrome drip grate
+  k.part(4.0, 1.4, 3.2, 12.0, 10.6, 7.4, 'plaster', WRAPPER, { soft: 4 }); // bold glossy red rear tank & body
+  k.part(4.0, 7.6, 7.4, 12.0, 10.8, 11.8, 'plaster', WRAPPER, { soft: 4 }); // red brew head overhang
+  k.metal(6.2, 6.2, 8.6, 9.8, 7.6, 11.0, CHROME); // grouphead
+  k.metal(7.2, 5.6, 9.4, 8.8, 6.3, 10.4, STEEL); // double spout
+  k.rod([10.6, 7.4, 8.6], [11.4, 3.8, 10.4], 0.25, 'metal', CHROME, 6); // steam wand
+  // Glass coffee carafe + dark coffee inside
+  k.part(5.5, 1.6, 8.0, 10.5, 4.4, 11.2, 'plaster', SHELLAC, { soft: 3 }); // rich brewed coffee
+  k.glass(5.3, 1.6, 7.8, 10.7, 5.8, 11.4); // carafe glass
+  k.part(10.5, 2.2, 9.1, 11.5, 5.2, 10.1, 'plaster', SHELLAC); // carafe handle
+  // Status LED + dial on red front fascia
+  k.part(5.2, 8.8, 11.75, 6.2, 9.6, 12.0, 'crystal', 0, { glow: 4 });
+  k.metal(7.4, 8.5, 11.75, 9.0, 9.9, 12.15, CHROME);
+}
+
+function buildGamingChair(k: Kit) {
+  // Swivel 5-star caster base
+  k.lathe(8, 8, [[1.1, 1.0], [5.8, 0.85]], 'metal', CHROME, 10);
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5;
+    const ex = 8 + Math.sin(a) * 5.6, ez = 8 + Math.cos(a) * 5.6;
+    k.rod([8, 2.2, 8], [ex, 1.2, ez], 0.55, 'metal', STEEL, 6);
+    k.lathe(ex, ez, [[0, 0.65], [1.2, 0.65]], 'metal', STEEL, 8);
+  }
+  // Contoured black-and-cyan racing seat cushion
+  k.part(2.6, 5.8, 2.6, 13.4, 7.6, 13.6, 'leather', HIDE + 7, { soft: 5 });
+  k.part(2.2, 6.2, 3.0, 3.8, 8.2, 13.2, 'plaster', GLAZE + 5, { soft: 4 }); // left cyan bolster
+  k.part(12.2, 6.2, 3.0, 13.8, 8.2, 13.2, 'plaster', GLAZE + 5, { soft: 4 }); // right cyan bolster
+  // T-armrests
+  for (const ax of [2.4, 12.4]) {
+    k.metal(ax + 0.2, 7.2, 6.2, ax + 1.0, 11.2, 7.4, STEEL);
+    k.part(ax - 0.3, 11.0, 4.6, ax + 1.5, 12.0, 11.4, 'plaster', SHELLAC, { soft: 3 });
+  }
+  // High winged racing backrest (extends slightly above 16 for authentic tall gaming chair silhouette!)
+  k.part(3.2, 7.2, 2.0, 12.8, 19.6, 4.2, 'leather', HIDE + 7, { soft: 5 });
+  k.part(2.2, 8.2, 2.4, 3.8, 18.4, 5.0, 'plaster', GLAZE + 5, { soft: 4 }); // left cyan wing
+  k.part(12.2, 8.2, 2.4, 13.8, 18.4, 5.0, 'plaster', GLAZE + 5, { soft: 4 }); // right cyan wing
+  k.part(4.8, 16.4, 4.0, 11.2, 18.4, 5.2, 'plaster', GLAZE + 5, { soft: 6 }); // headrest pillow
+  k.part(4.4, 8.8, 4.0, 11.6, 11.0, 5.0, 'plaster', GLAZE + 2, { soft: 6 }); // red lumbar pillow accent
+}
+
+function buildBilliardsTable(k: Kit, mask: number) {
+  const R = (mask & 1) !== 0, L = (mask & 2) !== 0, F = (mask & 4) !== 0, B = (mask & 8) !== 0;
+  const wood = FINISH + 4; // rich dark walnut wood rails & legs
+  const rail = 1.6;
+  const x0 = L ? 0 : 0.4, x1 = R ? 16 : 15.6, z0 = B ? 0 : 0.4, z1 = F ? 16 : 15.6;
+
+  // Solid apron & slate table bed
+  k.part(x0 + (L ? 0 : 0.6), 9.4, z0 + (B ? 0 : 0.6), x1 - (R ? 0 : 0.6), 12.2, z1 - (F ? 0 : 0.6), 'fine_wood', wood, { grain: 0 });
+  // Lush green baize playing felt
+  k.part(L ? 0 : rail, 12.1, B ? 0 : rail, R ? 16 : 16 - rail, 12.8, F ? 16 : 16 - rail, 'weave', DYED + 4, { soft: 1 });
+
+  // Raised wooden cushion rails ONLY on outer edges, plus green cushion bumpers
+  if (!B) {
+    k.part(x0, 12.0, z0, x1, 13.7, rail, 'fine_wood', wood, { soft: 2, grain: 0 });
+    k.part(L ? 0 : rail, 12.6, rail, R ? 16 : 16 - rail, 13.4, rail + 0.5, 'weave', DYED + 4);
+  }
+  if (!F) {
+    k.part(x0, 12.0, 16 - rail, x1, 13.7, z1, 'fine_wood', wood, { soft: 2, grain: 0 });
+    k.part(L ? 0 : rail, 12.6, 16 - rail - 0.5, R ? 16 : 16 - rail, 13.4, 16 - rail, 'weave', DYED + 4);
+  }
+  if (!L) {
+    k.part(x0, 12.0, z0, rail, 13.7, z1, 'fine_wood', wood, { soft: 2, grain: 2 });
+    k.part(rail, 12.6, B ? 0 : rail, rail + 0.5, 13.4, F ? 16 : 16 - rail, 'weave', DYED + 4);
+  }
+  if (!R) {
+    k.part(16 - rail, 12.0, z0, x1, 13.7, z1, 'fine_wood', wood, { soft: 2, grain: 2 });
+    k.part(16 - rail - 0.5, 12.6, B ? 0 : rail, 16 - rail, 13.4, F ? 16 : 16 - rail, 'weave', DYED + 4);
+  }
+
+  // Carved walnut legs & dark corner pockets ONLY on outer corners
+  const corners = [
+    [2.0, 2.0, !L && !B],
+    [14.0, 2.0, !R && !B],
+    [2.0, 14.0, !L && !F],
+    [14.0, 14.0, !R && !F],
+  ] as const;
+  for (const [cx, cz, isCorner] of corners) {
+    if (!isCorner) continue;
+    k.lathe(cx, cz, [[0, 1.0], [1.4, 1.35], [4.0, 1.0], [7.2, 1.35], [9.6, 1.45]], 'fine_wood', wood, 10);
+    // Dark circular corner pocket + brass corner trim
+    const px = cx < 8 ? 1.5 : 14.5, pz = cz < 8 ? 1.5 : 14.5;
+    k.lathe(px, pz, [[12.6, 1.15], [13.85, 1.15]], 'plaster', SHELLAC, 10);
+  }
+
+  // Billiard balls & cue stick (placed cleanly so multi-block tables get a cue ball on one end and colored rack on the other!)
+  const ball = (x: number, z: number, tint: number) => k.lathe(x, z, [[12.8, 0.3], [13.15, 0.58], [13.55, 0.58], [13.9, 0.25]], 'plaster', tint, 8);
+  if (!L && !B) {
+    // White cue ball + wooden cue stick resting on the rail
+    ball(8.4, 8.6, LIME);
+    k.rod([2.4, 13.95, 1.0], [14.8, 13.95, 1.0], 0.26, 'fine_wood', FINISH + 1, 6, { thin: 0.65 });
+  } else if (!R && !F) {
+    // Colorful racked billiard balls (red, yellow, blue, black 8-ball, rose)
+    ball(6.2, 7.6, WRAPPER);
+    ball(7.5, 6.8, GLAZE + 1);
+    ball(7.5, 8.4, GLAZE + 6);
+    ball(8.8, 6.0, GLAZE + 3);
+    ball(8.8, 7.6, SHELLAC); // 8-ball!
+    ball(8.8, 9.2, GLAZE + 5);
+  } else if (mask === 0) {
+    // Standalone 1x1 preview / icon shows full rack + white cue ball + cue stick
+    ball(5.0, 8.0, LIME);
+    ball(9.2, 8.0, WRAPPER);
+    ball(10.5, 7.2, GLAZE + 1);
+    ball(10.5, 8.8, SHELLAC);
+    ball(11.8, 8.0, GLAZE + 6);
+    k.rod([2.2, 13.95, 1.0], [13.8, 13.95, 1.0], 0.26, 'fine_wood', FINISH + 1, 6, { thin: 0.65 });
+  }
+}
+
+function buildGameConsole(k: Kit) {
+  // Sleek white-and-black vertical next-gen console + glowing blue light bar + wireless controller
+  k.metal(2.6, 0, 4.4, 7.8, 0.7, 9.6, STEEL); // base stand
+  k.part(3.6, 0.7, 4.8, 6.8, 10.6, 9.2, 'plaster', SHELLAC, { soft: 2 }); // glossy black core
+  k.part(3.0, 0.7, 4.4, 3.8, 11.2, 9.6, 'plaster', GLAZE, { soft: 4 }); // curved white left wing
+  k.part(6.6, 0.7, 4.4, 7.4, 11.2, 9.6, 'plaster', GLAZE, { soft: 4 }); // curved white right wing
+  k.part(3.75, 2.0, 9.1, 4.15, 9.6, 9.35, 'crystal', 0, { glow: 4 }); // glowing blue LED strip
+  k.part(6.25, 2.0, 9.1, 6.65, 9.6, 9.35, 'crystal', 0, { glow: 4 }); // glowing blue LED strip
+  // Wireless gamepad controller beside it
+  k.part(9.2, 0.2, 7.4, 13.8, 1.4, 10.0, 'plaster', GLAZE, { soft: 4 });
+  k.part(9.0, 0.1, 9.4, 10.5, 1.2, 11.8, 'plaster', GLAZE, { soft: 4 });
+  k.part(12.5, 0.1, 9.4, 14.0, 1.2, 11.8, 'plaster', GLAZE, { soft: 4 });
+  k.part(10.5, 1.2, 7.8, 12.5, 1.55, 9.2, 'plaster', SHELLAC); // touchpad
+  k.part(10.6, 1.45, 7.6, 12.4, 1.62, 7.9, 'crystal', 0, { glow: 4 }); // controller light bar
+}
+
+function buildTvCabinet(k: Kit, mask: number) {
+  const R = (mask & 1) !== 0, L = (mask & 2) !== 0;
+  const x0 = L ? 0 : 0.4, x1 = R ? 16 : 15.6;
+  // Modern low white media console with dark recessed shelf & chrome legs
+  if (!L) { k.metal(1.2, 0, 2.0, 2.2, 1.8, 3.0, CHROME); k.metal(1.2, 0, 12.0, 2.2, 1.8, 13.0, CHROME); }
+  if (!R) { k.metal(13.8, 0, 2.0, 14.8, 1.8, 3.0, CHROME); k.metal(13.8, 0, 12.0, 14.8, 1.8, 13.0, CHROME); }
+  k.part(x0, 1.8, 1.2, x1, 3.0, 13.8, 'plaster', GLAZE, { soft: 2 }); // lower plinth
+  k.part(x0, 7.8, 1.2, x1, 9.0, 13.8, 'plaster', GLAZE, { soft: 2 }); // crisp white top surface (y=9 -> rests!)
+  k.part(x0, 3.0, 1.2, x1, 7.8, 2.6, 'plaster', GLAZE); // back panel
+  if (!L) k.part(x0, 3.0, 1.2, x0 + 1.2, 7.8, 13.8, 'plaster', GLAZE);
+  if (!R) k.part(x1 - 1.2, 3.0, 1.2, x1, 7.8, 13.8, 'plaster', GLAZE);
+  // Dark interior media shelf & sleek drawers
+  k.part(L ? 0 : 1.6, 3.0, 2.6, R ? 16 : 14.4, 5.4, 13.6, 'fine_wood', FINISH + 7, { soft: 1 });
+  k.metal(L ? 4 : 5, 4.1, 13.5, R ? 12 : 11, 4.5, 14.0, CHROME); // sleek handle
+  k.part(L ? 0 : 2.2, 5.5, 4.2, R ? 16 : 13.8, 6.8, 12.4, 'plaster', SHELLAC); // dark set-top media box
+  k.part(7.2, 6.0, 12.35, 8.8, 6.4, 12.55, 'crystal', 0, { glow: 4 }); // media LED
+}
+
+function buildSunLounger(k: Kit) {
+  // Crisp white poolside sun lounger with reclined backrest (seen at Helix's backyard pool!)
+  const w = FINISH + 1; // pale birch frame
+  for (const [x, z] of [[2.2, 1.6], [13.8, 1.6], [2.2, 14.0], [13.8, 14.0]] as const) {
+    k.part(x - 0.6, 0, z - 0.6, x + 0.6, 4.4, z + 0.6, 'fine_wood', w);
+  }
+  k.part(1.8, 4.0, 1.0, 14.2, 5.0, 15.2, 'fine_wood', w, { soft: 1 }); // deck frame
+  k.part(2.2, 5.0, 5.6, 13.8, 6.4, 15.0, 'plaster', LIME, { soft: 5 }); // crisp white lower mattress
+  // Reclined angled backrest + rolled cushion
+  k.group([1, 0, 0, 0, 0, 0.82, -0.57, 5.4, 0, 0.57, 0.82, 5.6], () => {
+    k.part(2.0, 0, -5.8, 14.0, 1.1, 0.4, 'fine_wood', w, { soft: 1 });
+    k.part(2.3, 1.1, -5.4, 13.7, 2.4, 0.2, 'plaster', LIME, { soft: 5 });
+    k.part(3.8, 2.3, -4.8, 12.2, 3.6, -2.8, 'plaster', GLAZE + 5, { soft: 6 }); // aqua headrest pillow
+  });
+}
+
+// ------------------------------------------------------------------ two-block-tall piece builders (facing +z)
+
+function buildModernFridge(k: Kit, up: boolean) {
+  // Sleek white modern double-door refrigerator with stainless bar handles & ice/water dispenser (Helix's kitchen!)
+  const body = (a: number, b: number, c: number, d: number, e: number, f: number, soft = 3) =>
+    k.part(a, b, c, d, e, f, 'plaster', GLAZE, { soft });
+  if (!up) {
+    // Lower half: recessed dark plinth + pull-out freezer drawer + bottom of French doors
+    k.metal(1.2, 0, 1.2, 14.8, 1.2, 12.8, STEEL);
+    body(0.6, 1.2, 0.6, 15.4, 16, 12.4, 2); // main cabinet
+    body(0.6, 1.4, 12.6, 15.4, 10.6, 14.4, 4); // wide bottom freezer drawer
+    k.metal(4.0, 9.2, 14.4, 12.0, 9.8, 15.1, CHROME); // horizontal chrome freezer handle
+    k.metal(0.8, 10.7, 12.4, 15.2, 11.0, 14.0, STEEL); // sleek dark seam between freezer & fridge
+    // Lower part of French doors
+    body(0.6, 11.1, 12.6, 7.85, 16, 14.4, 3);
+    body(8.15, 11.1, 12.6, 15.4, 16, 14.4, 3);
+    k.metal(7.85, 11.1, 12.4, 8.15, 16, 14.1, STEEL); // center vertical seam
+    k.metal(6.7, 13.0, 14.4, 7.3, 16, 15.1, CHROME); // left vertical handle lower segment
+    k.metal(8.7, 13.0, 14.4, 9.3, 16, 15.1, CHROME); // right vertical handle lower segment
+  } else {
+    // Upper half: French doors continuing seamlessly to y = 15.6 + water/ice dispenser on left door!
+    body(0.6, 0, 0.6, 15.4, 15.4, 12.4, 2);
+    body(0.6, 0, 12.6, 7.85, 15.4, 14.4, 3);
+    body(8.15, 0, 12.6, 15.4, 15.4, 14.4, 3);
+    k.metal(7.85, 0, 12.4, 8.15, 15.2, 14.1, STEEL);
+    // Vertical brushed chrome bar handles
+    k.metal(6.7, 0, 14.4, 7.3, 10.4, 15.1, CHROME);
+    k.metal(8.7, 0, 14.4, 9.3, 10.4, 15.1, CHROME);
+    // Recessed water & ice dispenser on left door with subtle glowing blue status bar
+    k.metal(1.9, 3.2, 14.0, 5.5, 9.4, 14.55, STEEL);
+    k.part(2.3, 3.8, 14.3, 5.1, 7.4, 14.62, 'plaster', SHELLAC);
+    k.metal(3.3, 6.5, 14.2, 4.1, 7.3, 14.7, CHROME); // water spout
+    k.part(2.4, 7.9, 14.5, 5.0, 8.8, 14.7, 'crystal', 0, { glow: 4 }); // glowing temp display
+  }
+}
+
+function buildSpeakerTower(k: Kit, up: boolean) {
+  // Helix's tall black studio speaker with dual bold red woofers (seen in 2Ml8YPYhRKU_1!)
+  const woofer = (y: number, r: number) => {
+    k.part(8 - r, y - r, 12.5, 8 + r, y + r, 13.5, 'plaster', WRAPPER, { soft: 4 }); // bold red woofer ring
+    k.part(8 - r * 0.62, y - r * 0.62, 12.8, 8 + r * 0.62, y + r * 0.62, 13.7, 'plaster', SHELLAC, { soft: 4 }); // inner dark cone
+    k.part(8 - r * 0.25, y - r * 0.25, 13.2, 8 + r * 0.25, y + r * 0.25, 13.9, 'plaster', WRAPPER, { soft: 3 }); // red center dust cap
+  };
+  if (!up) {
+    k.metal(3.2, 0, 3.2, 12.8, 1.0, 12.8, STEEL); // solid rubber foot plinth
+    k.part(2.8, 1.0, 2.8, 13.2, 16, 13.2, 'plaster', SHELLAC, { soft: 2 }); // matte black speaker tower
+    k.part(4.4, 2.4, 12.7, 11.6, 3.8, 13.35, 'plaster', NERO); // bass reflex port
+    woofer(9.4, 3.4); // lower red woofer!
+  } else {
+    k.part(2.8, 0, 2.8, 13.2, 14.8, 13.2, 'plaster', SHELLAC, { soft: 2 }); // upper cabinet
+    woofer(4.6, 3.4); // upper red woofer!
+    // Tweeter horn & subtle power LED at top
+    k.part(5.2, 10.0, 12.6, 10.8, 12.8, 13.45, 'metal', STEEL, { soft: 2 });
+    k.part(6.8, 10.8, 13.1, 9.2, 12.0, 13.6, 'plaster', WRAPPER);
+    k.part(11.4, 13.4, 13.15, 12.2, 14.0, 13.35, 'crystal', 0, { glow: 4 });
+  }
+}
+
+function buildArmorStand(k: Kit, up: boolean, tex: string, tint: number, trimTint: number, glow = 0) {
+  // Wooden Minecraft-style armor display stand wearing full armor (exact row of 4 in Helix's villa!)
+  const arm = (a: number, b: number, c: number, d: number, e: number, f: number, soft = 2) =>
+    k.part(a, b, c, d, e, f, tex, tint, { soft, ...(glow ? { glow } : {}) });
+  if (!up) {
+    // Smooth stone baseplate
+    k.part(2.0, 0, 2.0, 14.0, 1.4, 14.0, 'ashlar', 0, { soft: 1 });
+    // Wooden legs of the stand
+    k.part(5.0, 1.4, 7.2, 6.6, 12.4, 8.8, 'fine_wood', FINISH);
+    k.part(9.4, 1.4, 7.2, 11.0, 12.4, 8.8, 'fine_wood', FINISH);
+    // Boots (y = 1.4..6.6)
+    arm(4.0, 1.4, 5.4, 7.4, 6.4, 10.6);
+    arm(8.6, 1.4, 5.4, 12.0, 6.4, 10.6);
+    // Leggings (y = 6.6..15.2)
+    arm(4.2, 6.6, 5.8, 7.5, 14.6, 10.2);
+    arm(8.5, 6.6, 5.8, 11.8, 14.6, 10.2);
+    arm(4.2, 13.2, 5.6, 11.8, 16.0, 10.4); // waist & belt
+    k.part(4.1, 14.4, 5.5, 11.9, 15.6, 10.5, 'leather', HIDE + 7);
+    k.metal(7.2, 14.3, 10.35, 8.8, 15.7, 10.8, trimTint); // buckle
+  } else {
+    // Wooden spine & shoulder crossbar
+    k.part(7.1, 0, 7.1, 8.9, 11.4, 8.9, 'fine_wood', FINISH);
+    k.part(2.4, 7.6, 7.2, 13.6, 9.2, 8.8, 'fine_wood', FINISH);
+    // Chestplate torso (y = 0..9.6)
+    arm(4.0, 0, 5.2, 12.0, 9.6, 10.8, 3);
+    // Padded pauldrons & sleeves
+    arm(1.6, 3.2, 5.8, 4.2, 9.8, 10.2, 3);
+    arm(11.8, 3.2, 5.8, 14.4, 9.8, 10.2, 3);
+    // Front breastplate ridge
+    k.part(5.4, 2.2, 10.5, 10.6, 8.2, 11.2, tex, trimTint, { soft: 2, ...(glow ? { glow } : {}) });
+    // Helmet on top (y = 9.8..15.8)
+    arm(4.6, 9.8, 4.8, 11.4, 15.8, 11.2, 3);
+    // Dark visor slit & noseguard
+    k.part(5.4, 11.4, 10.9, 10.6, 13.4, 11.35, 'plaster', SHELLAC);
+    arm(7.4, 11.2, 11.0, 8.6, 14.0, 11.6, 1);
+  }
+}
+
+// ------------------------------------------------------------------ hitboxes (in sixteenths, facing +z, rotated by physics.ts)
+
+export type RawBox = readonly [number, number, number, number, number, number];
+
+export function modernBounds(kind: number): readonly RawBox[] {
+  switch (kind) {
+    case 0: return [[0.6, 0, 1.6, 15.4, 11.4, 13.8]]; // desktop_pc
+    case 1: return [[0, 0.4, 0, 16, 14.4, 3.0]]; // flat_tv
+    case 2: return [[1.4, 0, 1.4, 14.6, 8.8, 12.5]]; // microwave
+    case 3: return [[3.8, 0, 3.2, 12.2, 10.8, 12.4]]; // coffee_maker
+    case 4: return [[2.2, 0, 2.0, 13.8, 16.0, 13.6]]; // gaming_chair
+    case 5: return [[0, 0, 0, 16, 13.7, 16]]; // billiards_table
+    case 6: return [[2.6, 0, 4.4, 14.0, 11.2, 11.8]]; // game_console
+    case 7: return [[0.6, 0, 1.4, 15.4, 11.4, 13.8]]; // dual_monitor_pc
+    case 8: return [[0, 0, 1.2, 16, 9.0, 14.0]]; // tv_cabinet
+    case 9: return [[1.8, 0, 0.4, 14.2, 9.6, 15.2]]; // sun_lounger
+    default: return [[0, 0, 0, 16, 16, 16]];
+  }
+}
+
+export function modernTallBounds(kind: number): readonly RawBox[] {
+  switch (kind) {
+    case 0: return [[0.6, 0, 0.6, 15.4, 16, 14.8]]; // modern_fridge
+    case 1: return [[2.8, 0, 2.8, 13.2, 16, 13.5]]; // speaker_tower
+    default: return [[2.0, 0, 3.0, 14.0, 16, 13.0]]; // armor stands
+  }
+}
+
+export const isModernPetty = (s: number): boolean => !!MODERN_PIECES[s >> 2]?.petty;
+export const modernCoolLight = (s: number): number => MODERN_PIECES[s >> 2]?.cool ?? 0;

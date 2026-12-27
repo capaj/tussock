@@ -2,7 +2,7 @@ import * as B from './blocks.ts';
 import { ASIDE, UNDER } from './covers.ts';
 import { Folded } from './fold.ts';
 import { CS, CV, cidx, type GenResult } from './gen/generate.ts';
-import { Terrain, WORLD_H } from './gen/terrain.ts';
+import { Terrain, WORLD_H, type WorldKind } from './gen/terrain.ts';
 import { sameLight, type Lit } from './light.ts';
 import type { MeshResult } from './mesher.ts';
 import type { WorkerPool } from './pool.ts';
@@ -117,9 +117,9 @@ export class World {
   private lastKey = -1;
   private last: Chunk | undefined;
 
-  constructor(seed: number, pool: WorkerPool, flat = false) {
+  constructor(seed: number, pool: WorkerPool, kind: boolean | WorldKind = false) {
     this.seed = seed >>> 0;
-    this.terrain = new Terrain(this.seed, flat);
+    this.terrain = new Terrain(this.seed, kind);
     this.pool = pool;
   }
 
@@ -252,7 +252,7 @@ export class World {
     if (this.chunks.has(k) || this.loading.has(k)) return;
     this.loading.add(k);
     this.pool.submit<GenResult>(
-      () => ({ job: { type: 'gen', seed: this.seed, ...(this.terrain.flat ? { flat: true } : {}), cx, cz, ...(this.terrain.without.size ? { without: [...this.terrain.without] } : {}) }, transfer: [] }),
+      () => ({ job: { type: 'gen', seed: this.seed, ...(this.terrain.flat ? { flat: true } : {}), ...(this.terrain.helix ? { helix: true } : {}), cx, cz, ...(this.terrain.without.size ? { without: [...this.terrain.without] } : {}) }, transfer: [] }),
       (g) => {
         this.loading.delete(k);
         const c = this.dark ? new SmallChunk(cx, cz, g) : new Chunk(cx, cz, g);
