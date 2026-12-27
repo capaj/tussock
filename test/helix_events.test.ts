@@ -239,4 +239,25 @@ describe("Helix's Town events", () => {
     expect(r.events.eventMobs.size).toBe(0);
     expect(r.events.saved.size).toBe(0);
   }, 30000);
+
+  it('runs Zombie Apocalypse Night, locks midnight, spawns undead waves even if peaceful was enabled, and cleans up on stop', async () => {
+    const { r, a } = await makeHelixRealm(pool, { peaceful: true });
+    const origClock = r.clock;
+    send(r, a, ['helixEvent', 'start', 'zombie_apocalypse']);
+    expect(r.clock).toBe(18000);
+    expect(r.peaceful).toBe(false);
+
+    // Advance past Wave 1 spawn (tick 40)
+    await stepTicks(r, 55);
+    expect(r.events.active?.phase).toBe('wave_1');
+    expect(r.events.eventMobs.size).toBeGreaterThanOrEqual(4);
+    expect(r.mobs.list.some((m) => r.events.eventMobs.has(m.id) && m.spec.hostile)).toBe(true);
+
+    // Stopping restores peaceful mode, original clock, and despawns all event zombies
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.peaceful).toBe(true);
+    expect(r.clock).toBe(origClock);
+    expect(r.events.eventMobs.size).toBe(0);
+    expect(r.mobs.list.some((m) => m.spec.hostile)).toBe(false);
+  }, 30000);
 });

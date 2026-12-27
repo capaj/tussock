@@ -1,10 +1,11 @@
+import type { MobKey } from '../entity/species.ts';
 import * as B from '../world/blocks.ts';
 import { HELIX_Y } from '../world/gen/helix/palette.ts';
 import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -107,6 +108,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#28c4b8',
     duration: 960,
     icon: '<path d="M7 10V7a5 5 0 0110 0v3h2a1 1 0 011 1v9a1 1 0 01-1 1H5a1 1 0 01-1-1v-9a1 1 0 011-1zm2 0h6V7a3 3 0 00-6 0zm3 4a1.6 1.6 0 00-.8 3v1.5h1.6V17a1.6 1.6 0 00-.8-3z"/>',
+  },
+  {
+    id: 'zombie_apocalypse',
+    name: 'Zombie Apocalypse',
+    tagline: 'Midnight falls over town as 3 escalating waves of zombies and undead march down Center Avenue!',
+    accent: '#63a845',
+    duration: 1000,
+    icon: '<path d="M12 2a8 8 0 00-8 8c0 3.1 1.7 5.7 4 7v3h8v-3c2.3-1.3 4-3.9 4-7a8 8 0 00-8-8zm-3.2 9.5a1.7 1.7 0 110-3.4 1.7 1.7 0 010 3.4zm6.4 0a1.7 1.7 0 110-3.4 1.7 1.7 0 010 3.4zM9.5 16h5v1.5h-5z"/>',
   },
 ];
 
@@ -798,6 +807,107 @@ const bunkerLockdownHandler: EventHandler = {
   },
 };
 
+const ZOMBIE_ROAD_SPOTS: readonly [number, number][] = [
+  [-16, -21], [-16, -8], [-16, 12], [-4, -21], [16, -21], [-36, -21], [-50, 14], [18, 8], [-16, -42], [10, -48],
+];
+
+function spawnEventMob(mgr: HelixEvents, kind: MobKey, x: number, z: number, target?: Person | null) {
+  const { stage } = mgr;
+  const bx = Math.floor(x), bz = Math.floor(z);
+  if (!stage.world.loaded(bx, bz)) return null;
+  const y = Math.max(HELIX_Y, stage.world.topSolid(bx, bz, false) + 1);
+  const m = stage.mobs.add(kind, bx + 0.5, y, bz + 0.5);
+  m.stray = false;
+  if (target && !target.dead) { m.foe = target; m.anger = 600; }
+  mgr.eventMobs.add(m.id);
+  stage.fx.poof(bx + 0.5, y + 1, bz + 0.5, 0, 0.1, 0);
+  return m;
+}
+
+const zombieApocalypseHandler: EventHandler = {
+  start(mgr, run) {
+    const { stage } = mgr;
+    run.data.prevClock = stage.clock;
+    run.data.prevPeaceful = stage.peaceful;
+    run.data.wave = 0;
+    run.data.spawned = 0;
+    stage.clock = 18000; // midnight
+    stage.peaceful = false;
+    stage.weather.set('clear', false);
+    run.phase = 'night';
+    run.banner = 'ZOMBIE APOCALYPSE — NIGHTFALL!';
+    run.detail = 'Midnight has fallen — barricade Helix’s Villa or fight off 3 waves until sunrise!';
+    mgr.playAll('hornLow', 0.9);
+    mgr.announce(`ZOMBIE APOCALYPSE! Triggered by ${run.startedBy} — survive 3 undead waves until dawn!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+    if (t < 940) stage.clock = 18000;
+    else stage.clock = Math.floor(18000 + ((t - 940) / 60) * 6600) % 24000;
+
+    const waves: readonly [tick: number, wave: number, count: number, kinds: readonly MobKey[]][] = [
+      [40, 1, 8, ['zombie', 'moonstruck', 'zombie']],
+      [340, 2, 10, ['zombie', 'draugr', 'skeleton', 'spider']],
+      [660, 3, 12, ['zombie', 'draugr', 'skeleton', 'mummy', 'witch']],
+    ];
+
+    for (const [wt, wn, count, kinds] of waves) {
+      if (t !== wt) continue;
+      run.data.wave = wn;
+      const living = stage.people.filter((p) => !p.dead);
+      const liveEventMobs = stage.mobs.list.filter((m) => !m.dead && mgr.eventMobs.has(m.id)).length;
+      const toSpawn = Math.max(0, Math.min(count, 28 - liveEventMobs));
+      for (let i = 0; i < toSpawn; i++) {
+        const target = living.length ? living[i % living.length]! : null;
+        let sx: number, sz: number;
+        if (target && stage.rng.chance(0.65)) {
+          const ang = (i / Math.max(1, toSpawn)) * Math.PI * 2 + stage.rng.range(-0.3, 0.3);
+          const dist = stage.rng.range(14, 24);
+          sx = Math.max(-80, Math.min(75, target.body.x + Math.cos(ang) * dist));
+          sz = Math.max(-85, Math.min(26, target.body.z + Math.sin(ang) * dist));
+        } else {
+          const spot = ZOMBIE_ROAD_SPOTS[(i + wn * 3) % ZOMBIE_ROAD_SPOTS.length]!;
+          sx = spot[0] + stage.rng.range(-2, 2);
+          sz = spot[1] + stage.rng.range(-2, 2);
+        }
+        if (spawnEventMob(mgr, kinds[i % kinds.length]!, sx, sz, target)) {
+          run.data.spawned = (run.data.spawned as number) + 1;
+        }
+      }
+      mgr.playAll('hornLow', 0.85);
+      mgr.announce(`ZOMBIE APOCALYPSE — WAVE ${wn}/3! The undead are swarming Helix’s Town!`);
+    }
+
+    const alive = stage.mobs.list.filter((m) => !m.dead && mgr.eventMobs.has(m.id)).length;
+    const wave = run.data.wave as number;
+    if (t >= 940) {
+      run.phase = 'dawn';
+      run.banner = 'SUNRISE BREAKING!';
+      run.detail = 'Dawn is breaking over Helix’s Town — the horde is retreating!';
+    } else if (wave > 0) {
+      run.phase = `wave_${wave}`;
+      run.banner = `ZOMBIE APOCALYPSE — WAVE ${wave}/3`;
+      run.detail = `${alive} undead roaming the streets — hold out until sunrise!`;
+    }
+  },
+
+  end(mgr, run, aborted) {
+    const { stage } = mgr;
+    stage.peaceful = Boolean(run.data.prevPeaceful);
+    stage.clock = aborted ? (run.data.prevClock as number) : 600;
+    mgr.despawnEventMobs();
+    if (stage.peaceful) {
+      for (let i = stage.mobs.list.length - 1; i >= 0; i--) {
+        if (stage.mobs.list[i]!.spec.hostile) stage.mobs.list.splice(i, 1);
+      }
+    }
+    mgr.playAll('level', 0.85);
+    mgr.announce(aborted ? 'Zombie Apocalypse stopped — the streets are clear!' : 'SUNRISE! You survived the Zombie Apocalypse in Helix’s Town!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
@@ -805,6 +915,7 @@ const HANDLERS: Record<HelixEventId, EventHandler> = {
   snowstorm: snowstormHandler,
   shrink_grow: shrinkGrowHandler,
   bunker_lockdown: bunkerLockdownHandler,
+  zombie_apocalypse: zombieApocalypseHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
