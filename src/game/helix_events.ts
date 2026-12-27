@@ -4,7 +4,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -75,6 +75,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#e85d2c',
     duration: 720,
     icon: '<path d="M19.8 3.2L11.5 11.5l1 1 8.3-8.3zM15 3.5l-5.5 5.5 1 1 5.5-5.5zM20.5 9l-5.5 5.5 1 1 5.5-5.5z"/><circle cx="7.5" cy="16.5" r="4.5"/>',
+  },
+  {
+    id: 'tornado',
+    name: 'Tornado Sweep',
+    tagline: 'A roaring funnel cloud twists down Main Street, ripping debris and tossing outdoor players skyward.',
+    accent: '#7f9ba8',
+    duration: 780,
+    icon: '<path d="M3 5h18v2.4H3zm2.2 4.2h13.6v2.3H5.2zm2.5 4.2h8.6v2.2H7.7zm2.3 4.2h4v2.1h-4z"/>',
   },
 ];
 
@@ -367,9 +375,146 @@ const meteorShowerHandler: EventHandler = {
   },
 };
 
+/** Returns true if a solid roof block sits overhead within 20 blocks (indoor/bunker shelter). */
+function hasRoofOverhead(stage: Stage, x: number, y: number, z: number): boolean {
+  const bx = Math.floor(x), bz = Math.floor(z), by = Math.floor(y) + 2;
+  if (!stage.world.loaded(bx, bz)) return false;
+  for (let h = 0; h <= 20 && by + h < 254; h++) {
+    const id = stage.get(bx, by + h, bz) & 255;
+    if (B.SOLID[id] || B.BLOCKS[id]?.kind === 'glass') return true;
+  }
+  return false;
+}
+
+const TORNADO_PATH: readonly [number, number][] = [
+  [-15, 16],
+  [-15, -4],
+  [-17, -21],
+  [-56, -18],
+  [-32, -54],
+  [22, -62],
+];
+
+const tornadoHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'warning';
+    run.banner = 'TORNADO WARNING!';
+    run.detail = 'Funnel cloud forming over Helix’s Town — get indoors or underground!';
+    run.data.x = TORNADO_PATH[0]![0];
+    run.data.z = TORNADO_PATH[0]![1];
+    run.data.uprooted = 0;
+    mgr.stage.weather.set('thunder', false);
+    mgr.playAll('hornLow', 0.9);
+    mgr.announce(`TORNADO WARNING! Triggered by ${run.startedBy} — stay away from the funnel!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+
+    if (t < 80) {
+      if (t === 40) mgr.playAll('hornLow', 0.8);
+      run.detail = `Funnel touches down in ${Math.ceil((80 - t) / 20)}s — take cover under a solid roof!`;
+      return;
+    }
+
+    if (t >= 740) {
+      if (run.phase !== 'ending') {
+        run.phase = 'ending';
+        run.banner = 'TORNADO DISSIPATING';
+        run.detail = 'Winds calming down — town rebuilding shortly...';
+        stage.weather.set('clear', false);
+      }
+      return;
+    }
+
+    if (run.phase !== 'active') {
+      run.phase = 'active';
+      run.banner = 'TORNADO SWEEPING TOWN!';
+      mgr.announce('The tornado has touched down along Center Avenue!');
+    }
+
+    // Interpolate funnel position along Helix's Town scenic route
+    const progress = (t - 80) / (740 - 80);
+    const segs = TORNADO_PATH.length - 1;
+    const scaled = progress * segs;
+    const idx = Math.min(segs - 1, Math.floor(scaled));
+    const f = scaled - idx;
+    const [x0, z0] = TORNADO_PATH[idx]!, [x1, z1] = TORNADO_PATH[idx + 1]!;
+    const tx = x0 + (x1 - x0) * f + Math.sin(t * 0.11) * 2.2;
+    const tz = z0 + (z1 - z0) * f + Math.cos(t * 0.09) * 2.2;
+    run.data.x = tx;
+    run.data.z = tz;
+    run.detail = `Funnel at (${Math.round(tx)}, ${Math.round(tz)}) — stay indoors or get swept into the sky!`;
+
+    // Render towering helical funnel cloud particles (smoke + debris dust)
+    if (t % 2 === 0) {
+      for (let dy = 1; dy <= 24; dy += 3) {
+        const ang = t * 0.55 + dy * 0.45;
+        const rad = 1.2 + dy * 0.22;
+        const px = tx + Math.cos(ang) * rad;
+        const pz = tz + Math.sin(ang) * rad;
+        stage.fx.smoke(px, HELIX_Y + dy, pz, 2, 1.3 + dy * 0.04);
+        if (dy <= 10) stage.fx.dust(px, HELIX_Y + dy, pz, B.DIRT, 2);
+      }
+    }
+    if (t % 14 === 0) stage.audio.play('gust', tx, HELIX_Y + 6, tz, 0.95);
+
+    // Rip up loose exposed outdoor surface blocks along the funnel path (journaled for restoration)
+    if (t % 5 === 0) {
+      const r = stage.rng;
+      for (let tries = 0; tries < 3; tries++) {
+        const bx = Math.floor(tx + r.range(-4.5, 4.5));
+        const bz = Math.floor(tz + r.range(-4.5, 4.5));
+        if (!stage.world.loaded(bx, bz)) continue;
+        const by = stage.world.topSolid(bx, bz, false);
+        if (by < HELIX_Y) continue;
+        const v = stage.get(bx, by, bz), id = v & 255;
+        if (!id || !Number.isFinite(B.BLOCKS[id]?.hardness) || id === B.WATER || id === B.MAGMA) continue;
+        if (mgr.edit(bx, by, bz, B.AIR)) {
+          run.data.uprooted = (run.data.uprooted as number) + 1;
+          stage.fx.shatter(bx, by, bz, v);
+        }
+      }
+    }
+
+    // Swirl and lift unsheltered players & mobs caught near the vortex
+    if (t % 2 === 0) {
+      for (const p of stage.people) {
+        if (p.dead || p.flying) continue;
+        const b = p.body, dx = b.x - tx, dz = b.z - tz, d = Math.hypot(dx, dz);
+        if (d > 14 || hasRoofOverhead(stage, b.x, b.y, b.z)) continue;
+        const k = 1 - d / 14;
+        const inv = 1 / Math.max(0.6, d);
+        // Tangential swirl + gentle inward suction + strong upward updraft near core
+        const vx = (-dz * inv * 0.24 - dx * inv * 0.14) * k;
+        const vz = (dx * inv * 0.24 - dz * inv * 0.14) * k;
+        const vy = (d < 6 ? 0.22 : 0.08) * k;
+        p.shove(vx, vy, vz);
+      }
+      for (const m of stage.mobs.list) {
+        if (m.dead) continue;
+        const b = m.body, dx = b.x - tx, dz = b.z - tz, d = Math.hypot(dx, dz);
+        if (d > 12 || hasRoofOverhead(stage, b.x, b.y, b.z)) continue;
+        const k = 1 - d / 12, inv = 1 / Math.max(0.6, d);
+        b.vx += (-dz * inv * 0.22 - dx * inv * 0.12) * k;
+        b.vz += (dx * inv * 0.22 - dz * inv * 0.12) * k;
+        b.vy += 0.16 * k;
+      }
+    }
+  },
+
+  end(mgr, _run, aborted) {
+    mgr.restoreAll();
+    mgr.stage.weather.set('clear', false);
+    mgr.announce(aborted ? 'Tornado stopped — Helix’s Town has been restored!' : 'The tornado dissipated — Helix’s Town is back in one piece!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
+  tornado: tornadoHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);

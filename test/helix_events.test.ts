@@ -149,4 +149,24 @@ describe("Helix's Town events", () => {
     expect(r.events.active).toBeNull();
     expect(r.events.saved.size).toBe(0);
   }, 30000);
+
+  it('runs Tornado Sweep, lifts exposed players while sparing sheltered players, uproots debris, and restores cleanly', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    // Player A stands outdoors on Helix-West Street right in the tornado path near (-15, 66, 16)
+    place(r, a, -15.5, HELIX_Y, 16.5);
+    // Player B stands safely inside the Underground Aquarium Bunker (0, 55, 8)
+    place(r, b, 0.5, 55, 8.5);
+
+    send(r, a, ['helixEvent', 'start', 'tornado']);
+    await stepTicks(r, 110);
+    expect(r.events.active?.phase).toBe('active');
+    // Exposed outdoor player receives upward vortex lift; bunker player does NOT!
+    expect(a.got('shove').some((m) => m[2] > 0)).toBe(true);
+    expect(b.got('shove').length).toBe(0);
+    expect((r.events.active?.data.uprooted as number) ?? 0).toBeGreaterThan(0);
+
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
 });
