@@ -93,12 +93,12 @@ const found = () => create((id, go) => { if (go) join({ id, locked: false } as E
 
 /** The first thing one sees: people around a fire. */
 function welcome(): HTMLElement {
-  const photo = h('img', 'photo'), title = h('h1'), alone = h('a', 'btn dark', 'Play alone');
+  const photo = h('img', 'photo'), title = h('h1'), alone = h('a', 'btn main', 'Play now');
   photo.src = '/together.webp'; photo.alt = 'Seven players stand around a campfire at dusk'; photo.width = 1600; photo.height = 900;
   title.style.margin = '0'; title.setAttribute('aria-label', 'Tussock'); title.append(logo());
   alone.href = '/play/';
   return h('header', 'top', photo, h('div', 'wide', h('div', 'words', title, h('p', 'tag', 'Wild country, block by block'),
-    h('p', 'lead', 'Create a server and send your friends the link, or join one that is open. It all runs in the browser, there is nothing to install.'), h('div', 'acts', button('Create a server', 'btn main', found), alone),
+    h('p', 'lead', 'Start a world of your own right away, or create a server and send your friends the link. It all runs in the browser, there is nothing to install.'), h('div', 'acts', alone, button('Create a server', 'btn dark', found)),
     h('p', 'aside', 'Have an idea or ran into trouble? ', button('Send feedback', 'link', openFeedback), '.'))));
 }
 
