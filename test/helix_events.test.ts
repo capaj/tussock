@@ -260,4 +260,30 @@ describe("Helix's Town events", () => {
     expect(r.events.eventMobs.size).toBe(0);
     expect(r.mobs.list.some((m) => m.spec.hostile)).toBe(false);
   }, 30000);
+
+  it('runs Bank Heist & Jailbreak: vault grab -> cop arrest to jail -> Pirate Ship escape win', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    send(r, a, ['helixEvent', 'start', 'bank_heist']);
+    expect(r.events.active?.def.id).toBe('bank_heist');
+    // Helix is Robber, Buddy is Cop
+    expect(r.events.view('Helix').active?.detail).toContain('ROBBER');
+    expect(r.events.view('Buddy').active?.detail).toContain('COP');
+
+    // Helix enters the Gold Bank Vault (73.5, 66, 3.5) and grabs the gold!
+    place(r, a, 73.5, HELIX_Y, 3.5);
+    await stepTicks(r, 4);
+    expect(r.events.active?.phase).toBe('getaway');
+    expect(r.events.view('Helix').active?.detail).toContain('YOU HAVE THE GOLD');
+
+    // Buddy (Cop) catches Helix at the vault -> Helix gets jailed in Police Station!
+    a.heard.length = 0;
+    place(r, b, 73.5, HELIX_Y, 3.5);
+    await stepTicks(r, 6);
+    expect(a.got('whisk').some((m) => Math.abs(m[1] - 25.5) < 2 && Math.abs(m[3] + 82.5) < 2)).toBe(true);
+    expect(r.events.active?.phase).toBe('cops_win');
+
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
 });

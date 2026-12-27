@@ -5,7 +5,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -116,6 +116,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#63a845',
     duration: 1000,
     icon: '<path d="M12 2a8 8 0 00-8 8c0 3.1 1.7 5.7 4 7v3h8v-3c2.3-1.3 4-3.9 4-7a8 8 0 00-8-8zm-3.2 9.5a1.7 1.7 0 110-3.4 1.7 1.7 0 010 3.4zm6.4 0a1.7 1.7 0 110-3.4 1.7 1.7 0 010 3.4zM9.5 16h5v1.5h-5z"/>',
+  },
+  {
+    id: 'bank_heist',
+    name: 'Bank Heist & Jailbreak',
+    tagline: 'Cops vs. Robbers! Raid the Gold Bank vault, escape to the Pirate Ship, or lock robbers in Police jail cells!',
+    accent: '#e3b334',
+    duration: 1600,
+    icon: '<path d="M12 2L3 6.5v2h18v-2zm-7 8v7h3v-7zm5.5 0v7h3v-7zm5.5 0v7h3v-7zM2 19v2h20v-2z"/>',
   },
 ];
 
@@ -908,6 +916,252 @@ const zombieApocalypseHandler: EventHandler = {
   },
 };
 
+const BANK_LOBBY: readonly [number, number, number] = [60.5, HELIX_Y + 0.2, 3.5];
+const BANK_VAULT: readonly [number, number, number] = [73.5, HELIX_Y + 0.2, 3.5];
+const POLICE_PLAZA: readonly [number, number, number] = [34.5, HELIX_Y + 0.2, -64.5];
+const JAIL_CELLS: readonly [number, number, number][] = [
+  [25.5, HELIX_Y + 0.2, -82.5],
+  [30.5, HELIX_Y + 0.2, -82.5],
+  [35.5, HELIX_Y + 0.2, -82.5],
+];
+const PIRATE_ESCAPE: readonly [number, number, number] = [2.5, 67.5, 56.5];
+
+const bankHeistHandler: EventHandler = {
+  start(mgr, run, by) {
+    const { stage } = mgr;
+    const robbers = new Set<string>();
+    const cops = new Set<string>();
+    const jailed = new Set<string>();
+    run.data.robbers = robbers;
+    run.data.cops = cops;
+    run.data.jailed = jailed;
+    run.data.carrier = null as string | null;
+    run.data.winner = null as 'robbers' | 'cops' | null;
+    run.data.finishAt = 0;
+
+    // Assign teams: triggering player is a Robber; additional players alternate Cops & Robbers
+    const people = [...stage.people];
+    if (by) {
+      const idx = people.indexOf(by);
+      if (idx > 0) { people.splice(idx, 1); people.unshift(by); }
+    }
+    people.forEach((p, i) => {
+      const k = p.name.toLowerCase();
+      if (i % 2 === 0 || people.length === 1) {
+        robbers.add(k);
+        if (!p.dead) p.whisk(BANK_LOBBY[0] - (i % 3), BANK_LOBBY[1], BANK_LOBBY[2] + (i % 2));
+      } else {
+        cops.add(k);
+        if (!p.dead) {
+          p.whisk(POLICE_PLAZA[0] + (i % 3), POLICE_PLAZA[1], POLICE_PLAZA[2]);
+          p.dose({ effect: 'swift', level: 1, ticks: 800 }, 1, 'Police Duty');
+        }
+      }
+    });
+
+    // Unlock the Bank iron doors & vault doorway so the heist flows immediately
+    for (const [dx, dz] of [[58, 3], [58, 4], [70, 3]] as const) {
+      mgr.edit(dx, HELIX_Y, dz, B.AIR);
+      mgr.edit(dx, HELIX_Y + 1, dz, B.AIR);
+    }
+
+    // In solo mode, spawn Bank Security Guards to chase the robber!
+    if (people.length <= 1) {
+      run.data.prevPeaceful = stage.peaceful;
+      stage.peaceful = false;
+      const guards: readonly [number, number][] = [[63, 2], [68, 6], [52, 8], [46, 16]];
+      for (const [gx, gz] of guards) {
+        spawnEventMob(mgr, 'marauder', gx, gz, people[0] ?? null);
+      }
+    }
+
+    run.phase = 'heist';
+    run.banner = 'BANK HEIST ALARM!';
+    run.detail = 'Robbers: raid the Gold Bank vault (73, 3) & escape to the Pirate Ship! Cops: tag robbers to jail them!';
+    mgr.playAll('hornHigh', 0.9);
+    mgr.announce(`BANK HEIST! Triggered by ${run.startedBy} — Raid the Gold Bank ($) vault and escape to the Pirate Ship!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+    const robbers = run.data.robbers as Set<string>;
+    const cops = run.data.cops as Set<string>;
+    const jailed = run.data.jailed as Set<string>;
+
+    // Wait briefly after victory announcement before ending
+    if (run.data.winner) {
+      if (t >= (run.data.finishAt as number)) run.elapsed = run.def.duration;
+      return;
+    }
+
+    // Add any newcomer into the smaller team
+    for (const p of stage.people) {
+      const k = p.name.toLowerCase();
+      if (!robbers.has(k) && !cops.has(k)) {
+        if (cops.size < robbers.size) cops.add(k); else robbers.add(k);
+      }
+    }
+
+    // Beacon particles at Bank Vault (before loot taken) or Pirate Ship (after loot taken)
+    if (t % 8 === 0) {
+      if (!run.data.carrier) {
+        stage.fx.sparkle(BANK_VAULT[0], BANK_VAULT[1] + 1.2, BANK_VAULT[2], 10, [1.5, 1.25, 0.25]);
+        stage.fx.sparkle(60, HELIX_Y + 18, 3.5, 8, [1.5, 1.2, 0.2]);
+      } else {
+        stage.fx.sparkle(PIRATE_ESCAPE[0], PIRATE_ESCAPE[1] + 2, PIRATE_ESCAPE[2], 14, [0.35, 1.45, 1.4]);
+        stage.fx.sparkle(PIRATE_ESCAPE[0], PIRATE_ESCAPE[1] + 14, PIRATE_ESCAPE[2], 10, [1.5, 1.25, 0.3]);
+      }
+    }
+
+    // Check robber vault grab, pirate ship getaway, and jailbreak rescues
+    for (const p of stage.people) {
+      if (p.dead) continue;
+      const k = p.name.toLowerCase();
+      if (!robbers.has(k)) continue;
+
+      if (jailed.has(k)) continue;
+
+      // 1. Grab gold vault loot
+      if (!run.data.carrier && Math.hypot(p.body.x - BANK_VAULT[0], p.body.z - BANK_VAULT[2]) < 4.5 && Math.abs(p.body.y - HELIX_Y) < 4) {
+        run.data.carrier = k;
+        run.phase = 'getaway';
+        run.banner = 'VAULT ROBBED — GETAWAY!';
+        run.detail = `${p.name || 'Robber'} stole the gold! Race to the Pirate Ship (2, 56) in Pirate Bay!`;
+        p.dose({ effect: 'glowing', level: 1, ticks: 800 }, 1, 'Bank Alarm');
+        stage.things.drop(BANK_VAULT[0], BANK_VAULT[1] + 0.8, BANK_VAULT[2], { key: 'gold_ingot', n: 8 });
+        stage.fx.sparkle(p.body.x, p.body.y + 1.2, p.body.z, 26, [1.5, 1.25, 0.25]);
+        mgr.playAll('hornHigh', 0.95);
+        mgr.announce(`${p.name || 'Robber'} cracked the Bank Vault! Escape to the Pirate Ship!`);
+      }
+
+      // 2. Reach Pirate Ship getaway with the loot!
+      if (run.data.carrier === k && Math.hypot(p.body.x - PIRATE_ESCAPE[0], p.body.z - PIRATE_ESCAPE[2]) < 13) {
+        run.data.winner = 'robbers';
+        run.data.finishAt = t + 80;
+        run.phase = 'robbers_win';
+        run.banner = 'ROBBERS ESCAPED!';
+        run.detail = `${p.name || 'Robber'} made it onto the Pirate Ship with the Bank gold!`;
+        stage.fx.sparkle(p.body.x, p.body.y + 1.5, p.body.z, 36, [1.5, 1.3, 0.3]);
+        mgr.playAll('level', 1.0);
+        mgr.announce(`ROBBERS WIN! ${p.name || 'Robber'} escaped to the Pirate Ship with the gold!`);
+        return;
+      }
+
+      // 3. Free jailed teammates if a free robber reaches the Police Station jail hallway!
+      if (jailed.size > 0 && Math.hypot(p.body.x - 28, p.body.z + 75) < 7) {
+        jailed.clear();
+        for (const cx of [25, 30, 35]) {
+          mgr.restoreBlock(cx, HELIX_Y, -78);
+          mgr.restoreBlock(cx, HELIX_Y + 1, -78);
+        }
+        mgr.playAll('blast', 0.65);
+        mgr.announce(`JAILBREAK! ${p.name || 'A robber'} broke the cells open at the Police Station!`);
+      }
+    }
+
+    // Cops tag & arrest nearby robbers into Police Station iron-bar jail cells!
+    if (cops.size > 0 && t % 4 === 0) {
+      for (const cop of stage.people) {
+        if (cop.dead || !cops.has(cop.name.toLowerCase())) continue;
+        for (const rob of stage.people) {
+          const rk = rob.name.toLowerCase();
+          if (rob.dead || !robbers.has(rk) || jailed.has(rk)) continue;
+          if (Math.hypot(cop.body.x - rob.body.x, cop.body.y - rob.body.y, cop.body.z - rob.body.z) <= 2.6) {
+            jailed.add(rk);
+            const cellIdx = (jailed.size - 1) % JAIL_CELLS.length;
+            const cell = JAIL_CELLS[cellIdx]!;
+            const doorX = 25 + cellIdx * 5;
+            mgr.edit(doorX, HELIX_Y, -78, B.IRON_BLOCK);
+            mgr.edit(doorX, HELIX_Y + 1, -78, B.IRON_BLOCK);
+            rob.whisk(cell[0], cell[1], cell[2]);
+            if (run.data.carrier === rk) {
+              run.data.carrier = null;
+              run.phase = 'heist';
+              run.banner = 'GOLD RECOVERED — HEIST ON!';
+            }
+            mgr.playAll('hornLow', 0.8);
+            mgr.announce(`${cop.name || 'Police'} arrested ${rob.name || 'a robber'} and locked them in the Police Station!`);
+          }
+        }
+      }
+      // Check if every active robber is behind bars
+      const activeRobbers = stage.people.filter((p) => !p.dead && robbers.has(p.name.toLowerCase()));
+      if (activeRobbers.length > 0 && activeRobbers.every((p) => jailed.has(p.name.toLowerCase()))) {
+        run.data.winner = 'cops';
+        run.data.finishAt = t + 80;
+        run.phase = 'cops_win';
+        run.banner = 'COPS WIN!';
+        run.detail = 'Every robber is locked behind bars at Helix’s Police Station!';
+        mgr.playAll('level', 1.0);
+        mgr.announce('COPS WIN! All robbers are behind bars!');
+      }
+    }
+  },
+
+  act(mgr, run, action, by) {
+    if (!by) return { ok: false, reason: 'No player' };
+    const k = by.name.toLowerCase();
+    const robbers = run.data.robbers as Set<string>;
+    const cops = run.data.cops as Set<string>;
+    const jailed = run.data.jailed as Set<string>;
+    if (action === 'bank') {
+      if (jailed.has(k)) return { ok: false, reason: 'You are locked in jail!' };
+      by.whisk(BANK_LOBBY[0], BANK_LOBBY[1], BANK_LOBBY[2]);
+      return { ok: true };
+    }
+    if (action === 'police') {
+      if (jailed.has(k)) return { ok: false, reason: 'You are locked in jail!' };
+      by.whisk(POLICE_PLAZA[0], POLICE_PLAZA[1], POLICE_PLAZA[2]);
+      return { ok: true };
+    }
+    if (action === 'swap') {
+      jailed.delete(k);
+      if (robbers.has(k)) {
+        robbers.delete(k); cops.add(k);
+        if (run.data.carrier === k) run.data.carrier = null;
+        by.whisk(POLICE_PLAZA[0], POLICE_PLAZA[1], POLICE_PLAZA[2]);
+      } else {
+        cops.delete(k); robbers.add(k);
+        by.whisk(BANK_LOBBY[0], BANK_LOBBY[1], BANK_LOBBY[2]);
+      }
+      return { ok: true };
+    }
+    return { ok: false, reason: 'Unknown heist action' };
+  },
+
+  customize(_mgr, run, playerName) {
+    const k = playerName.toLowerCase();
+    const robbers = run.data.robbers as Set<string>;
+    const cops = run.data.cops as Set<string>;
+    const jailed = run.data.jailed as Set<string>;
+    const isCop = cops.has(k), isJailed = jailed.has(k), hasLoot = run.data.carrier === k;
+    const roleHint = isJailed
+      ? 'LOCKED IN JAIL! Wait for a teammate to break into the Police Station!'
+      : isCop
+        ? 'COP: Stop the robbers from reaching the Pirate Ship (2, 56) — tag them to arrest!'
+        : hasLoot
+          ? 'YOU HAVE THE GOLD! Run south to the Pirate Ship (2, 56) to win!'
+          : 'ROBBER: Enter the Gold Bank vault (73, 3), grab the gold & run to the Pirate Ship!';
+    return {
+      detail: run.data.winner ? run.detail : roleHint,
+      actions: [
+        { key: 'bank', label: 'Warp to Bank' },
+        { key: 'police', label: 'Warp to Police' },
+        ...(robbers.size + cops.size > 1 ? [{ key: 'swap', label: isCop ? 'Switch to Robber' : 'Switch to Cop' }] : []),
+      ],
+    };
+  },
+
+  end(mgr, run, aborted) {
+    if (run.data.prevPeaceful !== undefined) mgr.stage.peaceful = Boolean(run.data.prevPeaceful);
+    mgr.restoreAll();
+    mgr.despawnEventMobs();
+    if (aborted) mgr.announce('Bank Heist ended — doors and jail cells reset!');
+    else if (!run.data.winner) mgr.announce('Time’s up! The Police secured Helix’s Gold Bank!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
@@ -916,6 +1170,7 @@ const HANDLERS: Record<HelixEventId, EventHandler> = {
   shrink_grow: shrinkGrowHandler,
   bunker_lockdown: bunkerLockdownHandler,
   zombie_apocalypse: zombieApocalypseHandler,
+  bank_heist: bankHeistHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
