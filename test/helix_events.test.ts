@@ -129,4 +129,24 @@ describe("Helix's Town events", () => {
     expect(r.get(0, HELIX_Y + 2, 28)).toBe(beforeAir);
     expect(r.events.saved.size).toBe(0);
   }, 30000);
+
+  it('runs Falling Meteorites Shower, carves journaled magma craters, blocks concurrent events, and restores cleanly', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    send(r, a, ['helixEvent', 'start', 'meteor_shower']);
+    expect(r.events.active?.def.id).toBe('meteor_shower');
+
+    // Trying to launch tsunami while meteor shower is active is blocked
+    expect(r.events.start('tsunami', b.g).ok).toBe(false);
+
+    // Advance past warning (100 ticks) + several meteor impacts
+    await stepTicks(r, 180);
+    expect(r.events.active?.phase).toBe('active');
+    expect((r.events.active?.data.impacts as number) ?? 0).toBeGreaterThan(0);
+    expect(r.events.saved.size).toBeGreaterThan(0);
+
+    // Stopping repairs all craters completely
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
 });

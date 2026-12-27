@@ -4,7 +4,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami';
+export type HelixEventId = 'tsunami' | 'meteor_shower';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -67,6 +67,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#2e9ed6',
     duration: 840,
     icon: '<path d="M2 15.5c2.2-2.8 4.4-2.8 6.6 0s4.4 2.8 6.6 0 4.4-2.8 6.8 0v3.5H2z"/><path d="M2 10.5c2.6-3.6 5.6-4.4 8.2-1.8 1.4 1.4 2.8 1.8 4.5.9-1.2-3.4-4.8-5.6-8.9-4.7-1.6.4-2.9 1.2-3.8 2.4z"/>',
+  },
+  {
+    id: 'meteor_shower',
+    name: 'Falling Meteorites',
+    tagline: 'Flaming meteors streak out of the sky and blast glowing craters across town.',
+    accent: '#e85d2c',
+    duration: 720,
+    icon: '<path d="M19.8 3.2L11.5 11.5l1 1 8.3-8.3zM15 3.5l-5.5 5.5 1 1 5.5-5.5zM20.5 9l-5.5 5.5 1 1 5.5-5.5z"/><circle cx="7.5" cy="16.5" r="4.5"/>',
   },
 ];
 
@@ -260,8 +268,108 @@ const tsunamiHandler: EventHandler = {
   },
 };
 
+interface Meteor {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  targetY: number;
+}
+
+const meteorShowerHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'warning';
+    run.banner = 'METEOR SHOWER INCOMING!';
+    run.detail = 'Take cover inside Helix’s Villa or the Secret Underwater Bunker!';
+    run.fx = { redSky: true };
+    run.data.meteors = [] as Meteor[];
+    run.data.impacts = 0;
+    mgr.stage.weather.set('thunder', false);
+    mgr.playAll('hornLow', 0.85);
+    mgr.announce(`METEOR SHOWER! Triggered by ${run.startedBy} — get under a solid roof!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+    const meteors = run.data.meteors as Meteor[];
+
+    if (t < 100) {
+      if (t === 50) mgr.playAll('hornLow', 0.8);
+      run.detail = `First meteorites strike in ${Math.ceil((100 - t) / 20)}s — seek shelter indoors!`;
+      return;
+    }
+
+    if (t < 660) {
+      if (run.phase !== 'active') {
+        run.phase = 'active';
+        run.banner = 'METEORITES FALLING!';
+      }
+      // Launch a new flaming meteorite every 24 ticks
+      if ((t - 100) % 24 === 0) {
+        const r = stage.rng;
+        let tx = r.int(-72, 68), tz = r.int(-78, 22);
+        const living = stage.people.filter((p) => !p.dead);
+        if (living.length && r.chance(0.55)) {
+          const p = living[r.int(0, living.length - 1)]!;
+          tx = Math.max(-76, Math.min(72, Math.floor(p.body.x) + r.int(-20, 20)));
+          tz = Math.max(-82, Math.min(26, Math.floor(p.body.z) + r.int(-20, 20)));
+        }
+        if (stage.world.loaded(tx, tz)) {
+          const groundY = Math.max(HELIX_Y - 1, stage.world.topSolid(tx, tz, false));
+          const steps = 16;
+          const sx = tx + r.range(-12, 12), sz = tz + r.range(-12, 12), sy = groundY + 42;
+          meteors.push({ x: sx, y: sy, z: sz, vx: (tx + 0.5 - sx) / steps, vy: (groundY + 0.5 - sy) / steps, vz: (tz + 0.5 - sz) / steps, targetY: groundY });
+          stage.audio.play('fireball', tx + 0.5, groundY + 12, tz + 0.5, 0.9);
+        }
+      }
+      run.detail = `Meteorites striking town (${run.data.impacts as number} impacts) — stay sheltered!`;
+    } else if (run.phase !== 'ending') {
+      run.phase = 'ending';
+      run.banner = 'METEOR SHOWER CLEARING';
+      run.detail = 'Skies clearing — repairing meteor craters soon...';
+      stage.weather.set('clear', false);
+    }
+
+    // Advance active meteors & detonate on impact
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i]!;
+      m.x += m.vx; m.y += m.vy; m.z += m.vz;
+      stage.fx.burst(m.x, m.y, m.z, [1.0, 0.42, 0.08]);
+      stage.fx.smoke(m.x, m.y + 0.4, m.z, 3, 1.3);
+      if (m.y <= m.targetY + 0.6) {
+        meteors.splice(i, 1);
+        const cx = Math.floor(m.x), cy = Math.floor(m.targetY), cz = Math.floor(m.z);
+        run.data.impacts = (run.data.impacts as number) + 1;
+        // Blast shockwave (hurts outdoor players/mobs, blocked by roofs/walls!)
+        stage.burst(cx + 0.5, cy + 1.0, cz + 0.5, 3.2, 'a falling meteorite', null);
+        stage.fx.sparkle(cx + 0.5, cy + 1.2, cz + 0.5, 18, [1.5, 0.55, 0.12]);
+        // Carve journaled glowing magma crater (restored cleanly on event end!)
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 2; dy++) {
+          const d = Math.hypot(dx, dy * 1.1, dz);
+          if (d > 2.3) continue;
+          const bx = cx + dx, by = cy + dy, bz = cz + dz;
+          if (by < HELIX_Y - 2) continue;
+          const cur = stage.get(bx, by, bz) & 255;
+          if (!Number.isFinite(B.BLOCKS[cur]?.hardness)) continue;
+          if (d <= 1.2 && dy <= 0) mgr.edit(bx, by, bz, dy === -1 ? B.MAGMA : B.AIR);
+          else if (dy === -1 && d <= 2.1) mgr.edit(bx, by, bz, B.SLATE);
+          else if (dy >= 0) mgr.edit(bx, by, bz, B.AIR);
+        }
+        // Leave glowing meteor core rock at center
+        if (cy >= HELIX_Y - 1) mgr.edit(cx, cy - 1, cz, B.MAGMA);
+      }
+    }
+  },
+
+  end(mgr, _run, aborted) {
+    mgr.restoreAll();
+    mgr.stage.weather.set('clear', false);
+    mgr.announce(aborted ? 'Meteor shower stopped — craters repaired!' : 'The meteor shower ended — Helix’s Town has been repaired!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
+  meteor_shower: meteorShowerHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
