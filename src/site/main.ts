@@ -17,7 +17,7 @@ import { call, hang, named, resume, self, settings } from './you.ts';
 /** Between two looks at the list, in ms. */
 const PACE = 15000;
 const invited = /^\/s\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1] ?? '';
-const HOW = (e: Entry) => `${e.mode === 'creative' ? 'Creative' : e.peaceful ? 'Peaceful survival' : 'Survival'}, day ${e.days + 1}${e.duel ? ', players can hurt each other' : ''}${e.locked ? ', password needed' : ''}`;
+const HOW = (e: Entry) => `${e.mode === 'creative' ? 'Creative' : e.peaceful ? 'Peaceful survival' : 'Survival'}${e.flat ? ', flat' : ''}, day ${e.days + 1}${e.duel ? ', players can hurt each other' : ''}${e.locked ? ', password needed' : ''}`;
 const HERE = (e: Entry) => (e.players ? `${e.players} of ${e.most} here` : e.seen ? `Nobody here, last visit ${ago(e.seen)}` : 'Nobody has been here yet');
 const PLAYED = (ms: number) => { const m = Math.round(ms / 60000), hours = m / 60; return m < 1 ? '' : m < 90 ? `${m} ${m === 1 ? 'minute' : 'minutes'} played` : `${hours.toLocaleString('en', { maximumFractionDigits: hours < 10 ? 1 : 0 })} hours played`; };
 const FACTS = (e: Entry) => { const ms = pingOf(e); return [ms === null ? '' : `Ping ${ms} ms`, PLAYED(e.played)].filter(Boolean).join(', '); };

@@ -7,7 +7,7 @@ import { surface } from './gen/ground.ts';
 import { BASE, HEIGHT, directions } from './gen/pyramids.ts';
 import { ruinsIn } from './gen/ruins.ts';
 import { outline } from './gen/spires.ts';
-import { Biome, SEA, newColumn, type Terrain } from './gen/terrain.ts';
+import { Biome, FLAT_Y, SEA, newColumn, type Terrain } from './gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, newSite, treeShape, treeSite } from './gen/trees.ts';
 import { BIT, DIRS, TAN, packFace, type QuadMesh } from './mesher.ts';
 import { END, NETHER, pillars, realmOf } from './realms.ts';
@@ -97,6 +97,14 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
   const realm = realmOf(X0);
   if (realm === END) return isles(t, X0, Z0, size);
   if (realm === NETHER) { nq = 0; return { solid: cut(), fluid: cut(), yMin: 0, yMax: 2 }; } // there one never sees that far
+  if (t.flat) {
+    const k = 128 / size, span = size * LOD_CELLS, clim = climateByte(0, 0.1), layer = B.FACE_TEX[B.TURF * 6 + 2]!;
+    nq = 0;
+    rect(2, 0, FLAT_Y, 0, span, FLAT_Y, span, layer, 1, 1, clim, 0, k);
+    const solid = cut();
+    nq = 0;
+    return { solid, fluid: cut(), yMin: 0, yMax: FLAT_Y + 2 };
+  }
   const c = newColumn(), n = t.detail, k = 128 / size;
   const H = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), moist = new Float32Array(M * M), forest = new Float32Array(M * M);
   nq = 0;

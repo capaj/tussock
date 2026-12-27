@@ -2,7 +2,7 @@
 
 /** A public server, as everybody may see it. What its world looks like is asked for once and never changes: GET /api/servers/:id/view, see view.ts. */
 export interface Entry {
-  id: string; name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; locked: boolean; most: number; listed: boolean; /** Whether people may talk to each other there. */ voice: boolean;
+  id: string; name: string; mode: 'survival' | 'creative'; flat?: boolean; peaceful: boolean; duel: boolean; locked: boolean; most: number; listed: boolean; /** Whether people may talk to each other there. */ voice: boolean;
   players: number; /** Time of day in ticks, and how many days have passed. */ clock: number; days: number;
   /** When it was founded, and when somebody was last there, 0 = never yet. */ made: number; seen: number;
   /** For how long people have been in its world, all of them added up, in ms. */ played: number;
@@ -24,7 +24,7 @@ export interface Listing {
 }
 
 /** What somebody wants who founds one. */
-export interface Wish { name: string; mode: 'survival' | 'creative'; peaceful: boolean; duel: boolean; most: number; listed: boolean; voice: boolean; password: string; seed: string }
+export interface Wish { name: string; mode: 'survival' | 'creative'; flat?: boolean; peaceful: boolean; duel: boolean; most: number; listed: boolean; voice: boolean; password: string; seed: string }
 /** `key` is what makes them its owner. Nobody else ever gets to see it, and it cannot be found out again. */
 export interface Founded { id: string; key: string }
 /** What its owner may change later. An empty password takes the lock off, and without one everything stays as it is. */
@@ -66,7 +66,7 @@ const record = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as
 export function wishes(v: unknown): Wish | Trouble {
   const o = record(v), name = named(o.name);
   if (!name) return { error: 'Your server needs a name' };
-  return { name, mode: o.mode === 'creative' ? 'creative' : 'survival', peaceful: o.peaceful === true, duel: o.duel === true, most: SEATS.includes(o.most as number) ? (o.most as number) : 8, listed: o.listed !== false, voice: o.voice !== false, password: word(o.password), seed: word(o.seed).trim() };
+  return { name, mode: o.mode === 'creative' ? 'creative' : 'survival', ...(o.flat === true ? { flat: true } : {}), peaceful: o.peaceful === true, duel: o.duel === true, most: SEATS.includes(o.most as number) ? (o.most as number) : 8, listed: o.listed !== false, voice: o.voice !== false, password: word(o.password), seed: word(o.seed).trim() };
 }
 export function changes(v: unknown): Change | Trouble {
   const o = record(v), c: Change = {};

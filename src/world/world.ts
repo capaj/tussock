@@ -117,9 +117,9 @@ export class World {
   private lastKey = -1;
   private last: Chunk | undefined;
 
-  constructor(seed: number, pool: WorkerPool) {
+  constructor(seed: number, pool: WorkerPool, flat = false) {
     this.seed = seed >>> 0;
-    this.terrain = new Terrain(this.seed);
+    this.terrain = new Terrain(this.seed, flat);
     this.pool = pool;
   }
 
@@ -252,7 +252,7 @@ export class World {
     if (this.chunks.has(k) || this.loading.has(k)) return;
     this.loading.add(k);
     this.pool.submit<GenResult>(
-      () => ({ job: { type: 'gen', seed: this.seed, cx, cz, ...(this.terrain.without.size ? { without: [...this.terrain.without] } : {}) }, transfer: [] }),
+      () => ({ job: { type: 'gen', seed: this.seed, ...(this.terrain.flat ? { flat: true } : {}), cx, cz, ...(this.terrain.without.size ? { without: [...this.terrain.without] } : {}) }, transfer: [] }),
       (g) => {
         this.loading.delete(k);
         const c = this.dark ? new SmallChunk(cx, cz, g) : new Chunk(cx, cz, g);

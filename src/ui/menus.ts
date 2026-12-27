@@ -24,7 +24,7 @@ export interface Host extends Wardrobe {
   changed(): void;
   worlds(): Promise<WorldInfo[]>;
   play(id: string): void;
-  create(o: { name: string; seed: number; mode: Mode; peaceful: boolean }): void;
+  create(o: { name: string; seed: number; mode: Mode; peaceful: boolean; flat?: boolean }): void;
   remove(id: string): Promise<void>;
   resume(): void;
   quit(): void;
@@ -49,7 +49,7 @@ export interface Host extends Wardrobe {
   tier(): string;
 }
 
-const describe = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.peaceful ? 'Peaceful survival' : 'Survival'}, day ${w.days + 1}, played ${ago(w.played)}`;
+const describe = (w: WorldInfo) => `${w.mode === 'creative' ? 'Creative' : w.peaceful ? 'Peaceful survival' : 'Survival'}${w.flat ? ', flat' : ''}, day ${w.days + 1}, played ${ago(w.played)}`;
 /** Any text works as a seed; plain numbers are taken literally. */
 const seedOf = (text: string) => (text.trim() ? seedFromText(text) : (Math.random() * 4294967296) >>> 0);
 
@@ -100,16 +100,17 @@ export function helpSheet(host: Host, back: () => void, worn = headset()): HTMLE
 }
 export function newWorldSheet(host: Host, back: () => void): HTMLElement {
   const name = h('input', 'text'), seed = h('input', 'text');
-  let mode: Mode = 'survival', peaceful = false;
+  let mode: Mode = 'survival', peaceful = false, flat = false;
   name.value = someLand();
   name.maxLength = 40;
   seed.placeholder = 'Leave empty for a surprise';
   const about = h('p', 'note', ''), night = h('div', 'row', h('span', '', 'Nights'), choice([['wild', 'Dangerous'], ['calm', 'Peaceful']], 'wild', (v) => { peaceful = v === 'calm'; }));
+  const worldType = h('div', 'row', h('span', '', 'World'), choice([['normal', 'Normal'], ['flat', 'Flat']], 'normal', (v) => { flat = v === 'flat'; }));
   const tell = () => { about.textContent = mode === 'survival' ? 'Gather, craft, eat, and get through the night.' : 'Fly, build with everything, and take no harm.'; night.style.visibility = mode === 'survival' ? '' : 'hidden'; };
   tell();
-  const go = () => host.create({ name: name.value.trim() || 'Nameless', seed: seedOf(seed.value), mode, peaceful });
+  const go = () => host.create({ name: name.value.trim() || 'Nameless', seed: seedOf(seed.value), mode, peaceful, ...(flat ? { flat: true } : {}) });
   for (const i of [name, seed]) i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  return h('div', 'panel sheet', h('h2', '', 'New world'), row('Name', name), h('div', 'gap'), h('div', 'row', h('span', '', 'Play'), choice([['survival', 'Survival'], ['creative', 'Creative']], mode, (v) => { mode = v; tell(); })), night, row('Seed', seed), about, h('div', 'acts', button('Back', 'btn', back), button('Create', 'btn main', go)));
+  return h('div', 'panel sheet', h('h2', '', 'New world'), row('Name', name), h('div', 'gap'), h('div', 'row', h('span', '', 'Play'), choice([['survival', 'Survival'], ['creative', 'Creative']], mode, (v) => { mode = v; tell(); })), night, worldType, row('Seed', seed), about, h('div', 'acts', button('Back', 'btn', back), button('Create', 'btn main', go)));
 }
 export function worldsSheet(host: Host, back: () => void, fresh: () => void): HTMLElement {
   const list = h('div', 'worlds', h('p', 'note', 'Looking for your worlds'));

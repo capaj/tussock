@@ -4,15 +4,15 @@ import * as B from '../world/blocks.ts';
 import { habitat } from '../world/gen/biomes.ts';
 import { surface } from '../world/gen/ground.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
-import { Biome, SEA, Terrain, newColumn } from '../world/gen/terrain.ts';
+import { Biome, FLAT_Y, SEA, Terrain, newColumn } from '../world/gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, growTree, newSite, treeShape, treeSite, type TreeSite } from '../world/gen/trees.ts';
 import { FINE, HIGH, LEVEL, Thing, WIDE, cell, depthOf, written, type ThingId } from './view.ts';
 
 export type Spot = [x: number, y: number, z: number, yaw: number];
 
 /** Where everybody starts who comes into the world of this seed, and what they see from there. */
-export function start(seed: number): { spawn: Spot; view: string } {
-  const t = new Terrain(seed), v = vista(t), spawn: Spot = [v.x + 0.5, v.y, v.z + 0.5, v.yaw];
+export function start(seed: number, flat = false): { spawn: Spot; view: string } {
+  const t = new Terrain(seed, flat), v = vista(t), spawn: Spot = [v.x + 0.5, v.y, v.z + 0.5, v.yaw];
   return { spawn, view: written(painted(t, spawn)) };
 }
 
@@ -35,15 +35,17 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
 
   // everything that stands on the ground, the farthest last
   const things: { away: number; paint: () => void }[] = [], half = WIDE / 2 / FINE + 0.12;
-  const i0 = Math.floor((px - TREES) / TREE_CELL), i1 = Math.floor((px + TREES) / TREE_CELL), j0 = Math.floor((pz - TREES) / TREE_CELL), j1 = Math.floor((pz + TREES) / TREE_CELL);
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const dx = (i + 0.5) * TREE_CELL - px, dz = (j + 0.5) * TREE_CELL - pz, front = -dx * sin - dz * cos, away = Math.hypot(dx, dz);
-    if (away > TREES || away < 5 || Math.acos(front / away) > half) continue;
-    const s = treeSite(t, i, j, newSite());
-    if (s.ok) { const at = seen(s.x + 0.5, s.z + 0.5); things.push({ away: at.away, paint: () => tree(s, at.away) }); }
+  if (!t.flat) {
+    const i0 = Math.floor((px - TREES) / TREE_CELL), i1 = Math.floor((px + TREES) / TREE_CELL), j0 = Math.floor((pz - TREES) / TREE_CELL), j1 = Math.floor((pz + TREES) / TREE_CELL);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = (i + 0.5) * TREE_CELL - px, dz = (j + 0.5) * TREE_CELL - pz, front = -dx * sin - dz * cos, away = Math.hypot(dx, dz);
+      if (away > TREES || away < 5 || Math.acos(front / away) > half) continue;
+      const s = treeSite(t, i, j, newSite());
+      if (s.ok) { const at = seen(s.x + 0.5, s.z + 0.5); things.push({ away: at.away, paint: () => tree(s, at.away) }); }
+    }
+    for (let j = -2; j <= 1; j++) for (let i = -2; i <= 1; i++) { const s = homesteadAt(t, Math.floor(px / 224 + 0.5) + i, Math.floor(pz / 224 + 0.5) + j); if (s) { const { away } = seen(s.x + s.w / 2, s.z + s.d / 2); if (away < TREES) things.push({ away, paint: () => house(s) }); } }
+    things.sort((a, b) => a.away - b.away);
   }
-  for (let j = -2; j <= 1; j++) for (let i = -2; i <= 1; i++) { const s = homesteadAt(t, Math.floor(px / 224 + 0.5) + i, Math.floor(pz / 224 + 0.5) + j); if (s) { const { away } = seen(s.x + s.w / 2, s.z + s.d / 2); if (away < TREES) things.push({ away, paint: () => house(s) }); } }
-  things.sort((a, b) => a.away - b.away);
 
   function tree(s: TreeSite, away: number) {
     const shape = treeShape(s.kind, s.seed, s.big), size = FINE / away, d = depthOf(away), leaf = cell(CROWN[s.kind]!, d), stem = cell(STEM[s.kind]!, d);
@@ -70,6 +72,7 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
   for (let d = NEAR; d < FAR; d *= d < 60 ? 1.035 : 1.05) rings.push(d);
   const heights = rings.map(() => new Float32Array(WIDE)), lands = rings.map(() => new Uint8Array(WIDE));
   rings.forEach((d, i) => {
+    if (t.flat) { heights[i]!.fill(FLAT_Y); lands[i]!.fill(Thing.Grass); return; }
     for (let k = 0; k < WIDE; k++) {
       const a = yaw - (k + 0.5 - WIDE / 2) / FINE, x = Math.floor(px - Math.sin(a) * d) + 0.5, z = Math.floor(pz - Math.cos(a) * d) + 0.5;
       t.sample(x, z, c);

@@ -8,6 +8,7 @@ import { netherBiome } from './nether.ts';
 export { Biome, BIOME_NAMES, type BiomeId } from './biomes.ts';
 
 export const SEA = 64;
+export const FLAT_Y = 4;
 export const WORLD_H = 256;
 
 /** Everything the generator knows about one column of the world. */
@@ -48,6 +49,7 @@ const CONTINENT = [[-0.75, 26], [-0.42, 44], [-0.27, 58], [-0.19, 66], [0.05, 70
  */
 export class Terrain {
   readonly seed: number;
+  readonly flat: boolean;
   private readonly a: Noise;
   private readonly b: Noise;
   private readonly c: Noise;
@@ -56,8 +58,9 @@ export class Terrain {
   without: ReadonlySet<string> = new Set();
   refuse(keys: readonly string[] = []) { if (keys.length !== this.without.size || keys.some((k) => !this.without.has(k))) this.without = new Set(keys); }
 
-  constructor(seed: number) {
+  constructor(seed: number, flat = false) {
     this.seed = seed >>> 0;
+    this.flat = flat;
     this.a = new Noise(this.seed ^ 0x1b56c4e9);
     this.b = new Noise(this.seed ^ 0x7f4a7c15);
     this.c = new Noise(this.seed ^ 0x3c6ef372);
@@ -89,6 +92,10 @@ export class Terrain {
     if (realm) {
       Object.assign(out, newColumn());
       if (realm === NETHER) { out.h = ROOF; out.biome = netherBiome(this, x, z); out.temp = 1; out.moist = -1; } else { out.h = island(this, x, z).top; out.biome = Biome.End; }
+      return out;
+    }
+    if (this.flat) {
+      out.h = FLAT_Y; out.crag = 0; out.biome = Biome.Meadow; out.temp = 0; out.moist = 0.1; out.mountain = 0; out.bed = 0; out.forest = 0;
       return out;
     }
     const a = this.a, b = this.b, c = this.c;

@@ -148,7 +148,7 @@ export class WorldView {
     this.pending.add(id);
     const span = spanOf(level), size = 1 << level, x = tx * span, z = tz * span;
     this.world.pool.submit<LodResult>(
-      () => ({ job: { type: 'lod', seed: this.world.seed, x, z, size, without: [...this.world.terrain.without] }, transfer: [] }),
+      () => ({ job: { type: 'lod', seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), x, z, size, without: [...this.world.terrain.without] }, transfer: [] }),
       (r) => this.ready.push(() => {
         this.pending.delete(id);
         const t = this.newTile(level, x, z);

@@ -24,7 +24,7 @@ import { Ui } from './ui/ui.ts';
 import { VoiceChat } from './voicechat/voicechat.ts';
 import { isSky } from './game/weather.ts';
 import * as B from './world/blocks.ts';
-import { BIOME_NAMES } from './world/gen/terrain.ts';
+import { BIOME_NAMES, FLAT_Y } from './world/gen/terrain.ts';
 import { WorkerPool } from './world/pool.ts';
 import { REALM_NAMES, local, realmOf } from './world/realms.ts';
 import { World } from './world/world.ts';
@@ -102,7 +102,8 @@ async function boot() {
   await engine.load((f) => loading.set(0.08 + 0.42 * f, 'Unpacking stone, bark and turf'));
 
   const seedText = q.get('seed'), seed = link?.welcome.seed ?? saved?.info.seed ?? (seedText ? seedFromText(seedText) : TITLE_SEED);
-  const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool);
+  const flat = link?.welcome.flat ?? saved?.info.flat ?? q.has('flat');
+  const pool = new WorkerPool(Math.max(2, Math.min(phone ? 4 : 10, (navigator.hardwareConcurrency || 4) - 2))), world = new World(seed, pool, flat);
   if (saved) applyEdits(world, saved.edits);
   if (link) { for (const [k, m] of link.edits) world.edits.set(k, m); world.terrain.refuse(link.welcome.without); }
   loading.set(0.52, 'Raising the hills');
@@ -299,7 +300,7 @@ async function boot() {
     env.night = G.uNight.value;
     env.water = Math.min(1, wet / 12);
     env.submerged = G.uSubmerged.value > 0.5;
-    env.height = c.y - 64;
+    env.height = c.y - (world.terrain.flat ? FLAT_Y : 64);
     env.speed = Math.hypot(game.player.body.vx, game.player.body.vy, game.player.body.vz) * 20;
     env.glide = game.player.rush;
     const { here, heaven } = engine.downpour;

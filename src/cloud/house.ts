@@ -88,8 +88,8 @@ export class House implements Works {
   /** Settles everything about a new server. Somebody has already looked at what they want, see `wishes`. */
   async found(id: string, w: Wish): Promise<Founded | Trouble> {
     if (this.plan) return { error: 'There is a server at this address already' };
-    const salt = random(), key = random(), seed = w.seed ? seedFromText(w.seed) : crypto.getRandomValues(new Uint32Array(1))[0]!, { spawn, view } = start(seed);
-    const plan: Plan = { id, name: w.name, mode: w.mode, peaceful: w.peaceful, duel: w.duel, most: w.most, listed: w.listed, voice: w.voice, seed, spawn, clock: 1000, days: 0, made: Date.now(), seen: 0, played: 0, salt, owner: await digest(salt, key), lock: w.password ? await locked(salt, w.password) : '' };
+    const salt = random(), key = random(), seed = w.seed ? seedFromText(w.seed) : crypto.getRandomValues(new Uint32Array(1))[0]!, { spawn, view } = start(seed, !!w.flat);
+    const plan: Plan = { id, name: w.name, mode: w.mode, ...(w.flat ? { flat: true } : {}), peaceful: w.peaceful, duel: w.duel, most: w.most, listed: w.listed, voice: w.voice, seed, spawn, clock: 1000, days: 0, made: Date.now(), seen: 0, played: 0, salt, owner: await digest(salt, key), lock: w.password ? await locked(salt, w.password) : '' };
     this.keep.found(plan);
     this.plan = plan;
     await this.town.found(this.entry(plan), view);
@@ -124,9 +124,9 @@ export class House implements Works {
     if (plan) await this.town.gone(plan.id);
     return null;
   }
-  private entry({ id, name, mode, peaceful, duel, most, listed, voice, clock, days, made, seen, played = 0, lock }: Plan): Entry {
+  private entry({ id, name, mode, flat, peaceful, duel, most, listed, voice, clock, days, made, seen, played = 0, lock }: Plan): Entry {
     const r = this.realm;
-    return { id, name, mode, peaceful, duel, most, listed, voice: voice !== false, locked: !!lock, players: r?.guests.size ?? 0, clock: r?.clock ?? clock, days: r?.days ?? days, made, seen, played, place: '' };
+    return { id, name, mode, ...(flat ? { flat: true } : {}), peaceful, duel, most, listed, voice: voice !== false, locked: !!lock, players: r?.guests.size ?? 0, clock: r?.clock ?? clock, days: r?.days ?? days, made, seen, played, place: '' };
   }
 
   // ------------------------------------------------------------ at the door

@@ -806,7 +806,7 @@ export class Mob {
       if (prey) { this.foe = prey; this.anger = 160; prey.scare(b.x, b.z, 80); }
     }
     if (this.strike > 0) { this.halt(); return 0; } // a cock stands still to crow
-    const leaves = this.off > 0 || (this.stray && !g.isNight && !rope && (wolf || b.y > 60)); // in a cave it is always night
+    const leaves = this.off > 0 || (this.stray && !g.isNight && !rope && (wolf || b.y > 60 || !!g.world.terrain?.flat)); // in a cave it is always night
     if (this.walking) return this.grow || leaves ? s.walk * 1.5 : s.walk;
     if (this.grow && r.chance(0.03)) { const mum = g.mobs.list.find((m) => m.kind === this.kind && !m.grow && !m.dead && this.near(m.body) < 12); if (mum && this.near(mum.body) > 3) { this.go(mum.body.x, mum.body.y, mum.body.z, 200); return s.walk * 1.5; } }
     if (this.pause > 0) this.pause--;
@@ -1066,7 +1066,7 @@ export class Mob {
   private hunt(): number {
     const g = this.game, r = g.rng, b = this.body, s = this.spec, p = this.quarry(), pb = p.body, d = this.near(pb), beat = (g.tick + ((this.seed * 20) | 0)) % 10 === 0;
     const sees = beat && !p.dead && !p.creative && d < (p.sneaking ? 9 : this.foe ? 32 : 18) && (d < 3 || clear(g.get, b.x, b.y + b.h * 0.85, b.z, pb.x, p.eyeY, pb.z));
-    const dusky = g.dim > 3 || b.y < 58;
+    const dusky = g.dim > 3 || (!g.world.terrain?.flat && b.y < 58);
     if (sees && (dusky || this.anger)) {
       if (!this.foe) this.say('alert');
       this.foe = p;
@@ -1311,7 +1311,7 @@ export class Mobs {
       if (m.wit?.stays || (!m.spec.hostile && !((m.stray || m.spec.passing) && !g.tethers.of(m) && m.owner === null && !m.rider))) return true;
       if (m.spec.boss) return !this.giants.away(m);
       if (m.on || m.bears || m.wit?.afield) return g.distance(m.body.x, m.body.z) < 128; // a rider and what it rides stay together
-      const d = g.distance(m.body.x, m.body.z);
+      const d = g.distance3(m.body.x, m.body.y, m.body.z);
       if (m.kind === 'wolf' && !g.isNight) return d < 48 || !g.rng.chance(1 / 100); // trots off with the first light, and vanishes only far away
       if (m.burning) return d < 128; // comes to its end where everybody can see it
       return !(d > 128 || (d > 40 && g.rng.chance(1 / 500)));

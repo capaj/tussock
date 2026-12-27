@@ -151,6 +151,8 @@ export abstract class Stage {
   }
   /** Horizontal distance to whoever is closest. */
   distance(x: number, z: number): number { let d = Infinity; for (const p of this.people) d = Math.min(d, Math.hypot(p.body.x - x, p.body.z - z)); return d; }
+  /** Distance to whoever is closest, in all three dimensions. */
+  distance3(x: number, y: number, z: number): number { let d = Infinity; for (const p of this.people) d = Math.min(d, Math.hypot(p.body.x - x, p.body.y - y, p.body.z - z)); return d; }
   /** What roasts over a campfire has changed. */
   hung(_x: number, _y: number, _z: number) {}
   /** What is on show in a place has changed. */

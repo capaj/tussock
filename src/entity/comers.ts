@@ -105,6 +105,7 @@ export class Comers {
     this.m.raids.patrol(p);
     this.lairs(p);
     this.prowl(p);
+    this.slimes(p);
     this.waters(p);
     this.pack(p);
     this.kites(p);
@@ -122,24 +123,102 @@ export class Comers {
     return this.g.world.loaded(x, z) ? [x, z] : null;
   }
 
-  /** Night creatures gather where neither sky nor fire gives light: under trees at night, in caves at any time. */
+  /** Night creatures gather where neither sky nor fire gives light: outside at night, in shaded hollows and cave mouths by day, and in dark caves at any time. */
   private prowl(p: Person) {
-    const g = this.g, r = g.rng, { y: Y } = p.body;
-    if (!r.chance(Y < 55 ? 0.9 : 0.45) || this.around(p, (m) => (m.spec.hostile || m.stray || !!m.spec.passing) && !m.spec.swims && !m.spec.flies) >= CROWD) return;
-    const at = this.aside(p, 24, 64);
-    if (!at) return;
-    const [x, z] = at;
-    let y = r.int(Math.max(4, Math.floor(Y) - 24), Math.max(6, Math.min(g.world.topSolid(x, z) + 1, Math.floor(Y) + 20)));
-    while (y > 3 && !B.SOLID[g.get(x, y - 1, z) & 255]) y--;
-    if (Math.abs(y - Y) > 40 || !this.dark(x, y, z, y < 27 ? 7 : 0) || (y < 45 && this.out.within(x, y, z, 'city'))) return; // nobody but one dares to walk about in a city of the deep
-    if (g.murk > g.dim && g.world.lightAt(x, y, z).sky - g.dim >= 4 && !r.chance(BOLDER)) return;
+    const g = this.g, r = g.rng, b = p.body, { y: Y } = b, flat = !!g.world.terrain?.flat;
+    const px = Math.floor(b.x), py = Math.floor(Y + 0.5), pz = Math.floor(b.z);
+    const skyHere = g.world.lightAt(px, py, pz).sky, topHere = g.world.topSolid(px, pz, false);
+    const under = !flat && (skyHere === 0 || Y < topHere - 4);
+    if (!under || flat) {
+      const day = g.murk < 8, tries = day ? 2 : 1;
+      if (r.chance(day ? 0.65 : 0.03) && this.crowd(p, false) < CROWD) {
+        for (let t = 0; t < tries; t++) {
+          const at = this.aside(p, 24, 64);
+          if (!at) continue;
+          const [x, z] = at, top = g.world.topSolid(x, z, false);
+          if (top < 0) continue;
+          let y = top + 1;
+          if (!this.dark(x, y, z) && !flat && g.murk < 8) {
+            const lo = Math.max(4, Math.floor(Y) - 14), hi = Math.min(top - 1, Math.floor(Y) + 12);
+            if (hi < lo) continue;
+            const mouth = this.caveFloor(x, z, lo, hi, true);
+            if (mouth < 0) continue;
+            y = mouth;
+          }
+          if (this.spawnAt(p, x, y, z, Y)) break;
+        }
+      }
+    }
+    if (!flat && r.chance(under ? 0.95 : 0.5) && this.crowd(p, true) < CROWD) {
+      const tries = under ? 2 : 1;
+      for (let t = 0; t < tries; t++) {
+        const at = this.aside(p, 24, under ? 56 : 60);
+        if (!at) continue;
+        const [x, z] = at, top = g.world.topSolid(x, z, false);
+        const lo = Math.max(4, Math.floor(Y) - 24), hi = Math.min(top - 2, Math.floor(Y) + 20);
+        if (hi < lo) continue;
+        const y = this.caveFloor(x, z, lo, hi, false);
+        if (y >= 0 && this.spawnAt(p, x, y, z, Y)) break;
+      }
+    }
+  }
+  /** Counts prowling creatures near the player in either open-sky places or pitch-dark caves so neither starves the other. */
+  private crowd(p: Person, deep: boolean): number {
+    const g = this.g, Y = p.body.y;
+    return this.around(p, (m) => (m.spec.hostile || m.stray || m.kind === 'lankin' || m.kind === 'brimstone' || m.kind === 'hollow_brock') && !m.spec.swims && !m.spec.flies && !m.wit?.stays && Math.abs(m.body.y - Y) < 48 && (g.world.lightAt(Math.floor(m.body.x), Math.floor(m.body.y + 0.5), Math.floor(m.body.z)).sky === 0) === deep);
+  }
+  /** Scans a column between `lo` and `hi` for a standable cave floor (with sky light when `mouth` is true, or pitch-dark otherwise). */
+  private caveFloor(x: number, z: number, lo: number, hi: number, mouth: boolean): number {
+    const g = this.g, y0 = g.rng.int(lo, hi);
+    const fits = (y: number) => {
+      const under = g.get(x, y - 1, z) & 255, at = g.get(x, y, z) & 255;
+      if (B.OPAQUE[under] !== 1 || B.IS_LEAF[under] || B.SOLID[at] || B.KIND[at] === 4 || B.SOLID[g.get(x, y + 1, z) & 255]) return false;
+      const sky = g.world.lightAt(x, y, z).sky;
+      return mouth ? sky > 0 && sky <= 7 : sky === 0;
+    };
+    for (let y = y0; y >= lo; y--) if (fits(y)) return y;
+    for (let y = y0 + 1; y <= hi; y++) if (fits(y)) return y;
+    return -1;
+  }
+  private spawnAt(p: Person, x: number, y: number, z: number, Y: number): boolean {
+    const g = this.g, r = g.rng, deep = g.world.lightAt(x, y, z).sky === 0, most = !g.world.terrain?.flat && y < 27 && deep ? 7 : 0;
+    if (Math.abs(y - Y) > 40 || !this.dark(x, y, z, most) || (y < 45 && this.out.within(x, y, z, 'city'))) return false; // nobody but one dares to walk about in a city of the deep
+    if (g.murk > g.dim && g.world.lightAt(x, y, z).sky - g.dim > 7 && !r.chance(BOLDER)) return false;
+    if (this.crowd(p, deep) >= CROWD) return false;
     const kind = this.whom(x, y, z);
-    if (!BOLD.has(kind) && !this.dark(x, y, z)) return;
-    for (let i = r.int(...(BANDS[kind] ?? [1, 1])), k = 0; i > 0 && k < 12; k++) if (this.place(kind, k ? x + r.int(-4, 4) : x, y, k ? z + r.int(-4, 4) : z)) i--;
+    if (!BOLD.has(kind) && !this.dark(x, y, z)) return false;
+    let made = 0;
+    for (let i = r.int(...(BANDS[kind] ?? [1, 1])), k = 0; i > 0 && k < 12; k++) if (this.place(kind, k ? x + r.int(-4, 4) : x, y, k ? z + r.int(-4, 4) : z)) { i--; made++; }
+    return made > 0;
+  }
+  /** In one out of ten 16x16 squares, slimes appear below y = 40 in any light — in caves and across flat worlds by day. */
+  private slimes(p: Person) {
+    const g = this.g, r = g.rng, { terrain } = g.world, { y: Y } = p.body;
+    if (!terrain || Y > 60 || !r.chance(terrain.flat ? 0.35 : 0.25) || this.around(p, (m) => m.kind === 'slime') >= 6) return;
+    const at = this.aside(p, 24, 56);
+    if (!at || !slimeChunk(g.world.seed, at[0], at[1])) return;
+    const [x, z] = at;
+    let y = -1;
+    if (terrain.flat) {
+      y = g.world.topSolid(x, z, false) + 1;
+    } else {
+      const lo = Math.max(4, Math.floor(Y) - 24), hi = Math.min(39, Math.floor(Y) + 20);
+      if (hi < lo) return;
+      const y0 = r.int(lo, hi);
+      const ok = (yy: number) => { const u = g.get(x, yy - 1, z) & 255, a = g.get(x, yy, z) & 255; return B.OPAQUE[u] === 1 && !B.IS_LEAF[u] && !B.SOLID[a] && B.KIND[a] !== 4 && !B.SOLID[g.get(x, yy + 1, z) & 255]; };
+      for (let yy = y0; yy >= lo && y < 0; yy--) if (ok(yy)) y = yy;
+      for (let yy = y0 + 1; yy <= hi && y < 0; yy++) if (ok(yy)) y = yy;
+    }
+    if (y < 4 || y >= 40 || Math.abs(y - Y) > 32 || this.out.within(x, y, z, 'city')) return;
+    const under = g.get(x, y - 1, z) & 255, cur = g.get(x, y, z) & 255;
+    if (B.OPAQUE[under] !== 1 || B.IS_LEAF[under] || B.SOLID[cur] || B.KIND[cur] === 4) return;
+    const s = SPECIES.slime, coat = this.m.colour('slime', x, z), k = s.sizes?.[coat] ?? 1;
+    if (g.distance3(x + 0.5, y, z + 0.5) < 24 || !free(g.get, x + 0.5, y, z + 0.5, s.w * k, s.h * k)) return;
+    this.m.add('slime', x + 0.5, y, z + 0.5, false, coat);
   }
   /** Which kind belongs to a dark place. */
   whom(x: number, y: number, z: number): MobKey {
-    const g = this.g, r = g.rng, open = g.world.lightAt(x, y, z).sky >= 7 || y > 58, biome = habitat(g.world.biomeAt(x, z));
+    const g = this.g, r = g.rng, sky = g.world.lightAt(x, y, z).sky, open = !!g.world.terrain?.flat || sky > 0 || (!g.world.terrain && y > 58), biome = habitat(g.world.biomeAt(x, z));
     let kind = this.pick(open ? (biome === Biome.Marsh ? BOG : NIGHTLY) : y < 60 && this.out.within(x, y, z, 'hold') ? HOLLOWS : y < 27 ? EMBERS : y < 42 ? DEPTHS : HOLLOWS);
     if (kind === 'lankin' && g.skies.over(x, y, z) === RAIN) kind = 'zombie'; // rain burns it
     if (!open) return kind;
@@ -153,13 +232,16 @@ export class Comers {
   }
   /** Puts one down on the floor closest to a place, if it is dark there and there is room. */
   private place(kind: MobKey, x: number, y: number, z: number): Mob | null {
-    const g = this.g, s = SPECIES[kind], r = g.rng, coat = this.m.colour(kind, x, z), k = s.sizes?.[coat] ?? 1;
+    const g = this.g, s = SPECIES[kind], r = g.rng, coat = this.m.colour(kind, x, z), k = s.sizes?.[coat] ?? 1, flat = !!g.world.terrain?.flat;
     for (let dy = 2; dy >= -2; dy--) {
-      if (!this.dark(x, y + dy, z, BOLD.has(kind) && y < 27 ? 7 : 0) || !free(g.get, x + 0.5, y + dy, z + 0.5, s.w * k, s.h * k) || g.distance(x, z) < 22) continue;
-      const m = this.m.add(kind, x + 0.5, y + dy, z + 0.5, s.undead && !s.flies && kind !== 'sootbones' && ROTTEN.has(kind) && r.chance(0.05), coat);
+      const yy = y + dy;
+      if (yy < 4 || (yy < 45 && this.out.within(x, yy, z, 'city'))) continue;
+      const most = BOLD.has(kind) && !flat && yy < 27 && g.world.lightAt(x, yy, z).sky === 0 ? 7 : 0;
+      if (!this.dark(x, yy, z, most) || !free(g.get, x + 0.5, yy, z + 0.5, s.w * k, s.h * k) || g.distance3(x + 0.5, yy, z + 0.5) < 24) continue;
+      const m = this.m.add(kind, x + 0.5, yy, z + 0.5, s.undead && !s.flies && kind !== 'sootbones' && ROTTEN.has(kind) && r.chance(0.05), coat);
       m.stray = kind === 'puffcap';
       if (kind === 'spider' && r.chance(0.02)) this.m.add('skeleton', m.body.x, m.body.y, m.body.z).climb(m);
-      const mount = m.grow ? (ROTTEN.has(kind) && r.chance(0.05) ? 'hen' : null) : y + dy < 58 ? null : kind === 'zombie' && r.chance(0.03) ? 'grave_horse' : kind === 'mummy' && r.chance(0.05) ? 'grave_camel' : null;
+      const mount = m.grow ? (ROTTEN.has(kind) && r.chance(0.05) ? 'hen' : null) : !flat && yy < 58 ? null : kind === 'zombie' && r.chance(0.03) ? 'grave_horse' : kind === 'mummy' && r.chance(0.05) ? 'grave_camel' : null;
       if (mount) this.seat(m, mount);
       return m;
     }
@@ -286,7 +368,7 @@ export class Comers {
   /** Bats hang around in caves. They mind nobody, so they are there in peaceful worlds as well. */
   private bats(p: Person) {
     const g = this.g, r = g.rng, b = p.body;
-    if (b.y > 66 || !r.chance(0.12) || this.around(p, (m) => m.kind === 'bat') >= 5) return;
+    if (g.world.terrain?.flat || b.y > 66 || !r.chance(0.12) || this.around(p, (m) => m.kind === 'bat') >= 5) return;
     const at = this.aside(p, 14, 48);
     if (!at) return;
     const [x, z] = at;
@@ -299,7 +381,7 @@ export class Comers {
   /** Once in a while a horse stands alone in the dark, saddled for nobody. It is better not to go there. */
   private omen(p: Person) {
     const g = this.g, r = g.rng, Y = p.body.y;
-    if (!g.isNight || Y < 60 || g.days < 2 || !r.chance(1 / 4200) || this.around(p, (m) => m.kind === 'bone_horse') > 0) return;
+    if (!g.isNight || (!g.world.terrain?.flat && Y < 60) || g.days < 2 || !r.chance(1 / 4200) || this.around(p, (m) => m.kind === 'bone_horse') > 0) return;
     const at = this.aside(p, 24, 48);
     if (!at) return;
     const [x, z] = at, y = g.world.topSolid(x, z, false) + 1;
@@ -321,8 +403,8 @@ export class Comers {
     if (!at || this.around(p, (m) => m.kind === 'tidewalker') >= (this.m.giants.lived(p.body.x, p.body.z) ? 2 : 4)) return;
     const [x, z] = at, Y = Math.floor(p.body.y), y = this.floor(x, z);
     if (!y || Math.abs(y - Y) > 44) return;
-    const l = g.world.lightAt(x, y, z);
-    if (l.block > 0 || l.sky - g.murk >= 4 || !free(g.get, x + 0.5, y, z + 0.5, 0.6, 1.95)) return;
+    const l = g.world.lightAt(x, y, z), warm = l.warm ?? l.block, cool = l.cool ?? 0;
+    if (warm > 0 || cool > 7 || l.sky - g.murk > 10 || !free(g.get, x + 0.5, y, z + 0.5, 0.6, 1.95)) return;
     const m = this.m.add('tidewalker', x + 0.5, y, z + 0.5, r.chance(0.05));
     if (!m.grow && SEA - y > 4 && r.chance(0.06)) { m.coat = 1; this.seat(m, 'grave_nautilus'); } // one that rides has a harpoon
   }
@@ -346,19 +428,19 @@ export class Comers {
   /** Those who have not slept for three days see things in the sky, and they are real. */
   private kites(p: Person) {
     const g = this.g, r = g.rng, b = p.body, x = Math.floor(b.x), z = Math.floor(b.z), y = Math.floor(b.y);
-    if (!g.isNight || b.y < 62 || !r.chance(1 / 420) || p.dead || p.creative || g.weary(p) < 3 || !r.chance(1 - 2 / g.weary(p)) || g.world.lightAt(x, y + 1, z).sky < 15 || this.around(p, (m) => m.kind === 'nightkite') > 2) return;
+    if (!g.isNight || (!g.world.terrain?.flat && b.y < 62) || !r.chance(1 / 420) || p.dead || p.creative || g.weary(p) < 3 || !r.chance(1 - 2 / g.weary(p)) || g.world.lightAt(x, y + 1, z).sky < 15 || this.around(p, (m) => m.kind === 'nightkite') > 2) return;
     for (let i = r.int(1, 3); i > 0; i--) { const X = b.x + r.range(-10, 10), Z = b.z + r.range(-10, 10), Y = Math.min(245, y + r.int(20, 34)); if (free(g.get, X, Y, Z, 1, 0.6)) this.m.add('nightkite', X, Y, Z); }
   }
   /** Herons stand about on the magma, where nobody else would. */
   private waders(p: Person) {
     const g = this.g, r = g.rng, Y = p.body.y;
-    if (Y > 46 || !r.chance(0.2) || this.around(p, (m) => m.kind === 'ember_heron' && !m.saddled) >= 5) return;
+    if (g.world.terrain?.flat || Y > 46 || !r.chance(0.2) || this.around(p, (m) => m.kind === 'ember_heron' && !m.saddled) >= 5) return;
     const at = this.aside(p, 18, 56);
     if (at) for (let i = r.int(1, 3); i > 0; i--) {
       const x = at[0] + r.int(-3, 3), z = at[1] + r.int(-3, 3);
       let y = Math.min(30, Math.floor(Y) + 6);
       while (y > 1 && !g.get(x, y - 1, z)) y--;
-      if ((g.get(x, y - 1, z) & 255) !== B.MAGMA || !g.world.loaded(x, z) || g.distance(x, z) < 16 || !free(g.get, x + 0.5, y, z + 0.5, 0.9, 1.8)) continue;
+      if ((g.get(x, y - 1, z) & 255) !== B.MAGMA || !g.world.loaded(x, z) || g.distance(x, z) < 16 || this.out.within(x, y, z, 'city') || !free(g.get, x + 0.5, y, z + 0.5, 0.9, 1.8)) continue;
       const m = this.m.add('ember_heron', x + 0.5, y, z + 0.5);
       if (!g.peaceful && r.chance(0.04)) this.m.add('brock', m.body.x, y, m.body.z).climb(m);
     }
@@ -366,7 +448,7 @@ export class Comers {
   /** Hardly anybody has ever seen one. */
   private marvel(p: Person) {
     const g = this.g, r = g.rng, b = p.body;
-    if (!g.sunny || p.dead || b.y < 58 || !r.chance(MARVEL) || !(AIRY.has(habitat(g.world.biomeAt(Math.floor(b.x), Math.floor(b.z)))) || r.chance(ELSEWHERE)) || this.around(p, (m) => m.kind === 'pegasus' && m.owner === null)) return;
+    if (!g.sunny || p.dead || (!g.world.terrain?.flat && b.y < 58) || !r.chance(MARVEL) || !(AIRY.has(habitat(g.world.biomeAt(Math.floor(b.x), Math.floor(b.z)))) || r.chance(ELSEWHERE)) || this.around(p, (m) => m.kind === 'pegasus' && m.owner === null)) return;
     for (let i = 0; i < 6; i++) { const at = this.aside(p, 26, 44); if (at && this.descend(p, ...at)) return; } // woods and steep slopes have few places for it
   }
   /** A pegasus comes down out of the sky to graze somewhere around there. Returns null when there is no meadow for it. */
@@ -402,7 +484,7 @@ export class Comers {
   private hush(p: Person) {
     const g = this.g, r = g.rng, b = p.body, was = this.trail.get(p), key = p.name.toLowerCase();
     this.trail.set(p, [b.x, b.z]);
-    if (b.y > 40 || p.dead || p.creative) return;
+    if (g.world.terrain?.flat || b.y > 40 || p.dead || p.creative) return;
     const far = was ? Math.hypot(b.x - was[0], b.z - was[1]) : 0;
     if (far > 0.45 && far < 4 && b.onGround && !p.sneaking) g.din(b.x, b.y, b.z, far > 1 ? 1.2 : 1, p);
     if ((b.y > 26 || !this.hushed(b.x, b.z)) && !this.out.within(b.x, b.y, b.z, 'city')) return;
@@ -429,10 +511,12 @@ export class Comers {
   }
 
   dark(x: number, y: number, z: number, most = 0): boolean {
-    const g = this.g, l = g.world.lightAt(x, y, z), under = g.get(x, y - 1, z) & 255, at = g.get(x, y, z) & 255;
-    return l.block <= most && l.sky - g.murk < 4 && B.OPAQUE[under] === 1 && !B.IS_LEAF[under] && !B.SOLID[at] && B.KIND[at] !== 4 && !B.SOLID[g.get(x, y + 1, z) & 255];
+    const g = this.g, l = g.world.lightAt(x, y, z), warm = l.warm ?? l.block, cool = l.cool ?? 0, under = g.get(x, y - 1, z) & 255, at = g.get(x, y, z) & 255;
+    return warm <= most && cool <= Math.max(most, 7) && l.sky - g.murk <= 7 && B.OPAQUE[under] === 1 && !B.IS_LEAF[under] && !B.SOLID[at] && B.KIND[at] !== 4 && !B.SOLID[g.get(x, y + 1, z) & 255];
   }
 }
+/** Deterministic slime chunks (10% of 16x16 squares, as in the original). */
+export const slimeChunk = (seed: number | undefined, x: number, z: number) => rand3(x >> 4, 41, z >> 4, g64(seed)) < 0.1;
 const g64 = (seed: number | undefined) => (seed ?? 0) >>> 0;
 /** Side of the squares in which one may find a great angler, in chunks, and how many of them have one if the sea is deep enough there. */
 const REALM = 3, REIGNS = 0.3;

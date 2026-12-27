@@ -128,7 +128,7 @@ export class Raids {
   /** Now and then a band comes past, from the sixth day on, by day and by night. */
   patrol(p: Person) {
     const { g, m } = this, r = g.rng, b = p.body;
-    if (g.days < 5 || b.y < 56 || !r.chance(1 / 15000) || m.list.some((q) => gang(q) && !q.dead && q.near(b) < 128)) return;
+    if (g.days < 5 || (!g.world.terrain?.flat && b.y < 56) || !r.chance(1 / 15000) || m.list.some((q) => gang(q) && !q.dead && q.near(b) < 128)) return;
     if (m.list.some((q) => q.kind === 'settler' && !q.dead && q.near(b) < 80)) return;
     this.band(b.x, b.y, b.z);
   }
@@ -155,7 +155,7 @@ export class Raids {
     const first = this.day < 0;
     this.day = g.days;
     if (first) return; // it was already going on when somebody came
-    if (b.y > 56 && r.chance(0.35) && !m.list.some((q) => q.kind === 'pedlar' && !q.dead)) this.pedlar(b.x, b.y, b.z);
+    if ((b.y > 56 || g.world.terrain?.flat) && r.chance(0.35) && !m.list.some((q) => q.kind === 'pedlar' && !q.dead)) this.pedlar(b.x, b.y, b.z);
     for (const q of m.list) {
       if (q.kind !== 'settler' || q.dead || q.grow || !(q.wit instanceof Settler) || !q.wit.home) continue;
       const home = q.wit.home;

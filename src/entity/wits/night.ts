@@ -5,6 +5,7 @@ import type { Harm, Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { realmOf } from '../../world/realms.ts';
 import type { Deed, Mob } from '../mobs.ts';
+import { standable } from '../path.ts';
 import type { MobKey } from '../species.ts';
 import type { Shot } from '../things.ts';
 import { Flyer, Wit, isMob, type Being } from '../wit.ts';
@@ -19,14 +20,71 @@ const bright = (g: Stage, b: { x: number; y: number; z: number }) => { const l =
 export class Hunter extends Wit {
   protected sight = 18;
   protected prey: ((q: Mob) => boolean) | null = null;
+  /** Where it runs for cover when the sun rises. */
+  private cover: [number, number, number] | null = null;
   override live(): number {
     const run = this.flee();
     if (run >= 0) return run;
     const foe = this.seek(this.sight, this.prey);
-    return foe ? this.after(foe) : this.idle();
+    if (foe) { this.cover = null; return this.after(foe); }
+    const shade = this.shelter();
+    return shade >= 0 ? shade : this.idle();
   }
   protected after(foe: Being): number { return this.charge(foe); }
   override struck(by: Being): boolean { const { m } = this; if (this.fair(by)) { m.foe = by; m.anger = 300; } return true; }
+  /** Safe from the sun: under a roof or a tree, or standing in water. */
+  protected sheltered(x: number, y: number, z: number): boolean {
+    const g = this.g, h = Math.max(1, Math.floor(this.m.body.h));
+    return B.WET[g.get(x, y, z) & 255] === 1 || g.world.lightAt(x, y + h, z).sky < 15;
+  }
+  /** Those that burn in the sun look for shade or water when day comes, and stay there rather than wandering back into the open. */
+  private shelter(): number {
+    const { m, g } = this, b = m.body, r = g.rng;
+    if (!m.spec.burns || this.shaded || !g.sunny || realmOf(b.x) || m.drenched) { this.cover = null; return -1; }
+    if (m.sunlit) {
+      if (this.cover && m.walking && this.sheltered(...this.cover)) return m.spec.run;
+      this.cover = null;
+      if (!this.beat) return -1;
+      const tall = Math.ceil(b.h), ox = Math.floor(b.x), oy = Math.floor(b.y), oz = Math.floor(b.z);
+      let best: [number, number, number] | null = null, near = Infinity;
+      for (let i = 0; i < 16; i++) {
+        const x = ox + r.int(-12, 12), z = oz + r.int(-12, 12);
+        if (!g.world.loaded(x, z)) continue;
+        for (let y = oy + 3; y >= oy - 4; y--) {
+          const at = g.get(x, y, z) & 255, wet = B.WET[at] === 1;
+          if (!wet && (standable(g.get, x, y, z, 0, tall) < 0 || !B.SOLID[g.get(x, y - 1, z) & 255])) continue;
+          if (wet && (!B.SOLID[g.get(x, y - 1, z) & 255] || B.SOLID[g.get(x, y + 1, z) & 255])) continue;
+          if (!this.sheltered(x, y, z)) break;
+          const d = Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z);
+          if (d < near) { near = d; best = [x, y, z]; }
+          break;
+        }
+      }
+      if (!best) return -1;
+      this.cover = best;
+      m.go(best[0], best[1], best[2], 320);
+      return m.walking ? m.spec.run : -1;
+    }
+    this.cover = null;
+    if (m.walking) {
+      if (!this.sheltered(Math.floor(b.x + Math.sin(m.yaw) * 0.7), Math.floor(b.y + 0.1), Math.floor(b.z + Math.cos(m.yaw) * 0.7))) { m.halt(); return 0; }
+      return m.spec.walk;
+    }
+    if (r.chance(0.012)) {
+      const tall = Math.ceil(b.h), ox = Math.floor(b.x), oy = Math.floor(b.y), oz = Math.floor(b.z);
+      for (let i = 0; i < 6; i++) {
+        const x = ox + r.int(-6, 6), z = oz + r.int(-6, 6);
+        if (!g.world.loaded(x, z)) continue;
+        for (let y = oy + 2; y >= oy - 3; y--) {
+          if (standable(g.get, x, y, z, 0, tall) < 0 || !B.SOLID[g.get(x, y - 1, z) & 255]) continue;
+          if (this.sheltered(x, y, z)) { m.go(x, y, z, 200); break; }
+        }
+        if (m.walking) break;
+      }
+    }
+    if (m.look <= 0 && r.chance(0.02)) m.watch(b.x + r.range(-6, 6), b.y + r.range(0, 1.5), b.z + r.range(-6, 6), r.int(20, 60));
+    return 0;
+  }
 }
 
 // ------------------------------------------------------------------ skeletons
@@ -55,6 +113,10 @@ class Bones extends Hunter {
     m.face(f.x, f.z, 0.3);
     if (g.tick % 20 === 0) { if (r.chance(0.3)) this.side = -this.side; this.way = d > 11 ? 1 : d < 5.5 ? -1 : r.chance(0.3) ? 0 : this.way; }
     const dx = (f.x - b.x) / (d || 1), dz = (f.z - b.z) / (d || 1), x = dx * this.way - dz * this.side, z = dz * this.way + dx * this.side, l = Math.hypot(x, z) || 1;
+    if (m.spec.burns && g.sunny && !m.sunlit && !realmOf(b.x) && !this.sheltered(Math.floor(b.x + (x / l) * 0.9), Math.floor(b.y + 0.1), Math.floor(b.z + (z / l) * 0.9))) {
+      this.side = -this.side;
+      return 0;
+    }
     m.lean = [x / l, z / l];
     if (b.hitSide) this.side = -this.side;
     return m.spec.run * (this.way < 0 ? 0.75 : 0.5);
@@ -462,7 +524,7 @@ class Lankin extends Wit {
     if (!foe) {
       if (this.stared > 5 && this.from) { m.foe = this.from; m.anger = 900; m.say('alert'); return 0; }
       if (this.beat) { const mite = g.mobs.list.find((q) => q.kind === 'glimmermite' && !q.dead && m.near(q.body) < 24); if (mite) { m.foe = mite; m.anger = 400; } }
-      if (g.dim < 3 && b.y > 60 && !realmOf(b.x) && r.chance(0.004)) this.blink(null); // it does not like the day
+      if (g.dim < 3 && (b.y > 60 || g.world.terrain?.flat) && !realmOf(b.x) && r.chance(0.004)) this.blink(null); // it does not like the day
       return this.idle();
     }
     const d = this.dist(foe), f = foe.body;

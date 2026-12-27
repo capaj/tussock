@@ -15,6 +15,7 @@ const day = (g: Workshop) => { g.clock = 6000; g.dim = 0; };
 /** Somebody on a plain of stone at midnight, and a creature some way east of them. */
 const scene = (kind: MobKey, x = 10, coat?: number, young = false) => {
   const g = new Workshop(Y - 1), p = g.person(0.5, Y, 0.5);
+  (g.mobs.comers as unknown as { tick: unknown }).tick = () => {};
   night(g);
   const m = g.mobs.add(kind, x + 0.5, Y, 0.5, young, coat);
   m.wit!.stays = true;
@@ -311,6 +312,7 @@ describe('small things with many legs', () => {
 describe('a nightkite', () => {
   const above = (cat: boolean) => {
     const g = new Workshop(Y - 1), p = g.person(0.5, Y, 0.5);
+    (g.mobs.comers as unknown as { tick: unknown }).tick = () => {};
     night(g);
     const m = g.mobs.add('nightkite', 12.5, Y + 22, 0.5);
     m.wit!.stays = true;

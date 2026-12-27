@@ -30,7 +30,7 @@ import { LINE, type P3 } from '../render/cords.ts';
 import { G, LAMPS } from '../render/globals.ts';
 import { Hand, type HandState } from '../render/hand.ts';
 import * as B from '../world/blocks.ts';
-import { SEA } from '../world/gen/terrain.ts';
+import { FLAT_Y, SEA } from '../world/gen/terrain.ts';
 import { END, realmOf } from '../world/realms.ts';
 import type { World } from '../world/world.ts';
 import { Fitting } from './fitting.ts';
@@ -385,7 +385,7 @@ export class Game extends Stage {
     for (let dz = -10; dz <= 10; dz++) for (let dx = -10; dx <= 10; dx++) {
       if (!this.world.loaded(x + dx, z + dz)) continue;
       const y = this.world.topSolid(x + dx, z + dz) + 1, under = this.get(x + dx, y - 1, z + dz) & 255;
-      if (y < SEA || B.IS_LEAF[under] || B.TREE_TRUNKS.has(under) || !free(this.get, x + dx + 0.5, y, z + dz + 0.5, 0.6, 1.8)) continue;
+      if (y < (this.world.terrain.flat ? FLAT_Y : SEA) || B.IS_LEAF[under] || B.TREE_TRUNKS.has(under) || !free(this.get, x + dx + 0.5, y, z + dz + 0.5, 0.6, 1.8)) continue;
       const s = -Math.hypot(dx, dz) * 0.4 + (under === B.TURF ? 4 : 0) + Math.min(3, (y - b.y) * 0.3);
       if (s > score) { score = s; best = [x + dx + 0.5, y, z + dz + 0.5]; }
     }

@@ -6,7 +6,7 @@ import { surface, subsoil, understory } from './ground.ts';
 import { generateEnd } from './end.ts';
 import { generateNether } from './nether.ts';
 import { placeRuins } from './ruins.ts';
-import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
+import { Biome, FLAT_Y, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 import { TREE_CELL, TREE_REACH, TreeKind, growTree, nestOn, newSite, treeShape, treeSite, type NestSite } from './trees.ts';
 import { placeHomestead } from './structures.ts';
 
@@ -45,6 +45,18 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
   if (realm) {
     const maxY = (realm === NETHER ? generateNether : generateEnd)(t, cx, cz, blocks, biomes, climate);
     return { blocks, biomes, climate, maxY: Math.max(maxY, placeRuins(t, cx, cz, blocks)) };
+  }
+  if (t.flat) {
+    biomes.fill(Biome.Meadow);
+    climate.fill(climateByte(0, 0.1));
+    for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      const base = cidx(x, 0, z);
+      blocks[base] = B.ROOTROCK;
+      blocks[base + 1] = B.DIRT;
+      blocks[base + 2] = B.DIRT;
+      blocks[base + 3] = B.TURF;
+    }
+    return { blocks, biomes, climate, maxY: FLAT_Y - 1 };
   }
   const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M);
   const c = newColumn();
