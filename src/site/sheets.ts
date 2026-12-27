@@ -3,7 +3,7 @@ import { seedFromText } from '../core/math.ts';
 import { forget, keep, type Mine } from '../net/keys.ts';
 import { button, choice, h, someLand } from '../ui/h.ts';
 import { ask, know, linkTo, ownerLink } from './desk.ts';
-import { Window } from './window.ts';
+import { HELIX_PHOTO, Window } from './window.ts';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 /** Morning, as it is in every new world. */
@@ -69,7 +69,9 @@ export function create(done: (id: string, enter: boolean) => void) {
   let seen = '', shown = '', timer = 0;
   const look = async () => {
     const kind = w.helix ? 'helix' : w.flat ? 'flat' : 'normal';
-    const text = seed.value.trim(), key = `${kind}:${text}`, { start } = await import('../cloud/hills.ts').catch(() => ({ start: null }));
+    const text = seed.value.trim(), key = `${kind}:${text}`;
+    if (w.helix) { pane.showPhoto(HELIX_PHOTO); shown = key; return; }
+    const { start } = await import('../cloud/hills.ts').catch(() => ({ start: null }));
     if (!start || text !== seed.value.trim() || key !== `${w.helix ? 'helix' : w.flat ? 'flat' : 'normal'}:${seed.value.trim()}`) return;
     seen = start(seedFromText(text), kind).view; shown = key;
     pane.show(seen, DAWN);
@@ -87,20 +89,20 @@ export function create(done: (id: string, enter: boolean) => void) {
   submit(form, make, note, 'Creating', async () => {
     const wish: Wish = { ...w, name: name.value.trim(), password: password.value, seed: seed.value.trim() }, a = await ask<Founded>('', 'POST', wish);
     if ('error' in a) { if (!wish.name) name.focus(); return a.error; }
-    if (shown === `${wish.helix ? 'helix' : wish.flat ? 'flat' : 'normal'}:${wish.seed}`) know(a.id, seen);
+    if (shown === `${wish.helix ? 'helix' : wish.flat ? 'flat' : 'normal'}:${wish.seed}` && !wish.helix) know(a.id, seen);
     const kept = keep({ ...a, name: wish.name });
     d.close();
-    ready({ ...a, name: wish.name }, seen, kept, done);
+    ready({ ...a, name: wish.name }, seen, kept, done, !!wish.helix);
     return '';
   });
   roll();
   if (!touch) name.select();
 }
-function ready(m: Mine, view: string, kept: boolean, done: (id: string, enter: boolean) => void) {
+function ready(m: Mine, view: string, kept: boolean, done: (id: string, enter: boolean) => void, helix = false) {
   const pane = new Window(), form = h('form', '', h('div', 'view', pane.el), h('p', '', 'Send this link to whoever should come along. It leads straight to your server.'), invitation(m.id, m.name),
     h('p', 'note', kept ? 'This browser is its owner now, and you find it under "Your servers". Look in within two days: a server nobody has ever been to is taken down again.' : 'This browser does not let the page remember that you are the owner. Private windows often do that.'),
     h('div', 'acts', button('Later', 'btn', () => d.close()), go('Go in')));
-  pane.show(view, DAWN);
+  if (helix) pane.showPhoto(HELIX_PHOTO); else pane.show(view, DAWN);
   let enter = false;
   form.addEventListener('submit', (e) => { e.preventDefault(); enter = true; d.close(); });
   const d = sheet(`${m.name} is ready`, form);

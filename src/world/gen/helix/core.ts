@@ -307,7 +307,7 @@ function buildHelixVillaAndPool(c: Canvas) {
   c.fill(-5, Y + 16, 6, 5, Y + 16, 12, TEAL_BRIGHT);
   c.set(0, Y + 12, 8, B.voxel(B.LADDER, 0));
   c.set(0, Y + 13, 8, B.voxel(B.LADDER, 0));
-  for (let y = Y; y <= Y + 15; y++) c.set(11, y, 1, B.voxel(B.LADDER, 2));
+  for (let y = Y; y <= Y + 12; y++) c.set(11, y, 1, B.voxel(B.LADDER, 2));
   for (let y = Y + 13; y <= Y + 15; y++) c.set(-4, y, 5, B.voxel(B.LADDER, 2));
 
   // --- 2. Helix's Backyard Swimming Pool (X = -12..+12, Z = -17..-5, seen in tbr5atDHlQs sb_00..05 & f_030) ---

@@ -19,6 +19,8 @@ a.btn { display: block; text-decoration: none; }
 /* what one sees first of a world, in the light there is there right now */
 .window { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(var(--high, #1a2018), var(--low, #232a20) 82%); }
 .window canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
+.window .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.window [hidden] { display: none; }
 .orb { position: absolute; width: 1.15em; height: 1.15em; margin: -.57em; border-radius: 50%; }
 .orb.sun { background: #fff6df; box-shadow: 0 0 1.2em .5em rgba(255, 226, 160, .75), 0 0 5em 2.4em rgba(255, 200, 120, .35); }
 .orb.moon { background: #dfe6ee; box-shadow: 0 0 1.6em .3em rgba(180, 200, 235, .35); }

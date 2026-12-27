@@ -9,7 +9,7 @@ import { ask, handed, linkTo, viewOf } from './desk.ts';
 import { openFeedback } from './feedback.ts';
 import { measure, nearest, pingOf } from './ping.ts';
 import { copier, create, field, introduce, manage } from './sheets.ts';
-import { Window } from './window.ts';
+import { HELIX_PHOTO, Window } from './window.ts';
 import { call, hang, named, resume, self, settings } from './you.ts';
 
 // The page with the public servers: all that are open, those of whoever looks at it, and a way to a new one. /s/name is the same page, opened at one of them.
@@ -65,13 +65,14 @@ class Place {
     put(this.name, e.name); put(this.how, HOW(e)); put(this.here, HERE(e)); put(this.facts, FACTS(e)); this.here.classList.toggle('busy', e.players > 0); put(this.go, full(e) ? 'Full' : 'Join');
     this.go.disabled = full(e);
     this.go.setAttribute('aria-label', `${this.go.textContent} ${e.name}`);
-    if (this.view !== null) this.pane.show(this.view, e.clock, e.players);
+    if (e.helix) this.pane.showPhoto(HELIX_PHOTO);
+    else if (this.view !== null) this.pane.show(this.view, e.clock, e.players);
   }
   /** It has become known how far away it is. */
   again() { this.show(this.e); }
   /** Somebody scrolls towards it. */
   look() {
-    if (this.view) return;
+    if (this.e.helix || this.view) return;
     this.view = '';
     this.show(this.e);
     void viewOf(this.e.id).then((v) => { this.view = v || null; this.show(this.e); });
@@ -127,7 +128,8 @@ class Invitation {
     this.lead.replaceChildren(HOW(e), h('span', e.players ? 'busy' : '', HERE(e)));
     this.go.disabled = full(e);
     this.go.textContent = full(e) ? 'Full' : 'Join';
-    this.pane.show(this.view, e.clock, e.players);
+    if (e.helix) this.pane.showPhoto(HELIX_PHOTO);
+    else this.pane.show(this.view, e.clock, e.players);
   }
   private open(e: Entry) {
     const name = named(settings.name || someName()), password = field('', 64, 'Whoever invited you knows it'), news = sessionStorage.getItem(NEWS), mineToo = own(e.id), form = h('form');

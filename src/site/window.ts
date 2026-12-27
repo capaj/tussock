@@ -1,6 +1,9 @@
 import { HIGH, Thing, WIDE, read } from '../cloud/view.ts';
 import { h } from '../ui/h.ts';
 
+/** Crisp wide landscape shot of Helix's Blue Modern Villa with IKEA and the town skyline behind it. */
+export const HELIX_PHOTO = new URL('./helix.webp', import.meta.url).href;
+
 type Colour = readonly [r: number, g: number, b: number];
 const hex = (s: string): Colour => [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4), 16)];
 const mix = (a: Colour, b: Colour, t: number): Colour => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -27,13 +30,31 @@ export class Window {
   readonly el = h('div', 'window');
   private readonly orb = h('i', 'orb');
   private readonly canvas = h('canvas');
+  private readonly still = h('img', 'still');
   private view = '';
   private cells: Uint8Array | null = null;
   private last = '';
 
-  constructor() { this.el.setAttribute('aria-hidden', 'true'); this.canvas.width = WIDE; this.canvas.height = HIGH; this.el.append(this.orb, this.canvas); }
+  constructor() {
+    this.el.setAttribute('aria-hidden', 'true');
+    this.canvas.width = WIDE; this.canvas.height = HIGH;
+    this.still.alt = ''; this.still.hidden = true;
+    this.el.append(this.orb, this.canvas, this.still);
+  }
+
+  /** Shows a high-resolution landscape still instead of the pixelated procedural horizon (e.g. Helix's Town). */
+  showPhoto(src: string) {
+    if (this.still.src !== src) this.still.src = src;
+    this.still.hidden = false;
+    this.canvas.hidden = true;
+    this.orb.hidden = true;
+    this.last = '';
+  }
 
   show(view: string, clock: number, players = 0) {
+    this.still.hidden = true;
+    this.canvas.hidden = false;
+    this.orb.hidden = false;
     if (view !== this.view) { this.view = view; this.cells = read(view); this.last = ''; }
     const key = `${Math.round(clock / 60)} ${players}`; // the light changes slowly
     if (key !== this.last) { this.last = key; this.paint(dayOf(clock), Math.min(16, players)); }
