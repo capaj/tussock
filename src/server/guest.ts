@@ -1,6 +1,6 @@
 import { clamp } from '../core/math.ts';
 import { ITEMS, item } from '../game/items.ts';
-import { bundle, sound, type Slot } from '../game/inventory.ts';
+import { Inventory, bundle, sound, type Slot, type Stack } from '../game/inventory.ts';
 import { LYING, Mover } from '../game/physics.ts';
 import type { PlayerSave } from '../game/player.ts';
 import { isEffect, type Dose, type EffectKey } from '../game/potions.ts';
@@ -19,6 +19,8 @@ export interface Line { send(data: string | Uint8Array): void; close(reason: str
 
 /** How many reports of somebody may wait for their turn, and for how many ticks one of them has to be left over all the time until it is dropped. With two or three of them that goes faster. */
 const WAITING = 3, SPARE = 100;
+/** After how many ticks without a report nobody reckons with them any more. */
+const SILENT = 20;
 
 /** Somebody who joined. Their own computer moves the body and keeps the belongings; this is what the world sees of them. */
 export class Guest implements Person {
@@ -59,6 +61,8 @@ export class Guest implements Person {
   private counted = false;
   /** How much was left over in all the ticks since there was nothing. */
   private spare = 0;
+  /** Ticks since their computer last said something about them. */
+  private quiet = 0;
   /** When they last went to see somebody, and where that takes them, until their computer reports them there. */
   went = -1e9;
   goal: { x: number; y: number; z: number; yaw: number; flying: boolean } | null = null;
@@ -82,6 +86,16 @@ export class Guest implements Person {
   get gear() { return this.state?.gear ?? []; }
   get steer(): Steer | null { const s = this.state; return s && s.ride ? { forward: s.push, strafe: s.side, yaw: s.yaw } : null; }
 
+  /** Is their computer still with them? */
+  get lively() { return this.quiet < SILENT; }
+  /** How many of these they have room for, by what their computer last said. */
+  room(s: Stack): number {
+    const { belongings: b } = this, inv = new Inventory();
+    if (!b) return 0;
+    inv.slots = b.slots; inv.off = b.off ?? null; inv.selected = b.selected;
+    return s.n - inv.wouldLeave(s);
+  }
+
   get ping() { const { ping } = this.line; return ping < 0 ? -1 : Math.max(1, Math.round(ping)); }
 
   tell(m: FromServer) { this.line.send(JSON.stringify(m)); }
@@ -103,6 +117,7 @@ export class Guest implements Person {
   moved(s: PersonState) {
     if (![s.x, s.y, s.z, s.walked, s.turn].every(Number.isFinite)) return;
     s.id = this.id;
+    this.quiet = 0;
     const { ahead } = this, last = ahead[ahead.length - 1] ?? this.state;
     if (!last || Math.hypot(s.x - last.x, s.y - last.y, s.z - last.z) > 8) { ahead.length = 0; this.count(s); return; } // here for the first time, or suddenly somewhere else
     if (!this.counted && !ahead.length) { this.count(s); return; }
@@ -112,6 +127,7 @@ export class Guest implements Person {
   /** Once a tick, before anything happens. */
   next() {
     const { ahead, state: at } = this;
+    this.quiet++;
     while (ahead.length > 2 && at && at.x === ahead[0]!.x && at.y === ahead[0]!.y && at.z === ahead[0]!.z) ahead.shift(); // nobody sees somebody catch up who stands still
     if (!this.counted && ahead.length) this.count(ahead.shift()!);
     this.counted = false;

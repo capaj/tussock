@@ -36,6 +36,8 @@ const STICKS = new Set<Missile>(['arrow', 'bolt', 'harpoon']);
 export interface Shot { id: number; kind: Missile; /** What one gets for pulling it out again. */ back?: Stack; /** There are enchantments on it. */ gleam?: boolean; /** How eagerly it comes back to whoever threw it, 1..3, and whether it is on its way. */ loyal?: number; home?: boolean; /** Which flask. */ item?: string; /** What it does besides hurting. */ dose?: Dose; /** Whom it turns after. */ after?: Mob | Person; /** How big a blast it goes off with; that never harms the ground. */ blast?: number; /** Ticks it sets somebody alight for. */ fire?: number; /** How hard it throws somebody back. */ push?: number; /** What is in a rocket, the tick of its life after which it goes off, and whether it goes straight ahead because something aimed it. */ fill?: string; fuse?: number; aimed?: boolean; /** Something at its side holds it back, and it has got away from whoever lit it. */ held?: boolean; off?: boolean; x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Mob | Person | null; damage: number; age: number; stuck: boolean; keep: boolean; seed: number }
 
 const LIFE = 6000, SLIDE = 2, LINGER = 8;
+/** For how many ticks something flies into the pocket of whoever picks it up. */
+export const POCKETED = 4;
 /** For how many ticks lit TNT swells before it goes off. */
 const SWELLS = 10;
 /** Experience comes in grains of these sizes, and how far somebody draws them in. */
@@ -91,6 +93,8 @@ export class Things {
   shots: Shot[] = [];
   slides: Slide[] = [];
   orbs: Orb[] = [];
+  /** Which pile went into which one lately, by their numbers. Whoever is far behind still sees both. */
+  private readonly joined = new Map<number, number>();
   private next = 1;
   protected readonly game: Stage;
   constructor(game: Stage) { this.game = game; }
@@ -127,6 +131,11 @@ export class Things {
   }
   /** A piston moves this block one step on; the cells themselves are looked after elsewhere. */
   slide(x: number, y: number, z: number, v: number, d: number) { this.slides = this.slides.filter((s) => s.age < SLIDE || s.x + SIDES[s.d]![0] !== x || s.y + SIDES[s.d]![1] !== y || s.z + SIDES[s.d]![2] !== z); this.slides.push({ x, y, z, v, d, age: 0 }); }
+  /** What lies there under this number, or the pile it has become part of. */
+  lying(id: number): Drop | undefined {
+    for (let to = this.joined.get(id); to !== undefined; to = this.joined.get(id)) id = to;
+    return this.drops.find((d) => d.id === id);
+  }
   /** Something has been taken away as a whole. */
   gone(d: Drop) { this.drops = this.drops.filter((q) => q !== d); }
   shoot(shot: Omit<Shot, 'id' | 'px' | 'py' | 'pz' | 'age' | 'stuck' | 'seed'>) { this.shots.push({ ...shot, id: this.next++, px: shot.x, py: shot.y, pz: shot.z, age: 0, stuck: false, seed: this.game.rng.next() }); }
@@ -223,6 +232,12 @@ export class Things {
     this.orbs = this.orbs.filter((o) => o.age < LIFE && o.m.y > -30);
   }
 
+  /** One tick of the way into somebody's pocket. */
+  protected pocket(d: Drop) {
+    const { m } = d, b = d.by!.body;
+    d.taken++;
+    m.x += (b.x - m.x) * 0.45; m.y += (b.y + 0.9 - m.y) * 0.45; m.z += (b.z - m.z) * 0.45;
+  }
   private tickDrops() {
     const g = this.game;
     for (const d of this.drops) {
@@ -230,12 +245,7 @@ export class Things {
       d.age++;
       if (d.wait > 0) d.wait--;
       m.px = m.x; m.py = m.y; m.pz = m.z;
-      if (d.taken >= 0) { // flies into the pocket
-        const b = d.by!.body;
-        d.taken++;
-        m.x += (b.x - m.x) * 0.45; m.y += (b.y + 0.9 - m.y) * 0.45; m.z += (b.z - m.z) * 0.45;
-        continue;
-      }
+      if (d.taken >= 0) { this.pocket(d); continue; }
       if (!g.world.loaded(Math.floor(m.x), Math.floor(m.z))) continue;
       sense(g.get, m);
       const floats = m.hot > 0 && (d.s.key === 'ancient_debris' || (d.s.key.startsWith('netherite_') && d.s.key !== 'netherite_upgrade'));
@@ -260,9 +270,11 @@ export class Things {
         if (c.taken >= 0 || c.age >= LIFE || c.s.key !== a.s.key || c.s.wear || a.s.wear || c.s.lore !== a.s.lore || a.s.n + c.s.n > item(a.s.key).stack || Math.abs(a.m.x - c.m.x) + Math.abs(a.m.y - c.m.y) + Math.abs(a.m.z - c.m.z) > 1) continue;
         a.s.n += c.s.n;
         c.age = LIFE;
+        this.joined.set(c.id, a.id);
+        if (this.joined.size > 200) this.joined.delete(this.joined.keys().next().value!);
       }
     }
-    this.drops = this.drops.filter((d) => d.age < LIFE && d.taken < 4 && d.m.y > -30);
+    this.drops = this.drops.filter((d) => d.age < LIFE && d.taken < POCKETED && d.m.y > -30);
   }
 
   /** An anvil comes down on whoever stands there. */
@@ -484,7 +496,7 @@ export class Things {
     for (const d of this.drops) {
       const m = d.m, x = m.px + (m.x - m.px) * alpha, y = m.py + (m.y - m.py) * alpha, z = m.pz + (m.z - m.pz) * alpha;
       if (Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 56) continue;
-      const model = itemModel(d.s.key), age = d.age + alpha, shrinking = d.taken >= 0 ? Math.max(0.2, 1 - (d.taken + alpha) / 4) : 1, k = (model.pose === 'block' ? 0.27 : model.pose === 'tool' ? 0.5 : 0.38) * shrinking, n = d.s.n > 32 ? 4 : d.s.n > 16 ? 3 : d.s.n > 1 ? 2 : 1;
+      const model = itemModel(d.s.key), age = d.age + alpha, shrinking = d.taken >= 0 ? Math.max(0.2, 1 - (d.taken + alpha) / POCKETED) : 1, k = (model.pose === 'block' ? 0.27 : model.pose === 'tool' ? 0.5 : 0.38) * shrinking, n = d.s.n > 32 ? 4 : d.s.n > 16 ? 3 : d.s.n > 1 ? 2 : 1;
       lit(x, y + 0.4, z);
       const spin = age * 0.05 + d.seed * 6.28, hover = Math.sin(age * 0.1 + d.seed * 6.28) * 0.05 + 0.16;
       for (let i = 0; i < n; i++) {

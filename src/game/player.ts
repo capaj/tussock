@@ -142,7 +142,9 @@ export class Player implements Person {
   get gear() { return this.inv.armor.map((s) => s?.key ?? null); }
   pay(how: 'one' | 'wear') { if (how === 'wear') this.inv.wear(); else this.inv.spend(); }
   hear(text: string) { this.game.ui.say(text); }
-  grab(s: Stack): number { const left = this.inv.add(s); if (left < s.n) this.game.picked(s.key, s.n - left); return left; }
+  grab(s: Stack): number { const left = this.inv.add(s); if (left < s.n) this.gains(s.key, s.n - left); return left; }
+  /** Is shown that something goes into the satchel. */
+  gains(key: string, n: number) { this.game.picked(key, n); }
   shove(vx: number, vy: number, vz: number) { const b = this.body; b.vx += vx; b.vy += vy; b.vz += vz; }
   whisk(x: number, y: number, z: number) { if (this.dead) return; const g = this.game, b = this.body; this.gliding = false; this.surging = 0; if (this.ride) { g.rides.alight(this); this.ride = null; } b.put(x, y, z); b.vx = b.vy = b.vz = 0; b.fallen = 0; g.audio.play('blink', x, y + 1, z, 0.8); g.cut?.(); }
   /** Level of an effect, 0 = none. */

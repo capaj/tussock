@@ -256,6 +256,12 @@ export class Realm extends Stage {
     this.belongings.set(nameless(g.name), s);
   }
 
+  /** Whose turn it is with something that somebody asks for: whoever else is even closer to it comes first, no matter whose word was here sooner. */
+  private queue(g: Guest, at: { x: number; y: number; z: number }, near: (q: Guest) => boolean): Guest[] {
+    const off = ({ body: b }: Guest) => Math.hypot(at.x - b.x, at.y - b.y, at.z - b.z), far = off(g);
+    return [...this.people.filter((q) => q !== g && q.lively && near(q) && off(q) < far).sort((p, q) => off(p) - off(q)), g];
+  }
+
   // ------------------------------------------------------------ listening
 
   hear(g: Guest, data: string | Uint8Array) {
@@ -351,18 +357,24 @@ export class Realm extends Stage {
         return;
       }
       case 'take': {
-        const d = this.things.drops.find((q) => q.id === m[1]);
-        if (!d || d.taken >= 0 || d.wait > 0 || !whole(m[2], 1, 1024) || !(reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, 5))) return;
-        const n = Math.min(m[2], d.s.n);
-        g.tell(['give', d.s.key, n, d.s.wear ?? 0, true, d.s.lore ?? '']);
-        if (n === d.s.n) { d.taken = 0; d.by = g; } else d.s.n -= n;
+        const [, id, n, done] = m, d = this.things.lying(id), there = d && d.taken < 0 && d.wait <= 0 && (reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, 5));
+        if (!whole(n, 1, 1024)) return;
+        const hand = (q: Guest, k: number, found: boolean) => {
+          if (found || d!.s.lore) q.tell(['give', d!.s.key, k, d!.s.wear ?? 0, found, d!.s.lore ?? '']); // they have the rest already
+          if (k === d!.s.n) { d!.taken = 0; d!.by = q; } else d!.s.n -= k;
+        };
+        if (done === true) { const k = there ? Math.min(n, d.s.n) : 0; if (k) hand(g, k, false); g.tell(['took', id, k, this.tick]); return; }
+        if (there) for (const q of this.queue(g, d.m, (p) => reaches(d, p))) { const k = Math.min(q === g ? n : q.room(d.s), d.s.n); if (k > 0) hand(q, k, true); if (d.taken >= 0) return; }
         return;
       }
       case 'pluck': {
-        const i = this.things.shots.findIndex((q) => q.id === m[1]), a = this.things.shots[i];
-        if (!a || !a.keep || !(a.home ? a.by === g : a.stuck) || !(within(a, g) || g.near(a.x, a.y, a.z, 5))) return;
-        this.things.shots.splice(i, 1);
-        { const s = picked(a); g.tell(['give', s.key, 1, s.wear ?? 0, true, s.lore ?? '']); }
+        const [, id, done] = m, i = this.things.shots.findIndex((q) => q.id === id), a = this.things.shots[i], there = a?.keep && (a.home ? a.by === g : a.stuck) && (within(a, g) || g.near(a.x, a.y, a.z, 5));
+        if (there) {
+          const s = picked(a), q = done === true || a.home ? g : this.queue(g, a, (p) => within(a, p)).find((p) => p === g || p.room(s) > 0)!;
+          this.things.shots.splice(i, 1);
+          if (done !== true || a.kind === 'harpoon') q.tell(['give', s.key, 1, s.wear ?? 0, done !== true, s.lore ?? '']);
+        }
+        if (done === true) g.tell(['took', id, there ? 1 : 0, this.tick]);
         return;
       }
       case 'shift': if (whole(m[1], 0, 1e12) && Array.isArray(m[2]) && m[2].length <= 64) this.shift(g, m[1], m[2]); return;
@@ -654,7 +666,7 @@ export class Realm extends Stage {
       mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { glowing: !!m.has('glowing'), id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, naps: m.naps, begs: m.begs, mad: m.mad, laden: m.laden, poor: m.poor, packed: !!m.packs, petted: m.fondled > 0, waits: m.waits, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
       mark(drops, 60, DROP, (d) => d.m, (d) => putDrop(p, { id: d.id, x: d.m.x, y: d.m.y, z: d.m.z, key: d.s.key, n: d.s.n, wear: d.s.wear ?? 0, age: d.age, seed: d.seed, ready: d.wait <= 0, lore: runic(d.s) ? 1 : d.s.lore ? 2 : 0, by: d.taken >= 0 && d.by instanceof Guest ? d.by.id : 0 })),
       mark(falling, 120, FALL, (f) => f.m, (f) => putFall(p, { id: f.id, x: f.m.x, y: f.m.y, z: f.m.z, v: f.v })),
-      mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a)),
+      mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a.home && a.by instanceof Guest ? { ...a, to: a.by.id } : a)),
       mark(this.rides.list, 128, RIDE, (r) => r.m, (r) => { const who = (i: number) => { const q = r.riders[i]; return q instanceof Guest ? q.id : 0; }; putRide(p, { id: r.id, kind: r.kind, x: r.m.x, y: r.m.y, z: r.m.z, yaw: r.yaw, pitch: r.pitch, shake: r.shake, lit: r.lit, riders: [who(0), who(1)], row: r.row }); }),
       mark(orbs, 48, ORB, (o) => o.m, (o) => putOrb(p, { id: o.id, x: o.m.x, y: o.m.y, z: o.m.z, n: o.n })),
       mark(this.tethers.list, 112, TETHER, (t) => this.tethers.place(t.a), (t) => putTether(p, { id: t.id, a: end(t.a), b: end(t.b) })),

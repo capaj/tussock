@@ -4,17 +4,22 @@ import { Flier, Flock } from '../entity/flock.ts';
 import { Mob, Mobs } from '../entity/mobs.ts';
 import { Ride, Rides, Steed } from '../entity/rides.ts';
 import { Post, Tethers, type End } from '../entity/tethers.ts';
-import { Things, picked, reaches, within, type Shot } from '../entity/things.ts';
+import { POCKETED, Things, picked, reaches, within, type Drop, type Shot } from '../entity/things.ts';
 import { bundle, type Stack } from '../game/inventory.ts';
 import { Mover, sense } from '../game/physics.ts';
 import { adapt, PACE } from '../entity/gait.ts';
 import { UNREAD } from '../game/runes.ts';
+import type { Player } from '../game/player.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import type { Link } from './link.ts';
 import { ABSENT, type DropState, type EndState, type FallState, type FlierState, type MobState, type OrbState, type RideState, type ShotState, type TetherState } from './wire.ts';
 
 /** Metres the player's own mount may be ahead of what the server has heard of it before the server is taken to know better. On wings that is not even two seconds. */
 const AHEAD = 12, SOARS = 40;
+/** How many metres farther away everybody else has to be for something to be the player's without asking: as far as somebody runs in half a second, which is what it takes on a slow line until the server has heard of it. */
+const LEAD = 3;
+/** For how many ticks the player waits for an answer after asking for something. */
+const PATIENCE = 12;
 
 /** Creatures as the server reports them. They do not think here, they only move and look the part. */
 export class EchoMobs extends Mobs {
@@ -95,10 +100,22 @@ export class EchoMobs extends Mobs {
   override leave() {}
 }
 
-/** Loose things as the server reports them. Whatever is thrown from here goes to the server first. */
+/**
+ * Loose things as the server reports them. Whatever is thrown from here goes to the server first. What the player picks up does not, unless somebody else could
+ * be there before them: it is theirs at once, and the server says afterwards whether it was still there. If it was not, they give it back.
+ */
 export class EchoThings extends Things {
   private readonly link: Link;
+  /** What the player has asked for, and when. */
   private readonly asked = new Map<number, number>();
+  /** What they have picked up without asking, by its number, and up to which report it still seems to lie there. */
+  private readonly claims = new Map<number, { s: Stack; stale: number }>();
+  /** Those of them that are on their way into the pocket. */
+  private flights: Drop[] = [];
+  /** What the server did not let them have. From then on they ask for it. */
+  private readonly denied = new Set<number>();
+  /** The tick of the last report. */
+  private told = 0;
   constructor(game: Stage, link: Link) { super(game); this.link = link; }
 
   override drop(x: number, y: number, z: number, s: Stack, push?: [number, number, number], wait = 10) { this.link.send(['drop', [s.key, s.n, s.wear ?? 0, s.lore ?? ''], [x, y, z], push ?? null, wait]); }
@@ -114,18 +131,23 @@ export class EchoThings extends Things {
   /** Only the player's own body is pushed here; everything else is reported. */
   protected override movable() { const me = this.link.player; return me && !me.dead && !me.ride && !me.flying ? [me.body] : []; }
 
-  follow(drops: readonly DropState[], falling: readonly FallState[], shots: readonly ShotState[], orbs: readonly OrbState[], who: (id: number) => Person | null) {
-    const known = new Map(this.drops.map((d) => [d.id, d]));
-    this.drops = drops.map((s) => {
+  follow(drops: readonly DropState[], falling: readonly FallState[], shots: readonly ShotState[], orbs: readonly OrbState[], who: (id: number) => Person | null, tick = 0) {
+    const { claims, flights } = this, known = new Map(this.drops.filter((d) => !flights.includes(d)).map((d) => [d.id, d]));
+    this.told = tick;
+    for (const [id, c] of claims) if (tick > c.stale + POCKETED * 2) claims.delete(id);
+    const me = this.link.player, lies = (s: DropState) => { const c = claims.get(s.id); return !c ? s.n : s.by && who(s.by) === me ? 0 : tick > c.stale ? s.n : s.n - c.s.n; }; // the way into the pocket has been seen here already
+    this.drops = drops.flatMap((s) => {
+      const n = lies(s);
+      if (n <= 0) return [];
       const was = known.get(s.id), m = was?.m ?? new Mover(0.25, 0.25);
       if (was) { m.px = m.x; m.py = m.y; m.pz = m.z; m.x = s.x; m.y = s.y; m.z = s.z; } else m.put(s.x, s.y, s.z);
       const by = s.by ? who(s.by) : null;
-      return { id: s.id, m, s: bundle(s.key, s.n, s.wear, s.lore === 1 ? UNREAD : s.lore ? '||?' : ''), age: s.age, wait: s.ready ? 0 : 1, seed: s.seed, taken: by ? (was && was.taken >= 0 ? was.taken + 1 : 0) : -1, by };
-    });
+      return [{ id: s.id, m, s: bundle(s.key, n, s.wear, s.lore === 1 ? UNREAD : s.lore ? '||?' : ''), age: s.age, wait: s.ready ? 0 : 1, seed: s.seed, taken: by ? (was && was.taken >= 0 ? was.taken + 1 : 0) : -1, by }];
+    }).concat(flights);
     const stones = new Map(this.falling.map((f) => [f.id, f]));
     this.falling = falling.map((s) => { const was = stones.get(s.id), m = was?.m ?? new Mover(0.98, 0.98); if (was) { m.px = m.x; m.py = m.y; m.pz = m.z; m.x = s.x; m.y = s.y; m.z = s.z; } else m.put(s.x, s.y, s.z); return { id: s.id, m, v: s.v }; });
     const flying = new Map(this.shots.map((a) => [a.id, a])), nobody = this.game.people[0]!;
-    this.shots = shots.map((s) => { const was = flying.get(s.id); return { ...s, px: was?.x ?? s.x, py: was?.y ?? s.y, pz: was?.z ?? s.z, by: nobody, damage: 0 }; });
+    this.shots = shots.filter((s) => !claims.has(s.id)).map((s) => { const was = flying.get(s.id); return { ...s, px: was?.x ?? s.x, py: was?.y ?? s.y, pz: was?.z ?? s.z, by: s.home ? who(s.to ?? 0) : nobody, damage: 0 }; });
     const grains = new Map(this.orbs.map((o) => [o.id, o]));
     this.orbs = orbs.map((s) => { const was = grains.get(s.id), m = was?.m ?? new Mover(0.2, 0.2); if (was) { m.px = m.x; m.py = m.y; m.pz = m.z; m.x = s.x; m.y = s.y; m.z = s.z; } else m.put(s.x, s.y, s.z); return { id: s.id, m, n: s.n, age: (was?.age ?? 0) + 1 }; });
   }
@@ -135,15 +157,51 @@ export class EchoThings extends Things {
   override tick() {
     const g = this.game, me = this.link.player;
     this.tickSlides();
+    this.fly();
     if (!me || me.dead) return;
-    const again = (id: number) => { if ((this.asked.get(id) ?? -99) > g.tick - 12) return false; this.asked.set(id, g.tick); return true; };
+    const waits = (id: number) => (this.asked.get(id) ?? -99) > g.tick - PATIENCE || this.told <= (this.claims.get(id)?.stale ?? -1);
     for (const d of this.drops) {
-      if (d.wait || d.taken >= 0 || !reaches(d, me)) continue;
+      if (d.wait || d.taken >= 0 || !reaches(d, me) || waits(d.id)) continue;
       const n = d.s.n - me.inv.wouldLeave(d.s);
-      if (n > 0 && again(d.id)) this.link.send(['take', d.id, n]);
+      if (n <= 0) continue;
+      const mine = this.first(d.id, d.m, me);
+      this.link.send(mine ? ['take', d.id, n, true] : ['take', d.id, n]);
+      if (!mine) { this.asked.set(d.id, g.tick); continue; }
+      this.claim(d.id, { ...d.s, n }, me);
+      if (n === d.s.n) { d.taken = 0; d.by = me; this.flights.push(d); } else d.s.n -= n;
     }
-    for (const a of this.shots) if ((a.stuck || a.home) && a.keep && within(a, me) && !me.inv.wouldLeave(picked(a)) && again(a.id)) this.link.send(['pluck', a.id]);
+    for (const a of this.shots) {
+      if (!(a.home ? a.by === me : a.stuck) || !a.keep || !within(a, me) || waits(a.id) || me.inv.wouldLeave(picked(a))) continue;
+      const mine = a.home ? !this.denied.has(a.id) : this.first(a.id, a, me); // nobody else can catch what comes back
+      this.link.send(mine ? ['pluck', a.id, true] : ['pluck', a.id]);
+      if (mine) this.claim(a.id, picked(a), me, a.kind === 'harpoon'); else this.asked.set(a.id, g.tick);
+    }
+    this.shots = this.shots.filter((a) => !this.claims.has(a.id));
     if (g.tick % 200 === 0) for (const [id, at] of this.asked) if (at < g.tick - 100) this.asked.delete(id);
+  }
+  /** Is the player so much closer to it than everybody else that it can only be theirs? */
+  private first(id: number, at: { x: number; y: number; z: number }, me: Player): boolean {
+    const off = ({ body: b }: Person) => Math.hypot(at.x - b.x, at.y - b.y, at.z - b.z), far = off(me) + LEAD;
+    return !this.denied.has(id) && ![...this.link.peers.all.values()].some((p) => !p.dead && off(p) < far);
+  }
+  /** Puts it into the satchel. What is written on it only the server knows, so whatever has enchantments or a name of its own comes from there, but it is seen and heard right away. */
+  private claim(id: number, s: Stack, me: Player, sealed = !!s.lore) {
+    this.claims.set(id, { s: sealed ? { ...s, lore: UNREAD } : s, stale: Infinity });
+    if (sealed) me.gains(s.key, s.n); else me.grab(s);
+  }
+  /** The server says how many of those were there, and what tick it was. Returns what has to go back. */
+  took(id: number, n: number, tick: number): Stack | null {
+    const c = this.claims.get(id);
+    if (!c) return null;
+    if (n > 0) c.stale = tick; else { this.claims.delete(id); this.denied.add(id); }
+    return n < c.s.n && !c.s.lore ? { ...c.s, n: c.s.n - n } : null;
+  }
+  /** Whatever the player picks up goes on flying, whether or not there is any news. */
+  private fly() {
+    if (!this.flights.length) return;
+    for (const d of this.flights) { d.m.stay(); d.age++; this.pocket(d); }
+    this.drops = this.drops.filter((d) => d.taken < POCKETED || !this.flights.includes(d));
+    this.flights = this.flights.filter((d) => d.taken < POCKETED);
   }
 }
 

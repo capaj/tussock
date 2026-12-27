@@ -51,7 +51,7 @@ export class Link {
   private box: { slots: Slot[]; shadow: Slot[]; seq: number; opened: () => void; at: [number, number, number]; kind: BoxKind; ready: boolean } | null = null;
   private kept = '';
   private heard = 0;
-  /** Something went out of the satchel; the server has to know what is left before anything else happens. */
+  /** Something went out of the satchel or into it; the server has to know what is left before anything else happens. */
   private owing = false;
   private readonly pen = new Pen();
   sleepers: [number, number] = [0, 1];
@@ -107,7 +107,7 @@ export class Link {
   pardon(name: string) { if (this.owner) this.send(['pardon', name]); }
   helixEvent(op: HelixEventOp, arg?: string) { this.send(arg === undefined ? ['helixEvent', op] : ['helixEvent', op, arg]); }
 
-  send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'rocket' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
+  send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'rocket' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show' || m[0] === 'take' || m[0] === 'pluck') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private drop(reason: string) { if (this.lost !== null) return; this.lost = reason; this.onLost(reason); }
   /** Says goodbye and hands over the belongings. */
   close() { this.keep(true); this.lost ??= ''; this.ws.close(1000); }
@@ -164,6 +164,7 @@ export class Link {
         break;
       }
       case 'owe': g.ui.owe(bundle(m[1], m[2], m[3], m[4])); break;
+      case 'took': { const over = (g.things as EchoThings).took(m[1], m[2], m[3]); if (over) g.ui.owe(over); break; }
       case 'hurt': p.hurt(m[1], m[2], m[3]); break;
       case 'learn': p.learn(m[1]); this.owing = true; break;
       case 'dose': p.dose({ effect: m[1], level: m[2], ticks: m[3] }, m[4], m[5]); break;
@@ -203,7 +204,7 @@ export class Link {
       this.peers.follow(s.people, this.id);
       const who = (id: number) => (id === this.id ? g.player : this.peers.all.get(id) ?? null);
       (g.mobs as EchoMobs).follow(s.mobs, who, (id) => this.peers.names.get(id) ?? null);
-      (g.things as EchoThings).follow(s.drops, s.falling, s.shots, s.orbs, who);
+      (g.things as EchoThings).follow(s.drops, s.falling, s.shots, s.orbs, who, s.tick);
       (g.rides as EchoRides).hear(s.rides, who);
       (g.tethers as EchoTethers).follow(s.tethers, who);
       (g.flock as EchoFlock).follow(s.tick);

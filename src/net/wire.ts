@@ -19,7 +19,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['27', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['28', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -56,8 +56,8 @@ export type FromClient =
   | ['trade', /** With whom. */ id: number, /** Which of their offers, and how many times. */ i: number, n: number]
   | ['hitch', to: 'mob' | 'ride' | 'post', /** Number of the animal or boat, or where the post stands. */ x: number, y: number, z: number, key: string, /** A rope of theirs went into it. */ paid: boolean]
   | ['feed', x: number, y: number, z: number]
-  | ['take', id: number, n: number]
-  | ['pluck', id: number]
+  | ['take', id: number, n: number, /** They have it already, because nobody else was around. The server only says whether that is true. */ done?: boolean]
+  | ['pluck', id: number, done?: boolean]
   | ['ender', x: number, y: number, z: number]
   | ['open', kind: BoxKind, x: number, y: number, z: number]
   | ['ride', id: number]
@@ -94,6 +94,8 @@ export type FromServer =
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
   | ['sets', ack: number, number[]]
   | ['give', key: string, n: number, wear: number, found: boolean, lore?: string]
+  /** Of what they picked up without asking, this many were really there. From this tick on the reports leave them out. */
+  | ['took', id: number, n: number, tick: number]
   | ['note', text: string]
   | ['owe', key: string, n: number, wear: number, lore?: string]
   | ['hurt', amount: number, cause: string, how: Blow]
@@ -270,10 +272,10 @@ export const FALL = 18;
 export function putFall(p: Pen, s: FallState) { p.need(FALL); p.u32(s.id); p.place(s.x, s.y, s.z); p.u16(s.v); }
 export function getFall(e: Eye): FallState { const id = e.u32(), [x, y, z] = e.place(); return { id, x, y, z, v: e.u16() }; }
 
-export interface ShotState { id: number; kind: Missile; item?: string; fire?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; seed: number; stuck: boolean; keep: boolean; /** On its way back to whoever threw it, and it has enchantments on it. */ home?: boolean; gleam?: boolean }
-export const SHOT = 29;
-export function putShot(p: Pen, s: ShotState) { p.need(SHOT); p.u32(s.id); p.u8(MISSILES.indexOf(s.kind)); p.u8((s.stuck ? 2 : 0) | (s.keep ? 4 : 0) | (s.fire ? 8 : 0) | (s.home ? 16 : 0) | (s.gleam ? 32 : 0)); p.place(s.x, s.y, s.z); p.i16(s.vx * 4096); p.i16(s.vy * 4096); p.i16(s.vz * 4096); p.u16(Math.min(65535, s.age)); p.u8(Math.floor(s.seed * 255)); p.item(s.item ?? null); }
-export function getShot(e: Eye): ShotState { const id = e.u32(), kind = MISSILES[e.u8()] ?? 'stone', f = e.u8(), [x, y, z] = e.place(); const s: ShotState = { id, kind, stuck: (f & 2) !== 0, keep: (f & 4) !== 0, x, y, z, vx: e.i16() / 4096, vy: e.i16() / 4096, vz: e.i16() / 4096, age: e.u16(), seed: e.u8() / 255 }, item = e.item(); if (item) s.item = item; if (f & 8) s.fire = 1; if (f & 16) s.home = true; if (f & 32) s.gleam = true; return s; }
+export interface ShotState { id: number; kind: Missile; item?: string; fire?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; seed: number; stuck: boolean; keep: boolean; /** On its way back to whoever threw it, and it has enchantments on it. */ home?: boolean; gleam?: boolean; /** Whom it goes back to. */ to?: number }
+export const SHOT = 30;
+export function putShot(p: Pen, s: ShotState) { p.need(SHOT); p.u32(s.id); p.u8(MISSILES.indexOf(s.kind)); p.u8((s.stuck ? 2 : 0) | (s.keep ? 4 : 0) | (s.fire ? 8 : 0) | (s.home ? 16 : 0) | (s.gleam ? 32 : 0)); p.place(s.x, s.y, s.z); p.i16(s.vx * 4096); p.i16(s.vy * 4096); p.i16(s.vz * 4096); p.u16(Math.min(65535, s.age)); p.u8(Math.floor(s.seed * 255)); p.item(s.item ?? null); p.u8(s.to ?? 0); }
+export function getShot(e: Eye): ShotState { const id = e.u32(), kind = MISSILES[e.u8()] ?? 'stone', f = e.u8(), [x, y, z] = e.place(); const s: ShotState = { id, kind, stuck: (f & 2) !== 0, keep: (f & 4) !== 0, x, y, z, vx: e.i16() / 4096, vy: e.i16() / 4096, vz: e.i16() / 4096, age: e.u16(), seed: e.u8() / 255 }, item = e.item(), to = e.u8(); if (item) s.item = item; if (f & 8) s.fire = 1; if (f & 16) s.home = true; if (f & 32) s.gleam = true; if (to) s.to = to; return s; }
 
 export interface RideState { id: number; kind: RideKind; x: number; y: number; z: number; yaw: number; pitch: number; shake: number; lit: boolean; /** Who sits where, 0 = nobody. */ riders: [number, number]; row: [number, number] }
 export const RIDE = 27;
