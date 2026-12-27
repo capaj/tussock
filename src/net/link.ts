@@ -113,7 +113,7 @@ export class Link {
   close() { this.keep(true); this.lost ??= ''; this.ws.close(1000); }
 
   /** The world is built: catch up on everything that happened meanwhile. */
-  attach(game: Game) { this.game = game; if (this.welcome.helixEvent) game.events.follow(this.welcome.helixEvent); for (const [k, t] of this.welcome.signs) game.sim.signs.set(k, t); for (const [k, name, mine] of this.welcome.stones) game.sim.stones.hear(game.player, k, name, mine); for (const [k, l] of this.welcome.fires) this.hang(k, l); for (const [k, l] of this.welcome.shown) this.exhibit(k, l); game.world.layOut(this.welcome.laid); const e = this.early; this.early = []; for (const m of e) this.handle(m); }
+  attach(game: Game) { this.game = game; if (this.welcome.helixEvent) game.events?.follow(this.welcome.helixEvent); for (const [k, t] of this.welcome.signs) game.sim.signs.set(k, t); for (const [k, name, mine] of this.welcome.stones) game.sim.stones.hear(game.player, k, name, mine); for (const [k, l] of this.welcome.fires) this.hang(k, l); for (const [k, l] of this.welcome.shown) this.exhibit(k, l); game.world.layOut(this.welcome.laid); const e = this.early; this.early = []; for (const m of e) this.handle(m); }
   /** The world is on screen; from here on the player is part of it. */
   arrive() {
     this.send(['here']);
@@ -189,7 +189,7 @@ export class Link {
       case 'pings': this.pings.clear(); for (let i = 0; i + 1 < m[1].length; i += 2) this.pings.set(m[1][i]!, m[1][i + 1]!); break;
       case 'sleep': this.sleepers = [m[1], m[2]]; if (g.asleep) g.ui.say(`${m[1]} of ${m[2]} asleep. Press ${g.use.names.jump} to get up`); break;
       case 'morning': g.follow(60, m[1], [0, 0]); g.wake(); break;
-      case 'helixEvent': g.events.follow(m[1]); break;
+      case 'helixEvent': g.events?.follow(m[1]); break;
     }
   }
 

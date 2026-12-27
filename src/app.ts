@@ -117,6 +117,8 @@ async function boot() {
   useCamera((keys, large) => photograph(engine.renderer, keys, lens(large)), (keys, large) => photographLater(engine.renderer, keys, lens(large)));
 
   const audio = new Sound(), game = new Game(world, engine, audio, ui, link);
+  // Helix's Town events code is only loaded & instantiated when actually playing Helix's Town.
+  if (helix) { const { HelixEvents } = await import('./game/helix_events.ts'); game.attachEvents(new HelixEvents(game)); }
   // the app of the store does not ask for the microphone
   voice = link && pass && !launch.app ? new VoiceChat(link, pass.host, audio, world, (text) => ui.say(text)) : null;
   const controls = new Controls(canvas, game, ui, settings, auto !== null || q.has('free'), voice);

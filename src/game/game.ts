@@ -34,7 +34,7 @@ import { FLAT_Y, SEA } from '../world/gen/terrain.ts';
 import { END, realmOf } from '../world/realms.ts';
 import type { World } from '../world/world.ts';
 import { Fitting } from './fitting.ts';
-import type { HelixEventOp } from './helix_events.ts';
+import type { HelixEventOp, HelixEvents } from './helix_events.ts';
 import { PLACES, tinder } from './gates.ts';
 import type { Stack } from './inventory.ts';
 import { GLOW, ITEMS, hatches } from './items.ts';
@@ -171,7 +171,6 @@ export class Game extends Stage {
     this.crystals = new Crystals(world, engine.fx, (at) => this.sim.stones.knows(this.player, at));
     this.gateglow = new Gateglow(world, engine.fx, audio, () => { if (realmOf(this.player.body.x) !== END) return null; const d = this.mobs.list.find((m) => m.kind === 'dragon' && !m.lost && realmOf(m.body.x) === END); return d ? { x: d.body.x, y: d.body.y + d.body.h * 0.5, z: d.body.z } : null; });
     this.aviary = new Aviary(world, audio);
-    this.events.onAnnounce = (text) => { this.ui.chat(null, text); this.ui.say(text); };
     this.figure = new Figure(link?.look);
     if (link) { this.mobs = new EchoMobs(this, link); this.things = new EchoThings(this, link); this.rides = new EchoRides(this, link); this.tethers = new EchoTethers(this); this.flock = new EchoFlock(this); }
     world.onBlock = (x, y, z, now, before) => { if (link) link.changed(x, y, z, now, before); else this.sim.changed(x, y, z, now, before); engine.touchShadows(); };
@@ -344,9 +343,15 @@ export class Game extends Stage {
   cut() { this.engine.post.cut(); }
   private flash() { const b = this.player.body; this.audio.play('whisk', b.x, b.y + 1, b.z, 0.6); this.fx.sparkle(b.x, b.y + 0.9, b.z, 26, [1.5, 1.15, 0.6]); }
 
+  /** Attaches the lazily loaded Helix's Town event manager (only called on Helix's Town). */
+  attachEvents(events: HelixEvents) {
+    this.events = events;
+    events.onAnnounce = (text) => { this.ui.chat(null, text); this.ui.say(text); };
+  }
+
   /** Triggers or controls an interactive Helix's Town event (local or over the server link). */
   helixEvent(op: HelixEventOp, arg?: string) {
-    if (!this.world?.terrain?.helix) return;
+    if (!this.events) return;
     if (this.link) { this.link.helixEvent(op, arg); return; }
     const res = this.events.command(op, arg, this.player);
     if (!res.ok && res.reason) this.ui.say(res.reason);
@@ -435,7 +440,7 @@ export class Game extends Stage {
     this.input.leap = false;
     this.stats.walked += p.walked - w0;
     this.use.tick();
-    if (!link) { this.mobs.tick(); this.things.tick(); this.sim.tick(); this.events.tick(); this.tethers.tick(); }
+    if (!link) { this.mobs.tick(); this.things.tick(); this.sim.tick(); this.events?.tick(); this.tethers.tick(); }
     this.flock.tick();
     this.rides.tick();
     this.rides.hum((name, x, y, z, vol) => this.sound.play(name, x, y, z, vol));
@@ -472,12 +477,12 @@ export class Game extends Stage {
     }
     this.parlour.rock(dt, now, [...(this.player.seat ? [this.player.seat.cell] : []), ...(this.link?.peers.chairs(this.get) ?? [])]);
     this.view(dt, now);
-    if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list, this.get, (c, t) => this.parlour.rocks(c, t), (name) => this.events.scaleOf(name)); peers.shine(now, eye, this.fx.brands); }
+    if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list, this.get, (c, t) => this.parlour.rocks(c, t), this.events ? (name) => this.events!.scaleOf(name) : undefined); peers.shine(now, eye, this.fx.brands); }
     this.blaze(now);
     this.parlour.shine(now, this.engine.cam.pos);
     this.engine.fx.shine(this.engine.cam.pos);
     const { heaven } = this.engine.downpour, shown = !this.camera, eye = this.engine.cam.pos; // behind the title the sun shines
-    const eventFx = shown && this.world?.terrain?.helix ? this.events.view(this.player.name).active?.fx : undefined;
+    const eventFx = shown && this.events ? this.events.view(this.player.name).active?.fx : undefined;
     this.engine.downpour.setFreeze(!!eventFx?.snow);
     this.airs.update(dt, this.world, this.engine.sky, eye.x, eye.z, !shown);
     this.engine.sky.setTime(this.moment ?? this.day);

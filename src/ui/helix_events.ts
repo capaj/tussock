@@ -56,7 +56,7 @@ export class HelixEventsSheet implements Sheet {
   }
 
   private currentView(): HelixEventView {
-    return this.game.events.view(this.game.player.name);
+    return this.game.events!.view(this.game.player.name);
   }
 
   fit() {}
@@ -68,7 +68,7 @@ export class HelixEventsSheet implements Sheet {
   close() { this.el.remove(); }
 
   refresh(): boolean {
-    if (!this.game.world?.terrain?.helix) return false;
+    if (!this.game.events) return false;
     const v = this.currentView(), a = v.active;
     const sig = a
       ? `${a.id}|${a.phase}|${a.banner}|${a.detail}|${Math.ceil(a.ticksLeft / 20)}|${JSON.stringify(a.actions ?? [])}|${v.dirtyBlocks}`

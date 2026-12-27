@@ -163,7 +163,7 @@ export class Player implements Person {
     if (this.aboard(input) || this.seated(input)) { this.gliding = false; this.surging = 0; this.burn(); return; }
     this.unfold(!!input.leap);
     this.sneaking = input.sneak && !this.flying && !this.gliding;
-    const scale = g.world?.terrain?.helix ? (g.events?.scaleOf(this.name) ?? 1) : 1;
+    const scale = g.events ? g.events.scaleOf(this.name) : 1;
     this.scale = scale;
     const targetW = 0.6 * scale;
     if (targetW <= b.w || free(g.get, b.x, b.y, b.z, targetW, b.h)) b.w = targetW;

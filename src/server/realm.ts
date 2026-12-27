@@ -5,6 +5,7 @@ import { Post, SNAP, isPost, type End } from '../entity/tethers.ts';
 import { Things, arrow, lobbed, picked, reaches, thrown, within, type DropSave, type Shot } from '../entity/things.ts';
 import { bundle, portion, stow, type Slot } from '../game/inventory.ts';
 import { bang, decent as filled, unpacked } from '../game/fireworks.ts';
+import { HelixEvents } from '../game/helix_events.ts';
 import { ITEMS, hangs, hatches, item } from '../game/items.ts';
 import type { Mode, PlayerSave } from '../game/player.ts';
 import { EFFECT, type Brew } from '../game/potions.ts';
@@ -150,8 +151,12 @@ export class Realm extends Stage {
     world.onBlock = (x, y, z, now, before) => { this.sim.changed(x, y, z, now, before); this.sets.set(pos(x, y, z), [x, y, z]); };
     world.onTorn = (x, y, z, side, v) => { this.torn(x, y, z, side, v); this.shout(['laid', x, y, z, side, 0], this.doer); };
     world.onChunk = (c) => { this.mobs.arrive(c); this.sim.arrive(c); };
-    this.events.onChange = () => { for (const q of this.guests.values()) q.tell(['helixEvent', this.events.view(q.name)]); };
-    this.events.onAnnounce = (text) => { this.shout(['say', null, text]); this.shout(['note', text]); this.log(text); };
+    if (world.terrain.helix) {
+      const ev = new HelixEvents(this);
+      ev.onChange = () => { for (const q of this.guests.values()) q.tell(['helixEvent', ev.view(q.name)]); };
+      ev.onAnnounce = (text) => { this.shout(['say', null, text]); this.shout(['note', text]); this.log(text); };
+      this.events = ev;
+    }
     if (spawn) this.spawn = spawn; else { const v = vista(world.terrain); this.spawn = [v.x + 0.5, v.y, v.z + 0.5, v.yaw]; }
   }
   get creative() { return this.mode === 'creative'; }
@@ -201,7 +206,7 @@ export class Realm extends Stage {
       id, world: this.name, seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), ...(this.world.terrain.helix ? { helix: true } : {}), mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], stones: this.sim.stones.of(g).map(([k, s]) => [k, s.name, this.sim.stones.owns(g, k)]), fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
       without: [...this.world.terrain.without], laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
-      ...(this.world.terrain.helix ? { helixEvent: this.events.view(name) } : {}),
+      ...(this.events ? { helixEvent: this.events.view(name) } : {}),
       ...(line.owner ? { owner: true, barred: this.ruler?.barred() ?? [] } : {}),
     };
     g.tell(['welcome', w]);
@@ -371,6 +376,7 @@ export class Realm extends Stage {
       case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
       case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (this.asked(g, text)) return; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
       case 'helixEvent': {
+        if (!this.events) return;
         const op = m[1], arg = typeof m[2] === 'string' ? m[2].slice(0, 40) : undefined;
         if (op !== 'start' && op !== 'stop' && op !== 'act' && op !== 'reset') return;
         const res = this.events.command(op, arg, g);
@@ -565,7 +571,7 @@ export class Realm extends Stage {
     this.mobs.tick();
     this.things.tick();
     this.sim.tick();
-    this.events.tick();
+    this.events?.tick();
     this.tethers.tick();
     this.rides.tick();
     this.flock.tick();
