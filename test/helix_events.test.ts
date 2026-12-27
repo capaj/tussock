@@ -315,4 +315,26 @@ describe("Helix's Town events", () => {
     expect(r.events.active).toBeNull();
     expect(r.events.scaleOf('Buddy')).toBe(1);
   }, 30000);
+
+  it('runs Lucky Block Chaos, spawns golden Lucky Blocks, triggers random outcome on break, and cleans up on stop', async () => {
+    const { r, a } = await makeHelixRealm(pool);
+    send(r, a, ['helixEvent', 'start', 'lucky_blocks']);
+    const blocks = r.events.active?.data.blocks as Set<number>;
+    expect(blocks.size).toBeGreaterThanOrEqual(12);
+
+    // Stand beside Lucky Block at (-16, HELIX_Y, -24) and break it!
+    const lx = -16, lz = -24, ly = HELIX_Y;
+    expect(r.get(lx, ly, lz) & 255).toBe(B.COMB_BLOCK);
+    place(r, a, lx + 0.5, ly, lz + 1.5);
+    const beforeSize = blocks.size;
+    r.breakBlock(lx, ly, lz, { drops: true });
+    expect(blocks.size).toBe(beforeSize - 1);
+    expect(r.events.active?.data.opened).toBe(1);
+
+    // Stopping cleans up all remaining Lucky Blocks & event mobs
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.events.saved.size).toBe(0);
+    expect(r.get(-16, HELIX_Y, -15)).toBe(B.AIR);
+  }, 30000);
 });

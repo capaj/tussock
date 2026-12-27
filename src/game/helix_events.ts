@@ -5,7 +5,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist' | 'hide_and_seek';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist' | 'hide_and_seek' | 'lucky_blocks';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -132,6 +132,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#49b87a',
     duration: 2000,
     icon: '<path d="M12 5C6.5 5 2.4 8.5 1 12c1.4 3.5 5.5 7 11 7s9.6-3.5 11-7c-1.4-3.5-5.5-7-11-7zm0 11a4 4 0 110-8 4 4 0 010 8zm0-6a2 2 0 100 4 2 2 0 000-4z"/>',
+  },
+  {
+    id: 'lucky_blocks',
+    name: 'Lucky Block Chaos',
+    tagline: '24 golden Lucky Blocks line Helix’s avenues — smash them for jackpots, pegasus mounts, buffs, or wild traps!',
+    accent: '#f0c428',
+    duration: 1500,
+    icon: '<path d="M4 4h16v16H4zm7 10.5v2h2v-2zm1-8.5a3.2 3.2 0 00-3.2 3.1h2a1.2 1.2 0 112.4 0c0 1.2-1.8 1.2-2.2 2.9h2c.3-.9 2.2-1.3 2.2-3A3.2 3.2 0 0012 6z"/>',
   },
 ];
 
@@ -1408,6 +1416,172 @@ const hideAndSeekHandler: EventHandler = {
   },
 };
 
+const LUCKY_SPOTS: readonly [number, number][] = [
+  // Center Avenue (north-south)
+  [-16, -54], [-16, -48], [-16, -42], [-16, -36], [-16, -30], [-16, -24],
+  [-16, -15], [-16, -9], [-16, -3], [-16, 3], [-16, 9], [-16, 15],
+  // East-West Main Street
+  [-52, -21], [-44, -21], [-36, -21], [-28, -21], [-8, -21], [0, -21],
+  [8, -21], [16, -21], [24, -21], [32, -21], [40, -21], [48, -21],
+];
+
+interface PrimedTrap { x: number; y: number; z: number; fuse: number }
+
+const luckyBlocksHandler: EventHandler = {
+  start(mgr, run) {
+    const { stage } = mgr;
+    const blocks = new Set<number>();
+    const traps: PrimedTrap[] = [];
+    run.data.blocks = blocks;
+    run.data.traps = traps;
+    run.data.opened = 0;
+    run.data.lastOutcome = 'Smash the glowing golden blocks along Center Avenue & Main Street!';
+    run.actions = [{ key: 'road', label: 'Warp to Lucky Road' }];
+
+    for (const [lx, lz] of LUCKY_SPOTS) {
+      if (!stage.world.loaded(lx, lz)) continue;
+      const ly = Math.max(HELIX_Y, stage.world.topSolid(lx, lz, false) + 1);
+      if (mgr.edit(lx, ly, lz, B.COMB_BLOCK)) {
+        blocks.add(pos(lx, ly, lz));
+        stage.fx.sparkle(lx + 0.5, ly + 0.8, lz + 0.5, 8, [1.5, 1.3, 0.25]);
+      }
+    }
+
+    run.phase = 'active';
+    run.banner = `LUCKY BLOCK CHAOS — ${blocks.size} LEFT`;
+    run.detail = run.data.lastOutcome as string;
+    mgr.playAll('level', 0.85);
+    mgr.announce(`LUCKY BLOCK CHAOS! ${blocks.size} golden Lucky Blocks spawned along Helix’s avenues — smash them!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+    const blocks = run.data.blocks as Set<number>;
+    const traps = run.data.traps as PrimedTrap[];
+
+    // Detonate any primed Lucky Block blast traps cleanly (shockwave without wrecking roads)
+    for (let i = traps.length - 1; i >= 0; i--) {
+      const tr = traps[i]!;
+      tr.fuse--;
+      if (tr.fuse % 4 === 0) stage.fx.smoke(tr.x, tr.y + 0.6, tr.z, 2, 1.1);
+      if (tr.fuse <= 0) {
+        traps.splice(i, 1);
+        stage.burst(tr.x, tr.y + 0.5, tr.z, 3.0, 'a Lucky Block trap', null);
+      }
+    }
+
+    // Golden shimmer over remaining Lucky Blocks so players spot them easily
+    if (t % 12 === 0 && blocks.size > 0) {
+      let shown = 0;
+      for (const k of blocks) {
+        if ((shown++ + Math.floor(t / 12)) % 3 !== 0) continue;
+        stage.fx.sparkle(unX(k) + 0.5, unY(k) + 1.1, unZ(k) + 0.5, 4, [1.5, 1.3, 0.25]);
+      }
+    }
+
+    run.banner = `LUCKY BLOCK CHAOS — ${blocks.size} LEFT`;
+    if (blocks.size === 0 && traps.length === 0) {
+      run.elapsed = run.def.duration;
+    }
+  },
+
+  onBreak(mgr, run, x, y, z, _v, by) {
+    const blocks = run.data.blocks as Set<number>;
+    const k = pos(x, y, z);
+    if (!blocks.has(k)) return;
+    blocks.delete(k);
+    run.data.opened = (run.data.opened as number) + 1;
+
+    const { stage } = mgr;
+    const who = by?.name || 'Someone';
+    const roll = stage.rng.int(0, 7);
+    let msg = '';
+
+    switch (roll) {
+      case 0: // Treasure Jackpot
+        stage.things.drop(x + 0.5, y + 0.5, z + 0.5, { key: 'aurorite', n: 3 });
+        stage.things.drop(x + 0.5, y + 0.5, z + 0.5, { key: 'gold_ingot', n: 6 });
+        stage.things.drop(x + 0.5, y + 0.5, z + 0.5, { key: 'aurora_apple', n: 1 });
+        stage.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 28, [0.4, 1.5, 1.4]);
+        stage.audio.play('level', x + 0.5, y + 0.5, z + 0.5, 0.9);
+        msg = `${who} hit the DIAMOND & GOLD JACKPOT!`;
+        break;
+      case 1: // Winged Pegasus surprise!
+        spawnEventMob(mgr, 'pegasus', x + 0.5, z + 0.5, null);
+        stage.things.drop(x + 0.5, y + 0.7, z + 0.5, { key: 'sky_apple', n: 2 });
+        stage.things.drop(x + 0.5, y + 0.7, z + 0.5, { key: 'saddle', n: 1 });
+        stage.fx.sparkle(x + 0.5, y + 1.2, z + 0.5, 24, [1.5, 1.4, 0.9]);
+        stage.audio.play('level', x + 0.5, y + 0.5, z + 0.5, 0.8);
+        msg = `${who} unleashed a WINGED PEGASUS from a Lucky Block!`;
+        break;
+      case 2: // Super Hero Buffs!
+        if (by && !by.dead) {
+          by.dose({ effect: 'swift', level: 2, ticks: 400 }, 1, 'Lucky Block');
+          by.dose({ effect: 'leap', level: 2, ticks: 400 }, 1, 'Lucky Block');
+          by.dose({ effect: 'renew', level: 1, ticks: 300 }, 1, 'Lucky Block');
+        }
+        stage.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 24, [0.45, 1.5, 0.65]);
+        stage.audio.play('level', x + 0.5, y + 0.5, z + 0.5, 0.8);
+        msg = `${who} got SUPER SPEED & SUPER JUMP powers!`;
+        break;
+      case 3: // Firework Party & Feast!
+        stage.fx.sparkle(x + 0.5, y + 2.4, z + 0.5, 36, [1.5, 0.45, 0.95]);
+        stage.things.drop(x + 0.5, y + 0.6, z + 0.5, { key: 'bread', n: 4 });
+        stage.things.drop(x + 0.5, y + 0.6, z + 0.5, { key: 'roast_beef', n: 3 });
+        stage.audio.play('starBurst', x + 0.5, y + 2, z + 0.5, 0.95);
+        msg = `${who} triggered a FIREWORK FEAST!`;
+        break;
+      case 4: // Primed Blast Trap!
+        (run.data.traps as PrimedTrap[]).push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, fuse: 32 });
+        stage.audio.play('fuse', x + 0.5, y + 0.5, z + 0.5, 0.95);
+        msg = `WATCH OUT! ${who} hit a LUCKY BLAST TRAP — RUN!`;
+        break;
+      case 5: // Zombie Ambush!
+        for (let i = 0; i < 3; i++) {
+          spawnEventMob(mgr, i === 2 ? 'skeleton' : 'zombie', x + (i - 1) * 1.6, z + 1.2, by);
+        }
+        stage.audio.play('hornLow', x + 0.5, y + 0.5, z + 0.5, 0.8);
+        msg = `AMBUSH! ${who} woke up 3 undead from a Lucky Block!`;
+        break;
+      case 6: // Sky-High Launch Prank!
+        if (by && !by.dead && !by.flying) {
+          by.shove(0, 1.35, 0);
+          by.dose({ effect: 'drift', level: 1, ticks: 200 }, 1, 'Lucky Block');
+        }
+        stage.fx.poof(x + 0.5, y + 0.6, z + 0.5, 0, 0.4, 0);
+        stage.audio.play('gust', x + 0.5, y + 0.5, z + 0.5, 0.95);
+        msg = `WHOOSH! ${who} got LAUNCHED INTO THE SKY!`;
+        break;
+      default: // Cute Pet Pack!
+        spawnEventMob(mgr, stage.rng.chance(0.5) ? 'panda' : 'cat', x + 0.5, z + 0.5, null);
+        stage.things.drop(x + 0.5, y + 0.5, z + 0.5, { key: 'apple', n: 4 });
+        stage.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 20, [1.5, 0.75, 0.9]);
+        stage.audio.play('level', x + 0.5, y + 0.5, z + 0.5, 0.75);
+        msg = `${who} unlocked a CUTE LUCKY PET!`;
+        break;
+    }
+
+    run.data.lastOutcome = msg;
+    run.detail = msg;
+    mgr.announce(msg);
+    mgr.notify();
+  },
+
+  act(_mgr, _run, action, by) {
+    if (action !== 'road' || !by) return { ok: false, reason: 'Unknown Lucky Block action' };
+    by.whisk(-16.5, HELIX_Y + 0.2, -21.5);
+    return { ok: true };
+  },
+
+  end(mgr, run, aborted) {
+    mgr.restoreAll();
+    mgr.despawnEventMobs();
+    const opened = run.data.opened as number;
+    mgr.announce(aborted ? `Lucky Block Chaos stopped (${opened} blocks smashed)!` : `Lucky Block Chaos finished — ${opened} Lucky Blocks smashed!`);
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
@@ -1418,6 +1592,7 @@ const HANDLERS: Record<HelixEventId, EventHandler> = {
   zombie_apocalypse: zombieApocalypseHandler,
   bank_heist: bankHeistHandler,
   hide_and_seek: hideAndSeekHandler,
+  lucky_blocks: luckyBlocksHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
