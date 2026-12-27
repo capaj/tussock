@@ -186,6 +186,9 @@ const TSUNAMI_START_Z = 34, TSUNAMI_END_Z = -86;
 const TSUNAMI_CREST = 9; // blocks above HELIX_Y
 const TSUNAMI_FLOOD = 4; // settled flood depth above HELIX_Y
 
+/** Natural above-ground water column on Helix's patio mini water-slide (preserved during tsunami drain). */
+const isPatioSlideWater = (x: number, y: number, z: number) => x === -10 && z === -1 && y >= HELIX_Y + 1 && y <= HELIX_Y + 4;
+
 const replaceableByFluid = (v: number): boolean => {
   const id = v & 255;
   return id === B.AIR || id === B.SNOW_LAYER || id === B.FLOWER || id === B.TALLGRASS || id === B.FERN;
@@ -319,10 +322,11 @@ const tsunamiHandler: EventHandler = {
       run.data.drainZ = drainZ;
       for (let x = TSUNAMI_X0 - 4; x <= TSUNAMI_X1 + 4; x++) {
         if (!stage.world.loaded(x, drainZ)) continue;
-        for (let y = HELIX_Y; y <= HELIX_Y + TSUNAMI_CREST + 1; y++) {
+        for (let y = HELIX_Y + TSUNAMI_CREST + 1; y >= HELIX_Y; y--) {
           mgr.restoreBlock(x, y, drainZ);
-          const v = stage.get(x, y, drainZ);
-          if ((v & 255) === B.WATER && (v >> 8) !== 0) stage.world.set(x, y, drainZ, B.AIR);
+          if (!isPatioSlideWater(x, y, drainZ) && (stage.get(x, y, drainZ) & 255) === B.WATER) {
+            stage.world.set(x, y, drainZ, B.AIR);
+          }
         }
       }
     }
@@ -1681,8 +1685,7 @@ const risingLavaHandler: EventHandler = {
         for (let x = LAVA_X0 - 2; x <= LAVA_X1 + 2; x++) {
           if (!stage.world.loaded(x, z)) continue;
           mgr.restoreBlock(x, drainY, z);
-          const v = stage.get(x, drainY, z);
-          if ((v & 255) === B.MAGMA && (v >> 8) !== 0) stage.world.set(x, drainY, z, B.AIR);
+          if ((stage.get(x, drainY, z) & 255) === B.MAGMA) stage.world.set(x, drainY, z, B.AIR);
         }
       }
       run.data.drainY = drainY - 1;
@@ -1733,6 +1736,8 @@ export class HelixEvents {
   /** Mob IDs spawned by the active event, despawned automatically on end. */
   readonly eventMobs = new Set<number>();
   private readonly fluidCleanups: FluidBox[] = [];
+  /** Short post-event mop-up passes to catch any late-scheduled fluid ticks in Sim. */
+  private readonly mopups: { box: FluidBox; left: number }[] = [];
   /** Hook called whenever the public event view changes (used by `Realm` to broadcast updates). */
   onChange: (() => void) | null = null;
   /** Hook called for town-wide event announcements (chat + toast). */
@@ -1745,7 +1750,7 @@ export class HelixEvents {
 
   /** Events exist exclusively on Helix's Town. */
   get enabled(): boolean {
-    return !!this.stage.world.terrain.helix;
+    return !!this.stage.world?.terrain?.helix;
   }
 
   /** Effective body scale for a player (1 unless modified by an active Helix event like Shrink & Grow). */
@@ -1858,7 +1863,15 @@ export class HelixEvents {
 
   /** Advances the active event once per simulation tick (20 Hz). */
   tick() {
-    if (!this.enabled || !this.active) return;
+    if (!this.enabled) return;
+    if (this.mopups.length && !this.active) {
+      for (let i = this.mopups.length - 1; i >= 0; i--) {
+        const m = this.mopups[i]!;
+        if (m.left % 5 === 0) this.sweepFluidBox(m.box);
+        if (--m.left <= 0) this.mopups.splice(i, 1);
+      }
+    }
+    if (!this.active) return;
     const run = this.active;
     const prevPhase = run.phase, prevBanner = run.banner, prevDetail = run.detail;
     HANDLERS[run.def.id].tick(this, run);
@@ -1908,7 +1921,21 @@ export class HelixEvents {
     this.fluidCleanups.push(box);
   }
 
-  /** Restores every journaled block and drains residual flowing fluid left by flood events. */
+  private sweepFluidBox(box: FluidBox) {
+    for (let z = box.z0; z <= box.z1; z++) {
+      for (let x = box.x0; x <= box.x1; x++) {
+        if (!this.stage.world.loaded(x, z)) continue;
+        for (let y = box.y1; y >= box.y0; y--) {
+          if (box.fluid === B.WATER && isPatioSlideWater(x, y, z)) continue;
+          if ((this.stage.get(x, y, z) & 255) === box.fluid) {
+            this.stage.world.set(x, y, z, B.AIR);
+          }
+        }
+      }
+    }
+  }
+
+  /** Restores every journaled block and drains all source + flowing flood fluid top-down. */
   restoreAll() {
     for (const [k, prev] of this.saved) {
       const x = unX(k), y = unY(k), z = unZ(k);
@@ -1916,15 +1943,8 @@ export class HelixEvents {
     }
     this.saved.clear();
     for (const box of this.fluidCleanups.splice(0)) {
-      for (let z = box.z0; z <= box.z1; z++) {
-        for (let x = box.x0; x <= box.x1; x++) {
-          if (!this.stage.world.loaded(x, z)) continue;
-          for (let y = box.y0; y <= box.y1; y++) {
-            const v = this.stage.get(x, y, z);
-            if ((v & 255) === box.fluid && (v >> 8) !== 0) this.stage.world.set(x, y, z, B.AIR);
-          }
-        }
-      }
+      this.sweepFluidBox(box);
+      this.mopups.push({ box, left: 25 });
     }
   }
 

@@ -65,10 +65,10 @@ export class HelixEventsSheet implements Sheet {
     if (e.code === 'KeyH' && !e.repeat) { this.shut(); return true; }
     return false;
   }
-  close() {}
+  close() { this.el.remove(); }
 
   refresh(): boolean {
-    if (!this.game.world.terrain.helix) return false;
+    if (!this.game.world?.terrain?.helix) return false;
     const v = this.currentView(), a = v.active;
     const sig = a
       ? `${a.id}|${a.phase}|${a.banner}|${a.detail}|${Math.ceil(a.ticksLeft / 20)}|${JSON.stringify(a.actions ?? [])}|${v.dirtyBlocks}`

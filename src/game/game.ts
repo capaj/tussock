@@ -346,7 +346,7 @@ export class Game extends Stage {
 
   /** Triggers or controls an interactive Helix's Town event (local or over the server link). */
   helixEvent(op: HelixEventOp, arg?: string) {
-    if (!this.world.terrain.helix) return;
+    if (!this.world?.terrain?.helix) return;
     if (this.link) { this.link.helixEvent(op, arg); return; }
     const res = this.events.command(op, arg, this.player);
     if (!res.ok && res.reason) this.ui.say(res.reason);
@@ -477,7 +477,7 @@ export class Game extends Stage {
     this.parlour.shine(now, this.engine.cam.pos);
     this.engine.fx.shine(this.engine.cam.pos);
     const { heaven } = this.engine.downpour, shown = !this.camera, eye = this.engine.cam.pos; // behind the title the sun shines
-    const eventFx = shown && this.world.terrain.helix ? this.events.view(this.player.name).active?.fx : undefined;
+    const eventFx = shown && this.world?.terrain?.helix ? this.events.view(this.player.name).active?.fx : undefined;
     this.engine.downpour.setFreeze(!!eventFx?.snow);
     this.airs.update(dt, this.world, this.engine.sky, eye.x, eye.z, !shown);
     this.engine.sky.setTime(this.moment ?? this.day);

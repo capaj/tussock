@@ -238,7 +238,7 @@ export class Ui {
   }
   /** H: Helix's Town events panel (strictly only available on Helix's Town). */
   helixEvents() {
-    if (!this.game?.world.terrain.helix || this.window || this.menu || this.game.player.dead) return;
+    if (!this.game?.world?.terrain?.helix || this.window || this.menu || this.game.player.dead) return;
     this.lay((shut) => new HelixEventsSheet(this.game, shut));
   }
   /** V: everything about voice chat, or why there is none. */
@@ -374,7 +374,7 @@ export class Ui {
   private level(b: Bar, share: number) { const w = `${Math.round(share * 1000) / 10}%`; if (b.now.style.width !== w) { b.now.style.width = w; b.trail.style.width = w; } }
 
   private updateHelixHud() {
-    const onHelix = !!this.game.world.terrain.helix;
+    const onHelix = !!this.game?.world?.terrain?.helix;
     this.helixBtn.hidden = !onHelix;
     if (!onHelix) { this.helixBanner.hidden = true; return; }
     const v = this.game.events.view(this.game.player.name), a = v.active;

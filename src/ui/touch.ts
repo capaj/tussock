@@ -78,7 +78,7 @@ export class Pad {
     this.keys = { jump: key('jump', 'Jump'), sneak: key('sneak', 'Sneak'), sprint: key('sprint', 'Sprint') };
     const small = (k: 'view' | 'people' | 'talk' | 'menu' | 'events' | null, label: string, act: () => void) => { const b = button('', 'key', act); b.append(k ? touchIcon(k) : glyph('mic', 'glyph mark')); b.setAttribute('aria-label', label); return b; };
     this.mouth.dataset.role = 'mouth'; this.mouth.setAttribute('role', 'button'); this.mouth.setAttribute('aria-label', 'Microphone');
-    const tops = h('div', 'tops', game.world.terrain.helix && small('events', "Helix's Town Events", acts.events), small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Write', acts.talk), voice && !voice.no && small(null, 'Voice chat', acts.parley), small('menu', 'Pause', acts.menu));
+    const tops = h('div', 'tops', game.world?.terrain?.helix && small('events', "Helix's Town Events", acts.events), small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Write', acts.talk), voice && !voice.no && small(null, 'Voice chat', acts.parley), small('menu', 'Pause', acts.menu));
     this.el = h('div', 'pad', this.stick, this.keys.jump, this.keys.sneak, this.keys.sprint, this.mouth, tops, this.ring, this.bubble);
     this.bubble.setAttribute('role', 'menu');
     this.el.addEventListener('pointerdown', (e) => this.press(e));
