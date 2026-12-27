@@ -212,4 +212,31 @@ describe("Helix's Town events", () => {
     expect(r.events.scaleOf('Helix')).toBe(1);
     expect(r.events.scaleOf('Buddy')).toBe(1);
   }, 30000);
+
+  it('runs 24H Underwater Bunker Lockdown, seals hatch, whisks players inside, drops supplies, and unseals on stop', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    const beforeHatch = r.get(0, HELIX_Y - 1, 13);
+
+    send(r, a, ['helixEvent', 'start', 'bunker_lockdown']);
+    expect(r.events.active?.def.id).toBe('bunker_lockdown');
+    // Hatch & bunker doorway are sealed
+    expect(r.get(0, HELIX_Y - 1, 13) & 255).toBe(B.OBSIDIAN);
+    expect(r.get(0, 55, 11) & 255).toBe(B.IRON_BLOCK);
+    // Both players were whisked inside the bunker (y ≈ 55)
+    expect(a.got('whisk').some((m) => Math.abs(m[2] - 55.2) < 1)).toBe(true);
+    expect(b.got('whisk').some((m) => Math.abs(m[2] - 55.2) < 1)).toBe(true);
+    // Aquarium mobs spawned and tracked
+    expect(r.events.eventMobs.size).toBeGreaterThan(0);
+
+    // Advance past Hour 4 supply drop (tick 160)
+    const dropsBefore = r.things.drops.length;
+    await stepTicks(r, 170);
+    expect(r.things.drops.length).toBeGreaterThan(dropsBefore);
+
+    // Stop unseals doors and despawns aquarium event mobs
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.get(0, HELIX_Y - 1, 13)).toBe(beforeHatch);
+    expect(r.events.eventMobs.size).toBe(0);
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
 });

@@ -4,7 +4,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -99,6 +99,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#c068f0',
     duration: 1200,
     icon: '<path d="M4 10V4h6v2H7.4l4.1 4.1-1.4 1.4L6 7.4V10zm16 4v6h-6v-2h2.6l-4.1-4.1 1.4-1.4 4.1 4.1V14z"/>',
+  },
+  {
+    id: 'bunker_lockdown',
+    name: '24H Underwater Bunker',
+    tagline: 'Lock everyone inside Helix’s Secret Coral Aquarium Bunker for a fast 24-hour survival challenge!',
+    accent: '#28c4b8',
+    duration: 960,
+    icon: '<path d="M7 10V7a5 5 0 0110 0v3h2a1 1 0 011 1v9a1 1 0 01-1 1H5a1 1 0 01-1-1v-9a1 1 0 011-1zm2 0h6V7a3 3 0 00-6 0zm3 4a1.6 1.6 0 00-.8 3v1.5h1.6V17a1.6 1.6 0 00-.8-3z"/>',
   },
 ];
 
@@ -683,12 +691,120 @@ const shrinkGrowHandler: EventHandler = {
   },
 };
 
+const BUNKER_SPOT: readonly [number, number, number] = [0.5, 55.2, 8.0];
+const AQUARIUM_SPOTS: readonly [number, number, number][] = [
+  [-7.5, 57, 8],
+  [7.5, 57, 8],
+  [0.5, 57, 3.5],
+  [-6.5, 58, 4.5],
+  [6.5, 58, 4.5],
+];
+
+const bunkerLockdownHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'locked';
+    run.banner = '24H UNDERWATER BUNKER — HOUR 1/24';
+    run.detail = 'Sealed inside Helix’s Coral Aquarium Bunker! Survive all 24 hours!';
+    run.actions = [{ key: 'enter', label: 'Teleport into Bunker' }];
+    run.data.milestones = 0;
+
+    // Seal ladder hatch on Helix's Villa floor and foyer doorway to the glass aquarium room
+    mgr.edit(0, HELIX_Y - 1, 13, B.OBSIDIAN);
+    mgr.edit(0, 55, 11, B.IRON_BLOCK);
+    mgr.edit(0, 56, 11, B.IRON_BLOCK);
+
+    // Teleport all living players inside the dry glass aquarium chamber
+    mgr.stage.people.forEach((p, idx) => {
+      if (p.dead) return;
+      const offX = ((idx % 3) - 1) * 1.4;
+      const offZ = (Math.floor(idx / 3) % 2) * 1.2;
+      p.whisk(BUNKER_SPOT[0] + offX, BUNKER_SPOT[1], BUNKER_SPOT[2] + offZ);
+    });
+
+    // Populate surrounding underwater reef tank with glowing aquarium life
+    const species = ['reef_fish', 'axolotl', 'glow_squid'] as const;
+    AQUARIUM_SPOTS.forEach(([ax, ay, az], i) => {
+      if (!mgr.stage.world.loaded(Math.floor(ax), Math.floor(az))) return;
+      const m = mgr.stage.mobs.add(species[i % species.length]!, ax, ay, az);
+      mgr.eventMobs.add(m.id);
+    });
+
+    mgr.playAll('hornLow', 0.8);
+    mgr.announce(`24-HOUR UNDERWATER BUNKER! Started by ${run.startedBy} — the hatch is sealed until Hour 24!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+    const hour = Math.min(24, Math.floor((t / run.def.duration) * 24) + 1);
+    run.banner = `24H UNDERWATER BUNKER — HOUR ${hour}/24`;
+
+    // Ambient aquarium bubbles outside the glass
+    if (t % 14 === 0) {
+      for (const [ax, ay, az] of AQUARIUM_SPOTS) stage.fx.bubbles(ax, ay, az, 4);
+    }
+
+    if (t === 160) {
+      run.data.milestones = 1;
+      run.detail = 'Hour 4 — Emergency snack crate dropped inside the bunker!';
+      for (const [key, n] of [['apple', 3], ['bread', 3], ['roast_beef', 2]] as const) {
+        stage.things.drop(0.5 + stage.rng.range(-1.5, 1.5), 56.5, 8 + stage.rng.range(-1.2, 1.2), { key, n });
+      }
+      stage.fx.sparkle(0.5, 56.2, 8, 22, [0.4, 1.4, 1.3]);
+      mgr.playAll('level', 0.7);
+      mgr.announce('HOUR 4: Supply drop arrived in the Underwater Bunker!');
+    } else if (t === 320) {
+      run.data.milestones = 2;
+      run.detail = 'Hour 8 — Rare axolotls and glow squids swarm outside the glass!';
+      for (const [ax, ay, az] of [[-7.5, 58, 6.5], [7.5, 58, 6.5]] as const) {
+        if (!stage.world.loaded(Math.floor(ax), Math.floor(az))) continue;
+        const m = stage.mobs.add('axolotl', ax, ay, az);
+        mgr.eventMobs.add(m.id);
+      }
+      mgr.playAll('splash', 0.65);
+      mgr.announce('HOUR 8: Rare aquarium visitors appeared outside the glass walls!');
+    } else if (t === 480) {
+      run.data.milestones = 3;
+      run.detail = 'Hour 12 — MIDNIGHT POWER OUTAGE! Lights flickering!';
+      for (const p of stage.people) if (!p.dead) p.dose({ effect: 'gloom', level: 1, ticks: 70 }, 1, 'Power Outage');
+      mgr.playAll('thunderFar', 0.85);
+      mgr.announce('HOUR 12: Midnight power outage in the bunker!');
+    } else if (t === 640) {
+      run.data.milestones = 4;
+      run.detail = 'Hour 16 — Hull alarm! Water spraying through the seals!';
+      stage.fx.splash(0.5, 57.5, 7.5, 1.6);
+      stage.things.drop(0.5, 56.5, 8, { key: 'aurora_apple', n: 1 });
+      mgr.playAll('splash', 0.9);
+      mgr.announce('HOUR 16: Hull leak scare — golden snack dropped for morale!');
+    } else if (t === 800) {
+      run.data.milestones = 5;
+      run.detail = 'Hour 20 — Final stretch! Unlock sequence engaged!';
+      stage.fx.sparkle(0.5, 56.5, 8, 28, [1.5, 1.25, 0.45]);
+      mgr.playAll('level', 0.8);
+      mgr.announce('HOUR 20: Only 4 hours left until the Underwater Bunker unlocks!');
+    }
+  },
+
+  act(_mgr, _run, action, by) {
+    if (action !== 'enter' || !by) return { ok: false, reason: 'Unknown bunker action' };
+    by.whisk(BUNKER_SPOT[0], BUNKER_SPOT[1], BUNKER_SPOT[2]);
+    return { ok: true };
+  },
+
+  end(mgr, _run, aborted) {
+    mgr.restoreAll();
+    mgr.playAll('level', 0.9);
+    mgr.announce(aborted ? 'Bunker lockdown ended early — doors unlocked!' : '24 HOURS COMPLETE! Helix’s Underwater Bunker is unlocked!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
   tornado: tornadoHandler,
   snowstorm: snowstormHandler,
   shrink_grow: shrinkGrowHandler,
+  bunker_lockdown: bunkerLockdownHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
