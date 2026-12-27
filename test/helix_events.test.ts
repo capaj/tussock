@@ -286,4 +286,33 @@ describe("Helix's Town events", () => {
     expect(r.events.active).toBeNull();
     expect(r.events.saved.size).toBe(0);
   }, 30000);
+
+  it('runs Town Hide & Seek: holds seeker in glass booth, allows Tiny Hide, gives hot/cold radar, and catches hider', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    send(r, a, ['helixEvent', 'start', 'hide_and_seek']);
+    expect(r.events.active?.phase).toBe('hide');
+    // Glass countdown booth built around spawn (-17, 66, -21)
+    expect(r.get(-18, HELIX_Y + 1, -21) & 255).toBe(B.GLASS);
+
+    // Buddy (Hider) toggles Tiny Hide mode (0.45x) and runs into IKEA!
+    send(r, b, ['helixEvent', 'act', 'tiny']);
+    expect(r.events.scaleOf('Buddy')).toBeCloseTo(0.45, 2);
+    place(r, b, -65.5, HELIX_Y, 0.5);
+
+    // Advance past 30-second hide countdown (600 ticks)
+    await stepTicks(r, 605);
+    expect(r.events.active?.phase).toBe('seek');
+    // Countdown booth removed automatically!
+    expect(r.get(-18, HELIX_Y + 1, -21)).toBe(B.AIR);
+    expect(r.events.view('Helix').active?.detail).toContain('SEEKER RADAR');
+
+    // Helix (Seeker) finds Buddy at IKEA -> Seeker wins!
+    place(r, a, -65.5, HELIX_Y, 0.5);
+    await stepTicks(r, 8);
+    expect(r.events.active?.phase).toBe('seeker_win');
+
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.events.scaleOf('Buddy')).toBe(1);
+  }, 30000);
 });

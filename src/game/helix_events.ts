@@ -5,7 +5,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow' | 'bunker_lockdown' | 'zombie_apocalypse' | 'bank_heist' | 'hide_and_seek';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -124,6 +124,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#e3b334',
     duration: 1600,
     icon: '<path d="M12 2L3 6.5v2h18v-2zm-7 8v7h3v-7zm5.5 0v7h3v-7zm5.5 0v7h3v-7zM2 19v2h20v-2z"/>',
+  },
+  {
+    id: 'hide_and_seek',
+    name: 'Town Hide & Seek',
+    tagline: '30 seconds to hide across 25+ Helix Town landmarks (even Tiny!) before the Seeker hunts with hot/cold radar!',
+    accent: '#49b87a',
+    duration: 2000,
+    icon: '<path d="M12 5C6.5 5 2.4 8.5 1 12c1.4 3.5 5.5 7 11 7s9.6-3.5 11-7c-1.4-3.5-5.5-7-11-7zm0 11a4 4 0 110-8 4 4 0 010 8zm0-6a2 2 0 100 4 2 2 0 000-4z"/>',
   },
 ];
 
@@ -1162,6 +1170,244 @@ const bankHeistHandler: EventHandler = {
   },
 };
 
+const SEEKER_BOX: readonly [number, number, number] = [-17.5, HELIX_Y + 0.2, -21.5];
+const HIDE_TICKS = 600; // 30 seconds head start
+
+const heatLabel = (d: number) =>
+  d < 8 ? 'BURNING HOT (< 8m)!' : d < 20 ? 'WARM (< 20m)' : d < 42 ? 'COOL (< 42m)' : 'FREEZING (> 42m)';
+
+const hideAndSeekHandler: EventHandler = {
+  start(mgr, run, by) {
+    const { stage } = mgr;
+    const people = [...stage.people];
+    const solo = people.length <= 1;
+    const seeker = solo ? null : (by ?? people[0] ?? null);
+    const seekerKey = seeker ? seeker.name.toLowerCase() : null;
+    const hiders = new Set<string>();
+    const found = new Set<string>();
+    run.data.solo = solo;
+    run.data.seeker = seekerKey;
+    run.data.hiders = hiders;
+    run.data.found = found;
+    run.data.winner = null as 'seeker' | 'hiders' | null;
+    run.data.finishAt = 0;
+    run.scales = {};
+
+    // Build temporary cyan-glass countdown booth at Spawn Crossroads for the Seeker
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      for (let dy = 0; dy <= 3; dy++) {
+        const wall = Math.abs(dx) === 1 || Math.abs(dz) === 1 || dy === 3;
+        if (wall) mgr.edit(-17 + dx, HELIX_Y + dy, -21 + dz, B.GLASS);
+      }
+    }
+
+    for (const p of people) {
+      const k = p.name.toLowerCase();
+      if (k === seekerKey) {
+        if (!p.dead) {
+          p.whisk(SEEKER_BOX[0], SEEKER_BOX[1], SEEKER_BOX[2]);
+          p.dose({ effect: 'gloom', level: 1, ticks: HIDE_TICKS }, 1, 'Hide & Seek');
+          p.dose({ effect: 'slow', level: 3, ticks: HIDE_TICKS }, 1, 'Hide & Seek');
+        }
+      } else {
+        hiders.add(k);
+        if (!p.dead) p.dose({ effect: 'swift', level: 1, ticks: HIDE_TICKS }, 1, 'Hide & Seek');
+      }
+    }
+
+    run.phase = 'hide';
+    run.banner = 'HIDE & SEEK — HIDE NOW!';
+    run.detail = solo
+      ? '30s head start! Hide anywhere in Helix’s Town before the Seeker Hunters spawn!'
+      : `30s head start! Hide across Helix’s Town while ${seeker?.name || 'the Seeker'} counts down!`;
+    mgr.playAll('hornHigh', 0.85);
+    mgr.announce(`HIDE & SEEK! Started by ${run.startedBy} — 30 seconds to hide across Helix’s Town!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+    const solo = Boolean(run.data.solo);
+    const seekerKey = run.data.seeker as string | null;
+    const hiders = run.data.hiders as Set<string>;
+    const found = run.data.found as Set<string>;
+
+    if (run.data.winner) {
+      if (t >= (run.data.finishAt as number)) run.elapsed = run.def.duration;
+      return;
+    }
+
+    if (t < HIDE_TICKS) {
+      const sec = Math.ceil((HIDE_TICKS - t) / 20);
+      run.banner = `HIDE & SEEK — HIDE! (${sec}s)`;
+      if (t === HIDE_TICKS - 60 || t === HIDE_TICKS - 40 || t === HIDE_TICKS - 20) mgr.playAll('click', 0.8);
+      // Keep human seeker inside booth during countdown
+      if (seekerKey && t % 10 === 0) {
+        const s = stage.people.find((p) => p.name.toLowerCase() === seekerKey);
+        if (s && !s.dead && Math.hypot(s.body.x - SEEKER_BOX[0], s.body.z - SEEKER_BOX[2]) > 3) {
+          s.whisk(SEEKER_BOX[0], SEEKER_BOX[1], SEEKER_BOX[2]);
+        }
+      }
+      return;
+    }
+
+    // Release Seeker when countdown ends!
+    if (run.phase === 'hide') {
+      run.phase = 'seek';
+      run.banner = 'READY OR NOT — HERE THEY COME!';
+      mgr.restoreAll(); // remove glass booth cleanly
+      if (solo) {
+        run.data.prevPeaceful = stage.peaceful;
+        stage.peaceful = false;
+        const hider = stage.people[0] ?? null;
+        spawnEventMob(mgr, 'marauder', -17, -21, hider);
+        spawnEventMob(mgr, 'bandit', -15, -18, hider);
+      } else if (seekerKey) {
+        const s = stage.people.find((p) => p.name.toLowerCase() === seekerKey);
+        if (s && !s.dead) s.dose({ effect: 'swift', level: 1, ticks: run.def.duration - t }, 1, 'Seeker');
+      }
+      mgr.playAll('hornLow', 0.95);
+      mgr.announce('READY OR NOT, HERE COMES THE SEEKER!');
+    }
+
+    // Hunt phase: proximity heartbeat + catch detection
+    const unfound = stage.people.filter((p) => !p.dead && hiders.has(p.name.toLowerCase()) && !found.has(p.name.toLowerCase()));
+    if (!unfound.length) {
+      run.data.winner = 'seeker';
+      run.data.finishAt = t + 80;
+      run.phase = 'seeker_win';
+      run.banner = 'SEEKER WINS!';
+      run.detail = 'Every hider in Helix’s Town has been found!';
+      mgr.playAll('level', 1.0);
+      mgr.announce('SEEKER WINS! All hiders have been found!');
+      return;
+    }
+
+    run.banner = `HIDE & SEEK — ${unfound.length} HIDING`;
+
+    // Check catches
+    if (solo) {
+      const hunters = stage.mobs.list.filter((m) => !m.dead && mgr.eventMobs.has(m.id));
+      for (const hider of unfound) {
+        for (const m of hunters) {
+          if (Math.hypot(m.body.x - hider.body.x, m.body.y - hider.body.y, m.body.z - hider.body.z) <= 2.6) {
+            found.add(hider.name.toLowerCase());
+            stage.fx.sparkle(hider.body.x, hider.body.y + 1, hider.body.z, 24, [1.5, 0.5, 0.4]);
+            mgr.playAll('hornLow', 0.9);
+            mgr.announce(`${hider.name || 'You'} were caught by the Seeker Hunter!`);
+            break;
+          }
+        }
+      }
+    } else if (seekerKey) {
+      const seeker = stage.people.find((p) => !p.dead && p.name.toLowerCase() === seekerKey);
+      if (seeker && t % 4 === 0) {
+        let closest = Infinity;
+        for (const hider of unfound) {
+          const d = Math.hypot(seeker.body.x - hider.body.x, seeker.body.y - hider.body.y, seeker.body.z - hider.body.z);
+          if (d < closest) closest = d;
+          if (d <= 2.6) {
+            const hk = hider.name.toLowerCase();
+            found.add(hk);
+            if (run.scales) delete run.scales[hk];
+            stage.fx.sparkle(hider.body.x, hider.body.y + 1, hider.body.z, 28, [0.4, 1.5, 0.8]);
+            mgr.playAll('level', 0.85);
+            mgr.announce(`${seeker.name || 'Seeker'} found ${hider.name || 'a hider'}!`);
+          }
+        }
+        // Subtle heartbeat audio when seeker gets warm/hot
+        if (closest < 20 && t % (closest < 8 ? 12 : 24) === 0) {
+          stage.audio.play('beat', seeker.body.x, seeker.body.y + 1, seeker.body.z, 0.55);
+        }
+      }
+    }
+  },
+
+  act(mgr, run, action, by) {
+    if (!by) return { ok: false, reason: 'No player' };
+    const k = by.name.toLowerCase();
+    const hiders = run.data.hiders as Set<string>;
+    const found = run.data.found as Set<string>;
+    if (action === 'tiny') {
+      if (!hiders.has(k) || found.has(k)) return { ok: false, reason: 'Only active hiders can shrink tiny!' };
+      const scales = (run.scales ??= {});
+      const nowTiny = (scales[k] ?? 1) < 0.8;
+      scales[k] = nowTiny ? 1 : 0.45;
+      mgr.stage.fx.sparkle(by.body.x, by.body.y + 0.7, by.body.z, 18, [0.4, 1.4, 1.0]);
+      by.hear(nowTiny ? 'Back to normal size!' : 'Tiny Hide Mode (0.45×) — fit into 1-block nooks!');
+      return { ok: true };
+    }
+    if (action === 'taunt') {
+      if (!hiders.has(k) || found.has(k)) return { ok: false, reason: 'Only active hiders can taunt!' };
+      mgr.stage.audio.play('hornHigh', by.body.x, by.body.y + 1, by.body.z, 0.9);
+      mgr.stage.fx.sparkle(by.body.x, by.body.y + 1.4, by.body.z, 16, [1.5, 1.3, 0.35]);
+      mgr.announce(`${by.name || 'A hider'} sounded a playful taunt somewhere in town!`);
+      return { ok: true };
+    }
+    return { ok: false, reason: 'Unknown Hide & Seek action' };
+  },
+
+  customize(mgr, run, playerName) {
+    const k = playerName.toLowerCase();
+    const seekerKey = run.data.seeker as string | null;
+    const hiders = run.data.hiders as Set<string>;
+    const found = run.data.found as Set<string>;
+    const isSeeker = k === seekerKey;
+    const isHider = hiders.has(k) && !found.has(k);
+    const tiny = (run.scales?.[k] ?? 1) < 0.8;
+
+    let detail = run.detail;
+    if (!run.data.winner) {
+      if (run.phase === 'hide') {
+        detail = isSeeker
+          ? 'YOU ARE THE SEEKER — wait for the countdown while everyone hides!'
+          : 'HIDER: Run and hide in any Helix Town building (press H to toggle Tiny Hide)!';
+      } else if (isSeeker) {
+        const me = mgr.stage.people.find((p) => p.name.toLowerCase() === k);
+        let best = Infinity;
+        if (me) {
+          for (const p of mgr.stage.people) {
+            if (p.dead || !hiders.has(p.name.toLowerCase()) || found.has(p.name.toLowerCase())) continue;
+            best = Math.min(best, Math.hypot(me.body.x - p.body.x, me.body.y - p.body.y, me.body.z - p.body.z));
+          }
+        }
+        detail = Number.isFinite(best) ? `SEEKER RADAR: ${heatLabel(best)}` : 'SEEKER: Hunt down the hiders!';
+      } else if (isHider) {
+        const me = mgr.stage.people.find((p) => p.name.toLowerCase() === k);
+        const hunter = seekerKey
+          ? mgr.stage.people.find((p) => p.name.toLowerCase() === seekerKey)?.body
+          : mgr.stage.mobs.list.find((m) => !m.dead && mgr.eventMobs.has(m.id))?.body;
+        const d = me && hunter ? Math.hypot(me.body.x - hunter.x, me.body.y - hunter.y, me.body.z - hunter.z) : Infinity;
+        detail = `HIDER: Stay hidden! Seeker proximity: ${Number.isFinite(d) ? heatLabel(d) : 'Searching...'}`;
+      } else {
+        detail = 'You were found! Spectate the remaining hiders!';
+      }
+    }
+
+    return {
+      detail,
+      actions: isHider
+        ? [
+            { key: 'tiny', label: tiny ? 'Normal Size (1×)' : 'Tiny Hide (0.45×)', active: tiny },
+            { key: 'taunt', label: 'Play Taunt Horn' },
+          ]
+        : [],
+    };
+  },
+
+  end(mgr, run, aborted) {
+    run.scales = undefined;
+    if (run.data.prevPeaceful !== undefined) mgr.stage.peaceful = Boolean(run.data.prevPeaceful);
+    mgr.restoreAll();
+    mgr.despawnEventMobs();
+    if (aborted) mgr.announce('Hide & Seek ended!');
+    else if (!run.data.winner) {
+      mgr.playAll('level', 1.0);
+      mgr.announce('TIME UP! THE HIDERS WIN Hide & Seek in Helix’s Town!');
+    }
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
@@ -1171,6 +1417,7 @@ const HANDLERS: Record<HelixEventId, EventHandler> = {
   bunker_lockdown: bunkerLockdownHandler,
   zombie_apocalypse: zombieApocalypseHandler,
   bank_heist: bankHeistHandler,
+  hide_and_seek: hideAndSeekHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
