@@ -1,8 +1,9 @@
 import { LONGEST_FEEDBACK, type Feedback } from '../cloud/api.ts';
 import { button, h, hide, svg } from '../ui/h.ts';
 import { sendFeedback } from './desk.ts';
+import { sheet } from './sheets.ts';
 
-// Lightweight feedback form on the main page. Does NOT load the speech model or its worker until the user clicks Dictate.
+// Modal feedback sheet. Does NOT load the speech model or its worker until the user clicks Dictate.
 
 type Mode = 'idle' | 'loading' | 'listening' | 'transcribing';
 
@@ -21,11 +22,14 @@ const STOP_ICON = '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="curre
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)}`;
 
-/** Builds the inline feedback section with optional lazily-downloaded local voice dictation. */
-export function feedbackSection(): HTMLElement {
+/** Keeps the lazily imported dictation module cached across modal openings in the same visit. */
+let loadedModule: typeof import('./dictate.ts') | null = null;
+
+/** Opens the feedback modal with optional lazily-downloaded local voice dictation. */
+export function openFeedback() {
   const input = h('textarea', 'text feedback-input');
   input.id = 'feedback-text';
-  input.rows = 4;
+  input.rows = 5;
   input.maxLength = LONGEST_FEEDBACK;
   input.placeholder = 'Tell us what worked, what felt off, or what you wish was here…';
 
@@ -52,7 +56,8 @@ export function feedbackSection(): HTMLElement {
   const count = h('span', 'feedback-count');
   count.hidden = true;
 
-  const sendBtn = h('button', 'btn main feedback-send', 'Send feedback');
+  const closeBtn = button('Close', 'btn', () => d.close());
+  const sendBtn = h('button', 'btn main', 'Send feedback');
   sendBtn.type = 'submit';
 
   const note = h('p', 'note', HINT);
@@ -63,7 +68,6 @@ export function feedbackSection(): HTMLElement {
   let attempt = 0;
   let dictated = false;
   let sending = false;
-  let loadedModule: typeof import('./dictate.ts') | null = null;
 
   const say = (text: string, tone: '' | 'bad' | 'good' = '') => {
     note.textContent = text;
@@ -107,7 +111,7 @@ export function feedbackSection(): HTMLElement {
 
   const callbacks = {
     onProgress({ loaded, total, ratio }: { loaded: number; total: number; ratio: number }) {
-      if (mode !== 'loading') return;
+      if (mode !== 'loading' || !d.isConnected) return;
       const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
       progressFill.style.transform = `scaleX(${ratio})`;
       progress.setAttribute('aria-valuenow', String(pct));
@@ -115,19 +119,22 @@ export function feedbackSection(): HTMLElement {
       else say(`Downloading local speech model… ${pct}% (${megabytes(loaded)} / ${megabytes(total)} MB)`);
     },
     onListening() {
+      if (!d.isConnected) return;
       setMode('listening');
       say('Listening · 0:00 — press Stop when you finish.');
     },
     onLevel(level: number, elapsedSec: number) {
-      if (mode !== 'listening') return;
+      if (mode !== 'listening' || !d.isConnected) return;
       meterFill.style.transform = `scaleX(${Math.max(0.06, level).toFixed(3)})`;
       say(`Listening · ${clock(elapsedSec)} — press Stop when you finish.`);
     },
     onTranscribing() {
+      if (!d.isConnected) return;
       setMode('transcribing');
       say('Transcribing on your device…');
     },
     onDone(text: string) {
+      if (!d.isConnected) return;
       setMode('idle');
       if (!text) {
         say('Did not catch any words — try speaking a little closer to the microphone.', 'bad');
@@ -140,6 +147,7 @@ export function feedbackSection(): HTMLElement {
       say('Added from voice. You can edit it, dictate more, or send.', 'good');
     },
     onError(message: string) {
+      if (!d.isConnected) return;
       setMode('idle');
       say(message, 'bad');
     },
@@ -194,14 +202,14 @@ export function feedbackSection(): HTMLElement {
     } catch {
       for (const t of stream.getTracks()) t.stop();
       void ctx.close().catch(() => {});
-      if (run === attempt) {
+      if (run === attempt && d.isConnected) {
         setMode('idle');
         say('The dictation module did not arrive. Reload the page and try again.', 'bad');
       }
       return;
     }
 
-    if (run !== attempt) {
+    if (run !== attempt || !d.isConnected) {
       for (const t of stream.getTracks()) t.stop();
       void ctx.close().catch(() => {});
       return;
@@ -209,18 +217,16 @@ export function feedbackSection(): HTMLElement {
     await loadedModule.dictator().start(stream, ctx, callbacks);
   }
 
-  addEventListener('pagehide', () => {
-    if (mode === 'loading' || mode === 'listening') loadedModule?.dictator().cancel();
-  });
-
   const form = h(
     'form',
-    'feedback-card',
+    'feedback-form',
+    h('p', 'feedback-sub', 'Type or dictate — works on Meta Quest too.'),
     label,
     input,
     progress,
-    h('div', 'feedback-bar', dictateBtn, meter, count, sendBtn),
+    h('div', 'feedback-bar', dictateBtn, meter, count),
     note,
+    h('div', 'acts', closeBtn, sendBtn),
   );
 
   form.addEventListener('submit', (e) => {
@@ -239,6 +245,7 @@ export function feedbackSection(): HTMLElement {
     say('');
     const payload: Feedback = { message, dictated, page: location.pathname };
     void sendFeedback(payload).then((res) => {
+      if (!d.isConnected) return;
       sending = false;
       sendBtn.textContent = prev;
       setMode(mode);
@@ -253,10 +260,17 @@ export function feedbackSection(): HTMLElement {
     });
   });
 
-  return h(
-    'section',
-    'part feedback',
-    h('header', '', h('h2', '', 'Send feedback'), h('span', 'count', 'Type or dictate — works on Meta Quest too')),
-    form,
-  );
+  const d = sheet('Send feedback', form);
+  d.classList.add('feedback-sheet');
+  const stopActive = () => {
+    attempt++;
+    if (mode === 'loading' || mode === 'listening') loadedModule?.dictator().cancel();
+  };
+  addEventListener('pagehide', stopActive);
+  d.addEventListener('close', () => {
+    stopActive();
+    removeEventListener('pagehide', stopActive);
+  });
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  if (matchMedia('(pointer: fine)').matches) input.focus();
 }

@@ -6,7 +6,7 @@ import { forget, keep, mine, own } from '../net/keys.ts';
 import { ago, button, choice, h, hide } from '../ui/h.ts';
 import { logo } from '../ui/logo.ts';
 import { ask, handed, linkTo, viewOf } from './desk.ts';
-import { feedbackSection } from './feedback.ts';
+import { openFeedback } from './feedback.ts';
 import { measure, nearest, pingOf } from './ping.ts';
 import { copier, create, field, introduce, manage } from './sheets.ts';
 import { Window } from './window.ts';
@@ -99,7 +99,7 @@ function welcome(): HTMLElement {
   alone.href = '/play/';
   return h('header', 'top', photo, h('div', 'wide', h('div', 'words', title, h('p', 'tag', 'Wild country, block by block'),
     h('p', 'lead', 'Create a server and send your friends the link, or join one that is open. It all runs in the browser, there is nothing to install.'), h('div', 'acts', button('Create a server', 'btn main', found), alone),
-    h('p', 'aside', 'Have an idea or ran into trouble? ', Object.assign(h('a', 'link', 'Send feedback'), { href: '#feedback' }), '.'))));
+    h('p', 'aside', 'Have an idea or ran into trouble? ', button('Send feedback', 'link', openFeedback), '.'))));
 }
 
 /** The world somebody was invited to. */
@@ -189,10 +189,9 @@ const yours = h('div', 'places'), yourPart = h('section', 'part', h('header', ''
 const invitation = invited ? new Invitation() : null, me = self('You play as');
 yourPart.hidden = lost.hidden = sorts.hidden = pager.hidden = true;
 title.tabIndex = -1;
-const feedback = feedbackSection();
-feedback.id = 'feedback';
-document.body.prepend(invitation?.el ?? welcome(), h('main', 'wide', yourPart, lost, h('section', 'part', h('header', '', title, count, invited ? null : me), sorts, blank, open, pager), feedback),
-  h('footer', 'end', h('div', 'wide', h('p', '', 'A server sleeps while nobody is on it, and its world waits. One that nobody visits for a month leaves this list, but its link still works.'), h('p', '', 'Surface scans by Poly Haven (CC0). ', Object.assign(h('a', 'link', 'Send feedback'), { href: '#feedback' }), ' · ', Object.assign(h('a', 'link', 'Privacy policy and help'), { href: '/privacy' })))));
+document.body.prepend(invitation?.el ?? welcome(), h('main', 'wide', yourPart, lost, h('section', 'part', h('header', '', title, count, invited ? null : me), sorts, blank, open, pager)),
+  h('footer', 'end', h('div', 'wide', h('p', '', 'A server sleeps while nobody is on it, and its world waits. One that nobody visits for a month leaves this list, but its link still works.'), h('p', '', 'Surface scans by Poly Haven (CC0). ', button('Send feedback', 'link', openFeedback), ' · ', Object.assign(h('a', 'link', 'Privacy policy and help'), { href: '/privacy' })))));
+if (location.hash === '#feedback') { history.replaceState(null, '', `${location.pathname}${location.search}`); openFeedback(); }
 
 let timer = 0, busy = false, missed = false, last = 0;
 /** The places of servers, the nearest first, as far as anybody knows. */
