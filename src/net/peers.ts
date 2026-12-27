@@ -71,7 +71,7 @@ export class Peer implements Person {
   rest() { this.was = this.now; this.body.stay(); }
 
   /** Moves the body on; k is how far this moment lies between the last two reports, and `herd` are the animals it may sit on. */
-  update(dt: number, now: number, k: number, eye: { x: number; y: number; z: number }, herd: readonly Mob[], get: Get, rocks: Rocks) {
+  update(dt: number, now: number, k: number, eye: { x: number; y: number; z: number }, herd: readonly Mob[], get: Get, rocks: Rocks, scale = 1) {
     const a = this.was, s = this.now, b = this.body, mix = (p: number, q: number) => p + (q - p) * k, at = this.at;
     at.x = mix(b.px, b.x); at.y = mix(b.py, b.y); at.z = mix(b.pz, b.z);
     const raft = s.raft ? herd.find((m) => m.id === s.raft) : undefined;
@@ -84,7 +84,7 @@ export class Peer implements Person {
     const steed = s.ride >= STEED ? herd.find((m) => m.rider === this) : undefined;
     const st: Stance = {
       x: at.x, y: at.y, z: at.z, dx: b.x - b.px, dz: b.z - b.pz, vy: s.vy, yaw: a.yaw + angleDelta(a.yaw, s.yaw) * k, pitch: mix(a.pitch, s.pitch), walked: mix(a.walked, s.walked), pace: mix(a.pace, s.pace), eye: seat ? 1.62 : mix(a.eye, s.eye),
-      swimming: s.swimming, sitting: s.ride > 0 || !!seat, rests: seat?.turn, rocks: seat && rocks(seat.cell, now), astride: s.ride >= STEED, perch: steed ? perchOf(steed, k, now) : null, row: s.ride > 0 && s.ride < STEED && s.turn !== 0 ? Math.max(Math.abs(s.push), Math.abs(s.side)) : 0, flying: s.flying, climbing: s.climbing, grounded: s.grounded, swing: s.swing > 0 ? (a.swing <= s.swing ? mix(a.swing, s.swing) : s.swing * k) : 0, draw: s.draw < 0 ? -1 : mix(Math.max(0, a.draw), s.draw), eat: s.eat < 0 ? -1 : mix(Math.max(0, a.eat), s.eat), item: s.item, aside: s.aside, runed: s.runed, runedLeft: s.runedLeft, swingsLeft: s.swingsLeft, usesLeft: s.usesLeft, pets: s.pets, gliding: s.gliding, boosting: s.boosting, prone: s.prone, surging: s.surging, dead: s.dead, fall: this.lean,
+      swimming: s.swimming, sitting: s.ride > 0 || !!seat, rests: seat?.turn, rocks: seat && rocks(seat.cell, now), astride: s.ride >= STEED, perch: steed ? perchOf(steed, k, now) : null, row: s.ride > 0 && s.ride < STEED && s.turn !== 0 ? Math.max(Math.abs(s.push), Math.abs(s.side)) : 0, flying: s.flying, climbing: s.climbing, grounded: s.grounded, swing: s.swing > 0 ? (a.swing <= s.swing ? mix(a.swing, s.swing) : s.swing * k) : 0, draw: s.draw < 0 ? -1 : mix(Math.max(0, a.draw), s.draw), eat: s.eat < 0 ? -1 : mix(Math.max(0, a.eat), s.eat), item: s.item, aside: s.aside, runed: s.runed, runedLeft: s.runedLeft, swingsLeft: s.swingsLeft, usesLeft: s.usesLeft, pets: s.pets, gliding: s.gliding, boosting: s.boosting, prone: s.prone, surging: s.surging, dead: s.dead, fall: this.lean, scale,
     };
     this.figure.update(dt, now, st);
   }
@@ -123,7 +123,7 @@ export class Peers {
   }
   /** No report has come in time. */
   rest() { for (const p of this.all.values()) p.rest(); }
-  update(dt: number, now: number, k: number, eye: { x: number; y: number; z: number }, herd: readonly Mob[], get: Get, rocks: Rocks = () => null) { for (const p of this.all.values()) p.update(dt, now, k, eye, herd, get, rocks); }
+  update(dt: number, now: number, k: number, eye: { x: number; y: number; z: number }, herd: readonly Mob[], get: Get, rocks: Rocks = () => null, scaleOf: (name: string) => number = () => 1) { for (const p of this.all.values()) p.update(dt, now, k, eye, herd, get, rocks, scaleOf(p.name)); }
   /** The chairs others sit in. */
   chairs(get: Get): Cell[] { return [...this.all.values()].flatMap(({ now: s }) => { const seat = s.sits && !s.dead ? seatAt(get, Math.floor(s.x), Math.floor(s.y + 0.01), Math.floor(s.z)) : null; return seat ? [seat.cell] : []; }); }
 

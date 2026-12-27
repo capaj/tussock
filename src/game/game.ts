@@ -472,7 +472,7 @@ export class Game extends Stage {
     }
     this.parlour.rock(dt, now, [...(this.player.seat ? [this.player.seat.cell] : []), ...(this.link?.peers.chairs(this.get) ?? [])]);
     this.view(dt, now);
-    if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list, this.get, (c, t) => this.parlour.rocks(c, t)); peers.shine(now, eye, this.fx.brands); }
+    if (this.link) { const { peers } = this.link, eye = this.engine.cam.pos; peers.update(dt, now, this.acc, eye, this.mobs.list, this.get, (c, t) => this.parlour.rocks(c, t), (name) => this.events.scaleOf(name)); peers.shine(now, eye, this.fx.brands); }
     this.blaze(now);
     this.parlour.shine(now, this.engine.cam.pos);
     this.engine.fx.shine(this.engine.cam.pos);
@@ -577,7 +577,7 @@ export class Game extends Stage {
     if (model) { if (!wearer) model.spot = { x, y, z }; this.sit(model, dt, now); } else this.figure.update(dt, now, {
       x, y: chair ? chair.y - HIP + slip.y : y, z, dx: b.x - b.px, dz: b.z - b.pz, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked, pace: this.bobbing ? pace : p.pacePrev + (p.pace - p.pacePrev) * a, eye: chair ? 1.62 : eye,
       swimming: wet, sitting: !!seat || !!chair, rests: chair?.turn, rocks, astride: !!perch, perch, row: ride?.boat && ride.riders[0] === p ? Math.max(Math.abs(p.steer?.forward ?? 0), Math.abs(p.steer?.strafe ?? 0)) : 0, flying: p.flying, climbing: b.ladder && !b.onGround, grounded: b.onGround, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: s.swingsLeft, usesLeft: s.left, dead: p.dead, gliding: p.gliding, boosting: p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0, fall: p.dead ? Math.min(1, this.lean / 0.85) * 1.5 : 0,
-      swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : s.calling ? 0 : -1, pets: s.petting > 0,
+      swing: s.swing > 0 ? s.swingPrev + (s.swing - s.swingPrev) * a : 0, draw: s.guarding ? 1 : s.drawing ? Math.min(1, (s.drawing + a) / 20) : -1, eat: s.eating ? (s.eating + a) / 32 : s.calling ? 0 : -1, pets: s.petting > 0, scale: p.scale,
     }, this.embodied);
     if (!model && !wearer && this.outside) this.stepBack(dt, x, y + eye, z);
     // whoever flies fast sees a little more to the sides, which makes speed out of what passes by

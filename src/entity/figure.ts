@@ -38,6 +38,8 @@ export interface Stance {
   gliding?: boolean; boosting?: boolean; prone?: boolean;
   /** Turns about their own length like a drill, behind a harpoon that drags them along. */
   surging?: boolean;
+  /** Optional uniform body scale (default 1; altered during Shrink & Grow Ray). */
+  scale?: number;
 }
 /** Radians a second at which such a drill turns. */
 const DRILL = 24;
@@ -81,7 +83,8 @@ export class Figure {
     a.tipped = damp(a.tipped, lies ? 1 : 0, drills ? 22 : lies ? 6.5 : 11, dt);
     if (lies) { a.tip = soars || drills ? Math.PI / 2 - s.pitch : 1.52; a.crawl = damp(a.crawl, soars || drills ? 0 : 1, 9, dt); } else if (a.tipped < 0.02) a.tipped = a.crawl = 0;
     a.headPitch = lerp(-s.pitch * 0.92, lerp(-0.88, -1.05 - s.pitch * 0.5, a.crawl), a.tipped);
-    a.sneak = clamp((1.62 - s.eye) / 0.35, 0, 1) * (1 - a.tipped);
+    const scale = s.scale ?? 1;
+    a.sneak = clamp((1.62 - s.eye / scale) / 0.35, 0, 1) * (1 - a.tipped);
     this.fan(dt, s, soars, soars && speed > 0.02 ? angleDelta(Math.atan2(s.dx, s.dz), look) : 0);
     if (drills) { a.bank = (this.spun += DRILL * dt); a.pulled = damp(a.pulled, 1, 20, dt); } else if (this.spun) { this.spun = 0; a.bank = angleDelta(0, a.bank); } // whoever comes out of it does not turn all the way back
     a.swim = damp(a.swim, s.swimming ? 1 : 0, 7, dt);
@@ -109,7 +112,7 @@ export class Figure {
     }
     this.lastTurn = this.turn + a.headYaw * 0.5;
     a.sway = this.sway;
-    if (shown) this.wanderer.pose(s.x, s.y, s.z, this.turn, s.fall, a, on, s.rocks ?? null);
+    if (shown) this.wanderer.pose(s.x, s.y, s.z, this.turn, s.fall, a, on, s.rocks ?? null, scale);
   }
 
   /** The wings: they open with a beat, fold up in a dive, and bend under whoever pulls up. `off` is how far to the left of its way the body looks: it leans into that turn. */

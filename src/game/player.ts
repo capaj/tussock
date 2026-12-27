@@ -98,6 +98,8 @@ export class Player implements Person {
   /** Eye height, eased when sneaking. */
   eye = 1.62;
   eyePrev = 1.62;
+  /** Temporary character size scale (e.g. 0.4 Tiny / 1.9 Giant during Helix's Shrink & Grow Ray). */
+  scale = 1;
   headUnder = false;
   /** What the player sits in or on, and what they want it to do. */
   ride: Ride | Steed | null = null;
@@ -161,10 +163,17 @@ export class Player implements Person {
     if (this.aboard(input) || this.seated(input)) { this.gliding = false; this.surging = 0; this.burn(); return; }
     this.unfold(!!input.leap);
     this.sneaking = input.sneak && !this.flying && !this.gliding;
+    const scale = g.world.terrain.helix ? g.events.scaleOf(this.name) : 1;
+    this.scale = scale;
+    const targetW = 0.6 * scale;
+    if (targetW <= b.w || free(g.get, b.x, b.y, b.z, targetW, b.h)) b.w = targetW;
     // stand up only where there is room; whoever comes down in a low gap goes on on their belly
-    const fits = (h: number) => h <= b.h || free(g.get, b.x, b.y, b.z, b.w, h), tall = this.gliding || this.surging ? LYING : !this.sneaking && fits(1.8) ? 1.8 : fits(1.5) ? 1.5 : LYING, low = tall === LYING;
+    const fits = (h: number) => h <= b.h || free(g.get, b.x, b.y, b.z, b.w, h);
+    const standH = 1.8 * scale, sneakH = 1.5 * scale, lieH = Math.min(LYING, 0.6 * scale);
+    const tall = this.gliding || this.surging ? lieH : !this.sneaking && fits(standH) ? standH : fits(sneakH) ? sneakH : lieH, low = tall === lieH;
     b.h = tall;
-    this.eye += ((low ? LOW_EYE : tall < 1.7 ? 1.27 : 1.62) - this.eye) * 0.5;
+    const targetEye = low ? Math.min(LOW_EYE, 0.4 * scale) : tall < standH - 0.05 ? 1.27 * scale : 1.62 * scale;
+    this.eye += (targetEye - this.eye) * 0.5;
     const hungry = !this.creative && this.food <= 6, moving = input.forward > 0.3;
     if (input.sprint && moving && !hungry && !input.sneak && !low && !g.use.busy) this.sprinting = true;
     if (!moving || hungry || input.sneak || low || (b.hitSide && !this.flying) || g.use.busy) this.sprinting = false;
@@ -187,15 +196,15 @@ export class Player implements Person {
     } else {
       const wet = b.wet > 0.4 || b.hot > 0.4;
       if ((input.jump || (input.hop && !input.sneak && this.ledge(wx, wz))) && b.onGround && !wet && !this.jumpWait) {
-        b.vy = 0.42 + 0.1 * this.has('leap');
+        b.vy = (0.42 + 0.1 * this.has('leap')) * (0.85 + 0.15 * scale);
         this.jumpWait = 10;
         if (this.sprinting) { b.vx -= sin * 0.2; b.vz -= cos * 0.2; }
         this.tire(this.sprinting ? 0.2 : 0.05);
       }
       if (!input.jump) this.jumpWait = 0;
-      const haste = (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.7 : 1);
+      const haste = (1 + 0.2 * this.has('swift')) * (this.has('slow') ? 0.7 : 1) * (0.72 + 0.28 * scale);
       if (this.gliding && b.vy > -0.5) b.fallen = Math.min(1, b.fallen); // only a dive ends like a fall
-      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: 0.6, soul: rune(this.inv.armor[3], 'soul'), stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null, sleek: this.surging > 0 });
+      const lost = travel(g.get, b, { wx, wz, speed: (this.sprinting ? 0.13 : 0.1) * haste, air: this.sprinting ? 0.026 : 0.02, jump: input.jump, sneak: input.sneak, step: Math.max(0.6, 0.6 * scale), soul: rune(this.inv.armor[3], 'soul'), stride: rune(this.inv.armor[3], 'stride') + (this.has('flow') ? 6 : 0), drift: this.has('drift') > 0 || this.aside === 'dragon_heart', wings: this.gliding ? this.look() : null, sleek: this.surging > 0 });
       this.crash(lost * 10 - 3);
       if (b.onGround || b.ladder) this.gliding = false;
       const raft = g.mobs.list.find((m) => m.bearing(b));

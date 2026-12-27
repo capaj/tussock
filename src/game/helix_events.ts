@@ -4,7 +4,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm' | 'shrink_grow';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -91,6 +91,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#8ed8f8',
     duration: 800,
     icon: '<path d="M11 2h2v20h-2zM2 11h20v2H2zM4.6 6l1.4-1.4 13.4 13.4-1.4 1.4zM18 4.6l1.4 1.4L6 19.4 4.6 18z"/>',
+  },
+  {
+    id: 'shrink_grow',
+    name: 'Shrink & Grow Ray',
+    tagline: 'Shrink down tiny (0.4×) to sneak through 1-block gaps or grow into a 1.9× Giant towering over town!',
+    accent: '#c068f0',
+    duration: 1200,
+    icon: '<path d="M4 10V4h6v2H7.4l4.1 4.1-1.4 1.4L6 7.4V10zm16 4v6h-6v-2h2.6l-4.1-4.1 1.4-1.4 4.1 4.1V14z"/>',
   },
 ];
 
@@ -607,11 +615,80 @@ const snowstormHandler: EventHandler = {
   },
 };
 
+const SCALE_MODES = { tiny: 0.4, normal: 1, giant: 1.9 } as const;
+
+const shrinkGrowHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'active';
+    run.banner = 'SHRINK & GROW RAY ACTIVE!';
+    run.detail = 'Press H to switch between Tiny (0.4×), Normal (1×), and Giant (1.9×)!';
+    const scales: Record<string, number> = {};
+    for (const p of mgr.stage.people) {
+      scales[p.name.toLowerCase()] = SCALE_MODES.tiny;
+      mgr.stage.fx.sparkle(p.body.x, p.body.y + 0.9, p.body.z, 24, [1.2, 0.55, 1.5]);
+    }
+    run.scales = scales;
+    mgr.playAll('level', 0.75);
+    mgr.announce(`SHRINK & GROW RAY! Triggered by ${run.startedBy} — everyone shrunk tiny! Open Events (H) to toggle Tiny / Normal / Giant!`);
+  },
+
+  tick(mgr, run) {
+    const scales = (run.scales ??= {});
+    // Any newly arriving player defaults to Tiny during the ray event
+    for (const p of mgr.stage.people) {
+      const k = p.name.toLowerCase();
+      if (scales[k] === undefined) {
+        scales[k] = SCALE_MODES.tiny;
+        mgr.stage.fx.sparkle(p.body.x, p.body.y + 0.9, p.body.z, 18, [1.2, 0.55, 1.5]);
+      }
+    }
+  },
+
+  act(mgr, run, action, by) {
+    if (!(action in SCALE_MODES)) return { ok: false, reason: 'Unknown size mode' };
+    const next = SCALE_MODES[action as keyof typeof SCALE_MODES];
+    const scales = (run.scales ??= {});
+    const targets = by ? [by] : [...mgr.stage.people];
+    for (const p of targets) {
+      scales[p.name.toLowerCase()] = next;
+      mgr.stage.fx.sparkle(p.body.x, p.body.y + 0.8, p.body.z, 22, next < 1 ? [0.45, 1.25, 1.5] : next > 1 ? [1.5, 0.55, 1.25] : [1.2, 1.2, 1.2]);
+      mgr.stage.audio.play('level', p.body.x, p.body.y + 1, p.body.z, 0.65, next < 1 ? 1.45 : next > 1 ? 0.68 : 1);
+    }
+    const label = action === 'tiny' ? 'Tiny (0.4×)' : action === 'giant' ? 'Giant (1.9×)' : 'Normal (1×)';
+    if (by) by.hear(`Shrink & Grow Ray: switched to ${label}!`);
+    return { ok: true };
+  },
+
+  customize(_mgr, run, playerName) {
+    const s = run.scales?.[playerName.toLowerCase()] ?? SCALE_MODES.tiny;
+    const mode = s < 0.8 ? 'tiny' : s > 1.2 ? 'giant' : 'normal';
+    const label = mode === 'tiny' ? 'Tiny (0.4×)' : mode === 'giant' ? 'Giant (1.9×)' : 'Normal (1×)';
+    return {
+      detail: `Your size: ${label} — press H to switch Tiny / Normal / Giant!`,
+      actions: [
+        { key: 'tiny', label: 'Tiny (0.4×)', active: mode === 'tiny' },
+        { key: 'normal', label: 'Normal (1×)', active: mode === 'normal' },
+        { key: 'giant', label: 'Giant (1.9×)', active: mode === 'giant' },
+      ],
+    };
+  },
+
+  end(mgr, run, aborted) {
+    run.scales = undefined;
+    for (const p of mgr.stage.people) {
+      mgr.stage.fx.sparkle(p.body.x, p.body.y + 0.9, p.body.z, 18, [1.1, 1.1, 1.3]);
+    }
+    mgr.playAll('level', 0.6);
+    mgr.announce(aborted ? 'Shrink & Grow Ray turned off — everyone is back to normal size!' : 'Shrink & Grow Ray wore off — everyone is back to normal size!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
   tornado: tornadoHandler,
   snowstorm: snowstormHandler,
+  shrink_grow: shrinkGrowHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
@@ -646,6 +723,14 @@ export class HelixEvents {
     return !!this.stage.world.terrain.helix;
   }
 
+  /** Effective body scale for a player (1 unless modified by an active Helix event like Shrink & Grow). */
+  scaleOf(playerName: string): number {
+    if (!this.enabled) return 1;
+    const scales = this.remote ? this.remote.active?.scales : this.active?.scales;
+    if (!scales) return 1;
+    return scales[playerName.toLowerCase()] ?? 1;
+  }
+
   /** Updates the client mirror from a server `helixEvent` message. */
   follow(view: HelixEventView) {
     this.remote = view;
@@ -657,7 +742,7 @@ export class HelixEvents {
     const run = this.active;
     if (!run) return { active: null, dirtyBlocks: this.saved.size };
     const handler = HANDLERS[run.def.id];
-    const custom = forPlayer && handler.customize ? handler.customize(this, run, forPlayer) : null;
+    const custom = forPlayer !== undefined && handler.customize ? handler.customize(this, run, forPlayer) : null;
     return {
       active: {
         id: run.def.id,

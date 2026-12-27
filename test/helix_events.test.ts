@@ -189,4 +189,27 @@ describe("Helix's Town events", () => {
     expect(r.events.active).toBeNull();
     expect(r.events.saved.size).toBe(0);
   }, 30000);
+
+  it('runs Shrink & Grow Ray, scales players to Tiny (0.4x) / Giant (1.9x) independently, and restores 1x on stop', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    send(r, a, ['helixEvent', 'start', 'shrink_grow']);
+    expect(r.events.scaleOf('Helix')).toBeCloseTo(0.4, 2);
+    expect(r.events.scaleOf('Buddy')).toBeCloseTo(0.4, 2);
+
+    // Helix switches to Giant (1.9x) while Buddy switches to Normal (1x)
+    send(r, a, ['helixEvent', 'act', 'giant']);
+    expect(r.events.scaleOf('Helix')).toBeCloseTo(1.9, 2);
+    expect(r.events.scaleOf('Buddy')).toBeCloseTo(0.4, 2);
+    send(r, b, ['helixEvent', 'act', 'normal']);
+    expect(r.events.scaleOf('Buddy')).toBe(1);
+    const viewA = r.events.view('Helix');
+    expect(viewA.active?.actions?.find((x) => x.key === 'giant')?.active).toBe(true);
+    // Singleplayer empty-string player name still receives actions cleanly
+    expect(r.events.view('').active?.actions?.length).toBe(3);
+
+    // Stop restores everyone to 1.0x
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.scaleOf('Helix')).toBe(1);
+    expect(r.events.scaleOf('Buddy')).toBe(1);
+  }, 30000);
 });

@@ -213,11 +213,12 @@ export class Wanderer {
   }
 
   /** Feet at x, y, z, facing `yaw` (0 = towards +z), fallen over by `fall` radians, and perhaps `on` the back of an animal or in a chair that `rocks`. */
-  pose(x: number, y: number, z: number, yaw: number, fall: number, act: Act, on: Perch | null = null, rocks: THREE.Matrix4 | null = null) {
+  pose(x: number, y: number, z: number, yaw: number, fall: number, act: Act, on: Perch | null = null, rocks: THREE.Matrix4 | null = null, scale = 1) {
     this.act = act;
     root.makeRotationY(yaw);
     if (on) root.premultiply(t.makeRotationFromEuler(e.set(on.tip * 0.5, on.heading, on.roll * 0.8, 'YXZ')).multiply(mtx.makeRotationY(-on.heading))).multiply(t.makeTranslation(0, -SADDLE, 0)); // the hips go along with it, the trunk makes up for half of its tilt
     root.setPosition(on ? v.set(x + on.x, y + on.y + SADDLE, z + on.z).add(s.setFromMatrixPosition(root)) : v.set(x, y, z));
+    if (scale !== 1) root.scale(s.set(scale, scale, scale));
     if (act.tipped > 0.001) root.multiply(t.makeTranslation(0, mix(CHEST, mix(HOVERS, CRAWLS, act.crawl), act.tipped), 0)).multiply(t.makeRotationFromEuler(e.set(act.tip * act.tipped, -act.bank * act.tipped, 0, 'XYZ'))).multiply(t.makeTranslation(0, -CHEST, 0));
     if (fall) root.multiply(t.makeRotationZ(fall));
     if (rocks) root.premultiply(rocks);
