@@ -4,6 +4,7 @@ import { SPECIES, type Deed, type MobKey } from '../entity/mobs.ts';
 import { RIDES, type RideKind } from '../entity/rides.ts';
 import { MISSILES, type Missile } from '../entity/missiles.ts';
 import { WILDS, type WildKey } from '../entity/wild.ts';
+import type { HelixEventOp, HelixEventView } from '../game/helix_events.ts';
 import { ITEMS } from '../game/items.ts';
 import type { Slot } from '../game/inventory.ts';
 import type { Mode, PlayerSave } from '../game/player.ts';
@@ -18,7 +19,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['26', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['27', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -79,13 +80,15 @@ export type FromClient =
   | ['pardon', /** Who may come back. */ name: string]
   | ['fx' | 'audio', name: string, ...unknown[]]
   | ['say', string]
+  /** Interactive town events on Helix's Town. */
+  | ['helixEvent', op: HelixEventOp, arg?: string]
   /** They have turned voice chat on and ask for the word that opens the line for it. */
   | ['voice']
   | ['died', cause: string]
   | ['pong', n: number]
   | ['keep', PlayerSave];
 
-export interface Welcome { id: number; world: string; seed: number; /** Flat superflat terrain instead of hills and seas. */ flat?: boolean; /** Helix's custom town map. */ helix?: boolean; /** Ruins that are not there, see `Terrain.without`. */ without: string[]; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** The waystones they remember: where, what it is called, and whether they may give it another name. */ stones: [at: number, name: string, mine: boolean][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null; /** Whether this player owns the server, and who they do not let in. */ owner?: boolean; barred?: string[] }
+export interface Welcome { id: number; world: string; seed: number; /** Flat superflat terrain instead of hills and seas. */ flat?: boolean; /** Helix's custom town map. */ helix?: boolean; /** Ruins that are not there, see `Terrain.without`. */ without: string[]; mode: Mode; peaceful: boolean; duel: boolean; spawn: [number, number, number, number]; clock: number; days: number; /** How far the sky has closed, and how black it is. */ sky: [closed: number, black: number]; you: PlayerSave | null; people: [id: number, name: string, look: number[]][]; /** When the player chose the look they have here, perhaps on another computer. */ since: number; /** What is written on signs and what hangs over campfires. */ signs: [number, string][]; fires: [number, string[]][]; /** The waystones they remember: where, what it is called, and whether they may give it another name. */ stones: [at: number, name: string, mine: boolean][]; /** Paper, tiles and paint, as the world keeps them, and what is on show. */ laid: [number, number[]][]; shown: [number, Slot[]][]; /** Who has voice chat on, null = there is none here. */ voices: number[] | null; /** Whether this player owns the server, and who they do not let in. */ owner?: boolean; barred?: string[]; /** Active Helix's Town event state, when playing on Helix's Town. */ helixEvent?: HelixEventView }
 export type FromServer =
   | ['welcome', Welcome]
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
@@ -120,6 +123,7 @@ export type FromServer =
   | ['barred', /** Who the owner does not let in, only sent to the owner. */ string[]]
   | ['sleep', asleep: number, needed: number]
   | ['morning', days: number]
+  | ['helixEvent', view: HelixEventView]
   | ['ping', /** Public servers cannot ask the browser itself for a sign of life, so they ask the page. It says this back. */ n: number];
 
 /** Effects and sounds that travel, with the place of x among their arguments. */

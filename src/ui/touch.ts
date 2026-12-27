@@ -18,6 +18,7 @@ export const ICON = {
   stay: '<path fill-rule="evenodd" d="M12 2a7 7 0 00-7 7c0 4.700 7 12.500 7 12.500S19 13.700 19 9a7 7 0 00-7-7zm0 4.400a2.700 2.700 0 110 5.400 2.700 2.700 0 010-5.400z"/>',
   follow: '<ellipse cx="7.800" cy="9.200" rx="3.100" ry="4.700"/><ellipse cx="7.600" cy="16.900" rx="2.200" ry="2"/><ellipse cx="16.200" cy="6.700" rx="3.100" ry="4.700"/><ellipse cx="16.400" cy="14.400" rx="2.200" ry="2"/>',
   more: '<path d="M3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z"/>',
+  events: '<path d="M13 2L4 14h6l-1 8 11-12h-6z"/>',
 } as const;
 export const touchIcon = (k: keyof typeof ICON) => svg('0 0 24 24', ICON[k], 'mark');
 /** Whatever has come up under a finger that was resting on the world does not take it for a tap when that finger is lifted, as browsers would. */
@@ -36,7 +37,7 @@ const TURN = 0.0046;
 
 type Role = 'stick' | 'look' | 'jump' | 'sneak' | 'sprint' | 'mouth';
 interface Finger { role: Role; x0: number; y0: number; x: number; y: number; at: number; moved: boolean; holds: 'dig' | 'use' | null; brief: boolean }
-interface Acts { look(dx: number, dy: number): void; leap(): void; view(): void; people(): void; talk(): void; menu(): void; parley(): void; touched(): void }
+interface Acts { look(dx: number, dy: number): void; leap(): void; view(): void; people(): void; talk(): void; menu(): void; parley(): void; events(): void; touched(): void }
 
 /**
  * The buttons on the screen of a phone or tablet: a stick on the left, jump, sneak and sprint on the right, and the
@@ -75,9 +76,9 @@ export class Pad {
     this.voice = voice;
     const key = (k: 'jump' | 'sneak' | 'sprint', label: string) => { const b = h('div', `key ${k}`, touchIcon(k)); b.dataset.role = k; b.setAttribute('role', 'button'); b.setAttribute('aria-label', label); return b; };
     this.keys = { jump: key('jump', 'Jump'), sneak: key('sneak', 'Sneak'), sprint: key('sprint', 'Sprint') };
-    const small = (k: 'view' | 'people' | 'talk' | 'menu' | null, label: string, act: () => void) => { const b = button('', 'key', act); b.append(k ? touchIcon(k) : glyph('mic', 'glyph mark')); b.setAttribute('aria-label', label); return b; };
+    const small = (k: 'view' | 'people' | 'talk' | 'menu' | 'events' | null, label: string, act: () => void) => { const b = button('', 'key', act); b.append(k ? touchIcon(k) : glyph('mic', 'glyph mark')); b.setAttribute('aria-label', label); return b; };
     this.mouth.dataset.role = 'mouth'; this.mouth.setAttribute('role', 'button'); this.mouth.setAttribute('aria-label', 'Microphone');
-    const tops = h('div', 'tops', small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Write', acts.talk), voice && !voice.no && small(null, 'Voice chat', acts.parley), small('menu', 'Pause', acts.menu));
+    const tops = h('div', 'tops', game.world.terrain.helix && small('events', "Helix's Town Events", acts.events), small('view', 'Change the view', acts.view), game.link && small('people', 'Who is here', acts.people), game.link && small('talk', 'Write', acts.talk), voice && !voice.no && small(null, 'Voice chat', acts.parley), small('menu', 'Pause', acts.menu));
     this.el = h('div', 'pad', this.stick, this.keys.jump, this.keys.sneak, this.keys.sprint, this.mouth, tops, this.ring, this.bubble);
     this.bubble.setAttribute('role', 'menu');
     this.el.addEventListener('pointerdown', (e) => this.press(e));

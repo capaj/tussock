@@ -18,6 +18,7 @@ import { ownTaps, touchIcon, upright } from './touch.ts';
 import { Dial } from './dial.ts';
 import { Finder } from './finder.ts';
 import { Heading } from './heading.ts';
+import { HelixEventsSheet } from './helix_events.ts';
 import { Looks } from './looks.ts';
 import { Mouths, Parley } from './parley.ts';
 import { Roll } from './roll.ts';
@@ -74,6 +75,13 @@ export class Ui {
   /** One of the giants, while the player has to do with it: what it is called, and how much of it is left. */
   private readonly giant = { name: h('span'), now: h('b'), trail: h('u') };
   private readonly rival = h('div', 'giant', this.giant.name, h('div', 'track', this.giant.trail, this.giant.now));
+  /** Helix's Town in-game event trigger button & live active-event banner (shown ONLY on Helix's Town). */
+  private readonly helixBtn: HTMLButtonElement;
+  private readonly helixBanner = h('div', 'helix-banner');
+  private readonly helixBannerTitle = h('b');
+  private readonly helixBannerDetail = h('span');
+  private readonly helixBannerBar = h('i');
+  private helixSeen = '';
   private brewsSeen = '';
   private readonly held = h('div', 'held');
   private heldKey = '';
@@ -105,7 +113,16 @@ export class Ui {
     for (let i = 0; i < HOTBAR; i++) { const s = h('div', 'slot'); hot.append(s); this.slots.push(s); this.seen.push('?'); }
     const cross = svg('0 0 24 24', '<circle class="dot" cx="12" cy="12" r="1.7"/><circle class="arc" cx="12" cy="12" r="8" pathLength="100" stroke-dasharray="0 100"/>');
     this.arc = cross.querySelector('.arc')!;
-    this.hud.append(h('div', 'cross', cross), this.feed, this.says, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.brews, this.mouths.el);
+    this.helixBtn = button('', 'helix-btn', () => this.helixEvents());
+    this.helixBtn.append(svg('0 0 24 24', '<path d="M13 2L4 14h6l-1 8 11-12h-6z"/>', 'glyph'), h('span', '', 'Events'), h('kbd', '', 'H'));
+    this.helixBtn.hidden = true;
+    this.helixBanner.append(
+      h('div', 'helix-banner-top', this.helixBannerTitle, h('kbd', '', 'H')),
+      this.helixBannerDetail,
+      h('div', 'helix-banner-track', this.helixBannerBar),
+    );
+    this.helixBanner.hidden = true;
+    this.hud.append(h('div', 'cross', cross), this.feed, this.says, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.helixBtn, this.helixBanner, this.brews, this.mouths.el);
     this.hud.hidden = true;
     root.append(this.tags.el, this.hud, this.talk.el, this.facts, this.rate, this.finder.legend, upright());
     this.facts.hidden = true;
@@ -218,6 +235,11 @@ export class Ui {
   fit(stage: Fitting, [x, y, z]: [number, number, number]): boolean {
     const { game } = this, b = game.player.body;
     return this.lay((shut) => new Looks(this.host, stage, shut, () => (game.get(x, y, z) & 255) === B.MIRROR && Math.hypot(b.x - x - 0.5, b.y + 1 - y, b.z - z - 0.5) < 8));
+  }
+  /** H: Helix's Town events panel (strictly only available on Helix's Town). */
+  helixEvents() {
+    if (!this.game?.world.terrain.helix || this.window || this.menu || this.game.player.dead) return;
+    this.lay((shut) => new HelixEventsSheet(this.game, shut));
   }
   /** V: everything about voice chat, or why there is none. */
   parley() {
@@ -351,6 +373,26 @@ export class Ui {
 
   private level(b: Bar, share: number) { const w = `${Math.round(share * 1000) / 10}%`; if (b.now.style.width !== w) { b.now.style.width = w; b.trail.style.width = w; } }
 
+  private updateHelixHud() {
+    const onHelix = !!this.game.world.terrain.helix;
+    this.helixBtn.hidden = !onHelix;
+    if (!onHelix) { this.helixBanner.hidden = true; return; }
+    const v = this.game.events.view(this.game.player.name), a = v.active;
+    const sec = a ? Math.max(0, Math.ceil(a.ticksLeft / 20)) : 0;
+    const sig = a ? `${a.id}|${a.banner}|${a.detail}|${sec}|${a.accent}` : 'idle';
+    if (sig === this.helixSeen) return;
+    this.helixSeen = sig;
+    this.helixBtn.classList.toggle('active', !!a);
+    this.helixBanner.hidden = !a;
+    if (a) {
+      const mm = Math.floor(sec / 60), ss = String(sec % 60).padStart(2, '0');
+      this.helixBanner.style.setProperty('--accent', a.accent);
+      this.helixBannerTitle.textContent = `${a.banner}  ·  ${mm}:${ss}`;
+      this.helixBannerDetail.textContent = a.detail;
+      this.helixBannerBar.style.width = `${Math.max(0, Math.min(100, (a.ticksLeft / Math.max(1, a.totalTicks)) * 100)).toFixed(1)}%`;
+    }
+  }
+
   private giants(at: { x: number; y: number; z: number }) {
     const who = this.game.mobs.rival(at);
     this.rival.classList.toggle('on', !!who);
@@ -395,6 +437,7 @@ export class Ui {
     const { pos, yaw } = this.game.engine.cam, home = p.home ? { x: p.home[0] + 0.5, y: p.home[1], z: p.home[2] + 0.5 } : { x: p.spawn[0], y: p.spawn[1], z: p.spawn[2] };
     this.heading.update(link?.peers ?? null, { x: pos.x, y: pos.y - 1.6, z: pos.z }, yaw, home, leaps ? p.charge : 0, p.body.y, this.host.voice, p.bearing);
     this.giants(pos);
+    this.updateHelixHud();
     this.stats.style.visibility = p.creative ? 'hidden' : '';
     this.stats.classList.toggle('riding', !!mob);
     this.xp.classList.toggle('free', p.creative);

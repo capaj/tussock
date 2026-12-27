@@ -1,0 +1,496 @@
+import * as B from '../world/blocks.ts';
+import { HELIX_Y } from '../world/gen/helix/palette.ts';
+import { pos, unX, unY, unZ } from './places.ts';
+import type { Person, Stage } from './stage.ts';
+
+/** All event identifiers available on Helix's Town. */
+export type HelixEventId = 'tsunami';
+
+/** Static catalog entry describing a Helix's Town activity. */
+export interface HelixEventDef {
+  readonly id: HelixEventId;
+  readonly name: string;
+  readonly tagline: string;
+  readonly accent: string;
+  /** Duration in ticks (20 ticks = 1 second). */
+  readonly duration: number;
+  /** SVG path(s) inside a 0 0 24 24 viewBox. */
+  readonly icon: string;
+}
+
+/** Quick in-event action button shown on the HUD / Events panel while an event is running. */
+export interface HelixEventAction {
+  readonly key: string;
+  readonly label: string;
+  readonly active?: boolean;
+}
+
+/** Optional client visual/audio hints attached to an active Helix event. */
+export interface HelixEventFx {
+  snow?: boolean;
+  redSky?: boolean;
+  blind?: boolean;
+}
+
+/** Serializable snapshot of the Helix Events state, shared across local UI and multiplayer clients. */
+export interface HelixEventView {
+  active: {
+    id: HelixEventId;
+    name: string;
+    phase: string;
+    banner: string;
+    detail: string;
+    ticksLeft: number;
+    totalTicks: number;
+    startedBy: string;
+    accent: string;
+    actions?: HelixEventAction[];
+    fx?: HelixEventFx;
+    /** Optional per-player body scale overrides keyed by lower-case player name. */
+    scales?: Record<string, number>;
+  } | null;
+  dirtyBlocks: number;
+}
+
+export interface HelixEventResult {
+  ok: boolean;
+  reason?: string;
+}
+
+export type HelixEventOp = 'start' | 'stop' | 'act' | 'reset';
+
+export const HELIX_EVENTS: readonly HelixEventDef[] = [
+  {
+    id: 'tsunami',
+    name: 'Giant Tsunami',
+    tagline: 'A towering wall of ocean water surges north from Pirate Bay across Helix’s Town.',
+    accent: '#2e9ed6',
+    duration: 840,
+    icon: '<path d="M2 15.5c2.2-2.8 4.4-2.8 6.6 0s4.4 2.8 6.6 0 4.4-2.8 6.8 0v3.5H2z"/><path d="M2 10.5c2.6-3.6 5.6-4.4 8.2-1.8 1.4 1.4 2.8 1.8 4.5.9-1.2-3.4-4.8-5.6-8.9-4.7-1.6.4-2.9 1.2-3.8 2.4z"/>',
+  },
+];
+
+const BY_ID = new Map<HelixEventId, HelixEventDef>(HELIX_EVENTS.map((e) => [e.id, e]));
+
+interface FluidBox {
+  x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fluid: number;
+}
+
+interface ActiveRun {
+  readonly def: HelixEventDef;
+  readonly startedBy: string;
+  elapsed: number;
+  phase: string;
+  banner: string;
+  detail: string;
+  fx?: HelixEventFx;
+  actions?: HelixEventAction[];
+  scales?: Record<string, number>;
+  /** Arbitrary event-specific runtime scratch state. */
+  data: Record<string, unknown>;
+}
+
+interface EventHandler {
+  start(mgr: HelixEvents, run: ActiveRun, by: Person | null): void;
+  tick(mgr: HelixEvents, run: ActiveRun): void;
+  end(mgr: HelixEvents, run: ActiveRun, aborted: boolean): void;
+  act?(mgr: HelixEvents, run: ActiveRun, action: string, by: Person | null): HelixEventResult;
+  onBreak?(mgr: HelixEvents, run: ActiveRun, x: number, y: number, z: number, v: number, by: Person | null): void;
+  /** Optional per-player customization for multiplayer HUD text / roles. */
+  customize?(mgr: HelixEvents, run: ActiveRun, playerName: string): { detail?: string; fx?: HelixEventFx; actions?: HelixEventAction[] } | null;
+}
+
+const TSUNAMI_X0 = -88, TSUNAMI_X1 = 82;
+const TSUNAMI_START_Z = 34, TSUNAMI_END_Z = -86;
+const TSUNAMI_CREST = 9; // blocks above HELIX_Y
+const TSUNAMI_FLOOD = 4; // settled flood depth above HELIX_Y
+
+const replaceableByFluid = (v: number): boolean => {
+  const id = v & 255;
+  return id === B.AIR || id === B.SNOW_LAYER || id === B.FLOWER || id === B.TALLGRASS || id === B.FERN;
+};
+
+const tsunamiHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'warning';
+    run.banner = 'TSUNAMI WARNING!';
+    run.detail = 'Giant wave building in Pirate Bay — climb to high ground!';
+    run.data.frontZ = TSUNAMI_START_Z + 1;
+    run.data.drainZ = TSUNAMI_END_Z - 1;
+    run.data.minZReached = TSUNAMI_START_Z + 1;
+    mgr.stage.weather.set('thunder', false);
+    mgr.playAll('hornLow', 0.9);
+    mgr.announce(`TSUNAMI WARNING! Triggered by ${run.startedBy} — get to high ground!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+
+    if (t < 140) {
+      // Warning phase (7 seconds)
+      if (t === 45 || t === 95) mgr.playAll('hornLow', 0.85);
+      if (t % 12 === 0) {
+        for (let x = -40; x <= 40; x += 16) stage.fx.splash(x, HELIX_Y + 0.5, TSUNAMI_START_Z, 1.4);
+      }
+      const sec = Math.ceil((140 - t) / 20);
+      run.detail = `Wave hits Pirate Bay shore in ${sec}s — climb Villa roof, Rainbow Tower or Skyscraper!`;
+      return;
+    }
+
+    if (t < 380) {
+      // Surging wave rolling North from Z=+34 to Z=-86
+      run.phase = 'surging';
+      run.banner = 'GIANT TSUNAMI!';
+      const targetZ = Math.max(TSUNAMI_END_Z, TSUNAMI_START_Z - Math.floor((t - 140) / 2));
+      let frontZ = run.data.frontZ as number;
+      if (t === 140) {
+        mgr.playAll('thunder', 0.9);
+        mgr.announce('The Giant Tsunami has hit Helix’s Town!');
+      }
+      while (frontZ > targetZ) {
+        frontZ--;
+        run.data.frontZ = frontZ;
+        if (frontZ < (run.data.minZReached as number)) run.data.minZReached = frontZ;
+        // Raise towering crest at frontZ
+        for (let x = TSUNAMI_X0; x <= TSUNAMI_X1; x++) {
+          if (!stage.world.loaded(x, frontZ)) continue;
+          const crestTop = HELIX_Y + TSUNAMI_CREST - (Math.abs((x * 7 + frontZ * 3) % 5) === 0 ? 0 : 1);
+          for (let y = HELIX_Y; y <= crestTop; y++) {
+            if (replaceableByFluid(stage.get(x, y, frontZ))) mgr.edit(x, y, frontZ, B.WATER);
+          }
+        }
+        // Trim crest behind the wave down to settled flood height so a true wall of water rolls forward
+        const tailZ = frontZ + 10;
+        if (tailZ <= TSUNAMI_START_Z) {
+          for (let x = TSUNAMI_X0; x <= TSUNAMI_X1; x++) {
+            if (!stage.world.loaded(x, tailZ)) continue;
+            for (let y = HELIX_Y + TSUNAMI_FLOOD + 1; y <= HELIX_Y + TSUNAMI_CREST; y++) {
+              mgr.restoreBlock(x, y, tailZ);
+            }
+          }
+        }
+        // Foam spray & roar along the advancing wall
+        if ((frontZ & 3) === 0) {
+          for (const p of stage.people) {
+            if (Math.abs(p.body.z - frontZ) < 48) {
+              stage.fx.splash(p.body.x, HELIX_Y + TSUNAMI_CREST + 0.5, frontZ, 1.8);
+              stage.audio.play('splash', p.body.x, HELIX_Y + 6, frontZ, 0.8);
+            }
+          }
+        }
+      }
+      // Sweep players & mobs caught in the rolling wall northward!
+      if (t % 2 === 0) {
+        for (const p of stage.people) {
+          if (p.dead || p.flying) continue;
+          const b = p.body;
+          if (b.x >= TSUNAMI_X0 - 4 && b.x <= TSUNAMI_X1 + 4 && b.z >= frontZ - 2 && b.z <= frontZ + 12 && b.y < HELIX_Y + TSUNAMI_CREST + 1) {
+            const inWater = (stage.get(Math.floor(b.x), Math.floor(b.y + 0.5), Math.floor(b.z)) & 255) === B.WATER;
+            if (inWater || b.z <= frontZ + 3) {
+              p.shove(0, b.y < HELIX_Y + TSUNAMI_FLOOD ? 0.08 : 0.02, -0.26);
+            }
+          }
+        }
+        for (const m of stage.mobs.list) {
+          if (m.dead) continue;
+          const b = m.body;
+          if (b.x >= TSUNAMI_X0 && b.x <= TSUNAMI_X1 && b.z >= frontZ - 2 && b.z <= frontZ + 10 && b.y < HELIX_Y + TSUNAMI_CREST) {
+            b.vz -= 0.18;
+            if (b.y < HELIX_Y + TSUNAMI_FLOOD) b.vy += 0.06;
+          }
+        }
+      }
+      run.detail = `Towering wave sweeping across Helix’s Town — climb above Y=${HELIX_Y + TSUNAMI_CREST + 1}!`;
+      return;
+    }
+
+    if (t < 540) {
+      // Peak flood settles to flood depth
+      if (run.phase !== 'flooded') {
+        run.phase = 'flooded';
+        run.banner = 'TOWN FLOODED!';
+        run.detail = 'Hold onto the rooftops — floodwaters will recede soon!';
+        const minZ = run.data.minZReached as number;
+        for (let z = minZ; z <= Math.min(TSUNAMI_START_Z, minZ + 12); z++) {
+          for (let x = TSUNAMI_X0; x <= TSUNAMI_X1; x++) {
+            if (!stage.world.loaded(x, z)) continue;
+            for (let y = HELIX_Y + TSUNAMI_FLOOD + 1; y <= HELIX_Y + TSUNAMI_CREST; y++) mgr.restoreBlock(x, y, z);
+          }
+        }
+      }
+      return;
+    }
+
+    // Receding phase: drain smoothly north -> south
+    if (run.phase !== 'receding') {
+      run.phase = 'receding';
+      run.banner = 'TSUNAMI RECEDING';
+      run.detail = 'Floodwaters draining back into Pirate Bay...';
+      run.data.drainZ = (run.data.minZReached as number) - 2;
+      stage.weather.set('clear', false);
+    }
+    const progress = (t - 540) / (run.def.duration - 540);
+    const targetDrain = Math.floor(TSUNAMI_END_Z - 2 + progress * (TSUNAMI_START_Z - TSUNAMI_END_Z + 6));
+    let drainZ = run.data.drainZ as number;
+    while (drainZ < targetDrain && drainZ <= TSUNAMI_START_Z + 4) {
+      drainZ++;
+      run.data.drainZ = drainZ;
+      for (let x = TSUNAMI_X0 - 4; x <= TSUNAMI_X1 + 4; x++) {
+        if (!stage.world.loaded(x, drainZ)) continue;
+        for (let y = HELIX_Y; y <= HELIX_Y + TSUNAMI_CREST + 1; y++) {
+          mgr.restoreBlock(x, y, drainZ);
+          const v = stage.get(x, y, drainZ);
+          if ((v & 255) === B.WATER && (v >> 8) !== 0) stage.world.set(x, y, drainZ, B.AIR);
+        }
+      }
+    }
+  },
+
+  end(mgr, run, aborted) {
+    mgr.addFluidCleanup({
+      x0: TSUNAMI_X0 - 8, x1: TSUNAMI_X1 + 8,
+      y0: HELIX_Y, y1: HELIX_Y + TSUNAMI_CREST + 2,
+      z0: TSUNAMI_END_Z - 8, z1: TSUNAMI_START_Z + 8,
+      fluid: B.WATER,
+    });
+    mgr.restoreAll();
+    mgr.stage.weather.set('clear', false);
+    mgr.announce(aborted ? 'Tsunami stopped — Helix’s Town has been restored!' : 'The tsunami has receded — Helix’s Town is dry again!');
+  },
+};
+
+const HANDLERS: Record<HelixEventId, EventHandler> = {
+  tsunami: tsunamiHandler,
+};
+
+export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
+
+/**
+ * Coordinates interactive Helix's Town events (Tsunami, etc.) in both singleplayer (`Game`)
+ * and multiplayer (`Realm`). Strictly disabled on non-Helix worlds and enforces a strict
+ * single-active-event lock so only one event can run at a time.
+ */
+export class HelixEvents {
+  readonly stage: Stage;
+  active: ActiveRun | null = null;
+  /** Latest view mirrored from a multiplayer server (only set on clients with a `Link`). */
+  remote: HelixEventView | null = null;
+  /** Original voxels recorded before event edits so the town restores cleanly. */
+  readonly saved = new Map<number, number>();
+  /** Mob IDs spawned by the active event, despawned automatically on end. */
+  readonly eventMobs = new Set<number>();
+  private readonly fluidCleanups: FluidBox[] = [];
+  /** Hook called whenever the public event view changes (used by `Realm` to broadcast updates). */
+  onChange: (() => void) | null = null;
+  /** Hook called for town-wide event announcements (chat + toast). */
+  onAnnounce: ((text: string) => void) | null = null;
+  private lastBroadcastTick = -100;
+
+  constructor(stage: Stage) {
+    this.stage = stage;
+  }
+
+  /** Events exist exclusively on Helix's Town. */
+  get enabled(): boolean {
+    return !!this.stage.world.terrain.helix;
+  }
+
+  /** Updates the client mirror from a server `helixEvent` message. */
+  follow(view: HelixEventView) {
+    this.remote = view;
+  }
+
+  /** Produces a compact, serializable view for UI rendering or network sync. */
+  view(forPlayer?: string): HelixEventView {
+    if (this.remote) return this.remote;
+    const run = this.active;
+    if (!run) return { active: null, dirtyBlocks: this.saved.size };
+    const handler = HANDLERS[run.def.id];
+    const custom = forPlayer && handler.customize ? handler.customize(this, run, forPlayer) : null;
+    return {
+      active: {
+        id: run.def.id,
+        name: run.def.name,
+        phase: run.phase,
+        banner: run.banner,
+        detail: custom?.detail ?? run.detail,
+        ticksLeft: Math.max(0, run.def.duration - run.elapsed),
+        totalTicks: run.def.duration,
+        startedBy: run.startedBy,
+        accent: run.def.accent,
+        ...(custom?.actions || run.actions ? { actions: custom?.actions ?? run.actions } : {}),
+        ...(custom?.fx || run.fx ? { fx: { ...run.fx, ...custom?.fx } } : {}),
+        ...(run.scales ? { scales: { ...run.scales } } : {}),
+      },
+      dirtyBlocks: this.saved.size,
+    };
+  }
+
+  /** Dispatches a UI / network command (`start`, `stop`, `act`, `reset`). */
+  command(op: HelixEventOp, arg: string | undefined, by: Person | null): HelixEventResult {
+    if (!this.enabled) return { ok: false, reason: 'Events are only available in Helix’s Town' };
+    switch (op) {
+      case 'start': return isHelixEventId(arg) ? this.start(arg, by) : { ok: false, reason: 'Unknown Helix event' };
+      case 'stop': return this.stop(by);
+      case 'act': return this.act(arg ?? '', by);
+      case 'reset': return this.resetTown(by);
+    }
+  }
+
+  /** Starts an event if Helix's Town is active and NO other event is currently running. */
+  start(id: HelixEventId, by: Person | null = null): HelixEventResult {
+    if (!this.enabled) return { ok: false, reason: 'Events are only available in Helix’s Town' };
+    if (this.active) return { ok: false, reason: `${this.active.def.name} is already in progress` };
+    const def = BY_ID.get(id);
+    if (!def) return { ok: false, reason: 'Unknown Helix event' };
+    const startedBy = by?.name?.trim() || 'Someone';
+    const run: ActiveRun = {
+      def,
+      startedBy,
+      elapsed: 0,
+      phase: 'starting',
+      banner: def.name.toUpperCase(),
+      detail: def.tagline,
+      data: {},
+    };
+    this.active = run;
+    HANDLERS[id].start(this, run, by);
+    this.notify();
+    return { ok: true };
+  }
+
+  /** Stops the currently running event early and cleanly restores town modifications. */
+  stop(by: Person | null = null): HelixEventResult {
+    if (!this.enabled) return { ok: false, reason: 'Events are only available in Helix’s Town' };
+    if (!this.active) return { ok: false, reason: 'No event is currently running' };
+    const run = this.active;
+    this.active = null;
+    HANDLERS[run.def.id].end(this, run, true);
+    this.despawnEventMobs();
+    if (by?.name) this.stage.audio.play('click', by.body.x, by.body.y + 1, by.body.z, 0.5);
+    this.notify();
+    return { ok: true };
+  }
+
+  /** Runs an in-event action (e.g., switching scale during Shrink & Grow). */
+  act(action: string, by: Person | null = null): HelixEventResult {
+    if (!this.enabled) return { ok: false, reason: 'Events are only available in Helix’s Town' };
+    if (!this.active) return { ok: false, reason: 'No event is currently running' };
+    const fn = HANDLERS[this.active.def.id].act;
+    if (!fn) return { ok: false, reason: 'No action available for this event' };
+    const res = fn(this, this.active, action, by);
+    if (res.ok) this.notify();
+    return res;
+  }
+
+  /** Restores any remaining event-modified blocks when idle. */
+  resetTown(by: Person | null = null): HelixEventResult {
+    if (!this.enabled) return { ok: false, reason: 'Only available in Helix’s Town' };
+    if (this.active) return { ok: false, reason: `Stop ${this.active.def.name} before restoring the town` };
+    if (!this.saved.size && !this.fluidCleanups.length) return { ok: false, reason: 'Helix’s Town is already clean' };
+    this.restoreAll();
+    this.despawnEventMobs();
+    this.announce(`${by?.name || 'Someone'} restored Helix’s Town!`);
+    this.notify();
+    return { ok: true };
+  }
+
+  /** Advances the active event once per simulation tick (20 Hz). */
+  tick() {
+    if (!this.enabled || !this.active) return;
+    const run = this.active;
+    const prevPhase = run.phase, prevBanner = run.banner, prevDetail = run.detail;
+    HANDLERS[run.def.id].tick(this, run);
+    run.elapsed++;
+    if (run.elapsed >= run.def.duration) {
+      this.active = null;
+      HANDLERS[run.def.id].end(this, run, false);
+      this.despawnEventMobs();
+      this.notify();
+      return;
+    }
+    if (run.phase !== prevPhase || run.banner !== prevBanner || run.detail !== prevDetail || this.stage.tick - this.lastBroadcastTick >= 10) {
+      this.notify();
+    }
+  }
+
+  /** Hook called by `Stage.breakBlock` so interactive events (e.g. Lucky Blocks) can react. */
+  onBreak(x: number, y: number, z: number, v: number, by: Person | null) {
+    if (!this.enabled || !this.active) return;
+    HANDLERS[this.active.def.id].onBreak?.(this, this.active, x, y, z, v, by);
+  }
+
+  // ------------------------------------------------------------ shared helpers for event handlers
+
+  /** Modifies a loaded block while journaling its pre-event value for clean restoration. */
+  edit(x: number, y: number, z: number, voxel: number): boolean {
+    if (y < 1 || y >= 255 || !this.stage.world.loaded(x, z)) return false;
+    const prev = this.stage.get(x, y, z);
+    if (prev === voxel) return false;
+    const k = pos(x, y, z);
+    if (!this.saved.has(k)) this.saved.set(k, prev);
+    this.stage.world.set(x, y, z, voxel);
+    return true;
+  }
+
+  /** Restores a single journaled block if it was modified by an event. */
+  restoreBlock(x: number, y: number, z: number): boolean {
+    const k = pos(x, y, z);
+    const prev = this.saved.get(k);
+    if (prev === undefined) return false;
+    this.saved.delete(k);
+    if (this.stage.world.loaded(x, z)) this.stage.world.set(x, y, z, prev);
+    return true;
+  }
+
+  addFluidCleanup(box: FluidBox) {
+    this.fluidCleanups.push(box);
+  }
+
+  /** Restores every journaled block and drains residual flowing fluid left by flood events. */
+  restoreAll() {
+    for (const [k, prev] of this.saved) {
+      const x = unX(k), y = unY(k), z = unZ(k);
+      if (this.stage.world.loaded(x, z)) this.stage.world.set(x, y, z, prev);
+    }
+    this.saved.clear();
+    for (const box of this.fluidCleanups.splice(0)) {
+      for (let z = box.z0; z <= box.z1; z++) {
+        for (let x = box.x0; x <= box.x1; x++) {
+          if (!this.stage.world.loaded(x, z)) continue;
+          for (let y = box.y0; y <= box.y1; y++) {
+            const v = this.stage.get(x, y, z);
+            if ((v & 255) === box.fluid && (v >> 8) !== 0) this.stage.world.set(x, y, z, B.AIR);
+          }
+        }
+      }
+    }
+  }
+
+  /** Removes mobs spawned by an event cleanly so none linger after the event ends. */
+  despawnEventMobs() {
+    if (!this.eventMobs.size) return;
+    const list = this.stage.mobs.list;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (this.eventMobs.has(list[i]!.id)) list.splice(i, 1);
+    }
+    this.eventMobs.clear();
+  }
+
+  /** Plays a sound near every player in the world. */
+  playAll(name: string, vol = 0.8) {
+    for (const p of this.stage.people) {
+      this.stage.audio.play(name, p.body.x, p.body.y + 2, p.body.z, vol);
+    }
+  }
+
+  announce(text: string) {
+    this.onAnnounce?.(text);
+  }
+
+  notify() {
+    this.lastBroadcastTick = this.stage.tick;
+    this.onChange?.();
+  }
+}

@@ -18,7 +18,7 @@ import { paint } from './slot.ts';
 
 export { paint };
 
-export type Kind = 'bag' | 'smith' | 'ender' | 'bench' | 'catalog' | 'sign' | 'waystones' | 'naming' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | 'voice' | BoxKind;
+export type Kind = 'bag' | 'smith' | 'ender' | 'bench' | 'catalog' | 'sign' | 'waystones' | 'naming' | 'mirror' | 'runes' | 'anvil' | 'whetstone' | 'trade' | 'joiner' | 'voice' | 'helix_events' | BoxKind;
 /** Whatever takes the place of the game for a while and leaves the world visible behind it. */
 export interface Sheet {
   readonly el: HTMLElement; readonly kind: Kind; readonly loose: Stack[]; fit(): void; owe(s: Stack): number; key(e: KeyboardEvent): boolean; refresh(): boolean; close(): void;
@@ -35,7 +35,7 @@ interface Press { button: number; shiftKey?: boolean }
 interface Cell { el: HTMLElement; list: () => Slot[]; i: number; role: Role; seen: string; recipe?: Recipe }
 
 const ARROW = '<path d="M2 9h17V4l11 8-11 8v-5H2z"/>', FLAME = '<path d="M12 2c1 4 6 6.500 6 12a6 6 0 01-12 0c0-2.500 1.200-4 2.300-5.200.3 1.500 1 2.300 1.700 2.600C9.600 8 10.500 5 12 2z"/>';
-const TITLES: Record<Kind, string> = { bag: 'Satchel', smith: 'Smithing Table', ender: 'Ender Chest', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', waystones: 'Waystones', naming: 'Waystone', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", voice: 'Voice chat', desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
+const TITLES: Record<Kind, string> = { bag: 'Satchel', smith: 'Smithing Table', ender: 'Ender Chest', bench: 'Workbench', kiln: 'Kiln', crate: 'Crate', catalog: 'Everything', sign: 'Sign', waystones: 'Waystones', naming: 'Waystone', mirror: 'Mirror', trade: 'Trade', joiner: "Joiner's Bench", voice: 'Voice chat', helix_events: "Helix's Town Events", desk: 'Desk', nightstand: 'Nightstand', cabinet: 'Cabinet', drawers: 'Chest of Drawers', wardrobe: 'Wardrobe', wall_cupboard: 'Wall Cupboard', counter: 'Kitchen Counter', icebox: 'Icebox', stove: 'Cooking Stove', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper', crate_cart: 'Cart with a crate', hopper_cart: 'Cart with a hopper', crate_boat: 'Boat with a crate', packs: 'Crates on its back', barrel: 'Barrel', forge: 'Forge', smoker: 'Smokehouse', still: 'Alembic', runes: 'Enchanting Table', anvil: 'Anvil', whetstone: 'Grindstone' };
 /** What has to stand there for the window to stay open. */
 const STANDS: Partial<Record<Kind, string>> = { bench: 'workbench', smith: 'smithing_table', ender: 'ender_chest', runes: 'rune_table', anvil: 'anvil', whetstone: 'whetstone' };
 /** How many slots lie side by side. */

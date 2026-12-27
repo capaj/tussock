@@ -132,7 +132,7 @@ export class Controls {
     this.canvas = canvas; this.game = game; this.ui = ui; this.settings = settings; this.free = free; this.voice = voice;
     this.pad = new Pad(game, {
       look: (dx, dy) => { if (this.ui.playing) this.look(dx * (game.use.drawing ? 0.6 : 1), dy * (game.use.drawing ? 0.6 : 1)); },
-      leap: () => this.leap(performance.now()), view: () => { if (this.ui.playing) game.turnView(); }, people: () => ui.list(true), talk: () => ui.speak(), menu: () => ui.pause(), parley: () => ui.parley(),
+      leap: () => this.leap(performance.now()), view: () => { if (this.ui.playing) game.turnView(); }, people: () => ui.list(true), talk: () => ui.speak(), menu: () => ui.pause(), parley: () => ui.parley(), events: () => ui.helixEvents(),
       touched: () => { if (this.ui.playing) fillSoon(); },
     }, voice);
     ui.mount(this.pad.el, () => game.satchel());
@@ -293,6 +293,7 @@ export class Controls {
     else if (c === 'KeyE' || c === 'KeyI') g.satchel();
     else if (c === 'KeyT') { e.preventDefault(); this.ui.speak(); }
     else if (c === 'KeyV') this.ui.parley();
+    else if (c === 'KeyH') this.ui.helixEvents();
     else if (c === 'KeyM') this.voice?.mute();
     else if (c === 'KeyN') this.voice?.toggle();
     else if (c === 'Tab') this.ui.tab(true);

@@ -633,3 +633,41 @@ html.gamepad, html.gamepad * { cursor: none !important; }
 /* what a list offers, for whoever cannot open it with a mouse */
 .options { position: absolute; z-index: 20; box-sizing: border-box; padding: .3em; border-radius: .5em; background: #14170f; box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .3); pointer-events: auto; } .options > div { max-height: 18em; padding-right: .5em; overflow-y: auto; }
 .options button { display: block; width: 100%; box-sizing: border-box; padding: .5em .7em; border-radius: .35em; text-align: left; } .options .on { background: rgba(207, 138, 80, .3); }
+
+/* Helix's Town in-game Events HUD button, live banner & event launcher sheet */
+.helix-btn { position: absolute; left: 1.1em; top: 1em; display: inline-flex; align-items: center; gap: .46em; padding: .42em .78em; border-radius: .55em; background: rgba(14, 22, 28, .76); color: var(--bone); box-shadow: inset 0 0 0 1px rgba(108, 198, 240, .42), 0 2px 10px rgba(0, 0, 0, .45); pointer-events: auto; font: 600 .92em/1 var(--sans); letter-spacing: .01em; transition: background .15s, transform .12s, box-shadow .15s; }
+.helix-btn:hover { background: rgba(24, 42, 54, .9); box-shadow: inset 0 0 0 1px rgba(140, 224, 255, .75), 0 3px 14px rgba(0, 0, 0, .55); transform: translateY(-1px); }
+.helix-btn.active { background: rgba(54, 28, 18, .85); box-shadow: inset 0 0 0 1px rgba(245, 165, 92, .75), 0 0 14px rgba(245, 140, 60, .35); }
+.helix-btn .glyph { width: 1.05em; height: 1.05em; color: #67d4ff; }
+.helix-btn.active .glyph { color: #ffb35c; }
+.helix-btn kbd { padding: .12em .4em; border-radius: .3em; background: rgba(236, 229, 211, .16); font: 700 .78em/1.2 var(--sans); opacity: .9; }
+.touch .helix-btn { display: none; }
+.helix-banner { position: absolute; left: 50%; top: 1em; transform: translateX(-50%); width: min(31em, 64vw); padding: .55em .95em .65em; border-radius: .65em; background: rgba(12, 16, 18, .82); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #49b3e8) 65%, transparent), 0 4px 18px rgba(0, 0, 0, .55); text-align: center; pointer-events: none; }
+.helix-banner-top { display: flex; align-items: center; justify-content: center; gap: .6em; font: 700 1.02em/1.25 var(--serif); letter-spacing: .04em; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .85); }
+.helix-banner-top kbd { padding: .08em .38em; border-radius: .28em; background: rgba(236, 229, 211, .16); font: 700 .72em/1.2 var(--sans); color: var(--bone); }
+.helix-banner > span { display: block; margin-top: .22em; font-size: .86em; color: rgba(240, 236, 224, .92); text-shadow: 0 1px 2px #000; }
+.helix-banner-track { margin-top: .42em; height: .3em; border-radius: .2em; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.helix-banner-track i { display: block; height: 100%; background: var(--accent, #49b3e8); transition: width .25s linear; }
+.touch .helix-banner { top: calc(var(--st) + 3.8em); width: min(26em, 82vw); }
+.helix-sheet { width: min(46em, 92vw); max-height: 86vh; overflow-y: auto; }
+.helix-active { margin: .2em 0 .9em; padding: .75em .9em; border-radius: .6em; background: rgba(16, 22, 24, .82); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #49b3e8) 60%, transparent); }
+.helix-active-head { display: flex; align-items: center; justify-content: space-between; gap: .8em; }
+.helix-active-head b { font-family: var(--serif); font-size: 1.08em; color: #fff; }
+.helix-active p { margin: .35em 0 .5em; font-size: .9em; color: var(--dim); }
+.helix-bar { height: .36em; border-radius: .2em; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.helix-bar b { display: block; height: 100%; background: var(--accent, #49b3e8); transition: width .25s linear; }
+.helix-actions { display: flex; flex-wrap: wrap; gap: .45em; margin-top: .65em; }
+.helix-actions .btn { padding: .38em .8em; font-size: .88em; }
+.helix-stop { padding: .35em .8em !important; font-size: .86em; background: rgba(190, 56, 46, .35) !important; box-shadow: inset 0 0 0 1px rgba(242, 112, 98, .55) !important; }
+.helix-stop:hover { background: rgba(210, 62, 50, .55) !important; }
+.helix-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55em; margin-bottom: .9em; }
+@media (max-width: 680px) { .helix-grid { grid-template-columns: 1fr; } }
+.helix-card { display: flex; align-items: flex-start; gap: .72em; padding: .68em .78em !important; border-radius: .58em; text-align: left; background: rgba(14, 18, 13, .62) !important; box-shadow: inset 0 0 0 1px var(--hair); transition: background .14s, box-shadow .14s, opacity .14s, transform .1s; }
+.helix-card:hover:not(:disabled) { background: rgba(34, 44, 34, .82) !important; box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .45); transform: translateY(-1px); }
+.helix-card:disabled { opacity: .45; cursor: not-allowed; }
+.helix-card.running { opacity: 1; background: rgba(28, 38, 42, .85) !important; box-shadow: inset 0 0 0 1px rgba(120, 215, 255, .65); }
+.helix-ico { flex: none; display: grid; place-items: center; width: 2.35em; height: 2.35em; border-radius: .5em; background: color-mix(in srgb, var(--accent, #49b3e8) 22%, rgba(0, 0, 0, .4)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #49b3e8) 55%, transparent); color: color-mix(in srgb, var(--accent, #49b3e8) 72%, #fff); }
+.helix-ico svg { width: 1.35em; height: 1.35em; fill: currentColor; }
+.helix-meta { display: flex; flex-direction: column; gap: .15em; min-width: 0; }
+.helix-meta b { font: 600 .98em/1.2 var(--serif); color: var(--bone); }
+.helix-meta small { font-size: .82em; line-height: 1.32; color: var(--dim); }

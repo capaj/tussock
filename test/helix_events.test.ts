@@ -1,0 +1,132 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Eye, Pen, SNAPSHOT, STATE, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
+import type { Guest } from '../src/server/guest.ts';
+import { hire } from '../src/server/hire.ts';
+import { Realm, type RealmOptions } from '../src/server/realm.ts';
+import * as B from '../src/world/blocks.ts';
+import { HELIX_Y } from '../src/world/gen/helix/palette.ts';
+import { WorkerPool } from '../src/world/pool.ts';
+
+class Client {
+  readonly g: Guest;
+  readonly heard: FromServer[] = [];
+  last: Snapshot | null = null;
+  constructor(realm: Realm, name: string) {
+    this.g = realm.enter(name, {
+      backlog: 0, ping: 10, me: `test-${name}`,
+      probe: () => Promise.resolve(true),
+      close: () => {},
+      send: (d) => {
+        if (typeof d === 'string') this.heard.push(JSON.parse(d) as FromServer);
+        else { const e = new Eye(d); if (e.u8() === SNAPSHOT) this.last = getSnapshot(e); }
+      },
+    });
+  }
+  got<K extends FromServer[0]>(kind: K) {
+    return this.heard.filter((m): m is Extract<FromServer, [K, ...unknown[]]> => m[0] === kind);
+  }
+}
+
+const send = (r: Realm, c: Client, m: FromClient) => r.hear(c.g, JSON.stringify(m));
+const place = (r: Realm, c: Client, x: number, y: number, z: number, more: Partial<PersonState> = {}) => {
+  const p = new Pen();
+  p.u8(STATE);
+  putPerson(p, {
+    id: 0, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20,
+    item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false,
+    swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false,
+    swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, surging: false,
+    ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...more,
+  });
+  r.hear(c.g, p.done());
+};
+
+const stepTicks = async (r: Realm, n: number) => {
+  for (let i = 0; i < n; i++) {
+    r.step();
+    if (i % 10 === 9) await new Promise((ok) => setImmediate(ok));
+  }
+};
+
+async function makeHelixRealm(pool: WorkerPool, extra: Partial<RealmOptions> = {}) {
+  const r = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: false, duel: true, most: 8, ...extra });
+  const a = new Client(r, 'Helix');
+  const b = new Client(r, 'Buddy');
+  for (const c of [a, b]) {
+    place(r, c, -17.5, HELIX_Y, -21.5);
+    send(r, c, ['here']);
+  }
+  for (let i = 0; i < 400 && !(r.world.loaded(-17, -21) && r.world.loaded(0, 32) && r.world.loaded(0, 10)); i++) {
+    r.step();
+    await new Promise((ok) => setTimeout(ok, 4));
+  }
+  a.heard.length = b.heard.length = 0;
+  return { r, a, b };
+}
+
+describe("Helix's Town events", () => {
+  let pool: WorkerPool;
+  beforeAll(() => { pool = new WorkerPool(2, () => hire()); });
+  afterAll(() => pool.dispose());
+
+  it('are strictly disabled on normal and flat worlds', () => {
+    const normal = new Realm(pool, { name: 'Normal', seed: 7, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    const flat = new Realm(pool, { name: 'Flat', seed: 7, flat: true, mode: 'creative', peaceful: true, duel: false, most: 4 });
+    expect(normal.events.enabled).toBe(false);
+    expect(flat.events.enabled).toBe(false);
+    expect(normal.events.start('tsunami').ok).toBe(false);
+    expect(flat.events.start('tsunami').ok).toBe(false);
+    const guest = new Client(normal, 'Fern');
+    expect(guest.got('welcome')[0]![1].helixEvent).toBeUndefined();
+  });
+
+  it('enforces single-event mutex across multiplayer players and syncs Welcome state', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    expect(r.events.enabled).toBe(true);
+
+    // Player A triggers Giant Tsunami
+    send(r, a, ['helixEvent', 'start', 'tsunami']);
+    expect(r.events.active?.def.id).toBe('tsunami');
+    expect(a.got('helixEvent').at(-1)?.[1].active?.id).toBe('tsunami');
+    expect(b.got('helixEvent').at(-1)?.[1].active?.id).toBe('tsunami');
+
+    // Player B tries to trigger another event while Tsunami is active -> strictly blocked!
+    b.heard.length = 0;
+    send(r, b, ['helixEvent', 'start', 'tsunami']);
+    expect(b.got('note').some((m) => m[1].includes('already in progress'))).toBe(true);
+    expect(r.events.active?.startedBy).toBe('Helix');
+
+    // Late joiner receives active helixEvent immediately in Welcome!
+    const late = new Client(r, 'Latecomer');
+    expect(late.got('welcome')[0]![1].helixEvent?.active?.id).toBe('tsunami');
+
+    // Stopping restores town and unlocks events
+    send(r, b, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(a.got('helixEvent').at(-1)?.[1].active).toBeNull();
+  }, 30000);
+
+  it('runs Giant Tsunami wave across town, shoves players, and cleanly drains on stop', async () => {
+    const { r, a } = await makeHelixRealm(pool);
+    // Position player right in front of the Pirate Bay pergola path at Z=28
+    place(r, a, 0.5, HELIX_Y, 28.5);
+    const beforeAir = r.get(0, HELIX_Y + 2, 28);
+    expect(beforeAir).toBe(B.AIR);
+
+    send(r, a, ['helixEvent', 'start', 'tsunami']);
+    expect(r.events.active?.phase).toBe('warning');
+
+    // Advance past warning (140 ticks) into surging wave reaching Z=26
+    await stepTicks(r, 165);
+    expect(r.events.active?.phase).toBe('surging');
+    expect(r.get(0, HELIX_Y + 2, 28) & 255).toBe(B.WATER);
+    // Player in path got shoved northward (-Z) by the tsunami wave!
+    expect(a.got('shove').some((m) => m[3] < 0)).toBe(true);
+
+    // Stop event -> town restores cleanly back to dry air!
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.get(0, HELIX_Y + 2, 28)).toBe(beforeAir);
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
+});

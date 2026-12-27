@@ -150,6 +150,8 @@ export class Realm extends Stage {
     world.onBlock = (x, y, z, now, before) => { this.sim.changed(x, y, z, now, before); this.sets.set(pos(x, y, z), [x, y, z]); };
     world.onTorn = (x, y, z, side, v) => { this.torn(x, y, z, side, v); this.shout(['laid', x, y, z, side, 0], this.doer); };
     world.onChunk = (c) => { this.mobs.arrive(c); this.sim.arrive(c); };
+    this.events.onChange = () => { for (const q of this.guests.values()) q.tell(['helixEvent', this.events.view(q.name)]); };
+    this.events.onAnnounce = (text) => { this.shout(['say', null, text]); this.shout(['note', text]); this.log(text); };
     if (spawn) this.spawn = spawn; else { const v = vista(world.terrain); this.spawn = [v.x + 0.5, v.y, v.z + 0.5, v.yaw]; }
   }
   get creative() { return this.mode === 'creative'; }
@@ -199,6 +201,7 @@ export class Realm extends Stage {
       id, world: this.name, seed: this.world.seed, ...(this.world.terrain.flat ? { flat: true } : {}), ...(this.world.terrain.helix ? { helix: true } : {}), mode: this.mode, peaceful: this.peaceful, duel: this.duel, spawn: [sx + Math.round(Math.cos(a) * r), sy, sz + Math.round(Math.sin(a) * r), yaw],
       clock: this.clock, days: this.days, sky: [this.weather.closed, this.weather.black], you, people: [...this.guests.values()].map((q) => [q.id, q.name, pack(q.look)]), since, signs: [...this.sim.signs], stones: this.sim.stones.of(g).map(([k, s]) => [k, s.name, this.sim.stones.owns(g, k)]), fires: [...this.sim.fires].map(([k, l]) => [k, l.map((r) => r.key)]),
       without: [...this.world.terrain.without], laid: this.world.laidOut(), shown: [...this.sim.shown], voices: this.earshot.who,
+      ...(this.world.terrain.helix ? { helixEvent: this.events.view(name) } : {}),
       ...(line.owner ? { owner: true, barred: this.ruler?.barred() ?? [] } : {}),
     };
     g.tell(['welcome', w]);
@@ -367,6 +370,13 @@ export class Realm extends Stage {
       case 'pardon': { if (!g.line.owner || !this.ruler || typeof m[1] !== 'string') return; const who = m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 20); if (who) this.ruler.pardon(g, who); return; }
       case 'fx': case 'audio': { const [what, name, ...args] = m; if (!proper(what, name, args)) return; this.spread(what, name, args, g); if (what === 'audio' && name === 'play' && /^(note_|horn|piano_)/.test(String(args[0]))) this.hark(args[1] as number, args[2] as number, args[3] as number); return; }
       case 'say': { const text = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').trim().slice(0, 200) : ''; if (this.asked(g, text)) return; if (text) { this.shout(['say', g.name, text]); this.log(`${g.name}: ${text}`); } return; }
+      case 'helixEvent': {
+        const op = m[1], arg = typeof m[2] === 'string' ? m[2].slice(0, 40) : undefined;
+        if (op !== 'start' && op !== 'stop' && op !== 'act' && op !== 'reset') return;
+        const res = this.events.command(op, arg, g);
+        if (!res.ok && res.reason) g.tell(['note', res.reason]);
+        return;
+      }
       case 'voice': g.tell(['voice', this.earshot.word(g)]); return;
       case 'died': { const cause = typeof m[1] === 'string' ? m[1].replace(/\p{C}/gu, ' ').slice(0, 60) : 'something'; this.shout(['say', null, `${g.name} fell. Undone by ${cause}`]); this.log(`${g.name} fell. Undone by ${cause}`); return; }
       case 'keep': { const s = tidy(m[1]); if (s) { g.belongings = s; this.store(g); } return; }
@@ -555,6 +565,7 @@ export class Realm extends Stage {
     this.mobs.tick();
     this.things.tick();
     this.sim.tick();
+    this.events.tick();
     this.tethers.tick();
     this.rides.tick();
     this.flock.tick();

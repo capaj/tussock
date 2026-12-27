@@ -16,6 +16,7 @@ import { SPECIES } from '../entity/species.ts';
 import { ITEMS, hatches, item } from './items.ts';
 import type { Dose } from './potions.ts';
 import { clear, raycast, solids, submergedCell, type Get, type Mover } from './physics.ts';
+import { HelixEvents } from './helix_events.ts';
 import { Sim } from './sim.ts';
 import { Skies, Weather } from './weather.ts';
 
@@ -95,6 +96,7 @@ const HEAP = 16;
 export abstract class Stage {
   readonly world: World;
   readonly sim: Sim;
+  readonly events: HelixEvents;
   things: Things;
   mobs: Mobs;
   /** Birds and insects that come and go. */
@@ -126,6 +128,7 @@ export abstract class Stage {
     this.get = (x, y, z) => world.get(x, y, z);
     this.skies = new Skies(this);
     this.sim = new Sim(this);
+    this.events = new HelixEvents(this);
     this.things = new Things(this);
     this.mobs = new Mobs(this);
     this.flock = new Flock(this);
@@ -213,7 +216,9 @@ export abstract class Stage {
     this.sheets = null;
     this.sim.hives.gently = false;
     this.crumble(x, y, z, v, o.quiet);
-    if (!o.quiet) this.guard(x, y, z, this.nearest({ x: x + 0.5, y, z: z + 0.5 }), v, true);
+    const breaker = this.nearest({ x: x + 0.5, y, z: z + 0.5 });
+    if (!o.quiet) this.guard(x, y, z, breaker, v, true);
+    this.events.onBreak(x, y, z, v, breaker);
     if (y < 40 && !o.quiet) this.din(x + 0.5, y + 0.5, z + 0.5, 1.5, this.nearest({ x: x + 0.5, y: y + 0.5, z: z + 0.5 }));
     if (!o.drops || (this.creative && B.HALVED.has(id))) return;
     for (const key of sheets) this.strew(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });

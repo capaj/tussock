@@ -198,6 +198,8 @@ async function boot() {
     resume: () => { audio.resume(); ui.resume(); },
     parley: () => { audio.resume(); ui.resume(); ui.parley(); },
     people: () => { audio.resume(); ui.resume(); ui.list(true); },
+    get helix() { return !!world.terrain.helix; },
+    helixEvents: () => { audio.resume(); ui.resume(); ui.helixEvents(); },
     quit: () => { void Promise.resolve(launch.app ? null : door?.leave()).then(() => { if (link) { leave(); return; } game.paused = true; void save(true).then(() => reopen(null)); }); },
     tier: () => governor.tier,
   };

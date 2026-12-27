@@ -39,6 +39,10 @@ export interface Host extends Wardrobe {
   parley(): void;
   /** Closes the menu and shows who is on this server. */
   people(): void;
+  /** True only when the active world is Helix's Town. */
+  readonly helix: boolean;
+  /** Closes the menu and opens the Helix's Town events panel. */
+  helixEvents(): void;
   /** The way into the world with a headset on. */
   readonly door: Door | null;
   /** Over to the same page with https, and to where they are now. */
@@ -228,7 +232,7 @@ export function pauseMenu(host: Host): HTMLElement {
     });
     // whoever reads this in the browser of a headset has come for that
     const { door } = host, vr = door && !door.no && gateway(door), first = !!door?.here && !headset(), [aside, why] = door?.no ? detour(door, host) : [], main = (first && vr) || door?.aside;
-    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', aside, first && vr, button('Back to the world', main ? 'btn' : 'btn main', () => host.resume()), !first && vr, host.away && button('Who is here', 'btn', () => host.people()), host.voice && !host.voice.no && button('Voice chat', 'btn', () => host.parley()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(host, home, first || headset()))), canFill() && !headset() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())),
+    root.replaceChildren(h('div', 'panel sheet', h('h2', '', host.away ?? host.current?.name ?? 'Paused'), h('div', 'list', aside, first && vr, button('Back to the world', main ? 'btn' : 'btn main', () => host.resume()), !first && vr, host.helix && button("Helix's Town Events", 'btn', () => host.helixEvents()), host.away && button('Who is here', 'btn', () => host.people()), host.voice && !host.voice.no && button('Voice chat', 'btn', () => host.parley()), button('Settings', 'btn', () => show(settingsSheet(host, home))), button('Controls', 'btn', () => show(helpSheet(host, home, first || headset()))), canFill() && !headset() && screen, button(host.away ? 'Leave' : 'Save and quit', 'btn', () => host.quit())),
       host.away && h('p', 'note', 'The world goes on meanwhile. Stand somewhere safe.'), why, host.voice?.no && !door?.aside && h('p', 'note', `${host.voice.no}.`)));
   };
   home();
