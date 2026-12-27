@@ -169,4 +169,24 @@ describe("Helix's Town events", () => {
     expect(r.events.active).toBeNull();
     expect(r.events.saved.size).toBe(0);
   }, 30000);
+
+  it('runs Extreme Snowstorm, piles snow layers, chills exposed players while sparing sheltered players, and melts cleanly', async () => {
+    const { r, a, b } = await makeHelixRealm(pool);
+    // Player A stands outdoors in the open street away from lanterns
+    place(r, a, -15.5, HELIX_Y, -30.5);
+    // Player B stands safely indoors inside Helix's Villa
+    place(r, b, 0.5, HELIX_Y, 6.5);
+
+    send(r, a, ['helixEvent', 'start', 'snowstorm']);
+    expect(r.events.view().active?.fx?.snow).toBe(true);
+    await stepTicks(r, 120);
+    expect(r.events.active?.phase).toBe('active');
+    expect((r.events.active?.data.snowPlaced as number) ?? 0).toBeGreaterThan(0);
+    expect(a.got('hurt').some((m) => m[2].includes('snowstorm'))).toBe(true);
+    expect(b.got('hurt').length).toBe(0);
+
+    send(r, a, ['helixEvent', 'stop']);
+    expect(r.events.active).toBeNull();
+    expect(r.events.saved.size).toBe(0);
+  }, 30000);
 });

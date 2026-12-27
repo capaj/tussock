@@ -174,6 +174,15 @@ export class Downpour {
   private readonly rush = new THREE.Vector3();
   /** What the sky is like. Set from outside before every picture. */
   heaven: Heaven = { closed: 0, black: 0 };
+  /** Forces a town-wide blizzard (used by Helix's Town Snowstorm event). */
+  private frozen = false;
+  setFreeze(on: boolean) {
+    if (on === this.frozen) return;
+    this.frozen = this.climes.freeze = on;
+    this.known.fill(NaN);
+    this.cursor = 0;
+    if (!on) this.white = 0;
+  }
   /** How bright the picture may be: by day the eye would get used to the gloom of a thunderstorm, and there would be nothing left of it. */
   get gloom() { const { x: closed, z: black } = G.uWeather.value; return 1 - (0.05 * closed + 0.22 * black) * (1 - G.uNight.value); }
   /** What comes down where the camera is, 0..1 each. */
@@ -261,7 +270,7 @@ export class Downpour {
     // whoever comes into a world where it has been raining for long finds it wet
     if (this.soak < 0) { this.soak = closed > 0.9 ? 1 : 0; this.white = closed > 0.9 ? 0.85 : 0; }
     this.soak = clamp(this.soak + (falls > 0 ? (falls * dt) / 40 : -dt / 150), 0, 1);
-    this.white = clamp(this.white + (falls > 0 ? (falls * dt) / 170 : -dt / 340), 0, 1);
+    this.white = clamp(this.white + (falls > 0 ? (falls * dt) / (this.frozen ? 18 : 170) : -dt / 340), 0, 1);
     land.set(smoothstep(0, 1, this.soak), this.white, falls > 0.02 ? 0.25 + 0.6 * falls : 0, land.w);
     if (closed > 0.05 || this.soak > 0 || this.white > 0) { this.roofing(eye); this.survey(eye); }
     const kind = falls > 0 ? this.climes.kind(eye.x, eye.y, eye.z, this.world.biomeAt(Math.floor(eye.x), Math.floor(eye.z))) : DRY;

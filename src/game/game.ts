@@ -477,9 +477,12 @@ export class Game extends Stage {
     this.parlour.shine(now, this.engine.cam.pos);
     this.engine.fx.shine(this.engine.cam.pos);
     const { heaven } = this.engine.downpour, shown = !this.camera, eye = this.engine.cam.pos; // behind the title the sun shines
+    const eventFx = shown && this.world.terrain.helix ? this.events.view(this.player.name).active?.fx : undefined;
+    this.engine.downpour.setFreeze(!!eventFx?.snow);
     this.airs.update(dt, this.world, this.engine.sky, eye.x, eye.z, !shown);
     this.engine.sky.setTime(this.moment ?? this.day);
-    heaven.closed = shown ? this.weather.closed : 0; heaven.black = shown ? this.weather.black : 0;
+    heaven.closed = shown ? (eventFx?.snow ? Math.max(0.95, this.weather.closed) : this.weather.closed) : 0;
+    heaven.black = shown ? (eventFx?.snow ? Math.max(0.35, this.weather.black) : this.weather.black) : 0;
     this.engine.render(this.still && !this.camera ? 0 : dt, now);
   }
 

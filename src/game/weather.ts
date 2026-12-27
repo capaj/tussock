@@ -96,6 +96,8 @@ const FROST = -0.36;
 export class Climes {
   private readonly terrain: Terrain | undefined;
   private readonly warm = new Map<number, number>();
+  /** Forces snow everywhere regardless of biome (used by Helix's Town Snowstorm event). */
+  freeze = false;
   constructor(terrain: Terrain | undefined) { this.terrain = terrain; }
   private at(t: Terrain, i: number, j: number): number {
     const k = (i + 1048576) * 2097152 + j + 1048576;
@@ -105,7 +107,7 @@ export class Climes {
   }
   /** From this height on it snows. */
   snowline(x: number, z: number, biome: number): number {
-    if (snowy(biome)) return -1;
+    if (this.freeze || snowy(biome)) return -1;
     const t = this.terrain;
     if (!t) return biome === Biome.Alpine ? 128 : 999;
     const u = x / GRAIN, v = z / GRAIN, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, temp = lerp(lerp(this.at(t, i, j), this.at(t, i + 1, j), a), lerp(this.at(t, i, j + 1), this.at(t, i + 1, j + 1), a), b);

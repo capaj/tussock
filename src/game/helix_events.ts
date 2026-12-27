@@ -4,7 +4,7 @@ import { pos, unX, unY, unZ } from './places.ts';
 import type { Person, Stage } from './stage.ts';
 
 /** All event identifiers available on Helix's Town. */
-export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado';
+export type HelixEventId = 'tsunami' | 'meteor_shower' | 'tornado' | 'snowstorm';
 
 /** Static catalog entry describing a Helix's Town activity. */
 export interface HelixEventDef {
@@ -83,6 +83,14 @@ export const HELIX_EVENTS: readonly HelixEventDef[] = [
     accent: '#7f9ba8',
     duration: 780,
     icon: '<path d="M3 5h18v2.4H3zm2.2 4.2h13.6v2.3H5.2zm2.5 4.2h8.6v2.2H7.7zm2.3 4.2h4v2.1h-4z"/>',
+  },
+  {
+    id: 'snowstorm',
+    name: 'Extreme Snowstorm',
+    tagline: 'A whiteout blizzard blankets town in snow and freezes anyone caught outdoors without warmth.',
+    accent: '#8ed8f8',
+    duration: 800,
+    icon: '<path d="M11 2h2v20h-2zM2 11h20v2H2zM4.6 6l1.4-1.4 13.4 13.4-1.4 1.4zM18 4.6l1.4 1.4L6 19.4 4.6 18z"/>',
   },
 ];
 
@@ -511,10 +519,99 @@ const tornadoHandler: EventHandler = {
   },
 };
 
+/** Returns true if a warm heat/light block (campfire, torch, lantern, kiln, magma, lamp) is nearby. */
+function nearHeatSource(stage: Stage, x: number, y: number, z: number): boolean {
+  const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
+  for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+    if (!stage.world.loaded(cx + dx, cz + dz)) continue;
+    for (let dy = -2; dy <= 3; dy++) {
+      const id = stage.get(cx + dx, cy + dy, cz + dz) & 255;
+      if (id === B.CAMPFIRE || id === B.TORCH || id === B.LANTERN || id === B.KILN || id === B.FORGE || id === B.SMOKER || id === B.MAGMA || id === B.GLOWSTONE || id === B.LAMP) return true;
+    }
+  }
+  return false;
+}
+
+const snowstormHandler: EventHandler = {
+  start(mgr, run) {
+    run.phase = 'warning';
+    run.banner = 'EXTREME SNOWSTORM!';
+    run.detail = 'Blizzard hitting Helix’s Town — get indoors or stay beside a fire/lantern!';
+    run.fx = { snow: true };
+    run.data.snowPlaced = 0;
+    run.data.freezes = 0;
+    mgr.stage.weather.set('rain', true);
+    mgr.playAll('gust', 0.9);
+    mgr.announce(`EXTREME SNOWSTORM! Triggered by ${run.startedBy} — get warm indoors before you freeze!`);
+  },
+
+  tick(mgr, run) {
+    const t = run.elapsed;
+    const { stage } = mgr;
+
+    if (t < 60) {
+      run.detail = `Deep freeze begins in ${Math.ceil((60 - t) / 20)}s — head inside Helix’s Villa or light a fire!`;
+    } else if (t < 740) {
+      if (run.phase !== 'active') {
+        run.phase = 'active';
+        run.banner = 'EXTREME FREEZE!';
+      }
+      run.detail = 'Whiteout blizzard — shelter under a roof or warm up near a campfire/lantern!';
+    } else if (run.phase !== 'ending') {
+      run.phase = 'ending';
+      run.banner = 'BLIZZARD THAWING';
+      run.detail = 'Storm easing — snow melting across Helix’s Town...';
+      stage.weather.set('clear', false);
+    }
+
+    // Blanket exposed town streets, lawns & rooftops with snow layers every tick
+    if (t < 700) {
+      const r = stage.rng;
+      for (let i = 0; i < 24; i++) {
+        const bx = r.int(-84, 78), bz = r.int(-86, 26);
+        if (!stage.world.loaded(bx, bz)) continue;
+        const top = stage.world.topSolid(bx, bz, false);
+        if (top < HELIX_Y - 1 || top > 140) continue;
+        const under = stage.get(bx, top, bz) & 255;
+        if (!B.SOLID[under] || under === B.ICE || under === B.WATER || under === B.MAGMA) continue;
+        const above = stage.get(bx, top + 1, bz);
+        if (above === B.AIR) {
+          if (mgr.edit(bx, top + 1, bz, B.SNOW_LAYER)) run.data.snowPlaced = (run.data.snowPlaced as number) + 1;
+        } else if ((above & 255) === B.SNOW_LAYER && (above >> 8) < 2) {
+          mgr.edit(bx, top + 1, bz, B.voxel(B.SNOW_LAYER, (above >> 8) + 1));
+        }
+      }
+    }
+
+    // Periodic howling wind & frostbite damage to unsheltered outdoor players without a heat source
+    if (t >= 60 && t < 740 && t % 50 === 0) {
+      for (const p of stage.people) {
+        if (p.dead || p.creative) continue;
+        const b = p.body;
+        if (hasRoofOverhead(stage, b.x, b.y, b.z) || nearHeatSource(stage, b.x, b.y, b.z)) continue;
+        p.dose({ effect: 'slow', level: 1, ticks: 65 }, 1, 'Blizzard');
+        if (p.hurt(1.5, 'the extreme snowstorm', { through: true })) {
+          run.data.freezes = (run.data.freezes as number) + 1;
+          p.hear('You are freezing! Get under a roof or beside a campfire/lantern!');
+        }
+        stage.fx.dust(b.x, b.y + 1.2, b.z, B.SNOW, 6);
+      }
+      if (t % 100 === 0) mgr.playAll('gust', 0.7);
+    }
+  },
+
+  end(mgr, _run, aborted) {
+    mgr.restoreAll();
+    mgr.stage.weather.set('clear', false);
+    mgr.announce(aborted ? 'Snowstorm stopped — Helix’s Town thawed!' : 'The blizzard passed — Helix’s Town is warm again!');
+  },
+};
+
 const HANDLERS: Record<HelixEventId, EventHandler> = {
   tsunami: tsunamiHandler,
   meteor_shower: meteorShowerHandler,
   tornado: tornadoHandler,
+  snowstorm: snowstormHandler,
 };
 
 export const isHelixEventId = (v: unknown): v is HelixEventId => typeof v === 'string' && BY_ID.has(v as HelixEventId);
