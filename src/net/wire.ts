@@ -19,7 +19,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['29', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['30', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -110,7 +110,7 @@ export type FromServer =
   | ['hurt', amount: number, cause: string, how: Blow]
   | ['learn', n: number]
   | ['dose', effect: EffectKey, level: number, ticks: number, share: number, by: string]
-  | ['shove', number, number, number]
+  | ['shove', number, number, number, /** What they fall from there does them no harm. */ soft?: boolean]
   | ['box', ack: number, slots: Slot[], burn: number, burnMax: number, cook: number]
   | ['fx' | 'audio', name: string, ...unknown[]]
   | ['slide', x: number, y: number, z: number, v: number, d: number]

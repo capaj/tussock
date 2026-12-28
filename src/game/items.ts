@@ -170,7 +170,7 @@ add('egg', 'Egg', 'goods', { stack: 16, hint: 'Hens lay them. Bake with it, roas
 add('honeycomb', 'Honeycomb', 'goods', { hint: 'Cut from a full nest with shears. A hive takes three', also: 'wax bee' });
 add('snowball', 'Snowball', 'goods', { stack: 16, hint: 'Throw it. A lilt likes to eat them' });
 add('flicker_pearl', 'Ender Pearl', 'goods', { stack: 16, hint: 'Throw it, and you are where it lands. With blaze powder it turns into an eye of ender', also: 'flicker teleport' });
-add('gust', 'Bottled Gust', 'goods', { hint: 'Throw it. It knocks everybody back, and carries you up when it bursts at your feet', also: 'wind charge' });
+add('gust', 'Wind Charge', 'goods', { hint: 'Throw it at your feet, and it carries you six blocks up, more if you jump, and sets you down unharmed. It knocks others back', also: 'bottled gust breeze jump' });
 add('kite_membrane', 'Kite Membrane', 'goods', { hint: 'Stir it into a brew for drifting, or mend an elytra with it on an anvil', also: 'phantom' });
 add('ember_rod', 'Blaze Rod', 'goods', { fuel: 120, hint: 'Burns for a long time, brews might, and makes blaze powder', also: 'ember rod' });
 add('magma_cream', 'Magma Cream', 'goods', { hint: 'Stir it into a brew for fireproofing' });

@@ -66,13 +66,17 @@ class HouseThings extends Things {
   }
   protected override touches(who: Person, a: Shot, brew: Brew) { return !EFFECT[brew.effect].bad || !(a.by instanceof Guest) || a.by === who || (this.game as Realm).duel; }
   /** Whoever threw it has already seen and heard that. */
-  protected override thud(a: Shot, d: readonly [number, number, number], hit: Hit, fx: Fx, audio: Noises): boolean {
+  private known<T>(a: Shot, what: (by: Guest | null) => T): T {
     const r = this.game as Realm;
     r.ahead = a.by instanceof Guest && a.by.threw(a.id) ? a.by : null;
-    const stays = super.thud(a, d, hit, fx, audio);
+    const done = what(r.ahead);
     r.ahead = null;
-    return stays;
+    return done;
   }
+  protected override thud(a: Shot, d: readonly [number, number, number], hit: Hit, fx: Fx, audio: Noises): boolean { return this.known(a, () => super.thud(a, d, hit, fx, audio)); }
+  protected override shards(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) { this.known(a, () => super.shards(a, x, y, z, fx, audio)); }
+  /** Their own gust has carried them off there as well. */
+  protected override whirl(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) { this.known(a, (by) => super.whirl(a, x, y, z, fx, audio, [...this.game.people.filter((p) => p !== by), ...this.game.mobs.list])); }
   /** Every screen shows how a piston moves a block, and moves whoever stands on it. */
   override slide(x: number, y: number, z: number, v: number, d: number) { super.slide(x, y, z, v, d); (this.game as Realm).nearby(x, z, ['slide', x, y, z, v, d]); }
 }
@@ -313,7 +317,7 @@ export class Realm extends Stage {
         return;
       }
       case 'lob': {
-        const [, at, v, key, wear, lore, no] = m, right = triple(at) && triple(v, 4) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at);
+        const [, at, v, key, wear, lore, no] = m, right = triple(at) && triple(v, 8) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at, 16); // whoever falls may be a good way ahead of what is known of them here
         this.christen(g, no, right ? this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }) : undefined);
         return;
       }

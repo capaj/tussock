@@ -697,13 +697,13 @@ export class Use {
   /** Throws a flask, a pearl or whatever else is made for it. */
   private lob(s: Stack) {
     if (this.heave) return;
-    const g = this.game, p = g.player, from = this.line, { d } = from, r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge');
+    const g = this.game, p = g.player, from = this.line, { d } = from, r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge'), on = g.rides.of(p), o = on instanceof Steed ? on.m : p.body;
     this.heave = wait;
     if (s.key === 'ender_eye' && realmOf(p.body.x)) { g.ui.say('It lies in your hand and does not stir. Only in the Overworld does it know where to go'); return; }
     if (uses && !p.creative && (s.wear ?? 0) + 1 >= uses) { g.ui.say(`Your ${item(s.key).name.toLowerCase()} is too worn to be thrown`); return; }
     if (surge) { this.surge(surge, d); return; }
     this.wave();
-    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: from.x + d[0] * 0.3, y: from.y - (g.wearer ? 0 : 0.1), z: from.z + d[2] * 0.3, vx: d[0] * v + p.body.vx + r.range(-j, j), vy: d[1] * v + up + r.range(-j, j), vz: d[2] * v + p.body.vz + r.range(-j, j), by: p });
+    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: from.x + d[0] * 0.3, y: from.y - (g.wearer ? 0 : 0.1), z: from.z + d[2] * 0.3, vx: d[0] * v + o.vx + r.range(-j, j), vy: d[1] * v + up + (o.onGround ? 0 : o.vy) + r.range(-j, j), vz: d[2] * v + o.vz + r.range(-j, j), by: p }); // whoever falls does not overtake it, on foot or in the saddle
     g.audio.play('throw', p.body.x, p.eyeY, p.body.z, LOBS[s.key]?.keep ? 0.9 : 0.6);
     if (!p.creative) p.inv.spend();
   }

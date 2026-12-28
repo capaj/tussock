@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/math.ts';
 import { Act, rest } from '../src/entity/flight.ts';
-import { Flier, Flock } from '../src/entity/flock.ts';
+import { Flier } from '../src/entity/flock.ts';
 import { arrow, thrown } from '../src/entity/things.ts';
 import type { Stack } from '../src/game/inventory.ts';
+import type { EchoMobs } from '../src/net/echo.ts';
 import { Pen, STATE, putPerson, type FromClient, type FromServer } from '../src/net/wire.ts';
 import type { Guest } from '../src/server/guest.ts';
 import { hire } from '../src/server/hire.ts';
@@ -132,7 +133,7 @@ describe('on a slow line', () => {
     for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) for (let k = 0; k < 4; k++) if (r.get(x + i, y + k, z + j)) r.world.set(x + i, y + k, z + j, 0); // no flowers
     stand(a, x + 0.5, z + 0.5); stand(b, x + 9.5, z + 0.5);
     r.step();
-    r.mobs.list = []; r.flock.struck = () => null; // and no birds in the way
+    r.mobs.list = []; Object.assign(r.flock, { gather() {}, list: [] }); // and no birds in the way, here or there
     out.forEach((l) => { l.length = 0; });
   }, 30000);
   /** Both of them online, with a way there and a way back of so many ticks, once the first reports are in. */
@@ -211,7 +212,7 @@ describe('on a slow line', () => {
     expect(seen(me).map((d) => [d.id, d.n])).toEqual([[r.things.drops[0]!.id, 10]]);
   });
   it('an arrow flies at once and sticks where the server has it, and everybody hears it hit once', () => {
-    for (const lag of [1, 5]) {
+    for (const lag of [0, 1, 5]) { // without any delay the server is even a tick ahead
       const { net, me, other } = open(lag);
       for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 12, y + i, z + j, B.STONE);
       const way: { id: number; x: number; stuck: boolean }[] = [];
@@ -239,52 +240,91 @@ describe('on a slow line', () => {
     }
   });
   it('snowballs, eggs and flasks go to pieces at once, and only once', () => {
-    const { net, me, other } = open(5);
-    for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 5, y + i, z + j, B.STONE);
-    for (const [key, noise] of [['snowball', 'peck'], ['egg', 'egg'], ['flask_swift', 'smash'], ['gust', 'poof']] as const) {
-      const at: number[] = [];
-      for (let i = 0; i < 40; i++) { const n = me.noticed.length; net.round((p) => { if (!i && p.c === me) lob(me, { key, n: 1 }, [-1.5, 0.1, 0]); }); if (me.noticed.slice(n).includes(noise)) at.push(i); expect(me.g.things.shots.length).toBe(at.length ? 0 : 1); }
-      expect([key, at.length, at[0]! < 5]).toEqual([key, 1, true]); // four ticks to the wall, and ten more until there is a word of it
-      expect([key, other.noticed.filter((k) => k === noise).length]).toEqual([key, 1]);
-      other.noticed.length = 0;
+    for (const lag of [0, 1, 5]) {
+      const { net, me, other } = open(lag);
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 5, y + i, z + j, B.STONE);
+      for (const [key, noise, dice] of [['snowball', 'peck', {}], ['egg', 'egg', { chance: () => false }], ['egg', 'egg', { chance: () => true }], ['flask_swift', 'smash', {}], ['gust', 'poof', {}]] as const) {
+        const at: number[] = [], { rng } = r;
+        Object.assign(r, { rng: Object.assign(new Rng(5), dice) }); // with a chick in it and without one, which may be here before the egg breaks
+        for (let i = 0; i < 40; i++) { const n = me.noticed.length; net.round((p) => { if (!i && p.c === me) lob(me, { key, n: 1 }, [-1.5, 0.1, 0]); }); if (me.noticed.slice(n).includes(noise)) at.push(i); expect([lag, key, i, me.g.things.shots.length]).toEqual([lag, key, i, at.length ? 0 : 1]); }
+        expect([lag, key, at.length, at[0]! < 5]).toEqual([lag, key, 1, true]); // four ticks to the wall, and on a slow line ten more until there is a word of it
+        expect([lag, key, other.noticed.filter((k) => k === noise).length]).toEqual([lag, key, 1]);
+        other.noticed.length = 0;
+        Object.assign(r, { rng });
+        r.mobs.list = [];
+      }
+    }
+  });
+  it('so they do at a creature, wherever it is by the time the server gets there', () => {
+    for (const lag of [0, 1, 5]) for (const [key, noise] of [['egg', 'egg'], ['flask_swift', 'smash'], ['flicker_pearl', 'blink']] as const) for (const there of [true, false]) for (const here of [true, false]) {
+      const { net, me, other } = open(lag), horse = r.mobs.add('horse', x - 3.5, y, z + 0.5), at: number[] = [];
+      let flies = 0;
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 12, y + i, z + j, B.STONE);
+      const herd = me.g.mobs as EchoMobs, follow = herd.follow.bind(herd), stand = () => { horse.body.put(x - 3.5, y, z + (there ? 0.5 : 6.5)); };
+      herd.follow = (...news) => { follow(...news); for (const m of herd.list) m.body.put(x - 3.5, y, z + (here ? 0.5 : 6.5)); }; // on their screen it is not always where it is on the server
+      net.players[0]!.body.put(x + 0.5, y, z + 0.5); // a pearl may have taken them away
+      for (let i = 0; i < 20; i++) net.round(stand);
+      for (const c of [me, other]) c.noticed.length = 0;
+      for (let i = 0; i < 40; i++) { const n = me.noticed.length; net.round((p) => { stand(); if (!i && p.c === me) lob(me, { key, n: 1 }, [-1.5, 0.05, 0]); }); if (me.noticed.slice(n).includes(noise)) at.push(i); if (me.g.things.shots.length) flies = i + 1; }
+      expect([lag, key, there, here, at.length, at[0]! <= (here ? 3 : 10), flies]).toEqual([lag, key, there, here, 1, true, at[0]]);
+      expect([lag, key, there, here, other.noticed.filter((k) => k === noise).length]).toEqual([lag, key, there, here, 1]);
+      r.mobs.list = []; r.things.drops = [];
+    }
+  });
+  it('an egg that hits a chick out of the one before it breaks only once as well', () => {
+    for (const lag of [0, 1, 5]) for (const wait of [2, lag * 2 + 2, lag * 2 + 8]) { // the chick comes while it is on its way, or was there before
+      const { net, me, other } = open(lag), { rng } = r, heard = (l: readonly string[]) => l.filter((k) => k === 'egg').length;
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 5, y + i, z + j, B.STONE);
+      Object.assign(r, { rng: Object.assign(new Rng(5), { chance: () => true }) });
+      for (let i = 0; i < 60; i++) net.round((p) => { for (const m of r.mobs.list) m.body.put(x - 4.2, y + 0.7, z + 0.5); if (p.c === me && (!i || i === wait)) lob(me, { key: 'egg', n: 1 }, [-1.5, 0.1, 0]); });
+      expect([lag, wait, r.mobs.list.length > 0, heard(me.noticed), heard(other.noticed), me.g.things.shots]).toEqual([lag, wait, true, 2, 2, []]);
+      Object.assign(r, { rng });
       r.mobs.list = [];
     }
   });
-  it('what hits a creature is gone at once, hurts it on the server, and does not come back', () => {
-    const { net, me } = open(5), pig = r.mobs.add('pig', x - 5.5, y, z + 0.5);
-    pig.hp = 500;
-    for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
-    expect(me.g.mobs.list).toHaveLength(1);
-    const there: number[] = [];
-    for (let i = 0; i < 40; i++) { net.round((p) => { if (!i && p.c === me) bow(me, [-2, -0.3, 0]); }); there.push(me.g.things.shots.length); }
-    expect(there.slice(0, 2)).toEqual([1, 1]);
-    expect(there.slice(4).every((n) => !n)).toBe(true);
-    expect([pig.hp < 500, r.things.shots]).toEqual([true, []]);
+  it('what hits a creature is gone at once, hurts or kills it on the server, and does not come back', () => {
+    for (const lag of [0, 1, 5]) for (const hp of [500, 1]) {
+      const { net, me } = open(lag), pig = r.mobs.add('pig', x - 5.5, y, z + 0.5), there: number[] = [];
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 8, y + i, z + j, B.STONE); // that is where it would get stuck
+      pig.hp = hp;
+      for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
+      expect(me.g.mobs.list).toHaveLength(1);
+      me.noticed.length = 0;
+      let far = 0;
+      for (let i = 0; i < 40; i++) { net.round((p) => { if (!i && p.c === me) bow(me, [-2, -0.3, 0]); }); there.push(me.g.things.shots.length); for (const s of me.g.things.shots) far = Math.max(far, x + 0.5 - s.x); }
+      expect([lag, hp, there.slice(0, 2), there.slice(4).some(Boolean), far < 6.6]).toEqual([lag, hp, [1, 1], false, true]); // not on the other side of it either, when it is dead already
+      expect([pig.hp < hp, pig.dead, r.things.shots, me.noticed.filter((k) => k === 'arrowHit' || k === 'peck')]).toEqual([true, hp === 1, [], ['arrowHit']]);
+      r.mobs.list = [];
+    }
   });
   it('a harpoon stays in whoever it has hit until it falls down there', () => {
-    const { net, me } = open(5), pig = r.mobs.add('pig', x - 5.5, y, z + 0.5);
-    pig.hp = 500;
-    for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
-    for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4 }, [-1.6, -0.25, 0]); }); expect([i, me.g.things.shots.length + seen(me).length]).toEqual([i, 1]); }
-    expect(seen(me)).toMatchObject([{ key: 'harpoon' }]);
+    for (const lag of [0, 1, 5]) for (const hp of [500, 1]) {
+      const { net, me } = open(lag), pig = r.mobs.add('pig', x - 5.5, y, z + 0.5), mine = () => me.g.things.shots.length + seen(me).filter((d) => d.key === 'harpoon').length;
+      pig.hp = hp;
+      for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
+      for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4 }, [-1.6, -0.25, 0]); }); expect([lag, hp, i, mine()]).toEqual([lag, hp, i, 1]); }
+      expect([lag, hp, me.g.things.shots, pig.dead]).toEqual([lag, hp, [], hp === 1]);
+      r.mobs.list = []; r.things.drops = [];
+    }
   });
   it('a harpoon that hits a bird stays there until it falls down with it, and a loyal one comes back', () => {
-    r.flock.struck = Flock.prototype.struck;
-    const { net, me } = open(5);
-    const perch = (id: number) => { const f = new Flier(id, 'crow', 0, 0.5, { x: x - 10.5, z: z + 0.5, lead: null, young: false }, rest(Act.Perch, r.tick, 600, x - 10.5, y + 1.4, z + 0.5, 0)); r.flock.list = [f]; for (let i = 0; i < 15; i++) net.round(); return f; };
-    const crow = perch(901);
-    expect(me.g.flock.list).toHaveLength(1);
-    for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4, lore: 'impale2' }, [-2.2, 0.1, 0]); }); expect([i, me.g.things.shots.length + seen(me).filter((d) => d.key === 'harpoon').length]).toEqual([i, 1]); }
-    expect([crow.dead, r.things.drops.find((d) => d.s.key === 'harpoon')?.s]).toEqual([true, expect.objectContaining({ key: 'harpoon', wear: 4, lore: 'impale2' })]);
-    expect(seen(me)).toContainEqual(expect.objectContaining({ key: 'harpoon' }));
-    r.things.drops = [];
-    for (let i = 0; i < 15; i++) net.round();
-    const crow2 = perch(902);
-    let back = -1;
-    for (let i = 0; i < 120 && back < 0; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, lore: 'loyal3' }, [-2.2, 0.1, 0]); }); if (me.shown.length) back = i; else expect([i, me.g.things.shots.length]).toEqual([i, 1]); }
-    expect([crow2.dead, back > 5]).toEqual([true, true]);
-    for (let i = 0; i < 20; i++) net.round();
-    expect([me.g.player.inv.slots.filter(Boolean), me.g.things.shots, r.things.shots]).toEqual([[{ key: 'harpoon', n: 1, lore: 'loyal3' }], [], []]);
+    for (const lag of [0, 5]) {
+      const { net, me } = open(lag);
+      const perch = (id: number) => { const f = new Flier(id, 'crow', 0, 0.5, { x: x - 10.5, z: z + 0.5, lead: null, young: false }, rest(Act.Perch, r.tick, 600, x - 10.5, y + 1.4, z + 0.5, 0)); r.flock.list = [f]; for (let i = 0; i < 15; i++) net.round(); return f; };
+      const crow = perch(901);
+      expect(me.g.flock.list).toHaveLength(1);
+      for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4, lore: 'impale2' }, [-2.2, 0.1, 0]); }); expect([lag, i, me.g.things.shots.length + seen(me).filter((d) => d.key === 'harpoon').length]).toEqual([lag, i, 1]); }
+      expect([crow.dead, r.things.drops.find((d) => d.s.key === 'harpoon')?.s]).toEqual([true, expect.objectContaining({ key: 'harpoon', wear: 4, lore: 'impale2' })]);
+      expect(seen(me)).toContainEqual(expect.objectContaining({ key: 'harpoon' }));
+      r.things.drops = [];
+      for (let i = 0; i < 15; i++) net.round();
+      const crow2 = perch(902);
+      let back = -1;
+      for (let i = 0; i < 120 && back < 0; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, lore: 'loyal3' }, [-2.2, 0.1, 0]); }); if (me.shown.length) back = i; else expect([lag, i, me.g.things.shots.length]).toEqual([lag, i, 1]); }
+      expect([crow2.dead, back > 5]).toEqual([true, true]);
+      for (let i = 0; i < 20; i++) net.round();
+      expect([me.g.player.inv.slots.filter(Boolean), me.g.things.shots, r.things.shots]).toEqual([[{ key: 'harpoon', n: 1, lore: 'loyal3' }], [], []]);
+    }
   });
   it('a loyal one goes there and back without ever being gone or there twice', () => {
     const { net, me } = open(4);

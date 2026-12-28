@@ -112,7 +112,8 @@ export class Guest implements Person {
   learn(n: number) { if (this.here && !this.dead) this.tell(['learn', n]); }
   hear(text: string) { this.tell(['note', text]); }
   dose(d: Dose, share: number, by: string) { if (this.here && !this.dead) this.tell(['dose', d.effect, d.level, d.ticks, share, by]); }
-  shove(vx: number, vy: number, vz: number) { this.tell(['shove', vx, vy, vz]); }
+  /** Out of sight a page stands still, and every push would wait there until they come back. */
+  shove(vx: number, vy: number, vz: number, soft = false) { if (this.lively) this.tell(soft ? ['shove', vx, vy, vz, true] : ['shove', vx, vy, vz]); }
   /** Nobody waits for them there: they are simply somewhere else. */
   whisk(x: number, y: number, z: number) { const s = this.state; this.along = null; this.goal = { x, y, z, yaw: s?.yaw ?? 0, flying: this.flying }; this.tell(['whisk', x, y, z, s?.yaw ?? 0, this.flying, '']); }
   /** Their computer has already done so. */

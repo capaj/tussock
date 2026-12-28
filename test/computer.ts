@@ -55,7 +55,7 @@ export function network(r: Realm, out: ReadonlyMap<number, (string | Uint8Array)
     const c = computer(guest.id), at = (x: number, y: number, z: number) => c.g.cells.get(`${x},${y},${z}`) ?? soil[y] ?? 0;
     Object.assign(c.g.world, { get: at, known: at });
     c.g.player.body.put(guest.body.x, guest.body.y, guest.body.z);
-    return { guest, c, body: c.g.player.body, up: line<string>(), down: line<string | Uint8Array>() };
+    return { guest, c, body: c.g.player.body, /** What else the server hears about them. */ pose: {} as Partial<PersonState>, up: line<string | Uint8Array>(), down: line<string | Uint8Array>() };
   });
   return {
     players,
@@ -65,7 +65,6 @@ export function network(r: Realm, out: ReadonlyMap<number, (string | Uint8Array)
     round: (act: (p: (typeof players)[number], i: number) => void = () => {}) => {
       clock++;
       for (const p of players) for (const d of p.up.get()) r.hear(p.guest, d);
-      for (const p of players) { const bytes = new Pen(); bytes.u8(STATE); putPerson(bytes, person(0, p.body.x, p.body.y, p.body.z)); r.hear(p.guest, bytes.done()); }
       r.step();
       for (const { guest, down } of players) for (const d of out.get(guest.id)!.splice(0)) down.put(d);
       players.forEach((p, i) => {
@@ -74,6 +73,9 @@ export function network(r: Realm, out: ReadonlyMap<number, (string | Uint8Array)
         c.g.tick++; c.link.step(); c.g.flock.tick();
         act(p, i);
         for (const m of c.said.slice(had)) p.up.put(JSON.stringify(m));
+        const bytes = new Pen();
+        bytes.u8(STATE); putPerson(bytes, person(0, p.body.x, p.body.y, p.body.z, p.pose));
+        p.up.put(bytes.done().slice());
       });
     },
   };

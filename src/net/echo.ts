@@ -4,7 +4,7 @@ import { Flier, Flock } from '../entity/flock.ts';
 import { Mob, Mobs } from '../entity/mobs.ts';
 import { Ride, Rides, Steed } from '../entity/rides.ts';
 import { Post, Tethers, type End } from '../entity/tethers.ts';
-import { POCKETED, Things, picked, reaches, within, type Drop, type Shot } from '../entity/things.ts';
+import { POCKETED, Things, breaks, lasts, picked, reaches, within, type Drop, type Shot } from '../entity/things.ts';
 import { bundle, type Stack } from '../game/inventory.ts';
 import { Mover, sense } from '../game/physics.ts';
 import { adapt, PACE } from '../entity/gait.ts';
@@ -28,12 +28,14 @@ const RIVAL = 8;
 const UNHEARD = 400;
 /** When something lies still: metres it may move from one report to the next, and for how many of them. After so many ticks it need not. */
 const STILL = 0.003, RESTS = 3, RESTLESS = 100;
+/** On a fast line the server may say that a shot has come to its end just before it does so here. It has so many more ticks to get there, or nobody would show the player how it ends. */
+const GRACE = 3;
 
 /** Something that is here before the server has heard of it. Then it has a number there as well (0 = not known yet), and the reports after this tick know of it. */
 interface Early { id: number; since: number; /** It has come to an end here, and is not seen until the server says what became of it. */ over: boolean }
 /** A thing on its way to the ground. By the last word of the server it is there, and has not moved for so many reports. Where the two lie apart, it glides over. */
 interface Sown extends Early { d: Drop; /** It came out of a block. */ dug: boolean; there: Spot | null; still: number; off: number[] | null }
-interface Cast extends Early { a: Shot }
+interface Cast extends Early { a: Shot; /** In how many reports it has been in a wall already, or gone, while it was still on its way here. */ late: number }
 interface Spot { readonly x: number; readonly y: number; readonly z: number }
 /** What was here first is a little older here than on the server, and can be picked up from this tick on. */
 type Elder = Drop & { lead?: number; ripe?: number };
@@ -156,11 +158,13 @@ export class EchoThings extends Things {
   override shoot(s: Omit<Shot, 'id' | 'px' | 'py' | 'pz' | 'age' | 'stuck' | 'seed'>): Shot {
     const at: [number, number, number] = [s.x, s.y, s.z], v: [number, number, number] = [s.vx, s.vy, s.vz], no = this.link.deed(), a: Shot = { ...s, id: tagOf(no, 0), px: s.x, py: s.y, pz: s.z, age: 0, stuck: false, seed: this.game.rng.next() };
     if (s.kind !== 'arrow') this.link.send(['lob', at, v, s.item ?? s.kind, s.back?.wear ?? 0, s.back?.lore ?? '', no]); else this.link.send(['shoot', at, v, s.damage, s.keep, s.fire ?? 0, s.push ?? 0.4, s.item === 'spectral_arrow', no]);
-    if (s.kind !== 'eye') { this.cast.set(a.id, { a, id: 0, since: 0, over: false }); this.shots.push(a); } // only the server knows where that one wants to go
+    if (s.kind !== 'eye') { this.cast.set(a.id, { a, id: 0, since: 0, over: false, late: 0 }); this.shots.push(a); } // only the server knows where that one wants to go
     return a;
   }
   /** Whom a shot of the player's may hit. */
   protected override get marks(): readonly Person[] { return [...this.game.people, ...this.link.peers.all.values()]; }
+  /** On a fast line the news of what a shot has done is here before the shot. So it still ends at a creature that it has just killed. */
+  protected override stops(q: Mob | Person): boolean { return !q.dead || (q instanceof Mob && q.gone <= GRACE); }
   override loft(x: number, y: number, z: number, fire: string) { this.link.send(['rocket', [x, y, z], fire]); }
   override bat(a: Shot): boolean { if (a.kind !== 'fireball' && a.kind !== 'orb') return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0, 0]); return true; }
   override fall() {}
@@ -228,16 +232,21 @@ export class EchoThings extends Things {
     this.shots = shots.flatMap((s) => {
       const c = sent.get(s.id);
       sent.delete(s.id);
-      if (claims.has(s.id) || (c && !s.stuck && !s.home)) return []; // the player's own shot is ahead of what the server says
+      if (claims.has(s.id) || (c && !s.home && (!s.stuck || this.nears(c)))) return []; // the player's own shot is ahead of what the server says, or will be there in a moment
       if (c) cast.delete(c.a.id);
       const was = !c ? flying.get(s.id) : c.over ? undefined : c.a;
       return [{ ...s, px: was?.x ?? s.x, py: was?.y ?? s.y, pz: was?.z ?? s.z, by: s.home ? who(s.to ?? 0) : nobody, damage: 0 }];
     });
-    for (const c of sent.values()) if (tick > c.since) cast.delete(c.a.id); // it has found somebody, or gone to pieces
+    for (const c of sent.values()) if (tick > c.since && ((c.a.keep && c.a.back) || !this.nears(c))) { // it has found somebody and lies there now, or gone to pieces
+      if (!c.over && breaks(c.a)) this.shards(c.a, c.a.x, c.a.y, c.a.z, this.link.raw.fx, this.link.raw.audio); // at somebody who is not in its way here
+      cast.delete(c.a.id);
+    }
     this.shots.push(...[...cast.values()].filter((c) => !c.over).map((c) => c.a));
     const grains = new Map(this.orbs.map((o) => [o.id, o]));
     this.orbs = orbs.map((s) => { const was = grains.get(s.id), m = was?.m ?? new Mover(0.2, 0.2); if (was) { m.px = m.x; m.py = m.y; m.pz = m.z; m.x = s.x; m.y = s.y; m.z = s.z; } else m.put(s.x, s.y, s.z); return { id: s.id, m, n: s.n, age: (was?.age ?? 0) + 1 }; });
   }
+  /** The server is done with a shot that is still on its way here. Does it go on for now? A gust always does: only here it carries the player off. */
+  private nears(c: Cast): boolean { return !c.over && !c.a.stuck && (c.a.kind === 'gust' || ++c.late <= GRACE); }
   /** No report has come in time. */
   rest() { for (const l of [this.drops, this.falling, this.orbs]) for (const { m } of l) m.stay(); for (const a of this.shots) { a.px = a.x; a.py = a.y; a.pz = a.z; } }
   /** Reaches for whatever lies at the player's feet and fits into the satchel. */
@@ -306,22 +315,24 @@ export class EchoThings extends Things {
     }
     if (less) this.sift();
   }
-  /** What they have shot or thrown flies on, until it is in a wall, in pieces, or in somebody. What it does to them, or to anything else, happens on the server. */
+  /** What they have shot or thrown flies on, until it is in a wall, in pieces, or in somebody. What it does to them, or to anything else, happens on the server, and of whatever breaks the player sees only here how it does. Only the player, or what they ride, is carried off by their own gust right here. */
   private dash() {
     if (!this.cast.size) return;
-    const { fx, audio } = this.link.raw;
+    const { fx, audio } = this.link.raw, { own } = this.game.mobs as EchoMobs;
     for (const [tag, c] of this.cast) {
       const { a } = c;
       a.age++;
       a.px = a.x; a.py = a.y; a.pz = a.z;
-      if (a.age > UNHEARD) { this.cast.delete(tag); continue; }
+      if (a.age > Math.min(UNHEARD, lasts(a))) { this.cast.delete(tag); continue; }
       if (c.over || a.stuck) continue;
       const len = Math.hypot(a.vx, a.vy, a.vz);
       if (len > 1e-4) {
         const { d, hit, who, best, bird } = this.ahead(a, len), at = bird ? bird.t : who ? best : -1;
         if (at >= 0 && (a.keep || a.loyal) && a.back) { a.x += d[0] * at; a.y += d[1] * at; a.z += d[2] * at; a.stuck = true; continue; } // either it falls down there or it comes back
+        const lifts = a.kind === 'gust' && a.by ? [own ?? a.by] : null;
+        if (who && !bird) { const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best; if (lifts) this.whirl(a, X, Y, Z, fx, audio, lifts); else if (breaks(a)) this.shards(a, X, Y, Z, fx, audio); }
         if (bird || who || (hit && (hit.v & 255) === B.END_CRYSTAL)) { c.over = true; continue; }
-        if (hit) { a.stuck = this.thud(a, d, hit, fx, audio); a.age = 0; c.over = !a.stuck; continue; }
+        if (hit) { a.stuck = this.thud(a, d, hit, fx, audio); if (lifts) this.whirl(a, a.x, a.y, a.z, fx, audio, lifts); a.age = 0; c.over = !a.stuck; continue; }
         a.x += a.vx; a.y += a.vy; a.z += a.vz;
       }
       if (this.brake(a)) delete a.fire;

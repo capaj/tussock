@@ -394,11 +394,12 @@ export class Mob {
     if (this.lost || this.dead) return;
     if (this.on) this.carried(this.on); else if (this.mind) this.mind.tick(); else if (this.rider && this.guided) g.rides.guide(this); else if (!this.wit || (!this.wit.nimble && g.tethers.of(this)) || !this.wit.move()) this.roam();
     if (this.lost) return;
-    if (b.landed > (s.equine ? 6 : 3.5 + (s.sure ?? 0)) && !s.light && !s.flies) {
-      const harm = Math.ceil(s.equine ? b.landed * 0.5 - 3 : b.landed - 3 - (s.sure ?? 0));
+    if (b.jolt > (s.equine ? 6 : 3.5 + (s.sure ?? 0)) && !s.light && !s.flies) {
+      const harm = Math.ceil(s.equine ? b.jolt * 0.5 - 3 : b.jolt - 3 - (s.sure ?? 0));
       this.rider?.hurt(harm, 'a long fall', { through: true, kind: 'fall' });
       this.hurt(harm, null, null, 0);
     }
+    b.rests(b.onGround || b.wet > 0);
     if (this.tread(x0, z0)) g.audio.step(B.BLOCKS[g.get(Math.floor(b.x), Math.floor(b.y - 0.2), Math.floor(b.z)) & 255]!.sound, b.x, b.y, b.z, 0.12);
     // where the head points
     let hy = 0, hp = 0;
@@ -444,7 +445,7 @@ export class Mob {
   /** Has lost the ground under its feet in water, and keeps its legs moving. */
   private get paddles() { const b = this.body; return !b.onGround && b.wet > 0.2; }
   /** One tick on the computer of whoever rides it, while a server looks after everything else about it. */
-  ridden(s: Steer | null) { const { x, z } = this.body; this.settle(); this.drive(s); this.tread(x, z); }
+  ridden(s: Steer | null) { const b = this.body, { x, z } = b; this.settle(); this.drive(s); b.rests(b.onGround || b.wet > 0); this.tread(x, z); }
   /** Legs move with the ground covered since x0, z0. Returns true when a foot comes down heavily enough to be heard. */
   tread(x0: number, z0: number): boolean {
     const b = this.body, dx = b.x - x0, dz = b.z - z0, moved = Math.max(Math.hypot(dx, dz), this.paddles ? 0.05 : 0);
@@ -641,7 +642,7 @@ export class Mob {
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), l = wish || 1, deep = b.wet > 0.4, v = this.top * this.urge * this.haste * (deep ? 0.6 : 1);
     if (s?.leap && b.onGround && !deep && !this.wit?.bound(s.leap)) {
       const k = s.leap >= 0.9 ? 1 : 0.4 + (0.4 * s.leap) / 0.9;
-      b.vy = (this.spec.equine ? 0.52 + (this.kind === 'donkey' ? 0 : (0.4 * this.gift[1]) / 255) : 0.46) * k + 0.1 * this.has('leap');
+      b.vy = Math.max(b.vy, (this.spec.equine ? 0.52 + (this.kind === 'donkey' ? 0 : (0.4 * this.gift[1]) / 255) : 0.46) * k + 0.1 * this.has('leap'));
       if (f > 0) { b.vx += sin * 0.12 * k; b.vz += cos * 0.12 * k; }
       g.audio.step(B.BLOCKS[g.get(Math.floor(b.x), Math.floor(b.y - 0.2), Math.floor(b.z)) & 255]!.sound, b.x, b.y, b.z, 0.5);
     }

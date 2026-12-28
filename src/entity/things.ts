@@ -55,7 +55,7 @@ const LOOK: Partial<Record<Missile, ItemBox[]>> = {
 };
 const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.item === 'spectral_arrow' ? a.item : a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind === 'bolt' ? 'arrow' : a.kind).boxes);
 /** Those that go to pieces wherever they hit. */
-const breaks = (a: { kind: Missile }) => a.kind === 'flask' || a.kind === 'pearl';
+export const breaks = (a: { kind: Missile }) => a.kind === 'flask' || a.kind === 'pearl';
 /** What people throw besides flasks, by the key of the item. */
 export const LOBS: Record<string, { kind: Missile; damage?: number; keep?: boolean }> = { egg: { kind: 'flask' }, flicker_pearl: { kind: 'pearl' }, gust: { kind: 'gust', damage: 1 }, snowball: { kind: 'snowball' }, harpoon: { kind: 'harpoon', damage: 8, keep: true }, ender_eye: { kind: 'eye', keep: true } };
 /** Can somebody throw this? */
@@ -69,6 +69,10 @@ export function thrown(s: Stack, fetch: boolean): Pick<Shot, 'kind' | 'item' | '
 const STAYS = 5;
 /** How far a flask reaches when it bursts. */
 const BURST = 4;
+/** For how many ticks a shot flies on that meets nothing. */
+export const lasts = (a: Shot) => (a.kind === 'gust' ? 60 : a.kind === 'ember' ? 100 : 400);
+/** How far off a wall a gust bursts. */
+const OFF = 0.25;
 const mtx = new THREE.Matrix4(), t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 /** Feels its way for whichever rocket moves just now. */
@@ -376,15 +380,17 @@ export class Things {
   }
   /** Whom a shot may hit. */
   protected get marks(): readonly Person[] { return this.game.people; }
+  /** Does it end at this one? The dead are not in its way. */
+  protected stops(q: Mob | Person): boolean { return !q.dead; }
   /** What is in the way of a shot in this tick: a wall, somebody, or a bird. */
   protected ahead(a: Shot, len: number): { d: [number, number, number]; hit: Hit | null; who: Mob | Person | null; best: number; bird: ReturnType<Stage['flock']['struck']> } {
-    const g = this.game, d = unit(a), hit = raycast(g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len;
+    const g = this.game, d = unit(a), hit = raycast(a.kind === 'gust' ? solids(g.get) : g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len; // wind goes through grass and flowers
     // whoever is in the way first
     let best = reach, who = null as Mob | Person | null;
     const giant = a.by instanceof Mob && !!a.by.spec.boss; // it never gets in the way of what it spits
-    const test = (m: Limb, id: Mob | Person) => { if (id === a.by && (a.age < 6 || giant)) return; const r = m.w / 2 + 0.15, k = rayBox(a.x, a.y, a.z, d[0], d[1], d[2], m.x - r, m.y - 0.1, m.z - r, m.x + r, m.y + m.h + 0.1, m.z + r); if (k < best) { best = k; who = id; } };
-    for (const m of g.mobs.list) if (!m.dead && m !== (a.by instanceof Mob ? a.by.on : null)) { test(m.body, m); for (const l of m.wit?.limbs ?? []) test(l, m); }
-    for (const p of this.marks) if (!p.dead) test(p.body, p);
+    const test = (m: Limb, id: Mob | Person) => { if ((id === a.by && (a.age < 6 || giant)) || (id instanceof Mob && id.rider && id.rider === a.by && a.age < 6)) return; const r = m.w / 2 + 0.15, k = rayBox(a.x, a.y, a.z, d[0], d[1], d[2], m.x - r, m.y - 0.1, m.z - r, m.x + r, m.y + m.h + 0.1, m.z + r); if (k < best) { best = k; who = id; } };
+    for (const m of g.mobs.list) if (this.stops(m) && m !== (a.by instanceof Mob ? a.by.on : null)) { test(m.body, m); for (const l of m.wit?.limbs ?? []) test(l, m); }
+    for (const p of this.marks) if (this.stops(p)) test(p.body, p);
     return { d, hit, who, best, bird: a.kind === 'flask' || a.by instanceof Mob ? null : g.flock.struck(a.x, a.y, a.z, d[0], d[1], d[2], best) };
   }
   /** The air, or the water, slows a shot down, and it falls. Returns whether it is in the water. */
@@ -395,8 +401,9 @@ export class Things {
   }
   /** A shot meets a wall: it is there now, and everybody sees and hears it. Returns whether it stays there. */
   protected thud(a: Shot, d: readonly [number, number, number], hit: Hit, fx: Fx, audio: Noises): boolean {
-    const back = hit.t - (breaks(a) ? 0.05 : 0.02), f = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][hit.face]!;
+    const gust = a.kind === 'gust', back = hit.t - (gust ? 0 : breaks(a) ? 0.05 : 0.02), f = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][hit.face]!;
     a.x += d[0] * back; a.y += d[1] * back; a.z += d[2] * back;
+    if (gust) { a.x += f[0]! * OFF; a.y += f[1]! * OFF; a.z += f[2]! * OFF; return false; } // the rest is up to `whirl`
     if (breaks(a)) { this.shards(a, a.x, a.y, a.z, fx, audio); return false; }
     audio.play(HITS[a.kind][2], a.x, a.y, a.z, 0.7);
     if (STICKS.has(a.kind)) fx.peck(a.x, a.y, a.z, f[0]!, f[1]!, f[2]!, hit.v, 5); else this.splinter(a, a.x, a.y, a.z, [-f[0]!, -f[1]!, -f[2]!], fx);
@@ -436,7 +443,7 @@ export class Things {
             const hit = q.hurt(hurt, a.by, from, a.push ?? 0.4, { fire: a.fire, kind });
             if (hit && a.dose) q.dose(a.dose, 1, a.by);
           } else this.wound(q, a, hurt, from);
-          g.audio.play(noise, X, Y, Z, 0.7);
+          if (a.kind !== 'gust') g.audio.play(noise, X, Y, Z, 0.7);
           if (rune(a.back, 'channel')) g.skies.channel(q, a.by instanceof Mob ? null : a.by);
           if (a.loyal) { a.x = X; a.y = Y; a.z = Z; a.vx *= -0.01; a.vy *= -0.1; a.vz *= -0.01; if (this.turnsBack(a)) return true; }
           if (a.keep && a.back) this.drop(X, Y, Z, a.back, [-d[0] * 0.08, 0.12, -d[2] * 0.08], 6);
@@ -464,7 +471,7 @@ export class Things {
       if (a.after) this.turn(a, a.after);
       if ((a.kind === 'fireball' || a.kind === 'skull') && a.age % 2 === 0) g.fx.smoke(a.x, a.y, a.z, 1);
       if (a.kind === 'breath') g.fx.breath(a.x, a.y, a.z, 0, 0, 0);
-      return a.age < (a.kind === 'gust' ? 60 : a.kind === 'ember' ? 100 : 400) && a.y > -20 && a.y < 320;
+      return a.age < lasts(a) && a.y > -20 && a.y < 320;
     });
   }
 
@@ -477,7 +484,13 @@ export class Things {
   /** What a shot that does not stay whole does to whatever is around. */
   private spatter(a: Shot, x: number, y: number, z: number) {
     if (a.blast) this.game.burst(x, y, z, a.blast, a.kind === 'skull' ? 'a bursting skull' : 'a fireball', a.by);
-    if (a.kind === 'gust') this.game.puff(x, y, z, a.by); else if (a.kind === 'breath') this.game.mobs.giants.cloud(x, y, z, 3, 280);
+    if (a.kind === 'gust') this.whirl(a, x, y, z, this.game.fx, this.game.audio); else if (a.kind === 'breath') this.game.mobs.giants.cloud(x, y, z, 3, 280);
+  }
+  /** A gust bursts: it is seen and heard, and carries off everybody around, or only `whom`. */
+  protected whirl(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises, whom?: readonly (Mob | Person)[]) {
+    fx.poof(x, y - 0.3, z, 0.5, 0.6, 0.9);
+    audio.play(HITS.gust[2], x, y, z);
+    this.game.puff(x, y, z, a.by, whom);
   }
   /** What is seen of it then. */
   private splinter(a: Shot, x: number, y: number, z: number, d: readonly number[], fx: Fx) {
@@ -485,12 +498,11 @@ export class Things {
     else if (a.kind === 'snowball' || a.kind === 'iceball') fx.peck(x, y, z, -d[0]!, 0.4, -d[2]!, a.kind === 'iceball' ? B.ICE : B.SNOW, 12);
     else if (a.kind === 'spit') fx.splash(x, y, z, 0.15);
     else if (a.kind === 'ember') fx.smoke(x, y, z, 3);
-    else if (a.kind === 'gust') fx.poof(x, y - 0.3, z, 0.5, 0.6, 0.9);
     else if (a.kind === 'orb') fx.sparkle(x, y, z, 8, [0.9, 0.5, 1.4]);
     else if (a.kind === 'breath') fx.burst(x, y, z, [1.0, 0.25, 0.65]);
   }
   /** What is seen and heard of a flask, an egg or a pearl that breaks. */
-  private shards(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) {
+  protected shards(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) {
     if (a.item === 'egg') { for (let i = 0; i < 3; i++) fx.crumbs(x, y, z, 'egg'); audio.play('egg', x, y, z, 0.7); return; }
     if (a.kind === 'pearl') { fx.sparkle(x, y + 0.3, z, 14, [0.5, 0.25, 1.5]); audio.play('blink', x, y, z, 0.8); return; }
     const brew = BREWS.get(a.item ?? '');

@@ -1,7 +1,7 @@
 import type { Sound } from '../audio/audio.ts';
 import { Rng, clamp } from '../core/math.ts';
 import { Flock } from '../entity/flock.ts';
-import { Mobs, YOUNG, type Mob } from '../entity/mobs.ts';
+import { Mob, Mobs, YOUNG } from '../entity/mobs.ts';
 import { Rides } from '../entity/rides.ts';
 import { Tethers } from '../entity/tethers.ts';
 import { Things } from '../entity/things.ts';
@@ -55,7 +55,8 @@ export interface Person {
   readonly gaze: readonly [number, number, number];
   readonly gear: readonly (string | null)[];
   hurt(amount: number, cause: string, o?: Blow): boolean;
-  shove(vx: number, vy: number, vz: number): void;
+  /** Is pushed. `soft`: what they fall from there does them no harm, unless it goes further down than they are now. */
+  shove(vx: number, vy: number, vz: number, soft?: boolean): void;
   /** All at once they are somewhere else. */
   whisk(x: number, y: number, z: number): void;
   /** Uses up one of the held items, or wears the held tool. */
@@ -93,6 +94,8 @@ const TOUGH = Float32Array.from({ length: 256 }, (_, id) => {
 });
 /** What a blast has broken comes down in heaps of so many. */
 const HEAP = 16;
+/** A gust that somebody has thrown, in the numbers of the original: how big a blast it is, and how much harder than others it pushes. */
+const GUST = 1.2, GUSTY = 1.22;
 
 /** A world and everything that happens in it on its own. The game on screen and the server both build on this. */
 export abstract class Stage {
@@ -270,12 +273,22 @@ export abstract class Stage {
     this.fx.blast(x, y, z, power);
     this.audio.play('blast', x, y, z, Math.min(1, 0.4 + power * 0.15));
   }
-  /** Wind that carries everybody off their feet, but hurts nobody. */
-  puff(x: number, y: number, z: number, by: Mob | Person | null, force = 1) {
-    const push = (b: Mover): [number, number, number] | null => { const dx = b.x - x, dy = b.y + 0.4 - y, dz = b.z - z, d = Math.hypot(dx, dy, dz) || 1, k = (1 - d / 3.4) * force; return k > 0 ? [(dx / d) * k * 0.7, 0.35 * k + 0.5 * k * Math.max(0, dy / d), (dz / d) * k * 0.7] : null; };
-    for (const p of this.people) { const v = p.dead || p.flying ? null : push(p.body); if (v) p.shove(...v); }
-    for (const m of this.mobs.list) if (!m.dead && m !== by) { const v = push(m.body), k = m.spec.gives ?? 1; if (v) { m.body.vx += v[0] * k; m.body.vy += v[1] * k; m.body.vz += v[2] * k; } }
-    this.audio.play('gust', x, y, z, 0.7);
+  /**
+   * Wind that carries everybody around off their feet, or only `whom`. One that was thrown does it exactly as in the original: burst at somebody's feet it takes them six blocks
+   * up, and more if they jump. Coming down again hurts neither people nor their animals, nor what they ride. The wind of a dust devil reaches farther, but is weaker.
+   */
+  puff(x: number, y: number, z: number, by: Mob | Person | null, whom: readonly (Mob | Person)[] = [...this.people, ...this.mobs.list]) {
+    const wild = by instanceof Mob;
+    const swirl = (b: Mover): [number, number, number] | null => { const dx = b.x - x, dy = b.y + 0.4 - y, dz = b.z - z, d = Math.hypot(dx, dy, dz) || 1, k = 1 - d / 3.4; return k > 0 ? [(dx / d) * k * 0.7, 0.35 * k + 0.5 * k * Math.max(0, dy / d), (dz / d) * k * 0.7] : null; };
+    for (const q of whom) {
+      if (q.dead || q === by && wild) continue;
+      const person = !(q instanceof Mob), who = (person && this.mobs.list.find((m) => m.rider === q && m.guided)) || q; // in the saddle they go wherever it takes the animal
+      const b = who.body, mob = who instanceof Mob, v = wild ? swirl(b) : this.wave(b, mob ? b.y + b.h * 0.85 : who.eyeY, x, y, z, GUST)?.push, k = (wild ? 1 : GUSTY) * (mob ? who.spec.gives ?? 1 : 1);
+      if (!v?.some(Boolean)) continue;
+      if (person) { if (!q.flying) q.shove(v[0] * k, v[1] * k, v[2] * k, !wild); continue; }
+      b.vx += v[0] * k; b.vy += v[1] * k; b.vz += v[2] * k;
+      if (!wild && (q.owner !== null || q.rider)) b.loft();
+    }
   }
   /** What a blast does to a body: how much it hurts, and where it throws it. */
   private gale(m: Mover, x: number, y: number, z: number, power: number): { harm: number; push: [number, number, number] } {
@@ -311,7 +324,7 @@ export abstract class Stage {
     for (let i = 0; i <= 1; i += s) for (let j = 0; j <= 1; j += t) for (let k = 0; k <= 1; k += s) {
       const X = m.x - r + m.w * i + o, Y = m.y + m.h * j, Z = m.z - r + m.w * k + o, dx = x - X, dy = y - Y, dz = z - Z, l = Math.hypot(dx, dy, dz);
       all++;
-      if (l < 1e-4 || !raycast(hard, X, Y, Z, dx / l, dy / l, dz / l, l)) seen++;
+      if (l < 1e-4 || !raycast(hard, X + dx * 1e-3, Y + dy * 1e-3, Z + dz * 1e-3, dx / l, dy / l, dz / l, l * 0.999)) seen++; // the soles of its feet touch what it stands on, and that hides nothing
     }
     const k = ((1 - d) * seen) / all, dx = m.x - x, dy = eye - y, dz = m.z - z, l = Math.hypot(dx, dy, dz) || 1;
     return { harm: ((k * k + k) / 2) * 7 * power * 2 + 1, push: [(dx / l) * k, (dy / l) * k, (dz / l) * k] };
