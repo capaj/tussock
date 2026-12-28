@@ -31,7 +31,9 @@ export interface Blow { /** Armour does not help. */ through?: boolean; from?: [
 export interface Din { x: number; y: number; z: number; loud: number; by: Mob | Person | null; at: number; no: number }
 /** How well a tool brings things out of the ground: in one piece, or more of them. */
 export interface Skill { gentle?: boolean; bounty?: number }
-export interface Breaking { drops: boolean; quiet?: boolean; /** Somebody dug it out by hand. */ skill?: Skill }
+/** Dice that somebody else throws in the same way, and what becomes of everything they bring. */
+export interface Luck { dice: Rng; lay(x: number, y: number, z: number, s: Stack): void }
+export interface Breaking { drops: boolean; quiet?: boolean; /** Somebody dug it out by hand. */ skill?: Skill; luck?: Luck }
 
 /** Somebody the world reacts to: the player at this computer, or on a server anyone who has joined. */
 export interface Person {
@@ -222,16 +224,16 @@ export abstract class Stage {
     if (y < 40 && !o.quiet) this.din(x + 0.5, y + 0.5, z + 0.5, 1.5, this.nearest({ x: x + 0.5, y: y + 0.5, z: z + 0.5 }));
     if (!o.drops || (this.creative && B.HALVED.has(id))) return;
     for (const key of sheets) this.strew(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });
-    this.dropBlock(x, y, z, v, o.skill);
+    this.dropBlock(x, y, z, v, o.skill, o.luck);
     const vein = o.skill && !o.skill.gentle ? VEINS[B.keyOf(v)] : undefined;
     if (vein) this.things.shed(x + 0.5, y + 0.4, z + 0.5, this.rng.int(...vein));
   }
   /** Everything a blast has broken so far, while it is at work. */
   private heaps: { x: number; y: number; z: number; s: Stack }[] | null = null;
   /** Leaves something lying around. */
-  private strew(x: number, y: number, z: number, s: Stack) {
+  private strew(x: number, y: number, z: number, s: Stack, luck?: Luck) {
     const { heaps } = this;
-    if (!heaps) { this.things.drop(x, y, z, s); return; }
+    if (!heaps) { if (luck) luck.lay(x, y, z, s); else this.things.drop(x, y, z, s); return; }
     const most = Math.min(HEAP, item(s.key).stack);
     let left = s.n;
     for (const h of heaps) if (left > 0 && same(h.s, s)) { const k = Math.max(0, Math.min(left, most - h.s.n)); h.s.n += k; left -= k; }
@@ -253,10 +255,10 @@ export abstract class Stage {
     if (d < 40) fx.shatter(x, y, z, v);
     if (!quiet) audio.shatter(b.sound, x + 0.5, y + 0.5, z + 0.5); else if (d < 16) audio.dig(b.sound, x + 0.5, y + 0.5, z + 0.5);
   }
-  dropBlock(x: number, y: number, z: number, v: number, { gentle = false, bounty = 0 }: Skill = {}) {
-    const r = this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b, v) : null, key = B.keyOf(v), rich = RICH.has(key), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && key in VEINS;
-    if (key === 'gilded_blackstone' && !gentle && r.chance([0.1, 0.14, 0.25, 1][Math.min(3, bounty)]!)) { this.strew(x + 0.5, y + 0.35, z + 0.5, { key: 'gold_nugget', n: r.int(2, 5) }); return; } // the gold in it, or the whole stone
-    for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 && !rich ? Math.min(1, chance * (1 + bounty * 0.9)) : chance)) this.strew(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) });
+  dropBlock(x: number, y: number, z: number, v: number, { gentle = false, bounty = 0 }: Skill = {}, luck?: Luck) {
+    const r = luck?.dice ?? this.rng, b = B.BLOCKS[v & 255]!, whole = gentle ? intact(b, v) : null, key = B.keyOf(v), rich = RICH.has(key), times = bounty && rich ? Math.max(1, r.int(0, bounty + 1)) : 1, more = bounty && !rich && key in VEINS;
+    if (key === 'gilded_blackstone' && !gentle && r.chance([0.1, 0.14, 0.25, 1][Math.min(3, bounty)]!)) { this.strew(x + 0.5, y + 0.35, z + 0.5, { key: 'gold_nugget', n: r.int(2, 5) }, luck); return; } // the gold in it, or the whole stone
+    for (const [key, n, chance = 1] of whole ? [[whole, 1] as [string, number, number?]] : b.drops(v >> 8)) if (r.chance(chance < 1 && !rich ? Math.min(1, chance * (1 + bounty * 0.9)) : chance)) this.strew(x + 0.5 + r.range(-0.2, 0.2), y + 0.35, z + 0.5 + r.range(-0.2, 0.2), { key, n: n * times + (more && chance === 1 ? r.int(0, bounty) : 0) }, luck);
   }
 
   /** A blast that throws people and creatures about and leaves the ground as it was. */

@@ -10,19 +10,19 @@ import { ITEMS, hangs, hatches, item } from '../game/items.ts';
 import type { Mode, PlayerSave } from '../game/player.ts';
 import { EFFECT, type Brew } from '../game/potions.ts';
 import { beside } from '../game/landing.ts';
-import { sense } from '../game/physics.ts';
+import { sense, type Hit } from '../game/physics.ts';
 import { isRail } from '../game/rails.ts';
 import { CRIPPLED, MOST_FREED, proper as decent, runic } from '../game/runes.ts';
 import { coverable, covers, seatAt, sheetKey, upFrom } from '../game/furnish.ts';
 import { unX, unY, unZ } from '../game/places.ts';
 import { BOXES, hold, pos, wording, type SimSave } from '../game/sim.ts';
 import { vista } from '../game/spawn.ts';
-import { clamp } from '../core/math.ts';
+import { Rng, clamp } from '../core/math.ts';
 import { DAY, Stage, type Fx, type Noises, type Person } from '../game/stage.ts';
 import { priced } from '../game/trades.ts';
 import { WARPS, doorstep } from '../game/waystones.ts';
 import { MADE, SKIES, wished, type WeatherSave } from '../game/weather.ts';
-import { ABSENT, AUDIO, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
+import { ABSENT, AUDIO, DICE, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS, UNDER } from '../world/covers.ts';
 import { worldKind } from '../world/gen/terrain.ts';
@@ -65,6 +65,14 @@ class HouseThings extends Things {
     (this.game as Realm).feud(a.by, who as Guest);
   }
   protected override touches(who: Person, a: Shot, brew: Brew) { return !EFFECT[brew.effect].bad || !(a.by instanceof Guest) || a.by === who || (this.game as Realm).duel; }
+  /** Whoever threw it has already seen and heard that. */
+  protected override thud(a: Shot, d: readonly [number, number, number], hit: Hit, fx: Fx, audio: Noises): boolean {
+    const r = this.game as Realm;
+    r.ahead = a.by instanceof Guest && a.by.threw(a.id) ? a.by : null;
+    const stays = super.thud(a, d, hit, fx, audio);
+    r.ahead = null;
+    return stays;
+  }
   /** Every screen shows how a piston moves a block, and moves whoever stands on it. */
   override slide(x: number, y: number, z: number, v: number, d: number) { super.slide(x, y, z, v, d); (this.game as Realm).nearby(x, z, ['slide', x, y, z, v, d]); }
 }
@@ -123,6 +131,8 @@ export class Realm extends Stage {
   onLeave: () => void = () => {};
   /** Set while something happens that the people themselves already show each other. */
   private hush = false;
+  /** Who has already seen for themselves what happens right now. */
+  ahead: Guest | null = null;
   /** Whose doings are being carried out. What follows from them at once has already happened on their screen. */
   private doer: Guest | null = null;
   private readonly sets = new Map<number, [number, number, number]>();
@@ -164,7 +174,7 @@ export class Realm extends Stage {
   // ------------------------------------------------------------ telling people
 
   private relay<T>(what: 'fx' | 'audio', names: Record<string, number>): T {
-    return Object.fromEntries(Object.keys(names).map((k) => [k, (...a: unknown[]) => { if (!this.hush) this.spread(what, k, a, null); }])) as T;
+    return Object.fromEntries(Object.keys(names).map((k) => [k, (...a: unknown[]) => { if (!this.hush) this.spread(what, k, a, this.ahead); }])) as T;
   }
   /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
   private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
@@ -256,6 +266,8 @@ export class Realm extends Stage {
     this.belongings.set(nameless(g.name), s);
   }
 
+  /** Tells somebody what the thing is called that they have just dropped or thrown, or that nothing came of it. */
+  private christen(g: Guest, no: unknown, what?: { id: number }) { if (whole(no, 1, 1e12)) g.lies(no, what ? [what.id] : [], this.tick); }
   /** Whose turn it is with something that somebody asks for: whoever else is even closer to it comes first, no matter whose word was here sooner. */
   private queue(g: Guest, at: { x: number; y: number; z: number }, near: (q: Guest) => boolean): Guest[] {
     const off = ({ body: b }: Guest) => Math.hypot(at.x - b.x, at.y - b.y, at.z - b.z), far = off(g);
@@ -290,17 +302,21 @@ export class Realm extends Stage {
         if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
         return;
       case 'drop': {
-        const [, s, at, push, wait] = m;
-        if (!Array.isArray(s) || !ITEMS.has(s[0]) || !whole(s[1], 1, item(s[0]).stack) || !whole(s[2], 0, 65535) || !triple(at) || (push !== null && !triple(push, 4)) || !whole(wait, 0, 100) || !g.near(...at, 16)) return;
-        this.things.drop(...at, bundle(s[0], s[1], s[2], decent(s[3])), push ?? undefined, wait);
+        const [, s, at, push, wait, no, dice] = m;
+        if (!Array.isArray(s) || !ITEMS.has(s[0]) || !whole(s[1], 1, item(s[0]).stack) || !whole(s[2], 0, 65535) || !triple(at) || (push !== null && !triple(push, 4)) || !whole(wait, 0, 100) || !g.near(...at, 16)) { this.christen(g, no); return; }
+        this.christen(g, no, this.things.drop(...at, bundle(s[0], s[1], s[2], decent(s[3])), push ?? undefined, wait, whole(dice, 0, DICE) ? new Rng(dice) : this.rng));
         return;
       }
       case 'shoot': {
-        const [, at, v, damage, keep, fire, push, spectral] = m;
-        if (triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at)) this.things.shoot({ ...arrow(spectral === true ? 'spectral_arrow' : 'arrow'), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g, damage: Math.abs(damage), keep: keep === true, push: Math.abs(push), ...(fire ? { fire } : {}) });
+        const [, at, v, damage, keep, fire, push, spectral, no] = m, right = triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at);
+        this.christen(g, no, right ? this.things.shoot({ ...arrow(spectral === true ? 'spectral_arrow' : 'arrow'), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g, damage: Math.abs(damage), keep: keep === true, push: Math.abs(push), ...(fire ? { fire } : {}) }) : undefined);
         return;
       }
-      case 'lob': { const [, at, v, key, wear, lore] = m; if (triple(at) && triple(v, 4) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at)) this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }); return; }
+      case 'lob': {
+        const [, at, v, key, wear, lore, no] = m, right = triple(at) && triple(v, 4) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at);
+        this.christen(g, no, right ? this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }) : undefined);
+        return;
+      }
       case 'rocket': { const [, at, fire] = m; if (triple(at) && typeof fire === 'string' && !g.dead && g.near(...at) && this.things.shots.length < 800) this.things.loft(...at, filled(fire), g); return; }
       // by now somebody on wings may be a good way ahead of what is known of them here
       case 'salute': { const [, at, v, text] = m, fire = typeof text === 'string' ? filled(text) : ''; if (triple(at) && triple(v, 8) && bang(unpacked(fire)) && g.near(...at, 30)) this.salute(...at, fire, v, g, g); return; }
@@ -357,7 +373,7 @@ export class Realm extends Stage {
         return;
       }
       case 'take': {
-        const [, id, n, done] = m, d = this.things.lying(id), there = d && d.taken < 0 && d.wait <= 0 && (reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, 5));
+        const [, id, n, done] = m, d = this.things.lying(id < 0 ? g.marks.get(id) ?? 0 : id), there = d && d.taken < 0 && (d.wait <= 0 || g.threw(d.id)) && (reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, 5));
         if (!whole(n, 1, 1024)) return;
         const hand = (q: Guest, k: number, found: boolean) => {
           if (found || d!.s.lore) q.tell(['give', d!.s.key, k, d!.s.wear ?? 0, found, d!.s.lore ?? '']); // they have the rest already
@@ -488,7 +504,12 @@ export class Realm extends Stage {
     this.hush = true;
     this.doer = g;
     let done = false;
-    if (m[0] === 'break') { if ((done = near && loaded && (v & 255) === m[5])) this.breakBlock(x, y, z, breaking(whole(m[6], 0, 6) && !this.creative ? m[6] : 0)); }
+    if (m[0] === 'break') {
+      // whoever broke it has rolled the same dice, provided they saw the same block
+      const [, no, , , , was, how, dice] = m, ids: number[] = [], r = whole(dice, 0, DICE) && v === was ? new Rng(dice) : null;
+      if ((done = near && loaded && (v & 255) === (was & 255))) this.breakBlock(x, y, z, { ...breaking(whole(how, 0, 6) && !this.creative ? how : 0), ...(r && { luck: { dice: r, lay: (X, Y, Z, s) => { ids.push(this.things.drop(X, Y, Z, s, undefined, 10, r).id); } } }) });
+      if (dice !== undefined) g.lies(no, ids, this.tick);
+    }
     else if (m[0] === 'set') {
       const to = m[5], before = m[6];
       if (near && voxelOk(to) && voxelOk(before)) {

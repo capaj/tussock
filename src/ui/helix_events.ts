@@ -60,7 +60,7 @@ export class HelixEventsSheet implements Sheet {
   }
 
   fit() {}
-  owe() { return 0; }
+  owe(s: { n: number }) { return s.n; }
   key(e: KeyboardEvent): boolean {
     if (e.code === 'KeyH' && !e.repeat) { this.shut(); return true; }
     return false;

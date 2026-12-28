@@ -4,12 +4,12 @@ import { Ride, Steed } from '../entity/rides.ts';
 import { Post, type Knot } from '../entity/tethers.ts';
 import type { Game } from '../game/game.ts';
 import type { HelixEventOp } from '../game/helix_events.ts';
-import { bundle, clean, same, type KilnState, type Slot } from '../game/inventory.ts';
+import { bundle, clean, same, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
 import { LYING } from '../game/physics.ts';
 import type { Player } from '../game/player.ts';
 import { runic } from '../game/runes.ts';
 import { BOXES, pos, type BoxKind } from '../game/sim.ts';
-import type { Breaking } from '../game/stage.ts';
+import type { Breaking, Fx, Noises } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from './echo.ts';
 import { built, lineTo, me } from './join.ts';
@@ -22,6 +22,9 @@ export class Refusal extends Error {
   readonly kind: 'away' | 'version' | 'no';
   constructor(text: string, kind: Refusal['kind']) { super(text); this.kind = kind; }
 }
+
+/** For how many ticks the player owes something that they have used up already although it was never theirs. */
+const DEBT = 600;
 
 /** The line to a server. Knows what the player did that the server has not confirmed yet. */
 export class Link {
@@ -53,6 +56,8 @@ export class Link {
   private heard = 0;
   /** Something went out of the satchel or into it; the server has to know what is left before anything else happens. */
   private owing = false;
+  /** What still has to go back as soon as they have some of it again, and until which tick. */
+  private debts: { s: Stack; until: number }[] = [];
   private readonly pen = new Pen();
   sleepers: [number, number] = [0, 1];
   /** How long everybody's line takes there and back, in ms, -1 = not known yet. */
@@ -96,6 +101,8 @@ export class Link {
 
   get id() { return this.welcome.id; }
   get player(): Player | null { return this.game?.player ?? null; }
+  /** Seen and heard by the player alone. */
+  get raw(): { fx: Fx; audio: Noises } { const g = this.game!; return { fx: g.engine.fx, audio: g.sound }; }
   /** What the player looks like here. */
   get look(): Look { return this.peers.looks.get(this.id)!; }
   /** The player has changed their looks. */
@@ -163,8 +170,9 @@ export class Link {
         this.owing = true;
         break;
       }
-      case 'owe': g.ui.owe(bundle(m[1], m[2], m[3], m[4])); break;
-      case 'took': { const over = (g.things as EchoThings).took(m[1], m[2], m[3]); if (over) g.ui.owe(over); break; }
+      case 'owe': this.owe(bundle(m[1], m[2], m[3], m[4])); break;
+      case 'took': { const over = (g.things as EchoThings).took(m[1], m[2], m[3]); if (over) this.owe(over); break; }
+      case 'lies': (g.things as EchoThings).lies(m[1], m[2], m[3]); break;
       case 'hurt': p.hurt(m[1], m[2], m[3]); break;
       case 'learn': p.learn(m[1]); this.owing = true; break;
       case 'dose': p.dose({ effect: m[1], level: m[2], ticks: m[3] }, m[4], m[5]); break;
@@ -194,6 +202,9 @@ export class Link {
     }
   }
 
+  /** Something has to go back. */
+  private owe(s: Stack, until = this.game!.tick + DEBT) { const n = this.game!.ui.owe(s); if (n > 0 && this.game!.tick < until) this.debts.push({ s: { ...s, n }, until }); }
+
   // ------------------------------------------------------------ twenty times a second
 
   /** Before anything happens in a tick. `held`: the last picture took so long that more may have come than this page has heard. */
@@ -213,6 +224,7 @@ export class Link {
     }
     g.mobs.tick();
     g.things.tick();
+    for (const { s, until } of this.debts.splice(0)) this.owe(s, until);
   }
   /** Reports what the player has done in this tick, as soon as it is over: each moment that waits here makes them later on everybody else's screen. */
   tell() {
@@ -246,7 +258,10 @@ export class Link {
 
   /** A block was changed here; the server has to follow. */
   changed(x: number, y: number, z: number, v: number, before: number) { this.mine.set(pos(x, y, z), ++this.seq); this.send(['set', this.seq, x, y, z, v, before]); }
-  broke(x: number, y: number, z: number, id: number, o: Breaking) { this.mine.set(pos(x, y, z), ++this.seq); this.send(['break', this.seq, x, y, z, id, howOf(o)]); }
+  /** The player has broken what was there. `dice`: what comes out of it is rolled with these. Returns the number of the deed. */
+  broke(x: number, y: number, z: number, v: number, o: Breaking, dice?: number): number { const no = this.deed(); this.mine.set(pos(x, y, z), no); const m: FromClient = ['break', no, x, y, z, v, howOf(o)]; if (dice !== undefined) m[7] = dice; this.send(m); return no; }
+  /** Everything the player does gets a number. */
+  deed(): number { return ++this.seq; }
   hit(who: Mob | Peer, amount: number, push: number, { fire = 0, spoils = 0, slow = 0 }: Extra) {
     const mob = 'kind' in who;
     this.send(['hit', mob ? 'mob' : 'person', who.id, amount, push, fire, spoils, slow]);

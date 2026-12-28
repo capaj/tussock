@@ -10,7 +10,7 @@ import type { Blow, Person, Steer } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { stranger, type Look } from '../entity/look.ts';
 import type { Mob } from '../entity/mobs.ts';
-import type { FromClient, FromServer, PersonState } from '../net/wire.ts';
+import { tagOf, type FromClient, type FromServer, type PersonState } from '../net/wire.ts';
 
 /** The wire to one player's computer. */
 export interface Line { send(data: string | Uint8Array): void; close(reason: string): void; /** Bytes not yet delivered. */ readonly backlog: number;
@@ -21,6 +21,9 @@ export interface Line { send(data: string | Uint8Array): void; close(reason: str
 const WAITING = 3, SPARE = 100;
 /** After how many ticks without a report nobody reckons with them any more. */
 const SILENT = 20;
+
+/** How many of the things that came from somebody are remembered as theirs. */
+const MARKS = 256;
 
 /** Somebody who joined. Their own computer moves the body and keeps the belongings; this is what the world sees of them. */
 export class Guest implements Person {
@@ -44,6 +47,8 @@ export class Guest implements Person {
   readonly later: { m: FromClient; since: number }[] = [];
   /** The crate or kiln they are looking into. */
   view: { kind: BoxKind; x: number; y: number; z: number; seq: number; shown: string } | null = null;
+  /** What they dropped, threw or dug out lately, by the numbers their own computer gave it. */
+  readonly marks = new Map<number, number>();
   /** The birds and insects they know of, and which of their plans they heard last. */
   readonly birds = new Map<number, number>();
   /** Ticks in bed. */
@@ -112,6 +117,15 @@ export class Guest implements Person {
   whisk(x: number, y: number, z: number) { const s = this.state; this.along = null; this.goal = { x, y, z, yaw: s?.yaw ?? 0, flying: this.flying }; this.tell(['whisk', x, y, z, s?.yaw ?? 0, this.flying, '']); }
   /** Their computer has already done so. */
   pay() {}
+  /** This is what a deed of theirs has brought about, and what it is called here. */
+  lies(no: number, ids: number[], tick: number) {
+    const { marks } = this;
+    ids.forEach((id, i) => marks.set(tagOf(no, i), id));
+    for (const k of marks.keys()) if (marks.size > MARKS) marks.delete(k); else break;
+    this.tell(['lies', no, ids, tick]);
+  }
+  /** Did that come from them, and was on their screen before anybody else's? */
+  threw(id: number): boolean { for (const k of this.marks.values()) if (k === id) return true; return false; }
 
   /** Their computer reports. */
   moved(s: PersonState) {

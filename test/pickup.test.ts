@@ -1,42 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/math.ts';
-import { pack, stranger } from '../src/entity/look.ts';
-import { take, type Stack } from '../src/game/inventory.ts';
-import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../src/net/echo.ts';
-import { Link } from '../src/net/link.ts';
-import { Eye, Pen, SNAPSHOT, STATE, getSnapshot, putPerson, type DropState, type FromClient, type FromServer, type PersonState, type ShotState, type Snapshot } from '../src/net/wire.ts';
+import type { Stack } from '../src/game/inventory.ts';
+import { Pen, STATE, putPerson, type DropState, type FromClient, type FromServer, type ShotState } from '../src/net/wire.ts';
 import type { Guest } from '../src/server/guest.ts';
 import { hire } from '../src/server/hire.ts';
 import { Realm, type RealmOptions } from '../src/server/realm.ts';
 import { WorkerPool } from '../src/world/pool.ts';
-import { Play } from './workshop.ts';
+import { FERN, ME, computer, network, person, slow } from './computer.ts';
 
-const Y = 11, ME = 1, FERN = 2;
-const person = (id: number, x: number, y: number, z: number, o: Partial<PersonState> = {}): PersonState => ({ id, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, surging: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
+const Y = 11;
 const coal = (o: Partial<DropState> = {}): DropState => ({ id: 7, x: 0.9, y: Y, z: 0.5, key: 'coal', n: 5, wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0, ...o });
 const stuck = (o: Partial<ShotState> = {}): ShotState => ({ id: 9, kind: 'arrow', x: 0.9, y: Y, z: 0.5, vx: 0, vy: -1, vz: 0, age: 30, seed: 0, stuck: true, keep: true, ...o });
-
-/** One player's computer. What it says goes into `said`, and what the server says is put straight into its ears. */
-function computer(id = ME) {
-  const said: FromClient[] = [], shown: [string, number][] = [];
-  const ws = { readyState: 1, send: (d: string | Uint8Array) => { if (typeof d === 'string') said.push(JSON.parse(d) as FromClient); } };
-  const g = Object.assign(new Play(10), { follow() {}, settled: false, asleep: 0, picked: (key: string, n: number) => { shown.push([key, n]); } });
-  const link = new (Link as unknown as new (...a: unknown[]) => Link)(ws, { id, people: [[ME, 'Moss', pack(stranger(0))], [FERN, 'Fern', pack(stranger(1))]] }, new Map());
-  const inside = link as unknown as { game: unknown; receive(d: string | ArrayBuffer): void; reserve: { put(s: Snapshot): void } };
-  Object.assign(g.ui, { owe: (s: Stack) => { take(g.player.inv.slots, (k) => k === s.key, s.n); }, holding: () => [] });
-  g.mobs = new EchoMobs(g, link); g.things = new EchoThings(g, link); g.rides = new EchoRides(g, link); g.tethers = new EchoTethers(g); g.flock = new EchoFlock(g);
-  inside.game = g;
-  let clock = 100;
-  return {
-    g, link, said, shown, inside,
-    has: (key: string) => g.has(key),
-    lying: () => g.things.drops.filter((d) => d.taken < 0).map((d) => [d.id, d.s.n]),
-    flying: () => g.things.drops.filter((d) => d.taken >= 0).map((d) => d.id),
-    hear: (m: FromServer) => inside.receive(JSON.stringify(m)),
-    /** A tick, with a report or without. Returns which tick of the server the report was about. */
-    tick: (s: Partial<Snapshot> | null = {}) => { if (s) inside.reserve.put({ tick: ++clock, clock: 0, days: 0, sky: [0, 0], people: [], mobs: [], drops: [], falling: [], shots: [], rides: [], orbs: [], tethers: [], ...s }); g.tick++; link.step(); return clock; },
-  };
-}
 
 describe('whoever walks over a thing on the ground', () => {
   it('has it at once when nobody else is around, whatever the line is like', () => {
@@ -187,31 +161,15 @@ describe('the server', () => {
 
   it('and two players on slow lines lose nothing and double nothing, whoever picks up what', () => {
     const rng = new Rng(Number(process.env.DICE ?? 1)), TOTAL = 60;
-    let clock = 0, instant = 0, waited = 0, laid = 0, owed = 0;
-    /** A line that delivers everything in order, but late. */
-    const line = <T>(lag: () => number) => { const l: { at: number; d: T }[] = []; let last = 0; return { put: (d: T) => { last = Math.max(last, clock + lag()); l.push({ at: last, d }); }, get: () => { const n: T[] = []; while (l.length && l[0]!.at <= clock) n.push(l.shift()!.d); return n; }, get empty() { return !l.length; } }; };
-    const players = [a, b].map((guest, i) => {
-      const c = computer(guest.id), up = line<string>(() => rng.int(3, 9)), down = line<string | Uint8Array>(() => rng.int(3, 9)), { body } = c.g.player, { owe } = c.g.ui as unknown as { owe(s: Stack): void };
-      (c.g.ui as unknown as { owe(s: Stack): void }).owe = (s) => { owed += s.n; owe(s); };
-      body.put(x + 0.5 + i * 3, y, z + 0.5);
-      return { guest, c, up, down, body, to: [body.x, body.z] as [number, number] };
-    });
-    const round = (walk: boolean) => {
-      clock++;
-      for (const p of players) for (const d of p.up.get()) r.hear(p.guest, d);
-      for (const p of players) { const bytes = new Pen(); bytes.u8(STATE); putPerson(bytes, person(0, p.body.x, y, p.body.z)); r.hear(p.guest, bytes.done()); }
-      r.step();
-      for (const { guest, down } of players) for (const d of out.get(guest.id)!.splice(0)) if (typeof d !== 'string' || /^\["(give|took|owe)"/.test(d)) down.put(d);
-      for (const p of players) {
-        const { c, body } = p, had = c.said.length;
-        for (const d of p.down.get()) if (typeof d === 'string') c.inside.receive(d); else { const e = new Eye(d.slice().buffer); if (e.u8() === SNAPSHOT) c.inside.reserve.put(getSnapshot(e)); }
-        if (walk) { const dx = p.to[0] - body.x, dz = p.to[1] - body.z, l = Math.hypot(dx, dz), k = Math.min(1, 0.28 / (l || 1)); if (l < 0.3) p.to = [x + rng.range(-4, 5), z + rng.range(-4, 5)]; body.px = body.x; body.pz = body.z; body.x += dx * k; body.z += dz * k; }
-        c.g.tick++; c.link.step();
-        for (const m of c.said.slice(had)) if (m[0] === 'take') { if (m[3]) instant++; else waited++; p.up.put(JSON.stringify(m)); } else throw new Error(`said ${m[0]}`);
-      }
-    };
-    for (let i = 0; i < 1500; i++) { if (laid < TOTAL && i % 20 === 0) { r.things.drop(x + rng.range(-4, 5), y + 0.3, z + rng.range(-4, 5), { key: 'coal', n: 3 }, [0, 0, 0], 10); laid++; } round(true); }
-    for (let i = 0; i < 60; i++) round(false);
+    let instant = 0, waited = 0, laid = 0, owed = 0;
+    stand(b, x + 3.5, z + 0.5);
+    const net = network(r, out, [a, b], slow(rng, 3, 9)), goals = net.players.map(({ body }) => [body.x, body.z] as [number, number]);
+    for (const { c } of net.players) { const ui = c.g.ui as unknown as { owe(s: Stack): number }, { owe } = ui; ui.owe = (s) => { owed += s.n; return owe(s); }; }
+    const walk = ({ body }: { body: { x: number; z: number } }, i: number) => { const to = goals[i]!, dx = to[0] - body.x, dz = to[1] - body.z, l = Math.hypot(dx, dz), k = Math.min(1, 0.28 / (l || 1)); if (l < 0.3) goals[i] = [x + rng.range(-4, 5), z + rng.range(-4, 5)]; body.x += dx * k; body.z += dz * k; };
+    for (let i = 0; i < 1500; i++) { if (laid < TOTAL && i % 20 === 0) { r.things.drop(x + rng.range(-4, 5), y + 0.3, z + rng.range(-4, 5), { key: 'coal', n: 3 }, [0, 0, 0], 10); laid++; } net.round(walk); }
+    for (let i = 0; i < 60; i++) net.round();
+    const { players } = net;
+    for (const { c } of players) for (const m of c.said) if (m[0] === 'take') { if (m[3]) instant++; else waited++; } else throw new Error(`said ${m[0]}`);
     const lying = r.things.drops.reduce((n, d) => n + d.s.n, 0), have = players.map((p) => p.c.has('coal'));
     expect(lying + have[0]! + have[1]!).toBe(TOTAL * 3);
     expect(have.every((n) => n > 20)).toBe(true);

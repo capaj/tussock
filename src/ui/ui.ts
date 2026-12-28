@@ -254,14 +254,15 @@ export class Ui {
   }
   /** Things in the hand or on the crafting grid of an open window. */
   holding(): Stack[] { return this.window?.loose ?? []; }
-  /** Somebody else was quicker: what was taken from a crate was no longer there. */
-  owe(s: Stack) {
+  /** Somebody else was quicker: what was taken from a crate, or picked up, was no longer there. Returns how much of it the player has used up already. */
+  owe(s: Stack): number {
     const left = this.window?.owe(s) ?? s.n, inv = this.game.player.inv;
     let more = left;
     // the very same thing first, then whatever goes by that name
     const lists = [inv.slots, inv.left];
     for (const l of lists) l.forEach((q, i) => { if (!q || more <= 0 || !same(q, s)) return; const k = Math.min(q.n, more); q.n -= k; more -= k; if (!q.n) l[i] = null; });
     for (const l of lists) if (more > 0) more -= take(l, (key) => key === s.key, more);
+    return more;
   }
   private closeWindow(capture = true) {
     if (!this.window) return;

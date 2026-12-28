@@ -19,7 +19,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['28', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['29', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -35,6 +35,12 @@ export type Shift = [slot: number, key: string, wear: number, n: number, lore?: 
 /** How a block was broken, in one number: for nothing, for its drops, or by hand in one piece or with some bounty. */
 export const howOf = ({ drops, skill: s }: Breaking) => (!drops ? 0 : !s ? 1 : s.gentle ? 2 : 3 + (s.bounty ?? 0));
 export const breaking = (how: number): Breaking => ({ drops: how > 0, ...(how > 1 ? { skill: how === 2 ? { gentle: true } : { bounty: how - 3 } } : {}) });
+/** What somebody's own computer calls the i-th thing that a deed of theirs has brought about, until the server has given it a number. */
+export const tagOf = (no: number, i: number) => -(no * TAGS + i);
+/** One deed never brings more than this. */
+export const TAGS = 32;
+/** Something to throw the same dice with on both sides. */
+export const DICE = 4294967295;
 type Triple = [number, number, number];
 type Item = [key: string, n: number, wear: number, lore?: string];
 
@@ -42,11 +48,12 @@ export type FromClient =
   | ['hello', { dialect: string; name: string; password: string; /** Tells this browser from others, so that it can take its own place again at once. */ me: string; /** How new the page is, 0 = straight from the sources. */ built?: number; /** What they look like, see look.ts, and when they chose that, 0 = never. */ look: number[]; since: number; /** Whoever has it owns this public server. */ key?: string }]
   | ['here'] // the world is on screen
   | ['look', look: number[], since: number]
-  | ['break', seq: number, x: number, y: number, z: number, id: number, how: number]
+  | ['break', seq: number, x: number, y: number, z: number, /** What was there, state and all. */ v: number, how: number, /** What comes out of it is on their screen already, rolled with these. */ dice?: number]
   | ['set', seq: number, x: number, y: number, z: number, v: number, before: number]
-  | ['drop', s: Item, at: Triple, push: Triple | null, wait: number]
-  | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number, spectral?: boolean]
-  | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string]
+  /** With a number of their own, whatever they drop or throw is on their screen already. `lies` is the answer. */
+  | ['drop', s: Item, at: Triple, push: Triple | null, wait: number, no?: number, dice?: number]
+  | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number, spectral?: boolean, no?: number]
+  | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string, no?: number]
   | ['rocket', at: Triple, /** What is in it, see fireworks.ts. */ fire: string]
   | ['salute', /** Where the rocket has burnt out that pulled them along, and how fast they were. */ at: Triple, v: Triple, fire: string]
   | ['hatch', /** An egg or a bucket. */ key: string, at: Triple, /** One more than the number of its colour, 0 = any. */ coat: number, young: boolean]
@@ -96,6 +103,8 @@ export type FromServer =
   | ['give', key: string, n: number, wear: number, found: boolean, lore?: string]
   /** Of what they picked up without asking, this many were really there. From this tick on the reports leave them out. */
   | ['took', id: number, n: number, tick: number]
+  /** What the things are called that a deed of theirs has brought about, in the same order; none if it came to nothing. The reports after this tick know of them. */
+  | ['lies', no: number, ids: number[], tick: number]
   | ['note', text: string]
   | ['owe', key: string, n: number, wear: number, lore?: string]
   | ['hurt', amount: number, cause: string, how: Blow]

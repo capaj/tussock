@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import type { Rng } from '../core/math.ts';
 import { bang, burns, unpacked } from '../game/fireworks.ts';
 import { sound, type Stack } from '../game/inventory.ts';
-import type { Harm, Person, Stage } from '../game/stage.ts';
+import type { Fx, Harm, Noises, Person, Stage } from '../game/stage.ts';
 import { item } from '../game/items.ts';
 import { BREWS, EFFECT, type Brew, type Dose } from '../game/potions.ts';
 import { edge, rune, runic } from '../game/runes.ts';
 import { RAIN } from '../game/weather.ts';
-import { Mover, free, moveBy, rayBox, raycast, sense, solids } from '../game/physics.ts';
+import { Mover, free, moveBy, rayBox, raycast, sense, solids, type Hit } from '../game/physics.ts';
 import { SIDES } from '../game/places.ts';
 import { VIOLET } from '../game/violet.ts';
 import { findings, nearestHold } from '../world/gen/ruins.ts';
@@ -53,6 +54,8 @@ const LOOK: Partial<Record<Missile, ItemBox[]>> = {
   skull: [{ from: [3, 4, 3], to: [13, 13, 13], ...tone('plaster', 0.07, 0.065, 0.065) }, { from: [4.4, 2.2, 6], to: [11.6, 4.4, 12.6], ...tone('plaster', 0.06, 0.055, 0.055) }, ...[4.6, 9.2].map((x): ItemBox => ({ from: [x, 7.2, 12.6], to: [x + 2.2, 9.8, 13.3], ...tone('plaster', 0.4, 0.75, 1), glow: 5 }))],
 };
 const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.item === 'spectral_arrow' ? a.item : a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind === 'bolt' ? 'arrow' : a.kind).boxes);
+/** Those that go to pieces wherever they hit. */
+const breaks = (a: { kind: Missile }) => a.kind === 'flask' || a.kind === 'pearl';
 /** What people throw besides flasks, by the key of the item. */
 export const LOBS: Record<string, { kind: Missile; damage?: number; keep?: boolean }> = { egg: { kind: 'flask' }, flicker_pearl: { kind: 'pearl' }, gust: { kind: 'gust', damage: 1 }, snowball: { kind: 'snowball' }, harpoon: { kind: 'harpoon', damage: 8, keep: true }, ender_eye: { kind: 'eye', keep: true } };
 /** Can somebody throw this? */
@@ -99,13 +102,18 @@ export class Things {
   protected readonly game: Stage;
   constructor(game: Stage) { this.game = game; }
 
-  /** Leaves a stack lying around. Without a push it hops a little. */
-  drop(x: number, y: number, z: number, stack: Stack, push?: [number, number, number], wait = 10) {
-    const r = this.game.rng, m = new Mover(0.25, 0.25);
+  /** Leaves a stack lying around. Without a push it hops a little. Whoever throws the same dice gets the same hop. */
+  drop(x: number, y: number, z: number, stack: Stack, push?: [number, number, number], wait = 10, dice = this.game.rng): Drop {
+    const d = this.loose(this.next++, x, y, z, stack, push, wait, dice);
+    this.drops.push(d);
+    if (this.drops.length > 400) this.drops.shift();
+    return d;
+  }
+  protected loose(id: number, x: number, y: number, z: number, stack: Stack, push: [number, number, number] | undefined, wait: number, r: Rng): Drop {
+    const m = new Mover(0.25, 0.25);
     m.put(x, y, z);
     if (push) [m.vx, m.vy, m.vz] = push; else { m.vx = r.range(-0.08, 0.08); m.vy = 0.2; m.vz = r.range(-0.08, 0.08); }
-    this.drops.push({ id: this.next++, m, s: { ...stack }, age: 0, wait, seed: r.next(), taken: -1, by: null });
-    if (this.drops.length > 400) this.drops.shift();
+    return { id, m, s: { ...stack }, age: 0, wait, seed: r.next(), taken: -1, by: null };
   }
   /** Experience springs out and looks for somebody. */
   shed(x: number, y: number, z: number, n: number) {
@@ -138,7 +146,7 @@ export class Things {
   }
   /** Something has been taken away as a whole. */
   gone(d: Drop) { this.drops = this.drops.filter((q) => q !== d); }
-  shoot(shot: Omit<Shot, 'id' | 'px' | 'py' | 'pz' | 'age' | 'stuck' | 'seed'>) { this.shots.push({ ...shot, id: this.next++, px: shot.x, py: shot.y, pz: shot.z, age: 0, stuck: false, seed: this.game.rng.next() }); }
+  shoot(shot: Omit<Shot, 'id' | 'px' | 'py' | 'pz' | 'age' | 'stuck' | 'seed'>): Shot { const a = { ...shot, id: this.next++, px: shot.x, py: shot.y, pz: shot.z, age: 0, stuck: false, seed: this.game.rng.next() }; this.shots.push(a); return a; }
 
   /** Lets a rocket go: upwards, faster and faster, or straight ahead if something aims it. */
   loft(x: number, y: number, z: number, fire: string, by: Person | null, aim?: readonly [number, number, number]) {
@@ -168,7 +176,7 @@ export class Things {
   /** Somebody strikes a ball of fire back to where it came from. A drifting orb simply bursts. */
   bat(a: Shot, by: Person, [x, y, z]: readonly [number, number, number]): boolean {
     if (a.by === by) return false;
-    if (a.kind === 'orb') { this.shots = this.shots.filter((q) => q !== a); this.spatter(a, a.x, a.y, a.z, [x, y, z]); this.game.audio.play('smash', a.x, a.y, a.z, 0.6); return true; }
+    if (a.kind === 'orb') { this.shots = this.shots.filter((q) => q !== a); this.splinter(a, a.x, a.y, a.z, [x, y, z], this.game.fx); this.game.audio.play('smash', a.x, a.y, a.z, 0.6); return true; }
     if (a.kind !== 'fireball') return false;
     const v = Math.max(0.7, Math.hypot(a.vx, a.vy, a.vz));
     a.vx = x * v; a.vy = y * v; a.vz = z * v; a.by = by; a.age = 0; delete a.after;
@@ -238,6 +246,18 @@ export class Things {
     d.taken++;
     m.x += (b.x - m.x) * 0.45; m.y += (b.y + 0.9 - m.y) * 0.45; m.z += (b.z - m.z) * 0.45;
   }
+  /** One tick of falling, rolling and floating about. Returns true if it burns up. */
+  protected drift({ m, s }: Drop): boolean {
+    const { get } = this.game;
+    sense(get, m);
+    const floats = m.hot > 0 && (s.key === 'ancient_debris' || (s.key.startsWith('netherite_') && s.key !== 'netherite_upgrade'));
+    if (m.wet > 0 || floats) { m.vy += Math.max(m.wet, m.hot) > 0.2 ? 0.012 : -0.01; m.vx *= 0.94; m.vz *= 0.94; m.vy *= 0.9; } else m.vy -= 0.04;
+    if (m.hot > 0.05 && !floats) return true;
+    moveBy(get, m, m.vx, m.vy, m.vz);
+    const under = m.onGround ? B.BLOCKS[get(Math.floor(m.x), Math.floor(m.y - 0.1), Math.floor(m.z)) & 255]!.slip : 1;
+    m.vx *= 0.98 * under; m.vz *= 0.98 * under; m.vy *= 0.98;
+    return false;
+  }
   private tickDrops() {
     const g = this.game;
     for (const d of this.drops) {
@@ -247,13 +267,7 @@ export class Things {
       m.px = m.x; m.py = m.y; m.pz = m.z;
       if (d.taken >= 0) { this.pocket(d); continue; }
       if (!g.world.loaded(Math.floor(m.x), Math.floor(m.z))) continue;
-      sense(g.get, m);
-      const floats = m.hot > 0 && (d.s.key === 'ancient_debris' || (d.s.key.startsWith('netherite_') && d.s.key !== 'netherite_upgrade'));
-      if (m.wet > 0 || floats) { m.vy += Math.max(m.wet, m.hot) > 0.2 ? 0.012 : -0.01; m.vx *= 0.94; m.vz *= 0.94; m.vy *= 0.9; } else m.vy -= 0.04;
-      if (m.hot > 0.05 && !floats) { d.age = LIFE; g.audio.play('hiss', m.x, m.y, m.z, 0.4); g.fx.smoke(m.x, m.y + 0.2, m.z, 3); continue; }
-      moveBy(g.get, m, m.vx, m.vy, m.vz);
-      const under = m.onGround ? B.BLOCKS[g.get(Math.floor(m.x), Math.floor(m.y - 0.1), Math.floor(m.z)) & 255]!.slip : 1;
-      m.vx *= 0.98 * under; m.vz *= 0.98 * under; m.vy *= 0.98;
+      if (this.drift(d)) { d.age = LIFE; g.audio.play('hiss', m.x, m.y, m.z, 0.4); g.fx.smoke(m.x, m.y + 0.2, m.z, 3); continue; }
       // walk over it to pick it up
       if (!d.wait) for (const who of g.people) {
         if (!who.grab || !reaches(d, who)) continue;
@@ -360,6 +374,34 @@ export class Things {
     g.fx.sparkle(a.x, a.y, a.z, 24, [0.4, 1.5, 0.9]);
     return false;
   }
+  /** Whom a shot may hit. */
+  protected get marks(): readonly Person[] { return this.game.people; }
+  /** What is in the way of a shot in this tick: a wall, somebody, or a bird. */
+  protected ahead(a: Shot, len: number): { d: [number, number, number]; hit: Hit | null; who: Mob | Person | null; best: number; bird: ReturnType<Stage['flock']['struck']> } {
+    const g = this.game, d = unit(a), hit = raycast(g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len;
+    // whoever is in the way first
+    let best = reach, who = null as Mob | Person | null;
+    const giant = a.by instanceof Mob && !!a.by.spec.boss; // it never gets in the way of what it spits
+    const test = (m: Limb, id: Mob | Person) => { if (id === a.by && (a.age < 6 || giant)) return; const r = m.w / 2 + 0.15, k = rayBox(a.x, a.y, a.z, d[0], d[1], d[2], m.x - r, m.y - 0.1, m.z - r, m.x + r, m.y + m.h + 0.1, m.z + r); if (k < best) { best = k; who = id; } };
+    for (const m of g.mobs.list) if (!m.dead && m !== (a.by instanceof Mob ? a.by.on : null)) { test(m.body, m); for (const l of m.wit?.limbs ?? []) test(l, m); }
+    for (const p of this.marks) if (!p.dead) test(p.body, p);
+    return { d, hit, who, best, bird: a.kind === 'flask' || a.by instanceof Mob ? null : g.flock.struck(a.x, a.y, a.z, d[0], d[1], d[2], best) };
+  }
+  /** The air, or the water, slows a shot down, and it falls. Returns whether it is in the water. */
+  protected brake(a: Shot): boolean {
+    const wet = B.WET[this.game.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255] === 1, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : wet ? 0.6 : down ? 0.99 : 1;
+    a.vx *= k; a.vy = a.vy * k - down; a.vz *= k;
+    return wet;
+  }
+  /** A shot meets a wall: it is there now, and everybody sees and hears it. Returns whether it stays there. */
+  protected thud(a: Shot, d: readonly [number, number, number], hit: Hit, fx: Fx, audio: Noises): boolean {
+    const back = hit.t - (breaks(a) ? 0.05 : 0.02), f = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][hit.face]!;
+    a.x += d[0] * back; a.y += d[1] * back; a.z += d[2] * back;
+    if (breaks(a)) { this.shards(a, a.x, a.y, a.z, fx, audio); return false; }
+    audio.play(HITS[a.kind][2], a.x, a.y, a.z, 0.7);
+    if (STICKS.has(a.kind)) fx.peck(a.x, a.y, a.z, f[0]!, f[1]!, f[2]!, hit.v, 5); else this.splinter(a, a.x, a.y, a.z, [-f[0]!, -f[1]!, -f[2]!], fx);
+    return STICKS.has(a.kind);
+  }
   private tickShots() {
     const g = this.game;
     this.shots = this.shots.filter((a) => {
@@ -371,23 +413,16 @@ export class Things {
       if (a.stuck) {
         if (a.loyal && a.age >= STAYS && this.turnsBack(a)) return true;
         if (a.keep && g.people.some((who) => who.grab && within(a, who) && !who.grab(picked(a)))) return false;
-        if (a.age % 20 === 0 && !raycast(g.get, a.x - a.vx * 0.2, a.y - a.vy * 0.2, a.z - a.vz * 0.2, ...unit(a), 0.6)) { a.stuck = false; a.vx = a.vy = a.vz = 0; }
+        if (a.age % 20 === 0 && !raycast(g.get, a.x - a.vx * 0.2, a.y - a.vy * 0.2, a.z - a.vz * 0.2, ...unit(a), 0.6)) { a.stuck = false; a.age = 0; a.vx = a.vy = a.vz = 0; } // it falls, however long it has been in there
         return a.age < 1200;
       }
       const len = Math.hypot(a.vx, a.vy, a.vz);
       if (len > 1e-4) {
-        const d = unit(a), hit = raycast(g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len;
-        // whoever is in the way first
-        let best = reach, who = null as Mob | Person | null;
-        const giant = a.by instanceof Mob && !!a.by.spec.boss; // it never gets in the way of what it spits
-        const test = (m: Limb, id: Mob | Person) => { if (id === a.by && (a.age < 6 || giant)) return; const r = m.w / 2 + 0.15, k = rayBox(a.x, a.y, a.z, d[0], d[1], d[2], m.x - r, m.y - 0.1, m.z - r, m.x + r, m.y + m.h + 0.1, m.z + r); if (k < best) { best = k; who = id; } };
-        for (const m of g.mobs.list) if (!m.dead && m !== (a.by instanceof Mob ? a.by.on : null)) { test(m.body, m); for (const l of m.wit?.limbs ?? []) test(l, m); }
-        for (const p of g.people) if (!p.dead) test(p.body, p);
-        const bird = a.kind === 'flask' || a.by instanceof Mob ? null : g.flock.struck(a.x, a.y, a.z, d[0], d[1], d[2], best);
+        const { d, hit, who, best, bird } = this.ahead(a, len);
         if (bird) { g.flock.hit(bird.f, a.by, a.vx, a.vy, a.vz); g.audio.play('arrowHit', a.x + d[0] * bird.t, a.y + d[1] * bird.t, a.z + d[2] * bird.t, 0.5); return false; }
         if (who) {
-          const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best, q = who as Mob | Person;
-          if (a.kind === 'flask' || a.kind === 'pearl') { this.burst(a, X, Y, Z, q); return false; }
+          const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best, q = who;
+          if (breaks(a)) { this.shards(a, X, Y, Z, g.fx, g.audio); this.burst(a, X, Y, Z, q); return false; }
           const from: [number, number] = [a.x - d[0] * 3, a.z - d[2] * 3], [, kind, noise] = HITS[a.kind], hurt = a.kind === 'arrow' || a.kind === 'bolt' ? Math.ceil(len * a.damage) : a.damage + edge(a.back, q instanceof Mob ? q.spec : null);
           if (q instanceof Mob) {
             if (q.wit?.dodges(a)) return true;
@@ -398,18 +433,16 @@ export class Things {
           if (rune(a.back, 'channel')) g.skies.channel(q, a.by instanceof Mob ? null : a.by);
           if (a.loyal) { a.x = X; a.y = Y; a.z = Z; a.vx *= -0.01; a.vy *= -0.1; a.vz *= -0.01; if (this.turnsBack(a)) return true; }
           if (a.keep && a.back) this.drop(X, Y, Z, a.back, [-d[0] * 0.08, 0.12, -d[2] * 0.08], 6);
-          this.spatter(a, X, Y, Z, d);
+          this.splinter(a, X, Y, Z, d, g.fx);
+          this.spatter(a, X, Y, Z);
           return false;
         }
         if (hit && (hit.v & 255) === B.END_CRYSTAL && !(a.by instanceof Mob)) { g.sim.gates.crack(hit.x, hit.y, hit.z, a.by); if (a.back) this.drop(a.x, a.y, a.z, a.back); return false; }
-        if (hit && (a.kind === 'flask' || a.kind === 'pearl')) { this.burst(a, a.x + d[0] * (hit.t - 0.05), a.y + d[1] * (hit.t - 0.05), a.z + d[2] * (hit.t - 0.05), null); return false; }
         if (hit) {
-          a.x += d[0] * (hit.t - 0.02); a.y += d[1] * (hit.t - 0.02); a.z += d[2] * (hit.t - 0.02);
-          const f = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][hit.face]!;
-          g.audio.play(HITS[a.kind][2], a.x, a.y, a.z, 0.7);
+          const stays = this.thud(a, d, hit, g.fx, g.audio);
+          if (breaks(a)) { this.burst(a, a.x, a.y, a.z, null); return false; }
           if (a.y < 40) g.din(a.x, a.y, a.z, 1.2, a.by);
-          if (!STICKS.has(a.kind)) { this.spatter(a, a.x, a.y, a.z, [-f[0]!, -f[1]!, -f[2]!]); return false; }
-          g.fx.peck(a.x, a.y, a.z, f[0]!, f[1]!, f[2]!, hit.v, 5);
+          if (!stays) { this.spatter(a, a.x, a.y, a.z); return false; }
           if (a.fire && !(a.by instanceof Mob)) g.sim.machines.ignite(hit.x, hit.y, hit.z);
           a.stuck = true;
           a.age = 0;
@@ -418,10 +451,9 @@ export class Things {
         a.x += a.vx; a.y += a.vy; a.z += a.vz;
         if (a.kind === 'pearl') { const X = Math.floor(a.x), Y = Math.floor(a.y), Z = Math.floor(a.z), who = this.thrower(a); if (who && (g.get(X, Y, Z) & 255) === B.END_GATEWAY) { g.sim.gates.drawn(who, X, Y, Z); return false; } }
       }
-      const wet = B.WET[g.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255] === 1, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : wet ? 0.6 : down ? 0.99 : 1;
+      const wet = this.brake(a);
       if (a.fire && a.age % 5 === 0 && g.skies.at(a.x, a.y, a.z) === RAIN) delete a.fire;
       if (wet) { delete a.fire; if (a.age % 2 === 0) g.fx.bubbles(a.x, a.y, a.z, 1); if (a.kind === 'ember' || a.kind === 'fireball') { g.audio.play('hiss', a.x, a.y, a.z, 0.4); return false; } }
-      a.vx *= k; a.vy = a.vy * k - down; a.vz *= k;
       if (a.after) this.turn(a, a.after);
       if ((a.kind === 'fireball' || a.kind === 'skull') && a.age % 2 === 0) g.fx.smoke(a.x, a.y, a.z, 1);
       if (a.kind === 'breath') g.fx.breath(a.x, a.y, a.z, 0, 0, 0);
@@ -435,17 +467,28 @@ export class Things {
     if (q.dead) return;
     a.vx += ((dx / d) * v - a.vx) * k; a.vy += ((dy / d) * v - a.vy) * k; a.vz += ((dz / d) * v - a.vz) * k;
   }
-  /** What is left of a shot that does not stay whole. */
-  private spatter(a: Shot, x: number, y: number, z: number, d: readonly number[]) {
-    const { fx } = this.game;
+  /** What a shot that does not stay whole does to whatever is around. */
+  private spatter(a: Shot, x: number, y: number, z: number) {
     if (a.blast) this.game.burst(x, y, z, a.blast, a.kind === 'skull' ? 'a bursting skull' : 'a fireball', a.by);
+    if (a.kind === 'gust') this.game.puff(x, y, z, a.by); else if (a.kind === 'breath') this.game.mobs.giants.cloud(x, y, z, 3, 280);
+  }
+  /** What is seen of it then. */
+  private splinter(a: Shot, x: number, y: number, z: number, d: readonly number[], fx: Fx) {
     if (a.kind === 'stone') fx.peck(x, y, z, -d[0]!, 0.4, -d[2]!, B.STONE, 14);
     else if (a.kind === 'snowball' || a.kind === 'iceball') fx.peck(x, y, z, -d[0]!, 0.4, -d[2]!, a.kind === 'iceball' ? B.ICE : B.SNOW, 12);
     else if (a.kind === 'spit') fx.splash(x, y, z, 0.15);
     else if (a.kind === 'ember') fx.smoke(x, y, z, 3);
-    else if (a.kind === 'gust') { fx.poof(x, y - 0.3, z, 0.5, 0.6, 0.9); this.game.puff(x, y, z, a.by); }
+    else if (a.kind === 'gust') fx.poof(x, y - 0.3, z, 0.5, 0.6, 0.9);
     else if (a.kind === 'orb') fx.sparkle(x, y, z, 8, [0.9, 0.5, 1.4]);
-    else if (a.kind === 'breath') { fx.burst(x, y, z, [1.0, 0.25, 0.65]); this.game.mobs.giants.cloud(x, y, z, 3, 280); }
+    else if (a.kind === 'breath') fx.burst(x, y, z, [1.0, 0.25, 0.65]);
+  }
+  /** What is seen and heard of a flask, an egg or a pearl that breaks. */
+  private shards(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) {
+    if (a.item === 'egg') { for (let i = 0; i < 3; i++) fx.crumbs(x, y, z, 'egg'); audio.play('egg', x, y, z, 0.7); return; }
+    if (a.kind === 'pearl') { fx.sparkle(x, y + 0.3, z, 14, [0.5, 0.25, 1.5]); audio.play('blink', x, y, z, 0.8); return; }
+    const brew = BREWS.get(a.item ?? '');
+    fx.burst(x, y, z, brew ? [...EFFECT[brew.effect].color] : [0.4, 0.6, 0.9]);
+    audio.play('smash', x, y, z, 0.9);
   }
   /** A shot found a person. */
   protected wound(who: Person, a: Shot, amount: number, from: [number, number]) {
@@ -459,8 +502,6 @@ export class Things {
     if (a.item === 'egg') { this.hatch(a, x, y, z, hit); return; }
     if (a.kind === 'pearl') { this.flicker(a, x, y, z); return; }
     const g = this.game, brew = BREWS.get(a.item ?? ''), by = a.by instanceof Mob ? called(a.by.kind) : a.by?.name ?? '';
-    g.fx.burst(x, y, z, brew ? [...EFFECT[brew.effect].color] : [0.4, 0.6, 0.9]);
-    g.audio.play('smash', x, y, z, 0.9);
     if (brew) for (const q of [...g.mobs.list, ...g.people]) {
       const b = q.body, d = Math.hypot(b.x - x, Math.max(0, b.y - y, y - b.y - b.h), b.z - z), share = q === hit ? 1 : 1 - d / BURST;
       if (q.dead || share <= 0) continue;
@@ -470,8 +511,6 @@ export class Things {
   /** Whoever threw the pearl is where it broke, and a little the worse for it. */
   protected flicker(a: Shot, x: number, y: number, z: number) {
     const g = this.game, { by } = a;
-    g.fx.sparkle(x, y + 0.3, z, 14, [0.5, 0.25, 1.5]);
-    g.audio.play('blink', x, y, z, 0.8);
     if (!by || by instanceof Mob || by.dead) return;
     const spot = free(g.get, x, y, z, 0.6, 1.8) ? [x, y, z] as const : [a.px, a.py, a.pz] as const;
     by.whisk(spot[0], spot[1], spot[2]);
@@ -481,8 +520,6 @@ export class Things {
   /** An egg breaks. Now and then a chick was in it, and once in a long while four. */
   private hatch(a: Shot, x: number, y: number, z: number, hit: Mob | Person | null) {
     const g = this.game, r = g.rng, [X, Y, Z] = free(g.get, x, y, z, 0.24, 0.4) ? [x, y, z] : [a.px, a.py, a.pz];
-    for (let i = 0; i < 3; i++) g.fx.crumbs(x, y, z, 'egg');
-    g.audio.play('egg', x, y, z, 0.7);
     if (hit instanceof Mob) hit.hurt(0, a.by, [a.px, a.pz], 0.2);
     if (r.chance(1 / 8)) for (let n = r.chance(1 / 32) ? 4 : 1; n > 0; n--) g.mobs.add('hen', X!, Y!, Z!, true);
   }

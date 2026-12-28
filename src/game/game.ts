@@ -19,7 +19,7 @@ import type { Sound } from '../audio/audio.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../net/echo.ts';
 import type { Link } from '../net/link.ts';
 import type { Peer } from '../net/peers.ts';
-import type { Welcome } from '../net/wire.ts';
+import { DICE, breaking, howOf, type Welcome } from '../net/wire.ts';
 import type { Ui } from '../ui/ui.ts';
 import type { Engine, FrameInfo } from '../render/engine.ts';
 import type { Effects } from '../render/effects.ts';
@@ -752,7 +752,10 @@ export class Game extends Stage {
     this.world.apply(x, y, z, this.remains(x, y, z, id, o.drops && !o.skill?.gentle));
     this.crumble(x, y, z, v, o.quiet);
     this.engine.touchShadows();
-    this.link.broke(x, y, z, id, o);
+    // what comes out of it is there at once. A crystal goes off instead, the egg leaps away, and where everybody has everything nothing comes out
+    if (!o.drops || this.creative || id === B.END_CRYSTAL || id === B.DRAGON_EGG) { this.link.broke(x, y, z, v, o); return; }
+    const dice = this.rng.int(0, DICE - 1);
+    (this.things as EchoThings).reap(this.link.broke(x, y, z, v, o, dice), dice, (luck) => this.dropBlock(x, y, z, v, breaking(howOf(o)).skill, luck));
   }
   /** Somebody whose doings are reckoned here, or elsewhere, takes a blow from the player. */
   strike(who: Mob | Peer, amount: number, push: number, more: Extra = {}): boolean {

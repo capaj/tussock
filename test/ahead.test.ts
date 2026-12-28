@@ -1,0 +1,336 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Rng } from '../src/core/math.ts';
+import { arrow, thrown } from '../src/entity/things.ts';
+import type { Stack } from '../src/game/inventory.ts';
+import { Pen, STATE, putPerson, type FromClient, type FromServer } from '../src/net/wire.ts';
+import type { Guest } from '../src/server/guest.ts';
+import { hire } from '../src/server/hire.ts';
+import { Realm, type RealmOptions } from '../src/server/realm.ts';
+import * as B from '../src/world/blocks.ts';
+import { WorkerPool } from '../src/world/pool.ts';
+import { FERN, computer, network, person, slow, type Computer } from './computer.ts';
+
+/** What the player sees of loose things, wherever it comes from. */
+const seen = (c: Computer) => c.g.things.drops.filter((d) => d.taken < 0).map((d) => ({ id: d.id, key: d.s.key, n: d.s.n, at: [d.m.x, d.m.y, d.m.z] as const }));
+const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+const bow = (c: Computer, v: [number, number, number], o: { fire?: number } = {}) => { const { body: b } = c.g.player; return c.g.things.shoot({ ...arrow(), x: b.x, y: b.y + 1.5, z: b.z, vx: v[0], vy: v[1], vz: v[2], by: c.g.player, damage: 2, keep: true, push: 0.4, ...o }); };
+const lob = (c: Computer, s: Stack, v: [number, number, number]) => { const { body: b } = c.g.player; return c.g.things.shoot({ ...thrown(s, true), x: b.x, y: b.y + 1.5, z: b.z, vx: v[0], vy: v[1], vz: v[2], by: c.g.player }); };
+
+describe('without a word from the server', () => {
+  it('what comes out of a block lies there at once, falls, and can be picked up', () => {
+    const c = computer();
+    c.g.put(1, 11, 0, B.STONE);
+    c.dig(1, 11, 0);
+    expect(seen(c)).toMatchObject([{ key: 'rubble', n: 1 }]);
+    expect(c.said).toEqual([['break', 1, 1, 11, 0, B.STONE, 3, expect.any(Number)]]);
+    const start = seen(c)[0]!.at[1];
+    for (let i = 0; i < 9; i++) c.tick(null);
+    expect([c.has('rubble'), seen(c).length]).toEqual([0, 1]); // it has only just come out
+    expect(seen(c)[0]!.at[1]).not.toBe(start);
+    c.g.player.body.put(c.g.things.drops[0]!.m.x, 11, c.g.things.drops[0]!.m.z);
+    c.tick(null);
+    expect([c.has('rubble'), c.shown, c.said.at(-1)]).toEqual([1, [['rubble', 1]], ['take', c.flying()[0], 1, true]]);
+    c.hear(['lies', 1, [77], 105]);
+    c.tick({ tick: 106, drops: [{ id: 77, x: 0.5, y: 10, z: 0.5, key: 'rubble', n: 1, wear: 0, age: 3, seed: 0, ready: false, lore: 0, by: 0 }] });
+    expect(seen(c)).toEqual([]); // the server has yet to hear that they have it
+    c.hear(['took', c.said.at(-1)![1] as number, 1, 108]);
+    c.tick({ tick: 109 });
+    expect([c.has('rubble'), seen(c)]).toEqual([1, []]);
+  });
+  it('nothing comes out where nothing would, and nobody is told of any dice', () => {
+    const c = computer();
+    c.dig(0, 10, 0, { drops: false });
+    c.g.creative = true;
+    c.dig(1, 10, 0);
+    expect([seen(c), c.said.map((m) => m.length)]).toEqual([[], [7, 7]]);
+  });
+  it('what never was there vanishes again, and goes back if it is in the satchel already', () => {
+    const c = computer();
+    c.g.put(1, 11, 0, B.STONE);
+    c.g.player.body.put(0.7, 11, 0.5);
+    c.dig(3, 10, 0); c.dig(1, 11, 0);
+    c.hear(['lies', 1, [], 101]);
+    expect(seen(c)).toHaveLength(1);
+    for (let i = 0; i < 12 && !c.has('rubble'); i++) { const [d] = c.g.things.drops; c.g.player.body.put(d!.m.x, 11, d!.m.z); c.tick(null); }
+    expect(c.has('rubble')).toBe(1);
+    c.hear(['lies', 2, [], 102]); c.hear(['took', c.said.at(-1)![1] as number, 0, 103]);
+    c.tick();
+    expect([c.has('rubble'), seen(c)]).toEqual([0, []]);
+  });
+  it('somebody else who may have been digging there too makes them wait for the first word', () => {
+    for (const [off, waits] of [[4, true], [12, false]] as const) {
+      const c = computer(), people = [person(FERN, 1.5 + off, 11, 0.5)];
+      c.g.put(1, 11, 0, B.STONE);
+      c.tick({ people });
+      c.dig(1, 11, 0);
+      const step = (s: { people: typeof people } | null) => { const [d] = c.g.things.drops; if (d) c.g.player.body.put(d.m.x, 11, d.m.z); c.tick(s); };
+      for (let i = 0; i < 14; i++) step({ people });
+      expect([off, c.has('rubble'), seen(c).length]).toEqual([off, waits ? 0 : 1, waits ? 1 : 0]);
+      c.hear(['lies', 1, [77], 200]);
+      step(null);
+      expect([off, c.has('rubble') + c.said.filter((m) => m[0] === 'take').length]).toEqual([off, 2]);
+    }
+  });
+  it('what they have used up although it was never theirs goes back as soon as they have some again', () => {
+    const c = computer(), coal = { id: 7, x: 0.9, y: 11, z: 0.5, key: 'coal', n: 5, wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 };
+    c.tick({ drops: [coal] });
+    expect(c.has('coal')).toBe(5);
+    c.g.player.inv.spend(4);
+    c.hear(['took', 7, 0, 101]);
+    expect([c.has('coal'), c.owes('coal')]).toEqual([0, 4]);
+    c.g.player.inv.add({ key: 'coal', n: 3 });
+    c.tick();
+    expect([c.has('coal'), c.owes('coal')]).toEqual([0, 1]);
+    c.g.player.inv.add({ key: 'coal', n: 3 });
+    c.tick(); c.tick();
+    expect([c.has('coal'), c.owes('coal')]).toEqual([2, 0]);
+  });
+  it('a pile does not count what they have in the satchel already', () => {
+    const c = computer(), coal = { x: 2.9, y: 11, z: 0.5, key: 'coal', wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 };
+    c.g.player.body.put(1.2, 11, 0.5);
+    c.tick({ drops: [{ ...coal, id: 7, n: 5 }, { ...coal, id: 8, n: 3, x: 2.3 }] });
+    expect([c.has('coal'), seen(c).map((d) => [d.id, d.n])]).toEqual([3, [[7, 5]]]);
+    c.tick({ drops: [{ ...coal, id: 7, n: 8 }] }); // the server has put them together before it heard of that
+    expect(seen(c).map((d) => [d.id, d.n])).toEqual([[7, 5]]);
+    c.hear(['took', 8, 3, 103]);
+    c.tick({ tick: 103, drops: [{ ...coal, id: 7, n: 8 }] });
+    expect(seen(c)[0]!.n).toBe(5);
+    c.tick({ tick: 104, drops: [{ ...coal, id: 7, n: 5 }] });
+    expect(seen(c)[0]!.n).toBe(5);
+  });
+  it('it does not lie there for ever if the server never says a word about it', () => {
+    const c = computer();
+    c.dig(4, 10, 0); bow(c, [0, 0, -1]);
+    for (let i = 0; i < 390; i++) c.tick();
+    expect([seen(c).length, c.g.things.shots.length]).toEqual([1, 1]);
+    for (let i = 0; i < 20; i++) c.tick();
+    expect([seen(c), c.g.things.shots]).toEqual([[], []]);
+  });
+});
+
+const options: RealmOptions = { name: 'Testing', seed: 7, flat: true, mode: 'survival', peaceful: true, duel: false, most: 4 };
+
+describe('on a slow line', () => {
+  let pool: WorkerPool, r: Realm, x = 0, y = 0, z = 0, a: Guest, b: Guest;
+  const out = new Map<number, (string | Uint8Array)[]>();
+  const enter = (name: string): Guest => { const l: (string | Uint8Array)[] = [], g = r.enter(name, { backlog: 0, ping: -1, me: name, probe: () => Promise.resolve(true), close: () => {}, send: (d) => { l.push(typeof d === 'string' ? d : d.slice()); } }); out.set(g.id, l); return g; };
+  const say = (g: Guest, m: FromClient) => r.hear(g, JSON.stringify(m));
+  const stand = (g: Guest, X: number, Z: number) => { const p = new Pen(); p.u8(STATE); putPerson(p, person(0, X, y, Z)); r.hear(g, p.done()); };
+  beforeAll(() => { pool = new WorkerPool(3, () => hire()); });
+  afterAll(() => pool.dispose());
+  beforeEach(async () => {
+    out.clear();
+    r = new Realm(pool, options);
+    a = enter('Fern'); b = enter('Moss');
+    x = Math.floor(r.spawn[0]); z = Math.floor(r.spawn[2]); y = r.spawn[1];
+    const all = () => [-16, 0, 16].every((i) => [-16, 0, 16].every((j) => r.world.loaded(x + i, z + j)));
+    for (const g of [a, b]) { stand(g, x + 0.5, z + 0.5); say(g, ['here']); }
+    for (let i = 0; i < 600 && !all(); i++) { r.step(); await new Promise((ok) => setTimeout(ok, 5)); }
+    y = r.world.topSolid(x, z, false) + 1;
+    for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) for (let k = 0; k < 4; k++) if (r.get(x + i, y + k, z + j)) r.world.set(x + i, y + k, z + j, 0); // no flowers
+    stand(a, x + 0.5, z + 0.5); stand(b, x + 9.5, z + 0.5);
+    r.step();
+    r.mobs.list = []; r.flock.struck = () => null; // and no birds in the way
+    out.forEach((l) => { l.length = 0; });
+  }, 30000);
+  /** Both of them online, with a way there and a way back of so many ticks, once the first reports are in. */
+  const open = (lag: number | (() => number) = 4) => { const net = network(r, out, [a, b], typeof lag === 'number' ? () => lag : lag), [me, other] = [net.players[0]!.c, net.players[1]!.c]; for (let i = 0; i < 20; i++) net.round(); for (const c of [me, other]) { c.noticed.length = 0; c.said.length = 0; } return { net, me, other }; };
+
+  it('a mined block and a dropped stack are there at once, and stay where they are when the server has caught up', () => {
+    for (const how of ['mined', 'tossed'] as const) for (const lag of [1, 4, 9]) {
+      const { net, me, other } = open(lag), way: { id: number; at: readonly number[] }[] = [];
+      net.put(x + 3, y, z, B.STONE);
+      net.players[0]!.body.put(x + 0.5, y, z + 0.5);
+      me.g.player.yaw = -Math.PI / 2; // to the east, away from their own feet
+      const key = how === 'mined' ? 'rubble' : 'coal';
+      let first = -1;
+      for (let i = 0; i < 60; i++) {
+        net.round((p) => { if (i || p.c !== me) return; if (how === 'mined') me.dig(x + 3, y, z); else me.toss({ key: 'coal', n: 5 }); });
+        const now = seen(me);
+        expect([how, lag, i, now.map((d) => [d.key, d.n])]).toEqual([how, lag, i, [[key, how === 'mined' ? 1 : 5]]]); // one at all times, never two
+        way.push(now[0]!);
+        if (first < 0 && seen(other).length) first = i;
+      }
+      expect(first).toBeGreaterThanOrEqual(lag * 2); // everybody else has to wait for it
+      const own = way.findIndex((w) => w.id > 0), last = r.things.drops[0]!;
+      expect([way[0]!.id < 0, own > lag * 2, way.at(-1)!.id]).toEqual([true, true, last.id]);
+      expect(far(way[own]!.at, way[own - 1]!.at)).toBeLessThan(0.02); // nobody notices
+      expect(far(way.at(-1)!.at, [last.m.x, last.m.y, last.m.z])).toBeLessThan(0.002);
+      expect(far(way[0]!.at, way[own]!.at)).toBeGreaterThan(0.2);
+      expect(far(way[24]!.at, way.at(-1)!.at)).toBeLessThan(0.01); // it came down in the right place from the start
+      for (let i = 1; i < way.length; i++) expect(far(way[i]!.at, way[i - 1]!.at)).toBeLessThan(0.6);
+      r.things.drops = [];
+      for (let i = 0; i < 20; i++) net.round();
+      expect([seen(me), seen(other)]).toEqual([[], []]);
+    }
+  });
+  it('goes on turning evenly, and stays theirs to pick up, when the server takes over', () => {
+    const { net, me } = open(6), ages: number[] = [];
+    net.players[0]!.body.put(x + 0.5, y, z + 0.5);
+    me.g.player.yaw = -Math.PI / 2;
+    for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) me.toss({ key: 'coal', n: 5 }); }); ages.push(me.g.things.drops[0]!.age); }
+    expect(ages).toEqual(ages.map((_, i) => ages[0]! + i));
+    const d = me.g.things.drops[0]!;
+    expect([d.id > 0, d.wait]).toEqual([true, 0]);
+    net.players[0]!.body.put(d.m.x, y, d.m.z);
+    net.round();
+    expect(me.has('coal')).toBe(5);
+    for (let i = 0; i < 20; i++) net.round();
+    expect([me.has('coal'), r.things.drops, seen(me)]).toEqual([5, [], []]);
+  });
+  it('whoever digs right in front of them has it in the satchel before the server has said a word', () => {
+    const { net, me } = open(9);
+    net.put(x + 1, y, z, B.STONE);
+    net.players[1]!.body.put(x + 20.5, y, z + 0.5);
+    for (let i = 0; i < 20; i++) net.round();
+    let had = -1;
+    for (let i = 0; i < 50; i++) { net.round((p) => { if (p.c !== me) return; if (!i) me.dig(x + 1, y, z); const [d] = me.g.things.drops; if (d) p.body.put(d.m.x, y, d.m.z); }); if (had < 0 && me.g.player.inv.slots.some(Boolean)) had = i; }
+    expect(had).toBeLessThanOrEqual(11);
+    expect([me.g.player.inv.slots.filter(Boolean).length, r.things.drops, seen(me)]).toEqual([1, [], []]);
+    expect(me.said.filter((m) => m[0] === 'take')).toHaveLength(1);
+  });
+  it('if the server sees another block there, what it says counts', () => {
+    const { net, me } = open(4);
+    r.world.set(x + 3, y, z, B.STONE); me.g.cells.set(`${x + 3},${y},${z}`, B.OAK_PLANKS); // somebody was quicker
+    r.world.set(x + 3, y, z + 2, B.voxel(B.WHEAT, 7)); me.g.cells.set(`${x + 3},${y},${z + 2}`, B.voxel(B.WHEAT, 0)); // it has grown meanwhile
+    net.round((p) => { if (p.c === me) { me.dig(x + 3, y, z); me.dig(x + 3, y, z + 2); } });
+    expect(seen(me).map((d) => d.key)).toContain('oak_planks');
+    for (let i = 0; i < 40; i++) net.round();
+    const real = r.things.drops.map((d) => [d.id, d.s.key, d.s.n]);
+    expect(r.get(x + 3, y, z)).toBe(B.STONE);
+    expect(real.map(([, key]) => key)).toContain('wheat');
+    expect(seen(me).map((d) => [d.id, d.key, d.n])).toEqual(real);
+    expect(real.map(([, key]) => key)).not.toContain('oak_planks');
+  });
+  it('piles that become one on the server become one here', () => {
+    const { net, me } = open(4);
+    me.g.player.yaw = -Math.PI / 2;
+    for (let i = 0; i < 80; i++) { net.round((p) => { if (i < 5 && p.c === me) me.toss({ key: 'coal', n: 2 }); }); expect(seen(me).length).toBeLessThanOrEqual(5); if (i === 4) expect(seen(me)).toHaveLength(5); }
+    expect(seen(me).map((d) => [d.id, d.n])).toEqual([[r.things.drops[0]!.id, 10]]);
+  });
+  it('an arrow flies at once and sticks where the server has it, and everybody hears it hit once', () => {
+    for (const lag of [1, 5]) {
+      const { net, me, other } = open(lag);
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 12, y + i, z + j, B.STONE);
+      const way: { id: number; x: number; stuck: boolean }[] = [];
+      for (let i = 0; i < 50; i++) {
+        net.round((p) => { if (!i && p.c === me) bow(me, [-2.4, 0.1, 0]); });
+        expect([lag, i, me.g.things.shots.length]).toEqual([lag, i, 1]);
+        const s = me.g.things.shots[0]!;
+        way.push({ id: s.id, x: s.x, stuck: s.stuck });
+      }
+      const [real] = r.things.shots, stuck = way.findIndex((w) => w.stuck), own = way.findIndex((w) => w.id > 0);
+      expect(stuck).toBeLessThan(7); // twelve metres at that speed
+      expect([way[own]!.id, way[own]!.stuck, own > stuck]).toEqual([real!.id, true, true]);
+      expect(Math.abs(way[own]!.x - way[own - 1]!.x)).toBeLessThan(0.01);
+      for (let i = 1; i < way.length; i++) expect(way[i]!.x).toBeLessThan(way[i - 1]!.x + 0.01); // never back again
+      for (const c of [me, other]) expect(c.noticed.filter((k) => k === 'arrowHit' || k === 'peck')).toHaveLength(2);
+      // and out it comes again
+      net.players[0]!.body.put(x - 11.2, y, z + 0.5);
+      net.round();
+      expect(me.has('arrow')).toBe(1);
+      for (let i = 0; i < 20; i++) net.round();
+      expect([me.has('arrow'), r.things.shots]).toEqual([1, []]);
+      me.g.player.inv.spend(1);
+      net.players[0]!.body.put(x + 0.5, y, z + 0.5);
+      for (let i = 0; i < 20; i++) net.round();
+    }
+  });
+  it('snowballs, eggs and flasks go to pieces at once, and only once', () => {
+    const { net, me, other } = open(5);
+    for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 5, y + i, z + j, B.STONE);
+    for (const [key, noise] of [['snowball', 'peck'], ['egg', 'egg'], ['flask_swift', 'smash'], ['gust', 'poof']] as const) {
+      const at: number[] = [];
+      for (let i = 0; i < 40; i++) { const n = me.noticed.length; net.round((p) => { if (!i && p.c === me) lob(me, { key, n: 1 }, [-1.5, 0.1, 0]); }); if (me.noticed.slice(n).includes(noise)) at.push(i); expect(me.g.things.shots.length).toBe(at.length ? 0 : 1); }
+      expect([key, at.length, at[0]! < 5]).toEqual([key, 1, true]); // four ticks to the wall, and ten more until there is a word of it
+      expect([key, other.noticed.filter((k) => k === noise).length]).toEqual([key, 1]);
+      other.noticed.length = 0;
+      r.mobs.list = [];
+    }
+  });
+  it('what hits a creature is gone at once, hurts it on the server, and does not come back', () => {
+    const { net, me } = open(5), pig = r.mobs.add('pig', x - 5.5, y, z + 0.5);
+    pig.hp = 500;
+    for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
+    expect(me.g.mobs.list).toHaveLength(1);
+    const there: number[] = [];
+    for (let i = 0; i < 40; i++) { net.round((p) => { if (!i && p.c === me) bow(me, [-2, -0.3, 0]); }); there.push(me.g.things.shots.length); }
+    expect(there.slice(0, 2)).toEqual([1, 1]);
+    expect(there.slice(4).every((n) => !n)).toBe(true);
+    expect([pig.hp < 500, r.things.shots]).toEqual([true, []]);
+  });
+  it('a harpoon stays in whoever it has hit until it falls down there', () => {
+    const { net, me } = open(5), pig = r.mobs.add('pig', x - 5.5, y, z + 0.5);
+    pig.hp = 500;
+    for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
+    for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4 }, [-1.6, -0.25, 0]); }); expect([i, me.g.things.shots.length + seen(me).length]).toEqual([i, 1]); }
+    expect(seen(me)).toMatchObject([{ key: 'harpoon' }]);
+  });
+  it('a loyal one goes there and back without ever being gone or there twice', () => {
+    const { net, me } = open(4);
+    for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) net.put(x - 8, y + i, z + j, B.STONE);
+    let back = -1;
+    for (let i = 0; i < 120 && back < 0; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, lore: 'loyal3' }, [-1.6, 0.1, 0]); }); if (me.shown.length) back = i; else expect([i, me.g.things.shots.length]).toEqual([i, 1]); }
+    expect(back).toBeGreaterThan(5);
+    for (let i = 0; i < 20; i++) net.round();
+    expect([me.shown, me.g.player.inv.slots.filter(Boolean), me.g.things.shots, r.things.shots]).toEqual([[['harpoon', 1]], [{ key: 'harpoon', n: 1, lore: 'loyal3' }], [], []]);
+  });
+
+  it('two players who dig, drop, shoot and gather lose nothing and double nothing', () => {
+    const rng = new Rng(Number(process.env.DICE ?? 1)), { net, me, other } = open(slow(rng, 2, 9)), all = [me, other], blocks: [number, number, number][] = [];
+    const goals = net.players.map(({ body }) => [body.x, body.z] as [number, number]);
+    for (let i = 0; i < 120; i++) { const at: [number, number, number] = [x + rng.int(-6, 6), y, z + rng.int(-6, 6)]; if (!blocks.some((q) => q[0] === at[0] && q[2] === at[2])) { blocks.push(at); net.put(...at, B.STONE); } }
+    const count = () => r.things.drops.reduce((n, d) => n + (d.s.key === 'rubble' ? d.s.n : 0), 0), LOT = () => blocks.filter(([X, , Z]) => !r.get(X, y, Z)).length;
+    let most = 0, arrows = 0, spent = 0;
+    const inner = r.things as unknown as { wound(...a: unknown[]): void }, { wound } = inner;
+    inner.wound = function (...a) { spent++; wound.apply(this, a); }; // an arrow that hits somebody is gone
+    for (let i = 0; i < 1600; i++) net.round(({ c, body }, k) => {
+      const to = goals[k]!, dx = to[0] - body.x, dz = to[1] - body.z, l = Math.hypot(dx, dz), step = Math.min(1, 0.28 / (l || 1));
+      if (l < 0.3) goals[k] = [x + rng.range(-6, 7), z + rng.range(-6, 7)];
+      body.x += dx * step; body.z += dz * step;
+      if (i < 1300) {
+        const near = blocks.find(([X, , Z]) => c.g.get(X, y, Z) && Math.hypot(X + 0.5 - body.x, Z + 0.5 - body.z) < 3);
+        if (near && rng.chance(0.15)) c.dig(...near); // both of them may be after the same one
+        if (c.has('rubble') && rng.chance(0.04)) { const s = c.g.player.inv.slots.find((q) => q?.key === 'rubble')!, n = rng.int(1, s.n); c.g.player.yaw = rng.range(-3, 3); c.toss({ key: 'rubble', n }); c.g.player.inv.slots = c.g.player.inv.slots.map((q) => (q !== s ? q : s.n > n ? { ...s, n: s.n - n } : null)); }
+        if (i > 500 && rng.chance(0.03)) { const w = rng.range(-3, 3); bow(c, [Math.sin(w) * 0.3, 0.2, Math.cos(w) * 0.3]); arrows++; }
+      }
+      most = Math.max(most, c.g.things.drops.length);
+      r.mobs.list = [];
+    });
+    for (let i = 0; i < 80; i++) net.round();
+    const have = all.map((c) => c.has('rubble')), quiver = all.map((c) => c.has('arrow'));
+    if (process.env.TELL) console.log(JSON.stringify({ LOT: LOT(), have, owed: all.map((c) => c.owes('rubble')), lying: count(), arrows, spent, quiver, stuck: r.things.shots.length, most, said: all.map((c) => c.said.length) }));
+    expect(count() + have[0]! + have[1]! - me.owes('rubble') - other.owes('rubble')).toBe(LOT());
+    expect(quiver[0]! + quiver[1]! + r.things.shots.filter((s) => s.keep).length).toBe(arrows - spent);
+    for (const c of all) {
+      expect(seen(c).map((d) => [d.id, d.n]).sort()).toEqual(r.things.drops.map((d) => [d.id, d.s.n]).sort());
+      expect(c.g.things.shots.map((s) => s.id).sort()).toEqual(r.things.shots.map((s) => s.id).sort());
+    }
+    expect(Math.min(LOT(), ...all.map((c) => c.shown.length))).toBeGreaterThan(20);
+  });
+  const heard = (g: Guest, ...kinds: string[]) => out.get(g.id)!.filter((d) => typeof d === 'string').map((d) => JSON.parse(d as string) as FromServer).filter((m) => kinds.includes(m[0]));
+  it('the server always answers whoever has something on their screen already, also when it says no', () => {
+    out.forEach((l) => { l.length = 0; });
+    say(a, ['drop', ['coal', 1, 0], [x + 0.5, y + 1, z + 0.5], null, 10, 5, 99]);
+    say(a, ['drop', ['coal', 1, 0], [x + 500, y + 1, z + 0.5], null, 10, 6, 99]);
+    say(a, ['shoot', [x + 0.5, y + 1.5, z + 0.5], [1, 0, 0], 2, true, 0, 0.4, false, 7]);
+    say(a, ['shoot', [x + 0.5, y + 1.5, z + 0.5], [99, 0, 0], 2, true, 0, 0.4, false, 8]);
+    say(a, ['lob', [x + 0.5, y + 1.5, z + 0.5], [1, 0, 0], 'snowball', 0, '', 9]);
+    say(a, ['lob', [x + 0.5, y + 1.5, z + 0.5], [1, 0, 0], 'dirt', 0, '', 10]);
+    say(a, ['break', 11, x, y + 3, z, B.STONE, 1, 99]);
+    say(a, ['drop', ['coal', 1, 0], [x + 0.5, y + 1, z + 0.5], null, 10]);
+    const [d] = r.things.drops, [s, t] = r.things.shots;
+    expect(heard(a, 'lies')).toEqual([[5, [d!.id]], [6, []], [7, [s!.id]], [8, []], [9, [t!.id]], [10, []], [11, []]].map(([no, ids]) => ['lies', no, ids, r.tick]));
+    expect(heard(b, 'lies')).toEqual([]);
+  });
+  it('whoever dropped something may pick it up when it is time on their own screen, under the number it has there', () => {
+    out.forEach((l) => { l.length = 0; });
+    const at: [number, number, number] = [x + 0.5, y + 0.2, z + 0.5];
+    say(a, ['drop', ['coal', 2, 0], at, [0, 0, 0], 40, 5, 99]);
+    const [d] = r.things.drops;
+    stand(b, x + 0.5, z + 0.5);
+    say(b, ['take', d!.id, 2, true]); say(b, ['take', -160, 2, true]); // for everybody else it is too early, and that number means nothing to them
+    say(a, ['take', -160, 2, true]);
+    expect([heard(b, 'took'), heard(a, 'took')]).toEqual([[['took', d!.id, 0, r.tick], ['took', -160, 0, r.tick]], [['took', -160, 2, r.tick]]]);
+  });
+});

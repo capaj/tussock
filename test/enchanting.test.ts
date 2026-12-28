@@ -133,6 +133,15 @@ describe('a harpoon', () => {
     expect(w.things.shots).toMatchObject([{ kind: 'harpoon', stuck: true }]);
     expect(w.player.inv.held).toBeNull();
   });
+  it('falls to the ground if the wall it is in goes, no matter how long it has been in there', () => {
+    const w = toss(thing(HARPOON, { impale: 1 }), (g) => { for (let y = Y; y < Y + 6; y++) for (let x = -2; x <= 3; x++) g.put(x, y, -14, B.STONE); });
+    w.act(700);
+    expect(w.things.shots[0]!.y).toBeGreaterThan(Y + 0.5);
+    for (let y = Y; y < Y + 6; y++) for (let x = -2; x <= 3; x++) w.put(x, y, -14, 0);
+    w.act(100);
+    expect(w.things.shots).toMatchObject([{ kind: 'harpoon', stuck: true }]);
+    expect(w.things.shots[0]!.y).toBeLessThan(Y + 0.1);
+  });
   it('circles around somebody whose bags are full, until there is room', () => {
     const w = toss(thing(HARPOON, { loyal: 3 }), (g) => { for (let y = Y; y < Y + 6; y++) g.put(0, y, -10, B.STONE); }), { inv, body: b } = w.player;
     inv.slots.fill({ key: 'dirt', n: 64 }); inv.slots = inv.slots.map((s) => ({ ...s! }));
