@@ -419,7 +419,14 @@ export class Things {
       const len = Math.hypot(a.vx, a.vy, a.vz);
       if (len > 1e-4) {
         const { d, hit, who, best, bird } = this.ahead(a, len);
-        if (bird) { g.flock.hit(bird.f, a.by, a.vx, a.vy, a.vz); g.audio.play('arrowHit', a.x + d[0] * bird.t, a.y + d[1] * bird.t, a.z + d[2] * bird.t, 0.5); return false; }
+        if (bird) {
+          const X = a.x + d[0] * bird.t, Y = a.y + d[1] * bird.t, Z = a.z + d[2] * bird.t;
+          g.flock.hit(bird.f, a.by, a.vx, a.vy, a.vz);
+          g.audio.play('arrowHit', X, Y, Z, 0.5);
+          if (a.loyal) { a.x = X; a.y = Y; a.z = Z; a.vx *= -0.01; a.vy *= -0.1; a.vz *= -0.01; if (this.turnsBack(a)) return true; }
+          if (a.keep && a.back) { const { x, y, z, u, v, w } = bird.f.plan; this.drop(x, y, z, a.back, [u, v, w], 6); }
+          return false;
+        }
         if (who) {
           const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best, q = who;
           if (breaks(a)) { this.shards(a, X, Y, Z, g.fx, g.audio); this.burst(a, X, Y, Z, q); return false; }

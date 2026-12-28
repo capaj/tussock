@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/math.ts';
+import { Act, rest } from '../src/entity/flight.ts';
+import { Flier, Flock } from '../src/entity/flock.ts';
 import { arrow, thrown } from '../src/entity/things.ts';
 import type { Stack } from '../src/game/inventory.ts';
 import { Pen, STATE, putPerson, type FromClient, type FromServer } from '../src/net/wire.ts';
@@ -265,6 +267,24 @@ describe('on a slow line', () => {
     for (let i = 0; i < 20; i++) net.round(() => { pig.body.put(x - 5.5, y, z + 0.5); });
     for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4 }, [-1.6, -0.25, 0]); }); expect([i, me.g.things.shots.length + seen(me).length]).toEqual([i, 1]); }
     expect(seen(me)).toMatchObject([{ key: 'harpoon' }]);
+  });
+  it('a harpoon that hits a bird stays there until it falls down with it, and a loyal one comes back', () => {
+    r.flock.struck = Flock.prototype.struck;
+    const { net, me } = open(5);
+    const perch = (id: number) => { const f = new Flier(id, 'crow', 0, 0.5, { x: x - 10.5, z: z + 0.5, lead: null, young: false }, rest(Act.Perch, r.tick, 600, x - 10.5, y + 1.4, z + 0.5, 0)); r.flock.list = [f]; for (let i = 0; i < 15; i++) net.round(); return f; };
+    const crow = perch(901);
+    expect(me.g.flock.list).toHaveLength(1);
+    for (let i = 0; i < 60; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, wear: 4, lore: 'impale2' }, [-2.2, 0.1, 0]); }); expect([i, me.g.things.shots.length + seen(me).filter((d) => d.key === 'harpoon').length]).toEqual([i, 1]); }
+    expect([crow.dead, r.things.drops.find((d) => d.s.key === 'harpoon')?.s]).toEqual([true, expect.objectContaining({ key: 'harpoon', wear: 4, lore: 'impale2' })]);
+    expect(seen(me)).toContainEqual(expect.objectContaining({ key: 'harpoon' }));
+    r.things.drops = [];
+    for (let i = 0; i < 15; i++) net.round();
+    const crow2 = perch(902);
+    let back = -1;
+    for (let i = 0; i < 120 && back < 0; i++) { net.round((p) => { if (!i && p.c === me) lob(me, { key: 'harpoon', n: 1, lore: 'loyal3' }, [-2.2, 0.1, 0]); }); if (me.shown.length) back = i; else expect([i, me.g.things.shots.length]).toEqual([i, 1]); }
+    expect([crow2.dead, back > 5]).toEqual([true, true]);
+    for (let i = 0; i < 20; i++) net.round();
+    expect([me.g.player.inv.slots.filter(Boolean), me.g.things.shots, r.things.shots]).toEqual([[{ key: 'harpoon', n: 1, lore: 'loyal3' }], [], []]);
   });
   it('a loyal one goes there and back without ever being gone or there twice', () => {
     const { net, me } = open(4);

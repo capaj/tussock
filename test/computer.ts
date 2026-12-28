@@ -5,7 +5,7 @@ import { take, type Stack } from '../src/game/inventory.ts';
 import type { Breaking } from '../src/game/stage.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../src/net/echo.ts';
 import { Link } from '../src/net/link.ts';
-import { Eye, Pen, SNAPSHOT, STATE, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
+import { Pen, STATE, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import type { Guest } from '../src/server/guest.ts';
 import type { Realm } from '../src/server/realm.ts';
 import { Play } from './workshop.ts';
@@ -70,8 +70,8 @@ export function network(r: Realm, out: ReadonlyMap<number, (string | Uint8Array)
       for (const { guest, down } of players) for (const d of out.get(guest.id)!.splice(0)) down.put(d);
       players.forEach((p, i) => {
         const { c } = p, had = c.said.length;
-        for (const d of p.down.get()) if (typeof d === 'string') c.inside.receive(d); else { const e = new Eye(d.slice().buffer); if (e.u8() === SNAPSHOT) c.inside.reserve.put(getSnapshot(e)); }
-        c.g.tick++; c.link.step();
+        for (const d of p.down.get()) c.inside.receive(typeof d === 'string' ? d : d.slice().buffer);
+        c.g.tick++; c.link.step(); c.g.flock.tick();
         act(p, i);
         for (const m of c.said.slice(had)) p.up.put(JSON.stringify(m));
       });

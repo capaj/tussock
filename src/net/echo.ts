@@ -318,8 +318,8 @@ export class EchoThings extends Things {
       if (c.over || a.stuck) continue;
       const len = Math.hypot(a.vx, a.vy, a.vz);
       if (len > 1e-4) {
-        const { d, hit, who, best, bird } = this.ahead(a, len);
-        if (who && a.keep && a.back) { a.x += d[0] * best; a.y += d[1] * best; a.z += d[2] * best; a.stuck = true; continue; } // either it falls down there or it comes back
+        const { d, hit, who, best, bird } = this.ahead(a, len), at = bird ? bird.t : who ? best : -1;
+        if (at >= 0 && (a.keep || a.loyal) && a.back) { a.x += d[0] * at; a.y += d[1] * at; a.z += d[2] * at; a.stuck = true; continue; } // either it falls down there or it comes back
         if (bird || who || (hit && (hit.v & 255) === B.END_CRYSTAL)) { c.over = true; continue; }
         if (hit) { a.stuck = this.thud(a, d, hit, fx, audio); a.age = 0; c.over = !a.stuck; continue; }
         a.x += a.vx; a.y += a.vy; a.z += a.vz;
