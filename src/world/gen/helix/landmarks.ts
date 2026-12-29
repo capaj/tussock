@@ -1,10 +1,10 @@
 import * as B from '../../blocks.ts';
 import {
-  AIR, ASHLAR, BARS, BIRCH, BLACK,
+  AIR, AQUA_GLOW, ASHLAR, BARS, BIRCH, BLACK,
   BLACK_BRICK, BLACK_CRACKED, BLACKSTONE, BLUE, BOOKSHELF, Canvas, CRATE,
-  DARK_SLATE, FENCE, furn, GILDED, GLASS, GLASS_BLUE, GLASS_CYAN,
+  DARK_SLATE, DIRT, FENCE, furn, GILDED, GLASS, GLASS_BLACK, GLASS_BLUE, GLASS_CYAN,
   GLASS_RED, GLASS_WHITE, GLOWSTONE, GOLD, GREEN, HANG_LANTERN, HEDGE, HELIX_Y,
-  LAMP_ON, LANTERN, LIGHT_GRAY, OAK, ORANGE, PEACH, PINE,
+  LAMP_ON, LANTERN, LIGHT_GRAY, OAK, OAK_LOG, ORANGE, PEACH, PINE,
   PINE_FENCE, PINE_LEAF, PINE_LOG, PINK, PLASTER, RED,
   ROOF_SLATE, RUNE_TABLE, SANDSTONE, SLATE, SOUL_LANTERN, TEAL_BRIGHT, TURF,
   WATER, WHITE, WORKBENCH, YELLOW,
@@ -26,47 +26,298 @@ export function buildLandmarks(c: Canvas) {
   buildRainbowTower(c);
 }
 
-// ------------------------------------------------------------------ 7. Giant Red Among Us / Sunglasses House (f_012..015, pLANAN3IJlQ)
+// ------------------------------------------------------------------ 7. Kevin's Giant Red Sunglasses House + Balcony, Splash Pool & Water Slide (f_012..016, pLANAN3IJlQ, _1JkImb7J5A, J-dOBc-lf74)
 
 function buildRedSunglassesHouse(c: Canvas) {
-  if (!c.hits(-44, -2, -20, 17)) return;
+  if (!c.hits(-45, -2, -19, 28)) return;
   const Y = HELIX_Y;
 
-  // Bold crimson boxy modern house (X = -42..-22, Z = 0..16, Y = 66..78)
-  c.box(-42, Y - 1, 0, -22, Y + 12, 16, RED, OAK, RED);
-  // Blue base accent strip on South corner (f_012 left)
-  c.fill(-42, Y, 13, -36, Y + 2, 16, BLUE);
+  // Level lawn pad & clear stray tallgrass/wildflowers under Kevin's South balcony/pool deck so nothing floats
+  c.fill(-43, Y - 5, 16, -21, Y - 2, 27, DIRT);
+  c.fill(-43, Y - 1, 16, -21, Y - 1, 27, TURF);
+  c.fill(-43, Y, 17, -21, Y + 12, 27, AIR);
 
-  // Iconic giant protruding black-framed tinted-glass sunglasses / visor on East wall (facing Helix's house!)
+  // Bold 2-story crimson modern sunglasses house (X = -42..-22, Z = 0..16, Y = 66..78)
+  c.box(-42, Y - 1, 0, -22, Y + 12, 16, RED, OAK, RED);
+  // Warm oak 2nd-floor slab (Y + 5 = 71) splitting Ground Floor (66..70) & 2nd Floor VIP Lounge (72..77)
+  c.fill(-41, Y + 5, 1, -23, Y + 5, 15, OAK);
+  // Subtle barrel-curved crimson roof trim along top outer edges (pLANAN3IJlQ_3)
+  c.fill(-42, Y + 12, 0, -42, Y + 12, 16, AIR);
+  c.fill(-22, Y + 12, 0, -22, Y + 12, 16, AIR);
+  c.fill(-41, Y + 12, 0, -23, Y + 12, 16, RED);
+  c.fill(-40, Y + 13, 0, -24, Y + 13, 16, RED);
+  // Flush recessed ceiling lights on Ground Floor (Y + 5) & 2nd Floor (Y + 12)
+  for (const lx of [-38, -32, -26]) for (const lz of [4, 11]) {
+    c.set(lx, Y + 5, lz, LAMP_ON);
+    c.set(lx, Y + 12, lz, LAMP_ON);
+  }
+
+  // Iconic giant protruding black-framed tinted-glass sunglasses / visor on East wall (facing Helix's Villa!)
   const vx = -21;
-  // Left & right lens frames
   c.fill(vx, Y + 4, 2, vx, Y + 10, 14, BLACK);
   c.fill(vx, Y + 5, 3, vx, Y + 9, 7, GLASS_RED);
   c.fill(vx, Y + 5, 9, vx, Y + 9, 13, GLASS_RED);
-  // Bridge cutout at bottom center between the two sunglasses lenses
   c.fill(vx, Y + 4, 8, vx, Y + 6, 8, AIR);
   // White shine streaks inside the sunglasses lenses (f_012!)
   c.set(vx, Y + 8, 4, GLASS_WHITE); c.set(vx, Y + 7, 5, GLASS_WHITE);
   c.set(vx, Y + 8, 10, GLASS_WHITE); c.set(vx, Y + 7, 11, GLASS_WHITE);
-  // Open glass behind the lenses so sunlight streams into the warm oak interior
-  c.fill(-22, Y + 5, 3, -22, Y + 9, 7, GLASS);
-  c.fill(-22, Y + 5, 9, -22, Y + 9, 13, GLASS);
+  // Glass behind the upper lenses so crimson light streams into the 2nd floor penthouse
+  c.fill(-22, Y + 6, 3, -22, Y + 9, 7, GLASS);
+  c.fill(-22, Y + 6, 9, -22, Y + 9, 13, GLASS);
 
-  // Front entrance under the sunglasses with white steps
+  // North facade (Z = 0, facing Giant Red Mushroom House): panoramic glass with signature vertical white louver mullions (pLANAN3IJlQ_3, _1JkImb7J5A!)
+  c.fill(-39, Y + 1, 0, -25, Y + 4, 0, GLASS);
+  c.fill(-39, Y + 7, 0, -25, Y + 10, 0, GLASS);
+  for (const mx of [-38, -35, -32, -29, -26]) {
+    c.fill(mx, Y + 1, 0, mx, Y + 4, 0, WHITE);
+    c.fill(mx, Y + 7, 0, mx, Y + 10, 0, WHITE);
+  }
+  // West facade (X = -42, facing IKEA & TOY Store): bright side windows
+  c.fill(-42, Y + 1, 10, -42, Y + 3, 14, GLASS);
+  c.fill(-42, Y + 7, 3, -42, Y + 10, 13, GLASS);
+  // South facade (Z = 16): wide walk-out balcony archway on Ground Floor + panoramic windows & balcony door on 2nd Floor
+  c.fill(-33, Y, 16, -29, Y + 3, 16, AIR);
+  c.fill(-36, Y + 7, 16, -25, Y + 10, 16, GLASS);
+  c.fill(-41, Y + 6, 16, -39, Y + 8, 16, RED);
+  c.door(-40, Y + 6, 16, 0);
+
+  // Front entrance under the sunglasses with crisp white entry porch, plant & hanging lanterns (pLANAN3IJlQ/sb_06)
   c.door(-22, Y, 8, 1);
   c.fill(-21, Y - 1, 7, -20, Y - 1, 9, WHITE);
+  c.set(-21, Y, 6, furn('houseplant', { style: 1, colour: 2 }));
+  c.set(-21, Y + 3, 7, HANG_LANTERN);
+  c.set(-21, Y + 3, 9, HANG_LANTERN);
 
-  // Warm oak interior (seen in f_013..015!)
-  c.set(-39, Y, 3, furn('sofa', { facing: 1, colour: 2 }));
-  c.set(-39, Y, 4, furn('sofa', { facing: 1, colour: 2 }));
-  c.set(-36, Y, 4, furn('table', { finish: 0 }));
-  c.set(-39, Y, 12, B.voxel(CRATE, 1));
-  c.set(-39, Y, 13, WORKBENCH);
-  c.set(-34, Y, 14, BOOKSHELF);
-  c.set(-33, Y, 14, BOOKSHELF);
+  // ==================== GROUND FLOOR INTERIOR (Y = 66..70) ====================
+
+  // Central crimson-and-white woven foyer rug
+  for (let z = 6; z <= 10; z++) for (let x = -31; x <= -26; x++) {
+    const border = x === -31 || x === -26 || z === 6 || z === 10;
+    c.set(x, Y, z, B.voxel(B.CARPET, border ? 2 : 0));
+  }
+
+  // 1. Massive Cinema TV & Red Sofa Lounge along West Wall (_1JkImb7J5A/sb_01 Panels 2, 3, 6-8)
+  c.fill(-41, Y + 2, 4, -41, Y + 3, 7, BLACK); // giant cinema bezel frame above smart TV
+  for (let z = 4; z <= 7; z++) {
+    c.modern(-41, Y, z, 'tv_cabinet', 1);
+    c.modern(-41, Y + 1, z, 'flat_tv', 1);
+  }
+  c.modernTall(-41, Y, 3, 'speaker_tower', 1);
+  c.modernTall(-41, Y, 8, 'speaker_tower', 1);
+  c.set(-41, Y, 9, furn('table', { finish: 1 }));
+  c.modern(-41, Y + 1, 9, 'game_console', 1);
+  for (let z = 4; z <= 8; z++) c.set(-36, Y, z, furn('sofa', { facing: 3, colour: 2 }));
+  c.set(-38, Y, 5, furn('coffee_table', { finish: 0 }));
+  c.set(-38, Y, 6, furn('coffee_table', { finish: 0 }));
+  c.set(-38, Y + 1, 5, furn('tea_set', { facing: 1, colour: 0 }));
+  c.set(-38, Y + 1, 6, furn('table_lamp', { finish: 0, colour: 2, on: true }));
+
+  // 2. Kevin's RGB Gaming & Streaming Corner (NW corner, _1JkImb7J5A/sb_01 Panel 4!)
+  c.set(-41, Y, 1, furn('desk', { facing: 1, finish: 1 }));
+  c.set(-41, Y, 2, furn('desk', { facing: 1, finish: 1 }));
+  c.modern(-41, Y + 1, 1, 'desktop_pc', 1);
+  c.modern(-41, Y + 1, 2, 'dual_monitor_pc', 1);
+  c.modern(-40, Y, 1, 'gaming_chair', 3);
+  c.modern(-40, Y, 2, 'gaming_chair', 3);
+  c.set(-38, Y, 1, BOOKSHELF);
+  c.set(-37, Y, 1, BOOKSHELF);
+  c.set(-38, Y + 1, 1, LANTERN);
+
+  // 3. Kevin's Cozy Bedroom Corner & Diamond Stash Chests (NE corner, _1JkImb7J5A/sb_01 Panel 1!)
+  c.plushBed(-26, Y, 2, 0, 5, 2);
+  c.plushBed(-25, Y, 2, 0, 5, 2);
+  c.set(-27, Y, 1, furn('nightstand', { facing: 0, finish: 5 }));
+  c.set(-27, Y + 1, 1, furn('table_lamp', { finish: 5, colour: 0, on: true }));
+  c.set(-24, Y, 1, furn('nightstand', { facing: 0, finish: 5 }));
+  c.set(-24, Y + 1, 1, furn('table_lamp', { finish: 5, colour: 0, on: true }));
+  c.furnTall(-23, Y, 2, 'wardrobe', { facing: 3, finish: 5 });
+  c.set(-23, Y, 3, WORKBENCH);
+  c.set(-23, Y, 4, B.voxel(CRATE, 1)); // Pre-stocked Diamond & Ender Pearl Chest!
+  c.set(-23, Y, 5, B.voxel(CRATE, 1)); // Pre-stocked Birthday Treasure & Gear Chest!
+  c.set(-23, Y, 6, furn('bookcase', { facing: 3, finish: 5 }));
+
+  // 4. Kevin's Modern White Kitchen & Island (SE corner, _1JkImb7J5A/sb_01 Panel 9 & J-dOBc-lf74!)
+  c.set(-23, Y, 10, furn('houseplant', { style: 0, colour: 5 }));
+  c.modernTall(-23, Y, 11, 'modern_fridge', 3); // Pre-stocked with Kevin's Fridge Feast!
+  c.set(-23, Y, 12, furn('counter', { facing: 3, finish: 5 }));
+  c.modern(-23, Y + 1, 12, 'microwave', 3);
+  c.set(-23, Y, 13, furn('sink', { facing: 3, finish: 5 }));
+  c.set(-23, Y, 14, furn('stove', { facing: 3, colour: 0 }));
+  c.set(-23, Y + 2, 12, furn('wall_cupboard', { facing: 3, finish: 5 }));
+  c.set(-23, Y + 2, 13, furn('wall_cupboard', { facing: 3, finish: 5 }));
+  c.set(-23, Y, 15, furn('houseplant', { style: 2, colour: 5 }));
+  // White kitchen island + coffee maker, cake & bar stools
+  for (let z = 12; z <= 14; z++) c.set(-26, Y, z, furn('counter', { facing: 1, finish: 5 }));
+  c.modern(-26, Y + 1, 12, 'coffee_maker', 1);
+  c.set(-26, Y + 1, 14, B.CAKE);
+  c.set(-27, Y, 12, furn('bar_stool', { finish: 5, colour: 2 }));
+  c.set(-27, Y, 14, furn('bar_stool', { finish: 5, colour: 2 }));
+
+  // 5. Iconic Red Pillar + Wooden Ladder to 2nd Floor & Armor / Enchanting Nook (SW corner, pLANAN3IJlQ/sb_05 Panel 3!)
+  c.fill(-35, Y, 12, -35, Y + 5, 12, RED);
+  c.set(-34, Y + 5, 12, AIR); // open stairwell hatch in 2nd-floor slab
+  c.set(-34, Y + 5, 11, AIR);
+  for (let ly = Y; ly <= Y + 5; ly++) c.set(-34, ly, 12, B.voxel(B.LADDER, 1));
+  c.set(-34, Y, 13, furn('houseplant', { style: 1, colour: 5 }));
+  c.modernTall(-41, Y, 12, 'armor_stand_gold', 1);
+  c.modernTall(-41, Y, 14, 'armor_stand_diamond', 1);
+  c.set(-39, Y, 14, RUNE_TABLE);
+  c.fill(-40, Y, 15, -38, Y, 15, BOOKSHELF);
+  c.set(-31, Y + 4, 8, furn('chandelier', {}));
+
+  // ==================== 2ND FLOOR VIP PENTHOUSE LOUNGE (Y + 6..Y + 11 = 72..77) ====================
+
+  // Stairwell guardrails beside the ladder opening & cozy central crimson-and-white penthouse rug
+  c.set(-35, Y + 6, 12, FENCE);
+  c.set(-34, Y + 6, 13, FENCE);
+  c.set(-33, Y + 6, 12, FENCE);
+  for (let z = 5; z <= 9; z++) for (let x = -36; x <= -30; x++) {
+    const border = x === -36 || x === -30 || z === 5 || z === 9;
+    c.set(x, Y + 6, z, B.voxel(B.CARPET, border ? 2 : 0));
+  }
+  c.set(-33, Y + 6, 7, furn('table', { finish: 0 }));
+  c.set(-33, Y + 7, 7, furn('tea_set', { facing: 0, colour: 0 }));
+  c.set(-34, Y + 6, 7, furn('chair', { facing: 1, finish: 0 }));
+  c.set(-32, Y + 6, 7, furn('chair', { facing: 3, finish: 0 }));
+
+  // Plush crimson VIP lounge seating overlooking the giant tinted sunglasses (pLANAN3IJlQ/sb_06 Panel 9!)
+  for (const sx of [-27, -26]) {
+    c.set(sx, Y + 6, 4, furn('sofa', { facing: 0, colour: 2 }));
+    c.set(sx, Y + 6, 7, furn('sofa', { facing: 2, colour: 2 }));
+    c.set(sx, Y + 6, 5, furn('coffee_table', { finish: 0 }));
+    c.set(sx, Y + 6, 6, furn('coffee_table', { finish: 0 }));
+  }
+  c.set(-27, Y + 7, 5, furn('table_lamp', { finish: 0, colour: 2, on: true }));
+  c.set(-26, Y + 7, 6, B.CAKE);
+
+  // 2nd-floor billiards table & lounge armchairs (SE penthouse corner)
+  for (let x = -27; x <= -25; x++) for (let z = 12; z <= 13; z++) c.modern(x, Y + 6, z, 'billiards_table', 0);
+  c.set(-27, Y + 6, 10, furn('armchair', { facing: 0, finish: 5, colour: 2 }));
+  c.set(-25, Y + 6, 10, furn('armchair', { facing: 0, finish: 5, colour: 2 }));
+
+  // 2nd-floor streaming desk, TV, ebony piano & Diamond Stash Chest (West wing)
+  c.set(-41, Y + 6, 4, furn('desk', { facing: 1, finish: 1 }));
+  c.modern(-41, Y + 7, 4, 'dual_monitor_pc', 1);
+  c.modern(-40, Y + 6, 4, 'gaming_chair', 3);
+  c.modern(-41, Y + 6, 6, 'tv_cabinet', 1);
+  c.modern(-41, Y + 6, 7, 'tv_cabinet', 1);
+  c.modern(-41, Y + 7, 6, 'flat_tv', 1);
+  c.modern(-41, Y + 7, 7, 'flat_tv', 1);
+  c.set(-41, Y + 6, 9, furn('piano', { facing: 1, finish: 7 }));
+  c.set(-40, Y + 6, 9, furn('chair', { facing: 3, finish: 7 }));
+  c.set(-40, Y + 6, 2, B.voxel(CRATE, 1)); // Pre-stocked 2nd-Floor Diamond Stash Chest!
+  for (let x = -39; x <= -37; x++) c.set(x, Y + 6, 1, furn('bookcase', { facing: 0, finish: 5 }));
+  c.set(-23, Y + 6, 1, furn('houseplant', { style: 0, colour: 5 }));
+  c.set(-23, Y + 6, 15, furn('houseplant', { style: 2, colour: 5 }));
+  c.set(-41, Y + 6, 14, furn('houseplant', { style: 1, colour: 5 }));
   c.set(-32, Y + 11, 8, furn('chandelier', {}));
-  c.set(-28, Y + 10, 4, HANG_LANTERN);
-  c.set(-28, Y + 10, 12, HANG_LANTERN);
+
+  // ==================== SOUTH GROUND-LEVEL BALCONY, SUN PATIO & SPLASH POOL (pLANAN3IJlQ_1 & 2!) ====================
+
+  // 1. Walk-out Oak Balcony Deck (X = -42..-28, Z = 17..19) + Crimson Sun Patio Extension (X = -42..-38, Z = 17..26)
+  c.fill(-42, Y - 1, 17, -28, Y - 1, 19, OAK);
+  c.fill(-42, Y - 1, 17, -38, Y - 1, 26, RED);
+  c.fill(-41, Y - 1, 17, -38, Y - 1, 25, OAK);
+  // Tinted black-glass balcony railing along the West & South patio edges (pLANAN3IJlQ_1 left!)
+  c.fill(-42, Y, 17, -42, Y, 26, GLASS_BLACK);
+  c.fill(-42, Y, 26, -38, Y, 26, GLASS_BLACK);
+  // Iconic White Beach Umbrella on the crimson patio (pLANAN3IJlQ_1!)
+  c.fill(-40, Y, 23, -40, Y + 2, 23, FENCE);
+  c.fill(-42, Y + 3, 21, -38, Y + 3, 25, WHITE);
+  for (const ux of [-42, -38]) for (const uz of [21, 25]) c.set(ux, Y + 3, uz, AIR);
+  // Patio sun loungers & cozy balcony table/chair
+  c.modern(-40, Y, 20, 'sun_lounger', 1);
+  c.modern(-39, Y, 24, 'sun_lounger', 2);
+  c.set(-39, Y, 18, furn('table', { finish: 0 }));
+  c.set(-38, Y, 18, furn('chair', { facing: 3, finish: 0 }));
+  // Lush green potted balcony tree by the South-West house wall (pLANAN3IJlQ_1 & f_014!)
+  c.set(-41, Y, 18, DIRT);
+  c.set(-41, Y + 1, 18, OAK_LOG);
+  c.set(-41, Y + 2, 18, OAK_LOG);
+  c.fill(-42, Y + 2, 17, -40, Y + 4, 19, HEDGE);
+  c.set(-41, Y + 1, 18, OAK_LOG);
+
+  // 2. Royal-Blue Splash Pool Basin (X = -37..-27, Z = 19..26, exact match to pLANAN3IJlQ_1 & 2!)
+  c.fill(-37, Y - 3, 19, -27, Y - 1, 26, BLUE);
+  c.fill(-37, Y, 26, -27, Y, 26, BLUE); // raised royal-blue South outer curb
+  c.fill(-27, Y, 19, -27, Y, 26, BLUE); // raised royal-blue East outer curb
+  c.fill(-37, Y, 20, -37, Y, 26, BLUE); // raised royal-blue divider curb beside red patio
+  // Glowing deep splash pool basin (water at Y - 2..Y - 1, aqua floor lighting at Y - 3)
+  c.fill(-36, Y - 3, 20, -28, Y - 3, 25, LIGHT_GRAY);
+  c.fill(-34, Y - 3, 22, -30, Y - 3, 23, AQUA_GLOW);
+  c.fill(-36, Y - 2, 20, -28, Y - 1, 25, WATER);
+  // Signature corner flower pot on the blue pool corner (pLANAN3IJlQ_1 foreground!)
+  c.set(-27, Y + 1, 26, furn('houseplant', { style: 0, colour: 1 }));
+
+  // ==================== 2ND FLOOR UPPER BALCONY & GIANT GLASS WATER SLIDE (pLANAN3IJlQ_1 & 2!) ====================
+
+  // 2nd-floor upper balcony (X = -42..-34, Z = 17..19, floor at Y + 5 = 71)
+  c.fill(-42, Y + 5, 17, -34, Y + 5, 19, OAK);
+  c.fill(-42, Y + 5, 19, -34, Y + 5, 19, RED);
+  c.fill(-42, Y + 6, 17, -42, Y + 6, 19, GLASS_CYAN);
+  c.fill(-42, Y + 6, 19, -34, Y + 6, 19, GLASS_CYAN);
+  c.set(-42, Y + 7, 19, LANTERN);
+  c.set(-37, Y + 7, 19, LANTERN);
+  c.set(-41, Y + 6, 18, furn('sofa', { facing: 1, colour: 2 }));
+
+  // Three easy oak launch steps climbing from 2nd-floor balcony (Y + 6) up into the slide entrance (Y + 8 -> Y + 9)
+  c.fill(-38, Y + 6, 17, -38, Y + 6, 18, OAK);
+  c.fill(-37, Y + 6, 17, -37, Y + 7, 18, OAK);
+  c.fill(-36, Y + 6, 17, -36, Y + 8, 18, OAK);
+
+  // Translucent cyan-and-blue glass enclosed water slide swooping East across the upper facade,
+  // plunging South past the sunglasses corner, and curving West straight into the Royal-Blue Splash Pool!
+  // 1) Upper Eastbound Chute (X = -35..-26, Z = 17..18 inner channel, glass walls Z = 16 & 19)
+  const leg1: readonly [x: number, dy: number, wet: boolean][] = [
+    [-35, 8, false], // dry entry ledge from stairs
+    [-34, 7, true], [-33, 7, true],
+    [-32, 6, true], [-31, 6, true],
+    [-30, 5, true], [-29, 5, true],
+    [-28, 4, true], [-27, 4, true], [-26, 4, true],
+  ];
+  for (const [sx, dy, wet] of leg1) {
+    const fy = Y + dy;
+    // Translucent blue floor + clear 3-block headroom + cyan glass roof
+    c.fill(sx, fy, 17, sx, fy, 18, GLASS_BLUE);
+    c.fill(sx, fy + 1, 17, sx, fy + 3, 18, AIR);
+    if (wet) c.fill(sx, fy + 1, 17, sx, fy + 1, 18, WATER);
+    c.fill(sx, fy + 4, 17, sx, fy + 4, 18, GLASS_CYAN);
+    // North & South enclosing cyan glass walls (extended +1 on step transitions so zero gaps!)
+    c.fill(sx, fy, 16, sx, fy + 5, 16, GLASS_CYAN);
+    if (sx <= -28) c.fill(sx, fy, 19, sx, fy + 5, 19, GLASS_CYAN);
+  }
+  // East corner back-wall of Leg 1 -> Leg 2 turn (X = -25, Z = 16..19)
+  c.fill(-25, Y + 4, 16, -25, Y + 9, 19, GLASS_CYAN);
+  c.fill(-27, Y + 9, 17, -26, Y + 9, 18, GLASS_CYAN);
+
+  // 2) Steep Southbound Drop beside the Sunglasses Corner (X = -27..-26 inner channel, Z = 19..23)
+  const leg2: readonly [z: number, dy: number][] = [
+    [19, 3], [20, 2], [21, 1], [22, 0], [23, 0],
+  ];
+  for (const [sz, dy] of leg2) {
+    const fy = Y + dy;
+    c.fill(-27, fy, sz, -26, fy, sz, GLASS_BLUE);
+    c.fill(-27, fy + 1, sz, -26, fy + 4, sz, AIR);
+    c.fill(-27, fy + 1, sz, -26, fy + 1, sz, WATER);
+    c.fill(-27, fy + 5, sz, -26, fy + 5, sz, GLASS_CYAN);
+    c.fill(-25, fy, sz, -25, fy + 5, sz, GLASS_CYAN);
+    if (sz <= 21) c.fill(-28, fy, sz, -28, fy + 5, sz, GLASS_CYAN);
+  }
+  // South-East turn back-wall (Z = 24, X = -28..-25) + sleek blue corner support columns down to pool rim
+  c.fill(-28, Y, 24, -25, Y + 5, 24, GLASS_CYAN);
+  c.fill(-25, Y - 1, 19, -25, Y + 3, 19, BLUE);
+  c.fill(-25, Y - 1, 24, -25, Y + 1, 24, BLUE);
+  c.fill(-26, Y - 2, 22, -26, Y - 1, 23, BLUE);
+
+  // 3) Final Westbound Splash Exit curving directly into the Royal-Blue Pool (X = -28, Z = 22..23)
+  c.fill(-28, Y, 22, -28, Y, 23, GLASS_BLUE);
+  c.fill(-28, Y + 1, 22, -28, Y + 3, 23, AIR);
+  c.fill(-28, Y + 1, 22, -28, Y + 1, 23, WATER);
+  c.fill(-28, Y + 4, 22, -28, Y + 4, 23, GLASS_CYAN);
+  c.fill(-28, Y, 21, -28, Y + 4, 21, GLASS_CYAN);
+  c.fill(-28, Y, 24, -28, Y + 4, 24, GLASS_CYAN);
+  // Open splash mouth above pool water at X = -29, Z = 22..23 so riders splash straight into the pool!
+  c.fill(-29, Y, 22, -29, Y + 3, 23, AIR);
 }
 
 // ------------------------------------------------------------------ 8. Giant Red Mushroom House (f_012, f_019, f_027, hvUcb4T_iOM, Qn1LYmly8X8)

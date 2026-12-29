@@ -528,4 +528,61 @@ describe("Helix's Town world", () => {
     expect(flat.mobs.list.filter((m) => m.kind === 'citizen')).toEqual([]);
     pool.dispose();
   });
+
+  it("furnishes Kevin's Red Sunglasses House across both floors with balcony, splash pool, glass water slide & stocked containers", () => {
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    for (let cz = -1; cz <= 1; cz++) for (let cx = -2; cx <= 0; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    const Y = HELIX_Y;
+    const at = (x: number, y: number, z: number) => helix.world.get(x, y, z);
+
+    // Ground floor: Cinema TV, RGB Gaming PCs, Plush Bed, Modern Kitchen + Fridge, Ladder to 2nd floor
+    expect(at(-41, Y + 1, 5) & 255).toBe(B.MODERN); // 4-wide Cinema Flat TV
+    expect(at(-41, Y + 1, 2) & 255).toBe(B.MODERN); // Dual-monitor streaming PC
+    expect(at(-40, Y, 2) & 255).toBe(B.MODERN); // Gaming chair
+    expect(at(-26, Y, 2) & 255).toBe(F.ID.bed_foot); // Plush red double bed
+    expect(at(-23, Y, 11) & 255).toBe(B.MODERN_TALL); // Modern Fridge
+    expect(at(-26, Y + 1, 12) & 255).toBe(B.MODERN); // Coffee maker on white island
+    expect(at(-34, Y + 2, 12) & 255).toBe(B.LADDER); // Wooden ladder to 2nd floor
+
+    // 2nd floor VIP lounge: Billiards table, streaming PC, piano, balcony door
+    expect(at(-26, Y + 6, 12) & 255).toBe(B.MODERN); // 2nd-floor Billiards table
+    expect(at(-41, Y + 7, 4) & 255).toBe(B.MODERN); // 2nd-floor Dual-monitor PC
+    expect(at(-41, Y + 6, 9) & 255).toBe(F.ID.piano); // Ebony piano
+    expect(at(-40, Y + 6, 16) & 255).toBe(B.DOOR); // 2nd-floor balcony exit door
+
+    // South balcony sun patio, white beach umbrella, royal-blue splash pool & enclosed cyan-glass water slide
+    expect(at(-40, Y + 3, 23)).toBe(B.SNOW); // White beach umbrella canopy
+    expect(at(-40, Y, 20) & 255).toBe(B.MODERN); // Sun lounger
+    expect(at(-32, Y - 1, 22) & 255).toBe(B.WATER); // Royal-blue splash pool water
+    expect(at(-32, Y, 26)).toBe(B.voxel(B.WOOL, 6)); // Royal-blue pool rim
+    expect(at(-31, Y + 7, 17) & 255).toBe(B.WATER); // Upper glass water slide flow
+    expect(at(-31, Y + 6, 17)).toBe(B.voxel(B.GLASS, 7)); // Blue glass slide floor
+    expect(at(-26, Y + 3, 20) & 255).toBe(B.WATER); // Steep drop water flow
+    expect(at(-28, Y + 1, 22) & 255).toBe(B.WATER); // Splash exit curving into pool
+
+    // Stocked fridge & diamond/ender-pearl stash chests
+    const fridge = helix.sim.box('fridge', [-23, Y, 11]);
+    expect(fridge).not.toBeNull();
+    expect(fridge!.some((s) => s?.key === 'hamburger')).toBe(true);
+    expect(fridge!.some((s) => s?.key === 'pizza_slice')).toBe(true);
+    const stash = helix.sim.box('crate', [-23, Y, 4]);
+    expect(stash).not.toBeNull();
+    expect(stash!.some((s) => s?.key === 'aurorite')).toBe(true);
+    expect(stash!.some((s) => s?.key === 'flicker_pearl')).toBe(true);
+
+    // Every non-air block across Kevin's house, balcony, pool & water slide is structurally supported
+    for (let y = Y; y <= Y + 13; y++) {
+      for (let z = 0; z <= 26; z++) {
+        for (let x = -42; x <= -20; x++) {
+          const v = at(x, y, z);
+          if (!v || (v & 255) === B.WATER) continue;
+          expect(helix.sim.supported(x, y, z, v), `supported at (${x},${y},${z}) block=${B.BLOCKS[v & 255]?.key}`).toBe(true);
+        }
+      }
+    }
+    pool.dispose();
+  });
 });

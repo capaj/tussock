@@ -163,6 +163,33 @@ const PANTRY_COZY: readonly Entry[] = [
   ['wheat', 16], ['egg', 12], ['roast_trout', 8],
 ];
 
+/** Kevin's Fridge Feast: hamburgers, fries, pizza slices, cakes, fruit & cold drinks. */
+const KEVIN_FRIDGE: readonly Entry[] = [
+  ['hamburger', 16], ['fries', 16], ['pizza_slice', 16],
+  ['cake', 1], ['cake', 1], ['berry_tart', 16],
+  ['roast_beef', 16], ['roast_poultry', 16], ['roast_pork', 16],
+  ['bread', 24], ['apple', 24], ['berries', 24],
+  ['honey', 12], ['fried_egg', 16], ['stew', 1],
+  ['milk_bucket', 1], ['milk_bucket', 1], ['water_vial', 1],
+  ['aurora_apple', 8], ['sky_apple', 4], ['roast_trout', 12],
+  ['roast_mutton', 12], ['roast_hare', 12], ['egg', 16],
+  ['raw_beef', 8], ['raw_poultry', 8], ['bowl', 8],
+];
+
+/** Kevin's Diamond & Ender Pearl Treasure Stash (homage to pLANAN3IJlQ & _1JkImb7J5A!). */
+const KEVIN_STASH: readonly Entry[] = [
+  ['aurorite', 64], ['aurorite_block', 12], ['flicker_pearl', 16],
+  ['flicker_pearl', 16], ['gold_ingot', 48], ['gold_block', 8],
+  ['copper_ingot', 48], ['penny', 64], ['iron_ingot', 48],
+  ['aurorite_hood', 1, [['ward', 3]]], ['aurorite_coat', 1, [['ward', 3]]],
+  ['aurorite_leggings', 1, [['ward', 3]]], ['aurorite_boots', 1, [['feather', 3]]],
+  ['aurorite_blade', 1, [['keen', 4]]], ['aurorite_pick', 1, [['deft', 4]]],
+  ['rocket', 48], ['aurora_apple', 12], ['enchanted_apple', 2],
+  ['hamburger', 8], ['pizza_slice', 8], ['cake', 1],
+  ['lapis', 32], ['crystal_shard', 24], ['ender_eye', 8],
+  ['shield', 1], ['bow', 1, [['force', 4]]], ['arrow', 48],
+];
+
 const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
 /** Exact pre-stocked containers in Helix's Town by lower-half world coordinates. */
@@ -195,6 +222,14 @@ const HELIX_STOCK = new Map<string, { id: number; kind?: number; entries: readon
 
   // --- White Hill House Kitchen Fridge (Y = 70) ---
   [keyOf(4, 70, -46), { id: B.MODERN_TALL, kind: 0, entries: FRIDGE_FEAST }],
+
+  // --- Kevin's Red Sunglasses House Kitchen & Diamond Stashes (Y = 66..72) ---
+  [keyOf(-23, 66, 11), { id: B.MODERN_TALL, kind: 0, entries: KEVIN_FRIDGE }],
+  [keyOf(-23, 68, 12), { id: F.ID.wall_cupboard!, entries: PANTRY_COZY }],
+  [keyOf(-23, 68, 13), { id: F.ID.wall_cupboard!, entries: PANTRY_COZY }],
+  [keyOf(-23, 66, 4), { id: B.CRATE, entries: KEVIN_STASH }],
+  [keyOf(-23, 66, 5), { id: B.CRATE, entries: ARMORY_METALS }],
+  [keyOf(-40, 72, 2), { id: B.CRATE, entries: KEVIN_STASH }],
 ]);
 
 /** Returns pre-stocked 27-slot contents for a known Helix's Town chest, fridge, or pantry container, or null. */

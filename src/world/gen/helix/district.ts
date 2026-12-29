@@ -399,7 +399,7 @@ function buildBayAndPirateShip(c: Canvas) {
 
   // Beach palm trees & hot tub overlooking the cove (f_021, CVM3HKYjfvg)
   c.palm(-20, Y - 1, 29, 7, 1, 1);
-  c.palm(-34, Y - 1, 31, 8, 1, 0);
+  c.palm(-46, Y - 1, 31, 8, 1, 0);
   c.palm(14, Y - 1, 27, 7, -1, 1);
   c.palm(22, Y - 1, 33, 8, -1, 1);
 

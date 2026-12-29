@@ -23,8 +23,9 @@ export const HELIX_FOOTPRINTS: readonly HelixFootprint[] = [
   { x0: 30, y0: HELIX_Y + 14, z0: -5, x1: 41, y1: HELIX_Y + 25, z1: -3, block: B.COMB_BLOCK },
   // Bank with Gold $
   { x0: 58, y0: HELIX_Y, z0: -6, x1: 78, y1: HELIX_Y + 11, z1: 13, block: B.SNOW },
-  // Giant Red Among Us / Sunglasses House
+  // Kevin's Giant Red Sunglasses House + South Balcony, Splash Pool & Water Slide
   { x0: -42, y0: HELIX_Y, z0: 0, x1: -22, y1: HELIX_Y + 14, z1: 16, block: B.voxel(B.FUNGUS, 2) },
+  { x0: -42, y0: HELIX_Y, z0: 17, x1: -25, y1: HELIX_Y + 12, z1: 26, block: B.voxel(B.WOOL, 6) },
   // Giant Red Mushroom House
   { x0: -41, y0: HELIX_Y, z0: -18, x1: -23, y1: HELIX_Y + 16, z1: -1, block: B.voxel(B.FUNGUS, 2) },
   // IKEA Store & TOY Store
@@ -127,8 +128,8 @@ const ROADS: readonly RoadSeg[] = [
   { x0: -98, z0: -61, x1: 66, z1: -57, axis: 'x' },
   // Far North School Avenue (Z = -95..-91)
   { x0: -92, z0: -95, x1: 16, z1: -91, axis: 'x' },
-  // South Commercial Avenue West (past Red Sunglasses, IKEA, TOY, Burger)
-  { x0: -112, z0: 17, x1: -15, z1: 21, axis: 'x' },
+  // South Commercial Avenue West (past TOY, IKEA, McDonald's up to West Market Ave beside Kevin's balcony)
+  { x0: -112, z0: 17, x1: -45, z1: 21, axis: 'x' },
   // South Avenue East (past Hello Kitty & Bank)
   { x0: 15, z0: 17, x1: 82, z1: 21, axis: 'x' },
   // Helix-West North-South Street (X = -19..-15)
