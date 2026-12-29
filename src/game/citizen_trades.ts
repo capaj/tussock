@@ -114,6 +114,41 @@ export const CITIZEN_GUARD = new Set<CitizenRole>(['police', 'knight']);
 /** Roles that perform a lively cooking animation near stoves/counters. */
 export const CITIZEN_COOK = new Set<CitizenRole>(['burger_chef', 'pizza_chef', 'barista']);
 
+/** School Warden variant (uses `citizen` coat 6 + `poor = true`, zero extra wire bytes!). */
+export const WARDEN_COAT = 6;
+export const WARDEN_TITLE = 'School Warden';
+export const WARDEN_BADGE = '#d9483b';
+export const WARDEN_PROP = 'lantern';
+export const isSchoolWarden = (m: { kind: string; coat: number; poor: boolean }): boolean =>
+  m.kind === 'citizen' && (m.coat & 15) === WARDEN_COAT && m.poor;
+
+/** Cheesy short 3-line school monologues spoken by School Teachers & School Wardens. */
+export const TEACHER_MONOLOGUES: readonly (readonly string[])[] = [
+  [
+    'School Teacher: "Ah, a student! Pop quiz: what is 2 + 2 blocks?"',
+    'School Teacher: "Wrong! In Helix\'s Town, that\'s already a skyscraper before lunch!"',
+    'School Teacher: "Now take a seat, sharpen your diamond pencil, and NO McDonald\'s burgers in class!"',
+  ],
+  [
+    'School Teacher: "Welcome to Geometry! Lesson one: everything in this universe is a cube."',
+    'School Teacher: "Except my patience when somebody rings the school bell ten times!"',
+    'School Teacher: "Open your spellbooks to page 64 — there WILL be a test before the next tsunami!"',
+  ],
+];
+
+export const WARDEN_MONOLOGUES: readonly (readonly string[])[] = [
+  [
+    'School Warden: "HOLD IT RIGHT THERE! No running in MY spotless school hallways!"',
+    'School Warden: "I\'ve guarded these lockers since the blocks were still flat — nothing gets past these eyes!"',
+    'School Warden: "Show me your hall pass... or one fresh apple, and maybe I\'ll look the other way!"',
+  ],
+  [
+    'School Warden: "Attention, students! Curfew and hall rules are STRICTLY enforced in ŠKOLA!"',
+    'School Warden: "No sneaking off to IKEA, no lava pranks, and NO smuggling creepers into detention!"',
+    'School Warden: "Keep your boots off the desks, stay in school, and respect the Warden\'s badge!"',
+  ],
+];
+
 const stack = (text: string): Stack => {
   const [a, b] = text.trim().split(' ');
   return b ? { key: b, n: Number(a) } : { key: a!, n: 1 };
@@ -259,17 +294,27 @@ const CATALOG: Record<CitizenRole, readonly (readonly string[])[]> = {
   ],
 };
 
+const WARDEN_CATALOG: readonly (readonly string[])[] = [
+  ['1 penny = 2 lantern', '2 penny = goat_horn', '1 penny = 4 apple', '8 apple = 2 penny'],
+  ['1 penny = 6 paper', '1 penny = 3 book', '2 penny = 4 bread'],
+  ['3 penny = clock', '5 penny = iron_hood', '4 penny = iron_blade'],
+  ['8 penny = iron_coat', '10 penny + 1 book = rune_book*'],
+  ['14 penny = iron_blade*', '6 penny = 2 aurora_apple'],
+];
+
 const cache = new Map<string, readonly Trade[]>();
 
-/** Deterministic trade offers for a Helix's Town citizen based on role coat (0..15) and seed. */
-export function citizenTrades(coat: number, seed: number): readonly Trade[] {
+/** Deterministic trade offers for a Helix's Town citizen based on role coat (0..15), seed, and warden variant. */
+export function citizenTrades(coat: number, seed: number, warden = false): readonly Trade[] {
   const role = CITIZEN_ROLES[coat & 15]!;
+  const isWarden = warden && (coat & 15) === WARDEN_COAT;
   const s = Math.floor(seed * 255 + 1e-6);
-  const key = `${role}:${s}`;
+  const key = `${isWarden ? 'school_warden' : role}:${s}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const r = new Rng(((s * 7919) ^ ((coat & 15) * 104729 + 911)) >>> 0);
-  const list = CATALOG[role].flatMap((lines, rank) =>
+  const r = new Rng(((s * 7919) ^ (((coat & 15) + (isWarden ? 37 : 0)) * 104729 + 911)) >>> 0);
+  const source = isWarden ? WARDEN_CATALOG : CATALOG[role];
+  const list = source.flatMap((lines, rank) =>
     lines.map((line) => parse(line, rank, r.int(1, 0x7ffffffe))),
   );
   cache.set(key, list);

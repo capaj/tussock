@@ -1,5 +1,5 @@
 import type { Mob } from '../entity/mobs.ts';
-import { CITIZEN_BADGE, CITIZEN_TITLE } from '../game/citizen_trades.ts';
+import { CITIZEN_BADGE, CITIZEN_TITLE, WARDEN_BADGE, WARDEN_TITLE, isSchoolWarden } from '../game/citizen_trades.ts';
 import type { Peer, Peers } from '../net/peers.ts';
 import type { Engine } from '../render/engine.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
@@ -131,10 +131,11 @@ export class Tags {
         seen.add(m);
         let g = this.npcs.get(m);
         if (!g) { this.npcs.set(m, (g = { el: h('div'), coat: -1, clear: false, at: -1 })); this.el.append(g.el); }
-        const coat = m.coat & 15;
-        if (coat !== g.coat) {
-          g.coat = coat;
-          g.el.replaceChildren(dot([CITIZEN_BADGE[coat]!, false]), CITIZEN_TITLE[coat]!);
+        const warden = isSchoolWarden(m);
+        const tagKey = warden ? 16 : (m.coat & 15);
+        if (tagKey !== g.coat) {
+          g.coat = tagKey;
+          g.el.replaceChildren(dot([warden ? WARDEN_BADGE : CITIZEN_BADGE[tagKey]!, false]), warden ? WARDEN_TITLE : CITIZEN_TITLE[tagKey]!);
         }
         const right = x * cy - z * sy, flat = -x * sy - z * cy, front = flat * cp + y * sp, up = y * cp - flat * sp;
         if (now - g.at > 0.22) { g.at = now; g.clear = clear((a, c, d) => world.get(a, c, d), cam.pos.x, cam.pos.y, cam.pos.z, b.x, b.y + b.h - 0.1, b.z); }

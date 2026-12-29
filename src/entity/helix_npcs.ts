@@ -1,4 +1,4 @@
-import { CITIZEN_PROP, CITIZEN_ROLES, type CitizenRole } from '../game/citizen_trades.ts';
+import { CITIZEN_PROP, CITIZEN_ROLES, WARDEN_PROP, type CitizenRole } from '../game/citizen_trades.ts';
 import { free } from '../game/physics.ts';
 import type { Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
@@ -17,6 +17,8 @@ export interface HelixNpcSpot {
   readonly radius?: number;
   /** Optional initial facing yaw in radians so counter staff face customers cleanly. */
   readonly yaw?: number;
+  /** School Warden variant (uses `teacher` coat with `poor = true`). */
+  readonly warden?: boolean;
 }
 
 const ROLE_INDEX = new Map<CitizenRole, number>(CITIZEN_ROLES.map((r, i) => [r, i]));
@@ -61,10 +63,12 @@ export const HELIX_NPCS: readonly HelixNpcSpot[] = [
   { role: 'gym_coach', x: 70, y: HELIX_Y, z: -29, radius: 6, yaw: 0 },     // Head Gym Trainer inside the GYM
   { role: 'gym_coach', x: 65, y: HELIX_Y, z: -28, radius: 5, yaw: 1.57 },  // Fitness Coach by the workout mats
 
-  // --- Yellow ŠKOLA & Grand Red Brick School ---
-  { role: 'teacher', x: -71, y: HELIX_Y, z: -84, radius: 5, yaw: 0 },      // School Teacher at the ŠKOLA blackboard
-  { role: 'teacher', x: -68, y: HELIX_Y, z: -106, radius: 7, yaw: 0 },     // Principal inside the Grand Red Brick School
-  { role: 'neighbor', x: -71, y: HELIX_Y, z: -63, radius: 10, yaw: 0 },    // Student outside ŠKOLA gate
+  // --- Yellow ŠKOLA & Grand Red Brick School (Teachers + School Wardens!) ---
+  { role: 'teacher', x: -71, y: HELIX_Y, z: -84, radius: 5, yaw: 0 },                   // School Teacher at the ŠKOLA blackboard
+  { role: 'teacher', x: -70, y: HELIX_Y, z: -68, radius: 6, yaw: 0, warden: true },     // School Warden patrolling ŠKOLA front hall!
+  { role: 'teacher', x: -68, y: HELIX_Y, z: -107, radius: 6, yaw: 0 },                  // School Teacher inside Grand Red Brick School
+  { role: 'teacher', x: -68, y: HELIX_Y, z: -100, radius: 6, yaw: 0, warden: true },    // School Warden guarding Grand Red Brick School hall!
+  { role: 'neighbor', x: -71, y: HELIX_Y, z: -63, radius: 10, yaw: 0 },                 // Student outside ŠKOLA gate
 
   // --- Classic Red Barn ---
   { role: 'rancher', x: -4, y: HELIX_Y, z: -75, radius: 8, yaw: 0 },       // Barn Rancher tending inside the Red Barn
@@ -128,8 +132,9 @@ export function populateHelixChunk(c: Chunk, g: Stage, mobs: Mobs) {
     if (!at) continue;
     const coat = ROLE_INDEX.get(spot.role) ?? 15;
     const m = mobs.add('citizen', at[0] + 0.5, at[1], at[2] + 0.5, false, coat);
+    if (spot.warden) m.poor = true;
     if (spot.yaw !== undefined) m.yaw = spot.yaw;
-    m.held = CITIZEN_PROP[coat] ?? null;
+    m.held = spot.warden ? WARDEN_PROP : (CITIZEN_PROP[coat] ?? null);
     if (m.wit instanceof Citizen) {
       m.wit.home = [at[0], at[1], at[2]];
       if (spot.radius !== undefined) m.wit.radius = spot.radius;

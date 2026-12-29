@@ -58,10 +58,12 @@ const STYLES: readonly Style[] = [
 ];
 
 /** Builds one Helix's Town NPC body with bespoke uniform, hat/headgear, and lively gestures. */
-export function buildCitizen(n: number): Body {
+export function buildCitizen(n: number, schoolWarden = false): Body {
   const idx = n % CITIZEN_ROLES.length;
   const role: CitizenRole = CITIZEN_ROLES[idx]!;
-  const who = STYLES[idx]!;
+  const who: Style = schoolWarden
+    ? { skin: 1, hair: 'Dark brown', eyes: 'Grey', tunic: [0.16, 0.17, 0.22], trim: [0.92, 0.64, 0.10], legs: [0.10, 0.11, 0.14], beard: 0.10 }
+    : STYLES[idx]!;
   const k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] });
   const { b, body, head, jaw } = k;
   const plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [];
@@ -189,13 +191,22 @@ export function buildCitizen(n: number): Body {
         .put(body, 0, 0.230, 0.164, cloth([0.186, 0.034, 0.006], 0.82, 0.12, 0.12));
       break;
 
-    case 'teacher': // Scholarly glasses, crisp white collar, burgundy tie & book satchel
-      b.put(body, 0, 0.440, 0.152, cloth([0.070, 0.115, 0.008], 0.92, 0.90, 0.84))
-        .put(body, 0, 0.375, 0.158, cloth([0.030, 0.140, 0.008], 0.56, 0.10, 0.14))
-        .put(body, -0.258, 0.100, 0.020, tan([0.038, 0.105, 0.120], 0.85))
-        .add(both((s) => ({ bone: head, at: [s * 0.084, 0.222, 0.204], skin: forged([0.050, 0.006, 0.005], BRASS) })))
-        .add(both((s) => ({ bone: head, at: [s * 0.084, 0.180, 0.204], skin: forged([0.050, 0.006, 0.005], BRASS) })))
-        .put(head, 0, 0.212, 0.212, forged([0.036, 0.005, 0.005], BRASS));
+    case 'teacher': // Scholarly glasses & book satchel, or stern School Warden cap + hi-vis sash + whistle!
+      if (schoolWarden) {
+        b.put(head, 0, on + 0.020, -0.010, cloth([0.214, 0.044, 0.206], 0.14, 0.15, 0.20))
+          .put(head, 0, on - 0.004, 0.220, bare([0.142, 0.010, 0.072], [0.06, 0.06, 0.08], { rough: 0.25 }), [0.14, 0, 0])
+          .put(head, 0, on + 0.036, 0.208, forged([0.044, 0.028, 0.010], GOLD_METAL)) // brass warden cap crest
+          .put(body, 0, 0.340, 0.156, cloth([0.056, 0.320, 0.010], 0.94, 0.64, 0.08), [0, 0, 0.68]) // bold diagonal hall-warden sash!
+          .put(body, 0.115, 0.425, 0.160, forged([0.036, 0.038, 0.010], GOLD_METAL)) // shiny warden badge!
+          .put(body, -0.015, 0.410, 0.162, forged([0.018, 0.024, 0.016], STEEL)); // hall whistle!
+      } else {
+        b.put(body, 0, 0.440, 0.152, cloth([0.070, 0.115, 0.008], 0.92, 0.90, 0.84))
+          .put(body, 0, 0.375, 0.158, cloth([0.030, 0.140, 0.008], 0.56, 0.10, 0.14))
+          .put(body, -0.258, 0.100, 0.020, tan([0.038, 0.105, 0.120], 0.85))
+          .add(both((s) => ({ bone: head, at: [s * 0.084, 0.222, 0.204], skin: forged([0.050, 0.006, 0.005], BRASS) })))
+          .add(both((s) => ({ bone: head, at: [s * 0.084, 0.180, 0.204], skin: forged([0.050, 0.006, 0.005], BRASS) })))
+          .put(head, 0, 0.212, 0.212, forged([0.036, 0.005, 0.005], BRASS));
+      }
       break;
 
     case 'gym_coach': // Red athletic sweatband, bright cyan chest stripes & whistle!
@@ -305,6 +316,6 @@ export function buildCitizen(n: number): Body {
   };
 }
 
-const citizens = Array.from({ length: CITIZEN_ROLES.length }, (_, i) => buildCitizen(i));
+const citizens = [...Array.from({ length: CITIZEN_ROLES.length }, (_, i) => buildCitizen(i)), buildCitizen(6, true)];
 export const CITIZEN_BODIES = { citizen: citizens[0]! };
 export const CITIZEN_LOOKS = { citizen: citizens };

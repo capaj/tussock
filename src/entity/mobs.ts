@@ -227,7 +227,7 @@ export class Mob {
   /** One of those people who have next to nothing. */
   poor = false;
   /** Which of the looks of its kind it has. */
-  get guise() { return this.kind === 'settler' && this.poor ? this.coat + SORTS : this.coat; }
+  get guise() { return this.kind === 'settler' && this.poor ? this.coat + SORTS : this.kind === 'citizen' && this.poor && (this.coat & 15) === 6 ? 16 : this.coat; }
   readonly mind: Bee | null = null;
   /** Went into a hive: no longer here, but not dead. */
   lost = false;

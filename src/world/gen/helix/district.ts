@@ -182,7 +182,9 @@ function buildSkolaAndBlueHouse(c: Canvas) {
     c.set(dx, Y, dz, furn('desk', { facing: 2, finish: 0 }));
     c.set(dx, Y, dz + 1, furn('chair', { facing: 2, finish: 0 }));
   }
-  c.set(-71, Y + 4, -76, LAMP_ON);
+  for (const [lx, lz] of [[-76, -84], [-71, -84], [-66, -84], [-76, -72], [-71, -76], [-66, -72]] as const) {
+    c.set(lx, Y + 4, lz, LAMP_ON);
+  }
   c.set(-71, Y + 9, -76, LAMP_ON);
 
   // Neighboring Blue-and-White Gable House right East of ŠKOLA (seen on right of f_049!)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { wishes } from '../src/cloud/api.ts';
 import { start } from '../src/cloud/hills.ts';
 import { HIGH, Thing, WIDE, read } from '../src/cloud/view.ts';
-import { CITIZEN_PROP, CITIZEN_ROLES, CITIZEN_TITLE, citizenTrades } from '../src/game/citizen_trades.ts';
+import { CITIZEN_PROP, CITIZEN_ROLES, CITIZEN_TITLE, WARDEN_COAT, WARDEN_TITLE, citizenTrades, isSchoolWarden } from '../src/game/citizen_trades.ts';
 import { HELIX_NPCS } from '../src/entity/helix_npcs.ts';
 import { Citizen } from '../src/entity/wits/citizen.ts';
 import { ITEMS, RECIPES, item } from '../src/game/items.ts';
@@ -489,7 +489,39 @@ describe("Helix's Town world", () => {
     for (let i = 0; i < 25; i++) { helix.tick++; cop.wit!.live(); }
     expect(cop.foe).toBe(z);
 
-    // 5. Normal & Flat worlds spawn ZERO Helix citizens
+    // 5. Both schools have a School Teacher AND a School Warden with bespoke trades and cheesy short monologues
+    const wardens = citizens.filter((m) => isSchoolWarden(m));
+    const teachers = citizens.filter((m) => CITIZEN_ROLES[m.coat & 15] === 'teacher' && !isSchoolWarden(m));
+    expect(wardens.length).toBeGreaterThanOrEqual(2);
+    expect(teachers.length).toBeGreaterThanOrEqual(2);
+    expect(wardens[0]!.guise).toBe(16);
+    expect(wardens[0]!.wit!.roleTitle).toBe(WARDEN_TITLE);
+    for (const t of citizenTrades(WARDEN_COAT, 0.5, true)) {
+      for (const s of [...t.give, t.get]) expect(ITEMS.has(s.key), `warden item ${s.key}`).toBe(true);
+    }
+
+    // Walking near / interacting with a School Warden and a School Teacher triggers their 3-line cheesy monologues
+    const heard: string[] = [];
+    const listener = helix.enter('Student', {
+      backlog: 0, ping: 10, me: 'student-1',
+      probe: () => Promise.resolve(true),
+      close: () => {},
+      send: (d) => { if (typeof d === 'string') { const msg = JSON.parse(d) as FromServer; if (msg[0] === 'note') heard.push(msg[1]); } },
+    });
+    helix.hear(listener, JSON.stringify(['here']));
+    const skolaWarden = wardens[0]!;
+    listener.body.x = skolaWarden.body.x; listener.body.y = skolaWarden.body.y; listener.body.z = skolaWarden.body.z + 2;
+    (skolaWarden.wit as Citizen).startMonologue(listener, true);
+    for (let i = 0; i < 160; i++) { helix.tick++; skolaWarden.wit!.live(); }
+    expect(heard.filter((l) => l.startsWith('School Warden:')).length).toBe(3);
+
+    const skolaTeacher = teachers[0]!;
+    listener.body.x = skolaTeacher.body.x; listener.body.y = skolaTeacher.body.y; listener.body.z = skolaTeacher.body.z + 2;
+    (skolaTeacher.wit as Citizen).startMonologue(listener, true);
+    for (let i = 0; i < 160; i++) { helix.tick++; skolaTeacher.wit!.live(); }
+    expect(heard.filter((l) => l.startsWith('School Teacher:')).length).toBe(3);
+
+    // 6. Normal & Flat worlds spawn ZERO Helix citizens
     const flat = new Realm(pool, { name: 'Flat', seed: 7, flat: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
     for (let cz = -2; cz <= 2; cz++) for (let cx = -2; cx <= 2; cx++) flat.world.request(cx, cz);
     while (pool.work()) {}

@@ -1,7 +1,8 @@
 import { clamp } from '../../core/math.ts';
 import {
   CITIZEN_COOK, CITIZEN_GUARD, CITIZEN_PROP, CITIZEN_RADIUS, CITIZEN_ROLES, CITIZEN_TITLE,
-  citizenTrades, type CitizenRole,
+  TEACHER_MONOLOGUES, WARDEN_MONOLOGUES, WARDEN_PROP, WARDEN_TITLE,
+  citizenTrades, isSchoolWarden, type CitizenRole,
 } from '../../game/citizen_trades.ts';
 import type { Stack } from '../../game/inventory.ts';
 import type { Person, Stage } from '../../game/stage.ts';
@@ -26,6 +27,10 @@ export class Citizen extends Merchant {
   private left = this.g.rng.int(60, 220);
   private pal: Mob | null = null;
   private cookTimer = this.g.rng.int(40, 140);
+  /** Active cheesy school monologue playback state (for School Teachers & School Wardens). */
+  private speech: { lines: readonly string[]; step: number; wait: number; who: Person } | null = null;
+  private speechCooldown = 0;
+  private speechPick = 0;
 
   constructor(m: Mob, g: Stage) {
     super(m, g);
@@ -33,13 +38,70 @@ export class Citizen extends Merchant {
   }
 
   get role(): CitizenRole { return CITIZEN_ROLES[this.m.coat & 15]!; }
-  override get roleTitle(): string { return CITIZEN_TITLE[this.m.coat & 15]!; }
+  get warden(): boolean { return isSchoolWarden(this.m); }
+  override get roleTitle(): string { return this.warden ? WARDEN_TITLE : CITIZEN_TITLE[this.m.coat & 15]!; }
   override get job(): Job { return 'farmer'; }
-  override get wares(): readonly Trade[] { return citizenTrades(this.m.coat & 15, this.m.seed); }
+  override get wares(): readonly Trade[] { return citizenTrades(this.m.coat & 15, this.m.seed, this.warden); }
 
-  private get guard() { return CITIZEN_GUARD.has(this.role); }
+  private get guard() { return this.warden || CITIZEN_GUARD.has(this.role); }
   private get cook() { return CITIZEN_COOK.has(this.role); }
+  private get prop(): string | null { return this.warden ? WARDEN_PROP : (CITIZEN_PROP[this.m.coat & 15] ?? null); }
   private get reachRadius() { return this.radius > 0 ? this.radius : CITIZEN_RADIUS[this.m.coat & 15]!; }
+  private get monologues(): readonly (readonly string[])[] | null {
+    return this.warden ? WARDEN_MONOLOGUES : this.role === 'teacher' ? TEACHER_MONOLOGUES : null;
+  }
+
+  /** Starts a short cheesy 3-line monologue directed at `who` (for School Teachers & School Wardens). */
+  startMonologue(who: Person, force = false): boolean {
+    const scripts = this.monologues;
+    if (!scripts) return false;
+    if (!force && (this.speech || this.speechCooldown > 0)) return false;
+    const lines = scripts[this.speechPick++ % scripts.length]!;
+    this.speech = { lines, step: 0, wait: 0, who };
+    this.deliverSpeechLine();
+    return true;
+  }
+
+  private deliverSpeechLine() {
+    const s = this.speech, { m, g } = this;
+    if (!s) return;
+    const line = s.lines[s.step++];
+    if (line) {
+      for (const p of g.people) {
+        if (!p.dead && (p === s.who || this.dist(p) < 12)) p.hear(line);
+      }
+      m.say('idle');
+      m.begs = true;
+    }
+    if (s.step >= s.lines.length) {
+      this.speech = null;
+      this.speechCooldown = 700; // ~35s quiet spell before repeating
+    } else {
+      s.wait = 68; // ~3.4s between lines so each line reads clearly
+    }
+  }
+
+  private tickMonologue() {
+    if (this.speechCooldown > 0) this.speechCooldown--;
+    if (this.speech) {
+      const s = this.speech;
+      if (s.who.dead || !this.g.people.includes(s.who) || this.dist(s.who) > 14) {
+        this.speech = null;
+        this.m.begs = false;
+        this.speechCooldown = 200;
+        return;
+      }
+      this.m.face(s.who.body.x, s.who.body.z, 0.2);
+      this.m.watch(s.who.body.x, s.who.eyeY, s.who.body.z);
+      this.m.begs = true;
+      if (--s.wait <= 0) this.deliverSpeechLine();
+      return;
+    }
+    if (this.speechCooldown <= 0 && this.monologues && this.beat) {
+      const listener = this.g.people.find((p) => !p.dead && this.dist(p) < 7.5 && this.sees(p));
+      if (listener) this.startMonologue(listener);
+    }
+  }
 
   override accepts(key: string, who: Person): Deed | null {
     const { m } = this;
@@ -48,7 +110,10 @@ export class Citizen extends Merchant {
   }
 
   override given(what: Deed, s: Stack | null, who: Person): boolean {
-    if (super.given(what, s, who)) return true;
+    if (super.given(what, s, who)) {
+      if (what === 'ask' && this.monologues && !this.speech) this.startMonologue(who, true);
+      return true;
+    }
     return false;
   }
 
@@ -61,7 +126,9 @@ export class Citizen extends Merchant {
     const { m, g } = this, b = m.body;
     if (!this.home) this.home = [Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)];
     this.restock();
+    this.tickMonologue();
     for (const v of [this.recover(), this.panic(), this.attend()]) if (v >= 0) return v;
+    if (this.speech) { m.halt(); return 0; }
 
     // Guards (Police Officers & Castle Knights) actively defend Helix's Town from hostile mobs!
     if (this.guard) {
@@ -82,7 +149,7 @@ export class Citizen extends Merchant {
     const away = Math.hypot(b.x - (hx + 0.5), b.z - (hz + 0.5));
     if (away > rad + 2.5) {
       m.begs = false;
-      m.held = CITIZEN_PROP[m.coat & 15] ?? null;
+      m.held = this.prop;
       if (!m.walking && (g.tick + m.id) % 10 === 0) m.go(hx + 0.5, hy, hz + 0.5, 600);
       return m.spec.walk * 1.3;
     }
@@ -100,14 +167,14 @@ export class Citizen extends Merchant {
     if (this.plan === 'post') return this.tendPost();
 
     // Gentle stroll around their shop, plaza, or avenue
-    m.held = g.rng.chance(0.01) ? (CITIZEN_PROP[m.coat & 15] ?? null) : m.held;
+    m.held = g.rng.chance(0.01) ? this.prop : m.held;
     return this.idle(Math.min(rad, 9), rad <= 4 ? 0.008 : 0.018);
   }
 
   /** Stands by their counter or landmark post, holds their signature prop, and performs role work! */
   private tendPost(): number {
     const { m, g } = this, b = m.body;
-    const prop = CITIZEN_PROP[m.coat & 15] ?? null;
+    const prop = this.prop;
     if (prop && !m.held) m.held = prop;
     const [hx, hy, hz] = this.home!;
     const distHome = Math.hypot(b.x - (hx + 0.5), b.z - (hz + 0.5));
