@@ -37,6 +37,12 @@ export const MODERN_PIECES: readonly ModernMeta[] = [
   { key: 'dumbbell_rack', name: 'Dumbbell Weight Rack', tex: 'metal', sound: 'metal', hint: 'Two-tier steel gym rack loaded with graduated hexagonal dumbbells. Right-click to curl reps', also: 'gym dumbbells bells weights fitness workout helix' },
   { key: 'loaded_barbell', name: 'Heavy Loaded Barbell', tex: 'metal', sound: 'metal', hint: 'Olympic floor barbell loaded with heavy bumper plates for deadlifts and cleans. Right-click to lift', also: 'gym barbell big bar deadlift weights plates lift fitness helix' },
   { key: 'kettlebell_set', name: 'Kettlebells & Plates', tex: 'metal', sound: 'metal', hint: 'Cast-iron kettlebells and stacked Olympic bumper weight plates on a gym mat. Right-click to train', also: 'gym kettlebells bells weights plates fitness workout helix' },
+  { key: 'teddy_bear', name: 'Plush Teddy Bear', tex: 'wool', sound: 'cloth', petty: true, hint: 'Cuddly sitting plush teddy bear with a bright red bow tie. Right-click to hug', also: 'toy plushie bear stuffed animal doll kids store helix' },
+  { key: 'toy_robot', name: 'Retro Toy Robot', tex: 'metal', sound: 'metal', petty: true, cool: 3, hint: 'Classic wind-up tin toy robot with glowing cyan visor eyes and chrome antenna. Right-click to activate', also: 'toy robot action figure mecha kids store helix' },
+  { key: 'toy_racecar', name: 'RC Turbo Race Car', tex: 'plaster', sound: 'metal', petty: true, hint: 'Red remote-control turbo race car with white racing stripes and spoiler wing. Right-click to rev', also: 'toy car rc racer vehicle hot wheels kids store helix' },
+  { key: 'toy_train', name: 'Wooden Toy Train', tex: 'fine_wood', sound: 'wood', petty: true, hint: 'Brightly painted classic wooden steam locomotive toy with yellow wheels. Right-click to blow the whistle', also: 'toy train locomotive wooden railway kids store helix' },
+  { key: 'toy_blocks', name: 'Toy Building Blocks', tex: 'plaster', sound: 'wood', petty: true, hint: 'Colorful stacked LEGO-style studded bricks and rainbow ring stacker. Right-click to play', also: 'toy lego bricks blocks stacker cubes kids store helix' },
+  { key: 'toy_rocket', name: 'Space Toy Rocket', tex: 'plaster', sound: 'metal', petty: true, cool: 2, hint: 'Retro red-and-white space rocket toy with glowing porthole and tail fins. Right-click to launch', also: 'toy rocket spaceship space kids store helix' },
 ] as const;
 
 /** Two-block-tall modern interior pieces: state = (kind << 4) | (up ? 8 : 0) | facing. */
@@ -48,6 +54,8 @@ export const MODERN_TALL_PIECES: readonly ModernMeta[] = [
   { key: 'armor_stand_iron', name: 'Iron Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full iron armour', also: 'armour display statue trophy helix' },
   { key: 'armor_stand_gold', name: 'Gold Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full golden armour', also: 'armour display statue trophy helix' },
   { key: 'squat_rack', name: 'Power Squat Rack', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Olympic steel power cage with a loaded squat barbell, weight horns and pull-up bar. Right-click to lift', also: 'gym squat rack power cage barbell pullup weights fitness helix' },
+  { key: 'claw_machine', name: 'Arcade Claw Machine', tex: 'plaster', sound: 'glass', hint: 'Two blocks high. Glass arcade prize claw machine stuffed with colorful plushies and toys. Right-click to play', also: 'toy claw machine arcade game plushie prizes kids store helix' },
+  { key: 'toy_shelf', name: 'Loaded Toy Shelf', tex: 'fine_wood', sound: 'wood', hint: 'Two blocks high. Bright four-tier toy store display shelf packed with boxed toys, plushies, cars and games', also: 'toy shelf rack aisle boxes games dolls kids store helix' },
 ] as const;
 
 export const MODERN_BY_KEY = new Map(MODERN_PIECES.map((m, i) => [m.key, i]));
@@ -106,6 +114,12 @@ export function buildModern(id: number, s: number, link: Link): ModelBox[] {
     case 11: buildDumbbellRack(k); break;
     case 12: buildLoadedBarbell(k); break;
     case 13: buildKettlebellSet(k); break;
+    case 14: buildTeddyBear(k); break;
+    case 15: buildToyRobot(k); break;
+    case 16: buildToyRacecar(k); break;
+    case 17: buildToyTrain(k); break;
+    case 18: buildToyBlocks(k); break;
+    case 19: buildToyRocket(k); break;
   }
   const boxes = k.done(facing);
   if (singleCache.size > 1024) singleCache.clear();
@@ -129,6 +143,8 @@ export function buildModernTall(s: number): ModelBox[] {
     case 4: buildArmorStand(k, up, 'metal', CHROME, 2); break;
     case 5: buildArmorStand(k, up, 'metal', GOLD, GOLD); break;
     case 6: buildSquatRack(k, up); break;
+    case 7: buildClawMachine(k, up); break;
+    case 8: buildToyShelf(k, up); break;
   }
   const boxes = k.done(facing);
   if (tallCache.size > 512) tallCache.clear();
@@ -509,6 +525,167 @@ function buildKettlebellSet(k: Kit) {
   kb(12.6, 10.6, 2.3, GOLD);
 }
 
+// ------------------------------------------------------------------ single-block toy builders (facing +z)
+
+function buildTeddyBear(k: Kit) {
+  // Adorable sitting caramel plush teddy bear with cream tummy, paws, snout, button eyes & red bow tie!
+  const fur = FINISH + 3, cream = FINISH + 1;
+  // Plump rounded torso + soft cream belly patch
+  k.part(4.2, 0.2, 4.4, 11.8, 7.6, 10.4, 'weave', fur, { soft: 6 });
+  k.part(5.5, 1.4, 9.9, 10.5, 6.2, 10.8, 'weave', cream, { soft: 5 });
+  // Sitting outstretched teddy legs + light paw pads
+  for (const [x0, x1] of [[3.2, 6.4], [9.6, 12.8]] as const) {
+    k.part(x0, 0, 8.8, x1, 3.4, 14.0, 'weave', fur, { soft: 5 });
+    k.part(x0 + 0.5, 0.6, 13.7, x1 - 0.5, 2.8, 14.3, 'weave', cream, { soft: 4 });
+  }
+  // Cute stubby outstretched arms
+  k.part(2.2, 3.8, 6.2, 4.8, 6.8, 10.8, 'weave', fur, { soft: 5 });
+  k.part(11.2, 3.8, 6.2, 13.8, 6.8, 10.8, 'weave', fur, { soft: 5 });
+  // Bright red bow tie at the neck!
+  k.part(5.8, 6.8, 10.0, 7.6, 8.2, 11.1, 'plaster', WRAPPER, { soft: 3 });
+  k.part(8.4, 6.8, 10.0, 10.2, 8.2, 11.1, 'plaster', WRAPPER, { soft: 3 });
+  k.part(7.3, 7.1, 10.2, 8.7, 7.9, 11.3, 'plaster', WRAPPER, { soft: 2 });
+  // Big cuddly round head + ears + cream snout + glossy button eyes & nose
+  k.part(4.4, 7.4, 4.4, 11.6, 13.8, 11.2, 'weave', fur, { soft: 6 });
+  for (const [ex0, ex1] of [[3.4, 6.2], [9.8, 12.6]] as const) {
+    k.part(ex0, 12.4, 6.2, ex1, 15.0, 8.6, 'weave', fur, { soft: 5 });
+    k.part(ex0 + 0.6, 12.9, 8.3, ex1 - 0.6, 14.4, 8.9, 'weave', cream, { soft: 4 });
+  }
+  k.part(6.2, 8.2, 10.8, 9.8, 10.4, 12.6, 'weave', cream, { soft: 5 }); // snout
+  k.part(7.3, 9.4, 12.3, 8.7, 10.3, 13.1, 'plaster', SHELLAC, { soft: 3 }); // button nose
+  k.part(5.5, 10.6, 10.9, 6.6, 11.7, 11.6, 'plaster', SHELLAC, { soft: 3 }); // left eye
+  k.part(9.4, 10.6, 10.9, 10.5, 11.7, 11.6, 'plaster', SHELLAC, { soft: 3 }); // right eye
+}
+
+function buildToyRobot(k: Kit) {
+  // Classic retro tin toy robot in cobalt blue, crimson, chrome & glowing cyan visor eyes!
+  for (const [lx0, lx1] of [[4.2, 7.0], [9.0, 11.8]] as const) {
+    k.part(lx0 - 0.4, 0, 5.4, lx1 + 0.4, 1.8, 11.4, 'plaster', WRAPPER, { soft: 2 }); // red robot boots
+    k.metal(lx0 + 0.4, 1.8, 6.6, lx1 - 0.4, 5.4, 9.4, CHROME); // metallic legs
+  }
+  // Boxy cobalt chest torso + control panel with glowing buttons & dial
+  k.part(3.8, 5.2, 5.2, 12.2, 11.0, 10.8, 'plaster', GLAZE + 6, { soft: 2 });
+  k.metal(4.8, 6.2, 10.6, 11.2, 9.8, 11.2, STEEL);
+  k.part(5.4, 7.8, 11.1, 7.0, 9.2, 11.5, 'crystal', 0, { glow: 4 }); // glowing cyan meter
+  k.part(7.6, 8.0, 11.1, 8.8, 9.0, 11.5, 'plaster', WRAPPER); // red button
+  k.part(9.4, 8.0, 11.1, 10.6, 9.0, 11.5, 'plaster', GLAZE + 1); // yellow button
+  k.part(5.6, 6.6, 11.1, 10.4, 7.2, 11.4, 'plaster', GLAZE + 4); // green status bar
+  // Jointed arms with red shoulders & chrome pincer claws
+  for (const [sx, ax] of [[2.2, 1.6], [12.2, 13.0]] as const) {
+    k.part(sx, 8.8, 6.6, sx + 1.6, 10.8, 9.4, 'plaster', WRAPPER, { soft: 3 });
+    k.metal(ax, 5.2, 7.2, ax + 1.4, 9.0, 8.8, CHROME);
+    k.part(ax - 0.2, 4.2, 7.0, ax + 1.6, 5.4, 9.6, 'plaster', WRAPPER, { soft: 1 });
+  }
+  // Neck, boxy robot head, glowing cyan visor eyes & bobble antenna!
+  k.metal(6.8, 10.8, 6.8, 9.2, 11.8, 9.2, STEEL);
+  k.part(4.8, 11.6, 5.4, 11.2, 15.0, 10.6, 'metal', CHROME, { soft: 2 });
+  k.part(5.4, 12.6, 10.45, 10.6, 14.0, 10.9, 'plaster', SHELLAC);
+  k.part(5.8, 12.9, 10.8, 7.4, 13.7, 11.05, 'crystal', 0, { glow: 4 }); // left glowing eye
+  k.part(8.6, 12.9, 10.8, 10.2, 13.7, 11.05, 'crystal', 0, { glow: 4 }); // right glowing eye
+  k.rod([8.0, 15.0, 8.0], [8.0, 16.6, 8.0], 0.24, 'metal', CHROME, 6);
+  k.lathe(8.0, 8.0, [[16.2, 0.7], [17.2, 0.7]], 'plaster', WRAPPER, 8); // red antenna tip
+}
+
+function buildToyRacecar(k: Kit) {
+  // Sleek red RC turbo race car with white racing stripes, chrome rims, cockpit & spoiler!
+  k.part(3.0, 1.4, 1.4, 13.0, 4.2, 14.8, 'plaster', WRAPPER, { soft: 3 }); // red aerodynamic body
+  k.part(2.6, 1.0, 13.6, 13.4, 2.2, 15.4, 'plaster', SHELLAC, { soft: 1 }); // front splitter wing
+  // Twin crisp white racing stripes along the hood & roof
+  k.part(6.4, 4.1, 1.6, 7.5, 4.4, 14.6, 'plaster', LIME);
+  k.part(8.5, 4.1, 1.6, 9.6, 4.4, 14.6, 'plaster', LIME);
+  // Tinted cockpit canopy + red roof scoop
+  k.part(4.4, 4.2, 4.8, 11.6, 6.8, 10.4, 'plaster', NERO, { soft: 4 });
+  k.glass(4.3, 4.3, 4.7, 11.7, 6.7, 10.5);
+  k.part(5.2, 6.6, 5.4, 10.8, 7.2, 8.6, 'plaster', WRAPPER, { soft: 2 });
+  // Elevated rear spoiler wing
+  k.part(3.6, 4.0, 1.8, 4.4, 6.8, 3.0, 'plaster', SHELLAC);
+  k.part(11.6, 4.0, 1.8, 12.4, 6.8, 3.0, 'plaster', SHELLAC);
+  k.part(2.2, 6.6, 1.0, 13.8, 7.5, 3.4, 'plaster', WRAPPER, { soft: 2 });
+  // Glowing cyan headlights + red taillights
+  k.part(3.6, 2.2, 14.6, 5.4, 3.4, 15.1, 'crystal', 0, { glow: 4 });
+  k.part(10.6, 2.2, 14.6, 12.4, 3.4, 15.1, 'crystal', 0, { glow: 4 });
+  k.part(3.6, 2.4, 1.1, 5.6, 3.4, 1.6, 'plaster', GLAZE + 1);
+  k.part(10.4, 2.4, 1.1, 12.4, 3.4, 1.6, 'plaster', GLAZE + 1);
+  // 4 chunky rubber racing wheels with shiny chrome rims + thin RC antenna!
+  for (const wz of [3.8, 12.2]) {
+    for (const [wx0, wx1] of [[1.4, 3.2], [12.8, 14.6]] as const) {
+      k.rod([wx0, 2.0, wz], [wx1, 2.0, wz], 2.0, 'plaster', SHELLAC, 10);
+      k.rod([wx0 - 0.1, 2.0, wz], [wx1 + 0.1, 2.0, wz], 1.0, 'metal', CHROME, 8);
+    }
+  }
+  k.rod([5.2, 6.8, 5.6], [4.6, 12.4, 4.8], 0.16, 'metal', CHROME, 6);
+}
+
+function buildToyTrain(k: Kit) {
+  // Brightly painted classic wooden steam train locomotive with yellow wheels & cotton steam puff!
+  k.part(3.8, 1.8, 1.8, 12.2, 3.4, 14.2, 'plaster', SHELLAC, { soft: 1 }); // chassis base
+  // Crimson engineer cab in rear + golden roof
+  k.part(3.6, 3.4, 2.0, 12.4, 9.6, 7.2, 'plaster', WRAPPER, { soft: 2 });
+  k.part(3.0, 9.6, 1.4, 13.0, 10.8, 7.8, 'plaster', GLAZE + 1, { soft: 3 }); // bright yellow cab roof
+  k.glass(4.8, 5.8, 3.0, 11.2, 8.6, 6.4); // cab windows
+  // Cobalt round locomotive boiler cylinder along Z!
+  k.rod([8.0, 6.0, 7.0], [8.0, 6.0, 13.4], 2.7, 'plaster', GLAZE + 6, 10);
+  k.rod([8.0, 6.0, 13.2], [8.0, 6.0, 14.0], 2.8, 'plaster', SHELLAC, 10); // smokebox front
+  k.rod([8.0, 6.4, 13.9], [8.0, 6.4, 14.4], 1.1, 'plaster', GLAZE + 1, 8); // yellow headlight
+  // Tall black smokestack + cute white steam puff!
+  k.lathe(8.0, 11.8, [[8.0, 0.85], [11.2, 1.1], [12.2, 1.65]], 'plaster', SHELLAC, 10);
+  k.part(6.8, 12.6, 10.4, 9.2, 14.6, 12.6, 'weave', LIME, { soft: 6 }); // puff of steam
+  // Red front cowcatcher bumper + 4 bright yellow wooden wheels!
+  k.part(4.2, 1.2, 14.0, 11.8, 3.0, 15.6, 'plaster', WRAPPER, { soft: 2 });
+  for (const wz of [4.6, 11.2]) {
+    const r = wz < 8 ? 2.3 : 1.8;
+    for (const [wx0, wx1] of [[2.4, 3.8], [12.2, 13.6]] as const) {
+      k.rod([wx0, r, wz], [wx1, r, wz], r, 'plaster', GLAZE + 1, 10);
+      k.rod([wx0 - 0.1, r, wz], [wx1 + 0.1, r, wz], r * 0.42, 'plaster', WRAPPER, 8);
+    }
+  }
+}
+
+function buildToyBlocks(k: Kit) {
+  // Playful cluster of colorful LEGO-style studded bricks + rainbow wooden ring stacker!
+  const brick = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, tint: number) => {
+    k.part(x0, y0, z0, x1, y1, z1, 'plaster', tint, { soft: 1 });
+    for (let sx = x0 + 1.1; sx <= x1 - 0.9; sx += 2.2) {
+      for (let sz = z0 + 1.1; sz <= z1 - 0.9; sz += 2.2) {
+        k.lathe(sx, sz, [[y1, 0.55], [y1 + 0.55, 0.55]], 'plaster', tint, 8);
+      }
+    }
+  };
+  // Stacked vibrant LEGO bricks on left/back
+  brick(1.2, 0, 2.0, 8.2, 2.8, 7.0, WRAPPER); // red base brick
+  brick(1.8, 2.8, 2.4, 6.8, 5.6, 6.8, GLAZE + 1); // yellow middle brick
+  brick(3.4, 5.6, 2.8, 8.0, 8.4, 6.6, GLAZE + 6); // blue upper brick
+  brick(4.4, 8.4, 3.4, 7.0, 10.8, 6.0, GLAZE + 4); // green top cube
+  brick(1.4, 0, 8.8, 6.2, 2.6, 13.6, GLAZE + 5); // cyan brick in front
+  brick(2.2, 2.6, 9.6, 5.4, 5.0, 12.8, GLAZE + 3); // pink top cube
+  // Classic wooden rainbow ring stacker cone on right side!
+  k.lathe(11.6, 9.2, [[0, 3.2], [0.9, 3.2]], 'fine_wood', FINISH + 1, 10);
+  k.lathe(11.6, 9.2, [[0.9, 0.65], [9.4, 0.45]], 'fine_wood', FINISH + 1, 8);
+  const rings: readonly [number, number, number][] = [[0.9, 2.9, WRAPPER], [2.4, 2.55, GLAZE + 1], [3.9, 2.2, GLAZE + 4], [5.4, 1.85, GLAZE + 5], [6.9, 1.5, GLAZE + 6]];
+  for (const [ry, rr, tint] of rings) k.lathe(11.6, 9.2, [[ry, rr * 0.85], [ry + 0.75, rr], [ry + 1.45, rr * 0.85]], 'plaster', tint, 10);
+  k.lathe(11.6, 9.2, [[8.4, 1.05], [9.6, 1.15], [10.4, 0.6]], 'plaster', GLAZE + 3, 10); // pink ball topper
+}
+
+function buildToyRocket(k: Kit) {
+  // Retro red-and-white space rocket standing upright on 3 crimson tail fins with glowing cyan porthole!
+  // Glowing booster exhaust base
+  k.lathe(8.0, 8.0, [[0, 1.8], [1.4, 2.2]], 'plaster', GLAZE + 1, 10);
+  // Crisp white streamlined rocket fuselage
+  k.lathe(8.0, 8.0, [[1.4, 2.3], [4.5, 3.3], [8.5, 3.3], [11.6, 2.2]], 'plaster', LIME, 12);
+  // Bold red nosecone & silver spire tip
+  k.lathe(8.0, 8.0, [[11.6, 2.2], [14.6, 0.75], [15.4, 0.25]], 'plaster', WRAPPER, 12);
+  k.rod([8.0, 15.2, 8.0], [8.0, 16.8, 8.0], 0.22, 'metal', CHROME, 6);
+  // Bold red racing band around lower hull
+  k.lathe(8.0, 8.0, [[3.2, 3.35], [4.6, 3.45]], 'plaster', WRAPPER, 12);
+  // Round chrome-rimmed porthole window with glowing cyan glass
+  k.rod([8.0, 7.6, 10.6], [8.0, 7.6, 11.4], 1.55, 'metal', CHROME, 10);
+  k.rod([8.0, 7.6, 11.2], [8.0, 7.6, 11.65], 1.1, 'crystal', 0, 10);
+  // 4 sweeping crimson rocket tail fins resting solidly on the base!
+  for (const [fx0, fz0, fx1, fz1] of [[2.2, 7.4, 5.2, 8.6], [10.8, 7.4, 13.8, 8.6], [7.4, 2.2, 8.6, 5.2], [7.4, 10.8, 8.6, 13.8]] as const) {
+    k.part(fx0, 0, fz0, fx1, 4.8, fz1, 'plaster', WRAPPER, { soft: 2 });
+  }
+}
+
 // ------------------------------------------------------------------ two-block-tall piece builders (facing +z)
 
 function buildModernFridge(k: Kit, up: boolean) {
@@ -644,6 +821,98 @@ function buildSquatRack(k: Kit, up: boolean) {
   }
 }
 
+function buildClawMachine(k: Kit, up: boolean) {
+  // Two-block-tall Neon Arcade Claw Machine stuffed with colorful plushies, prizes & chrome 3-prong claw!
+  if (!up) {
+    // Vibrant pink & cobalt arcade cabinet base + prize chute + joystick control shelf
+    k.part(0.8, 0, 0.8, 15.2, 16.0, 13.6, 'plaster', GLAZE + 3, { soft: 2 }); // bright arcade pink cabinet
+    k.part(1.4, 1.2, 13.4, 14.6, 11.2, 14.1, 'plaster', GLAZE + 6, { soft: 2 }); // cobalt front panel
+    // Prize drop chute & coin door
+    k.part(2.2, 2.2, 13.8, 7.8, 8.0, 14.4, 'plaster', SHELLAC, { soft: 1 });
+    k.glass(2.6, 2.8, 14.2, 7.4, 7.4, 14.55); // clear prize flap
+    k.metal(9.6, 4.4, 13.9, 13.4, 8.4, 14.5, STEEL); // coin mechanism
+    k.part(10.6, 6.4, 14.4, 12.4, 7.4, 14.65, 'crystal', 0, { glow: 4 }); // glowing coin slot
+    // Front arcade control deck with red ball-top joystick & glowing grab button!
+    k.part(1.0, 11.4, 13.2, 15.0, 13.2, 15.6, 'plaster', GLAZE + 1, { soft: 2 });
+    k.rod([4.8, 13.2, 14.4], [4.8, 14.8, 14.4], 0.28, 'metal', CHROME, 6);
+    k.lathe(4.8, 14.4, [[14.4, 0.75], [15.6, 0.75]], 'plaster', WRAPPER, 8); // red arcade joystick ball
+    k.lathe(10.4, 14.4, [[13.2, 0.9], [13.85, 0.9]], 'crystal', 0, 8); // glowing cyan GRAB button!
+  } else {
+    // Upper glass showcase chamber framed by bright pink/gold corner posts + glowing top marquee!
+    for (const [px, pz] of [[0.8, 0.8], [13.8, 0.8], [0.8, 12.6], [13.8, 12.6]] as const) {
+      k.part(px, 0, pz, px + 1.4, 12.4, pz + 1.4, 'plaster', GLAZE + 3);
+    }
+    k.part(0.8, 12.2, 0.8, 15.2, 15.8, 14.2, 'plaster', GLAZE + 3, { soft: 2 }); // bright top header box
+    k.part(2.2, 12.8, 14.0, 13.8, 15.0, 14.5, 'crystal', 0, { glow: 4 }); // glowing neon cyan marquee!
+    // Clear 4-sided glass display panels
+    k.glass(2.2, 0, 13.2, 13.8, 12.2, 13.8); // front glass
+    k.glass(2.2, 0, 1.0, 13.8, 12.2, 1.6); // back glass
+    k.glass(1.0, 0, 2.2, 1.6, 12.2, 12.6); // left glass
+    k.glass(14.4, 0, 2.2, 15.0, 12.2, 12.6); // right glass
+    // Pile of colorful plushies & toy prizes inside the glass case!
+    k.part(2.4, 0.2, 2.4, 13.6, 1.2, 12.4, 'plaster', LIME); // bright prize floor
+    const prizes: readonly [number, number, number, number][] = [
+      [4.2, 2.2, 5.2, FINISH + 3], [7.6, 2.4, 4.4, WRAPPER], [11.2, 2.2, 5.6, GLAZE + 5],
+      [5.4, 2.0, 9.6, GLAZE + 1], [9.4, 2.4, 9.2, GLAZE + 3], [11.6, 2.0, 9.8, GLAZE + 4],
+      [6.4, 4.0, 6.8, GLAZE + 6], [9.8, 3.8, 6.4, FINISH + 3],
+    ];
+    for (const [px, py, pz, tint] of prizes) {
+      k.part(px - 1.3, py - 1.1, pz - 1.3, px + 1.3, py + 1.1, pz + 1.3, 'weave', tint, { soft: 6 });
+    }
+    // Overhead chrome gantry rail & dangling 3-prong mechanical arcade claw!
+    k.rod([2.0, 11.4, 7.6], [14.0, 11.4, 7.6], 0.35, 'metal', CHROME, 6);
+    k.rod([8.0, 11.4, 7.6], [8.0, 8.2, 7.6], 0.22, 'metal', STEEL, 6);
+    k.lathe(8.0, 7.6, [[7.4, 0.9], [8.4, 0.9]], 'metal', CHROME, 8);
+    k.rod([8.0, 7.6, 7.6], [6.4, 5.6, 7.6], 0.22, 'metal', CHROME, 6);
+    k.rod([8.0, 7.6, 7.6], [9.6, 5.6, 7.6], 0.22, 'metal', CHROME, 6);
+    k.rod([8.0, 7.6, 7.6], [8.0, 5.6, 9.2], 0.22, 'metal', CHROME, 6);
+  }
+}
+
+function buildToyShelf(k: Kit, up: boolean) {
+  // Two-block-tall Bright Toy Store Display Shelving Unit PACKED with colorful boxed toys, plushies, cars & games!
+  const frame = (y0: number, y1: number) => {
+    k.part(0.4, y0, 1.0, 15.6, y1, 2.2, 'plaster', GLAZE); // crisp white backboard
+    k.part(0.4, y0, 1.0, 1.4, y1, 13.4, 'plaster', GLAZE + 5); // bright sky-blue left upright
+    k.part(14.6, y0, 1.0, 15.6, y1, 13.4, 'plaster', GLAZE + 5); // bright sky-blue right upright
+  };
+  const shelf = (y: number) => {
+    k.part(1.0, y, 2.0, 15.0, y + 0.9, 13.6, 'plaster', GLAZE, { soft: 1 });
+    k.part(1.0, y + 0.1, 13.4, 15.0, y + 0.8, 13.9, 'plaster', GLAZE + 1); // yellow price-tag strip
+  };
+  if (!up) {
+    frame(0, 16.0);
+    shelf(1.0);
+    shelf(8.4);
+    // Bottom tier: Big colorful toy boxes & board game stacks
+    k.part(2.0, 1.9, 3.6, 6.2, 6.6, 11.4, 'plaster', WRAPPER, { soft: 2 }); // red LEGO box
+    k.part(2.6, 3.0, 11.2, 5.6, 5.6, 11.6, 'plaster', GLAZE + 1); // yellow box art
+    k.part(6.8, 1.9, 4.0, 10.6, 5.8, 11.6, 'plaster', GLAZE + 6, { soft: 2 }); // blue robot box
+    k.part(7.4, 3.2, 11.4, 10.0, 5.0, 11.8, 'crystal', 0, { glow: 4 }); // glowing window front
+    k.part(11.2, 1.9, 3.8, 14.2, 6.4, 11.4, 'plaster', GLAZE + 4, { soft: 2 }); // green dino/playset box
+    // Second tier: Row of cute mini plushies & miniature race cars!
+    k.part(2.2, 9.3, 4.8, 5.0, 13.2, 10.4, 'weave', FINISH + 3, { soft: 6 }); // plush bear
+    k.part(5.8, 9.3, 4.6, 8.8, 13.6, 10.4, 'weave', GLAZE + 3, { soft: 6 }); // pink bunny plush
+    k.part(9.6, 9.3, 4.4, 14.0, 11.6, 11.2, 'plaster', WRAPPER, { soft: 3 }); // red toy car
+    k.part(10.2, 11.6, 5.6, 13.4, 13.0, 9.8, 'plaster', LIME, { soft: 2 });
+  } else {
+    frame(0, 15.2);
+    k.part(0.4, 14.4, 1.0, 15.6, 15.6, 13.8, 'plaster', WRAPPER, { soft: 2 }); // bold red top canopy header
+    shelf(0.6);
+    shelf(7.6);
+    // Third tier: Mini robots, wooden trains & stacked toy cubes!
+    k.part(2.0, 1.5, 5.2, 4.8, 6.0, 9.8, 'plaster', GLAZE + 5, { soft: 2 }); // mini robot
+    k.part(2.5, 4.6, 9.6, 4.3, 5.4, 10.0, 'crystal', 0, { glow: 4 });
+    k.part(5.6, 1.5, 4.2, 9.8, 5.2, 11.2, 'plaster', GLAZE + 1, { soft: 2 }); // yellow truck box
+    k.part(10.6, 1.5, 4.4, 14.0, 4.4, 10.8, 'plaster', GLAZE + 3, { soft: 2 }); // pink doll box
+    k.part(11.0, 4.4, 5.2, 13.6, 6.6, 9.8, 'plaster', GLAZE + 6, { soft: 2 }); // stacked game box
+    // Top tier: Plushie parade & rocket display!
+    k.part(2.2, 8.5, 5.0, 5.2, 12.6, 10.2, 'weave', FINISH + 3, { soft: 6 }); // teddy
+    k.part(6.0, 8.5, 4.8, 9.2, 13.0, 10.4, 'weave', GLAZE + 5, { soft: 6 }); // aqua plush
+    k.lathe(12.2, 8.0, [[8.5, 1.6], [12.0, 1.4], [13.8, 0.3]], 'plaster', WRAPPER, 10); // toy rocket!
+  }
+}
+
 // ------------------------------------------------------------------ hitboxes (in sixteenths, facing +z, rotated by physics.ts)
 
 export type RawBox = readonly [number, number, number, number, number, number];
@@ -664,6 +933,12 @@ export function modernBounds(kind: number): readonly RawBox[] {
     case 11: return [[1.0, 0, 2.2, 15.0, 13.5, 13.8]]; // dumbbell_rack
     case 12: return [[0.4, 0, 3.0, 15.6, 7.4, 13.0]]; // loaded_barbell
     case 13: return [[0.8, 0, 1.2, 15.2, 7.2, 14.8]]; // kettlebell_set
+    case 14: return [[2.2, 0, 4.4, 13.8, 15.0, 14.2]]; // teddy_bear
+    case 15: return [[1.6, 0, 5.2, 14.4, 16.0, 11.4]]; // toy_robot
+    case 16: return [[1.4, 0, 1.0, 14.6, 7.8, 15.4]]; // toy_racecar
+    case 17: return [[2.4, 0, 1.4, 13.6, 14.6, 15.6]]; // toy_train
+    case 18: return [[1.2, 0, 2.0, 14.8, 10.8, 13.6]]; // toy_blocks
+    case 19: return [[2.2, 0, 2.2, 13.8, 16.0, 13.8]]; // toy_rocket
     default: return [[0, 0, 0, 16, 16, 16]];
   }
 }
@@ -673,6 +948,8 @@ export function modernTallBounds(kind: number): readonly RawBox[] {
     case 0: return [[0.6, 0, 0.6, 15.4, 16, 14.8]]; // modern_fridge
     case 1: return [[2.8, 0, 2.8, 13.2, 16, 13.5]]; // speaker_tower
     case 6: return [[0.6, 0, 0.6, 15.4, 16, 15.4]]; // squat_rack
+    case 7: return [[0.8, 0, 0.8, 15.2, 16, 15.2]]; // claw_machine
+    case 8: return [[0.4, 0, 1.0, 15.6, 16, 13.9]]; // toy_shelf
     default: return [[2.0, 0, 3.0, 14.0, 16, 13.0]]; // armor stands
   }
 }

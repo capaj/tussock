@@ -534,7 +534,7 @@ export class Use {
     if (PIECE[id]) return this.house.touch(h, fresh);
     const chosen = Circuits.flip(h.v);
     if (B.FENCES.has(id)) { const post = new Post(x, y, z); return fresh ? g.hitch(post) : g.player.holding === 'rope' || g.tethers.of(post) !== null; }
-    const modernTouch = (id === B.MODERN && (s >> 2) >= 10 && (s >> 2) <= 13) || (id === B.MODERN_TALL && ((s >> 4) === 0 || (s >> 4) === 6));
+    const modernTouch = (id === B.MODERN && (s >> 2) >= 10 && (s >> 2) <= 19) || (id === B.MODERN_TALL && ((s >> 4) === 0 || (s >> 4) >= 6));
     if (!fresh) return chosen !== null || TOUCHY.has(id) || modernTouch;
     if (chosen !== null) {
       if (chosen !== h.v) g.swing(x, y, z, chosen);
@@ -591,7 +591,7 @@ export class Use {
       case B.CRATE: if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('Something blocks the lid'); return true; } g.audio.play('crateOpen', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('crate', [x, y, z]); return true;
       case B.MODERN: {
         const kind = s >> 2;
-        if (kind < 10 || kind > 13) return false;
+        if (kind < 10 || kind > 19) return false;
         if (!fresh) return true;
         if (kind === 10) {
           const onBench = g.player.seat && g.player.seat.cell[0] === x && g.player.seat.cell[1] === y && g.player.seat.cell[2] === z;
@@ -599,13 +599,15 @@ export class Use {
           this.liftWeight(x, y, z, 'Bench Press', '225 lb bar');
         } else if (kind === 11) this.liftWeight(x, y, z, 'Dumbbell Curls', '50 lb bells');
         else if (kind === 12) this.liftWeight(x, y, z, 'Heavy Deadlift', '315 lb bar');
-        else this.liftWeight(x, y, z, 'Kettlebell Swings', '32 kg bell');
+        else if (kind === 13) this.liftWeight(x, y, z, 'Kettlebell Swings', '32 kg bell');
+        else this.playToy(x, y, z, kind);
         return true;
       }
       case B.MODERN_TALL: {
         const kind = s >> 4;
         if (kind === 0) { g.audio.play('cupboard', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('fridge', [x, s & 8 ? y - 1 : y, z]); return true; }
         if (kind === 6) { if (fresh) this.liftWeight(x, s & 8 ? y - 1 : y, z, 'Power Squat', '405 lb rack'); return true; }
+        if (kind === 7 || kind === 8) { if (fresh) this.playToy(x, s & 8 ? y - 1 : y, z, kind === 7 ? 20 : 21); return true; }
         return false;
       }
       case B.DISPENSER: g.openBox('dispenser', [x, y, z]); return true;
@@ -653,6 +655,38 @@ export class Use {
     } else {
       g.ui.say(`${exercise} (${load}) — Rep ${this.gymReps}!`);
     }
+  }
+
+  /** Plays with a toy block or arcade claw machine with cheerful sounds, sparkles & fun feedback. */
+  private playToy(x: number, y: number, z: number, kind: number) {
+    const g = this.game;
+    this.wave();
+    const notes: Record<number, readonly [string, [number, number, number]]> = {
+      14: ['Squeak! Soft plush teddy bear hug!', [1.5, 0.7, 0.9]],
+      15: ['Beep-boop! Retro toy robot activated!', [0.3, 1.4, 1.6]],
+      16: ['Vroom-vroom! RC Turbo Race Car zooms off!', [1.6, 0.4, 0.3]],
+      17: ['Choo-choo! All aboard the wooden toy train!', [1.5, 1.3, 0.4]],
+      18: ['Click-clack! Stacked another colorful toy brick!', [0.5, 1.5, 0.6]],
+      19: ['3... 2... 1... Space toy rocket blast-off!', [1.6, 1.1, 0.3]],
+      21: ['So many toys on these shelves — teddy bears, robots, cars & games!', [1.4, 0.9, 1.5]],
+    };
+    if (kind === 20) {
+      const prizes = [
+        'Claw Machine: JACKPOT! You grabbed a Golden Teddy Bear!',
+        'Claw Machine: Awesome! You won a Mini Retro Robot!',
+        'Claw Machine: Sweet! You caught a Space Rocket plush!',
+        'Claw Machine: So close! The plushie slipped right at the chute — try again!',
+      ];
+      const pick = prizes[g.rng.int(0, prizes.length - 1)]!;
+      g.audio.play('xp', x + 0.5, y + 1.2, z + 0.5, 0.65);
+      g.fx.sparkle(x + 0.5, y + 1.3, z + 0.5, 12, [1.6, 0.5, 1.4]);
+      g.ui.say(pick);
+      return;
+    }
+    const [msg, tint] = notes[kind] ?? ['Playtime!', [1.4, 1.2, 0.6]];
+    g.audio.play(kind === 19 ? 'hiss' : 'xp', x + 0.5, y + 0.8, z + 0.5, 0.55);
+    g.fx.sparkle(x + 0.5, y + 0.9, z + 0.5, 8, tint);
+    g.ui.say(msg);
   }
 
   /** Puts an eye of ender into the frame of an end portal. Nobody gets it out again. */

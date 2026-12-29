@@ -190,6 +190,16 @@ const KEVIN_STASH: readonly Entry[] = [
   ['shield', 1], ['bow', 1, [['force', 4]]], ['arrow', 48],
 ];
 
+/** TOY Store Gift & Prize Chest: fireworks, horns, music discs, sweets & fun toys. */
+const TOY_PRIZES: readonly Entry[] = [
+  ['rocket', 32], ['rocket', 32], ['goat_horn', 1],
+  ['cake', 1], ['cake', 1], ['berry_tart', 16],
+  ['penny', 64], ['gold_ingot', 16], ['aurorite', 8],
+  ['snowball', 16], ['flicker_pearl', 8], ['clock', 1],
+  ['lantern', 8], ['honey', 12], ['apple', 16],
+  ['berries', 16], ['aurora_apple', 4], ['saddle', 1],
+];
+
 const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
 /** Exact pre-stocked containers in Helix's Town by lower-half world coordinates. */
@@ -233,6 +243,9 @@ const HELIX_STOCK = new Map<string, { id: number; kind?: number; entries: readon
 
   // --- GYM Protein & Hydration Fridge (Y = 66) ---
   [keyOf(71, 66, -33), { id: B.MODERN_TALL, kind: 0, entries: FRIDGE_FEAST }],
+
+  // --- TOY Store Gift & Prize Chest (Y = 66) ---
+  [keyOf(-90, 66, 9), { id: B.CRATE, entries: TOY_PRIZES }],
 ]);
 
 /** Returns pre-stocked 27-slot contents for a known Helix's Town chest, fridge, or pantry container, or null. */

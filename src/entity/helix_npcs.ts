@@ -48,8 +48,9 @@ export const HELIX_NPCS: readonly HelixNpcSpot[] = [
   { role: 'barista', x: -56, y: HELIX_Y, z: 8, radius: 3, yaw: 0 },        // Cafe Barista in the green kiosk right beside IKEA
 
   // --- TOY Store ---
-  { role: 'toy_clerk', x: -100, y: HELIX_Y, z: 5, radius: 7, yaw: 0 },     // TOY Store Clerk welcoming inside entrance
-  { role: 'toy_clerk', x: -95, y: HELIX_Y, z: -4, radius: 6, yaw: 0 },     // TOY Store Clerk organizing aisles
+  { role: 'toy_clerk', x: -100, y: HELIX_Y, z: 8, radius: 6, yaw: 0 },      // TOY Store Clerk welcoming inside entrance
+  { role: 'toy_clerk', x: -100, y: HELIX_Y, z: 0, radius: 6, yaw: 0 },      // TOY Store Clerk tending the toy showcase aisles
+  { role: 'toy_clerk', x: -102, y: HELIX_Y + 8, z: -2, radius: 6, yaw: 0 }, // Upstairs TOY Mezzanine Clerk by the arcade claw machines!
 
   // --- Hello Kitty Pizzeria ---
   { role: 'pizza_chef', x: 39, y: HELIX_Y, z: -2, radius: 5, yaw: -1.57 }, // Hello Kitty Pizza Chef behind the cake counter

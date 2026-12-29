@@ -435,18 +435,93 @@ function buildIkeaAndToy(c: Canvas) {
     }
     // Giant colorful 3D 'TOY' letters in Red, Orange, Gold/Yellow!
     c.text(-106, Y + 9, 13, 1, 0, 'TOY', [RED, ORANGE, GOLD], 1);
-    // Warm cream side entrance vestibule (f_018 lower right!)
+    // Warm cream side entrance vestibule (f_018 lower right!) with showcase window toys
     c.box(-104, Y - 1, 12, -95, Y + 5, 15, SANDSTONE, WHITE, SANDSTONE);
     c.fill(-100, Y, 12, -99, Y + 2, 12, AIR); // open inner archway from vestibule into TOY showroom
     c.door(-100, Y, 15, 0);
     c.door(-99, Y, 15, 0);
-    // Toy displays inside
-    c.fill(-108, Y, -5, -92, Y, 8, B.voxel(B.CARPET, 1));
-    for (let x = -106; x <= -94; x += 4) {
-      c.set(x, Y, 0, furn('table', { finish: 5 }));
-      c.set(x, Y + 1, 0, [RED, GOLD, PINK, TEAL_BRIGHT][Math.abs(x) % 4]!);
+    c.set(-103, Y, 13, furn('table', { finish: 5 }));
+    c.modern(-103, Y + 1, 13, 'teddy_bear', 1);
+    c.set(-96, Y, 13, furn('table', { finish: 5 }));
+    c.modern(-96, Y + 1, 13, 'toy_rocket', 3);
+    c.set(-100, Y + 4, 13, LAMP_ON);
+
+    // Seamless bright colorful floor pattern (flush at Y - 1 so zero cutouts under toys & shelves!)
+    c.fill(-109, Y - 1, -7, -91, Y - 1, 10, WHITE);
+    const aisleColors = [RED, ORANGE, GOLD, GREEN, TEAL_BRIGHT, PINK] as const;
+    for (let i = 0; i < aisleColors.length; i++) {
+      c.fill(-108 + i * 3, Y - 1, -7, -108 + i * 3, Y - 1, 10, aisleColors[i]!);
     }
-    for (const lx of [-105, -95]) for (const lz of [-4, 6]) c.set(lx, Y + 14, lz, LAMP_ON);
+
+    // --- Ground Floor: Arcade Claw Machine Row (West-South Wall) ---
+    for (const cz of [4, 6, 8, 10]) c.modernTall(-110, Y, cz, 'claw_machine', 1);
+
+    // --- Ground Floor: Loaded 2-Block-Tall Toy Shelves Lining All Three Walls ---
+    for (const wz of [-7, -5, -3, -1, 1]) c.modernTall(-110, Y, wz, 'toy_shelf', 1);
+    for (const nx of [-108, -106, -104, -102, -100, -98, -96, -94, -92]) c.modernTall(nx, Y, -8, 'toy_shelf', 0);
+    for (const ez of [-7, -5, -3, -1, 1]) c.modernTall(-90, Y, ez, 'toy_shelf', 3);
+
+    // --- Ground Floor: Center Hero Toy Showcase Island (every toy on crisp display tables!) ---
+    const heroToys: readonly [number, number, string, number][] = [
+      [-103, 5, 'teddy_bear', 0], [-101, 5, 'toy_robot', 0], [-99, 5, 'toy_racecar', 0], [-97, 5, 'toy_rocket', 0],
+      [-103, 2, 'toy_train', 2], [-101, 2, 'toy_blocks', 2], [-99, 2, 'teddy_bear', 2], [-97, 2, 'toy_robot', 2],
+      // Back-center double display aisle bursting with cars, trains, blocks, robots & bears!
+      [-106, -2, 'toy_racecar', 0], [-104, -2, 'toy_train', 0], [-102, -2, 'toy_blocks', 0],
+      [-98, -2, 'teddy_bear', 0], [-96, -2, 'toy_rocket', 0], [-94, -2, 'toy_robot', 0],
+      [-106, -5, 'toy_blocks', 2], [-104, -5, 'teddy_bear', 2], [-102, -5, 'toy_rocket', 2],
+      [-98, -5, 'toy_train', 2], [-96, -5, 'toy_racecar', 2], [-94, -5, 'toy_blocks', 2],
+      // Extra floor play spots right in front of the center island!
+      [-105, 8, 'toy_blocks', 1], [-105, 6, 'toy_train', 1],
+    ];
+    for (const [tx, tz, toy, facing] of heroToys) {
+      c.set(tx, Y, tz, furn('table', { finish: 5 }));
+      c.modern(tx, Y + 1, tz, toy, facing);
+    }
+
+    // --- Ground Floor: Checkout Counter, Toy Gift Wrap & Stocked Toy Prize Chest (SE corner) ---
+    for (let z = 6; z <= 9; z++) c.set(-93, Y, z, furn('counter', { facing: 3, finish: 5 }));
+    c.modern(-93, Y + 1, 6, 'teddy_bear', 3);
+    c.modern(-93, Y + 1, 8, 'toy_blocks', 3);
+    c.set(-93, Y + 1, 9, B.CAKE);
+    c.set(-90, Y, 9, B.voxel(CRATE, 1)); // Pre-stocked Toy Store Gift & Prize Chest!
+    c.set(-90, Y, 7, furn('houseplant', { style: 0, colour: 5 }));
+
+    // --- 2nd Floor Mezzanine Gallery & Upstairs Toy Play Zone (Y + 7 = 73 slab, Y + 8 = 74 standing) ---
+    c.fill(-110, Y + 7, -8, -90, Y + 7, -1, WHITE);
+    c.fill(-110, Y + 7, -1, -104, Y + 7, 11, WHITE);
+    // Colorful safety glass balcony railings overlooking the ground-floor toy atrium!
+    c.fill(-104, Y + 8, -1, -93, Y + 8, -1, GLASS_CYAN);
+    c.fill(-104, Y + 8, -1, -104, Y + 8, 11, GLASS_CYAN);
+    // Wide colorful rainbow staircase climbing cleanly from Ground Floor (Z = 6) up to the 2nd Floor Mezzanine (Z = -1)!
+    for (let step = 0; step < 8; step++) {
+      const sy = Y + step, sz = 6 - step;
+      c.fill(-92, sy, sz, -91, sy, sz, aisleColors[step % aisleColors.length]!);
+      c.fill(-92, sy + 1, sz, -91, sy + 4, sz, AIR);
+    }
+    // 2nd Floor Loaded Toy Shelves, Arcade Claw Machines & RC Car / Train Play Tables!
+    for (const nx of [-108, -106, -104, -102, -100, -98, -96, -94]) c.modernTall(nx, Y + 8, -8, 'toy_shelf', 0);
+    for (const wz of [2, 5, 8]) c.modernTall(-110, Y + 8, wz, 'claw_machine', 1);
+    const upperToys: readonly [number, number, string, number][] = [
+      [-108, -4, 'toy_racecar', 0], [-106, -4, 'toy_train', 0], [-104, -4, 'toy_robot', 0],
+      [-100, -4, 'teddy_bear', 0], [-98, -4, 'toy_blocks', 0], [-96, -4, 'toy_rocket', 0],
+      [-107, 4, 'toy_blocks', 1], [-107, 6, 'teddy_bear', 1], [-107, 8, 'toy_racecar', 1],
+    ];
+    for (const [tx, tz, toy, facing] of upperToys) {
+      c.set(tx, Y + 8, tz, furn('table', { finish: 5 }));
+      c.modern(tx, Y + 9, tz, toy, facing);
+    }
+    // Cozy plushie reading seats upstairs
+    c.set(-108, Y + 8, 10, furn('armchair', { facing: 2, finish: 5, colour: 3 }));
+    c.set(-106, Y + 8, 10, furn('armchair', { facing: 2, finish: 5, colour: 5 }));
+
+    // Bright overhead store lighting on BOTH levels so every toy & back shelf gleams!
+    for (const lx of [-107, -100, -93]) for (const lz of [-5, 3, 9]) {
+      c.set(lx, Y + 15, lz, LAMP_ON);
+    }
+    for (const lx of [-109, -105, -100, -95, -91]) c.set(lx, Y + 7, -6, LAMP_ON);
+    for (const lx of [-107, -100, -94]) c.set(lx, Y + 7, -2, LAMP_ON);
+    c.set(-107, Y + 7, 5, LAMP_ON);
+    c.set(-107, Y + 7, 9, LAMP_ON);
   }
 }
 

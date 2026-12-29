@@ -633,4 +633,43 @@ describe("Helix's Town world", () => {
     }
     pool.dispose();
   });
+
+  it("packs Helix's Town TOY Store across two floors with teddy bears, robots, race cars, trains, blocks, rockets, claw machines & loaded toy shelves", () => {
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    for (let cz = -1; cz <= 1; cz++) for (let cx = -4; cx <= -2; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    const Y = HELIX_Y;
+    const at = (x: number, y: number, z: number) => helix.world.get(x, y, z);
+    const key = (x: number, y: number, z: number) => B.keyOf(at(x, y, z));
+
+    // Count all 8 toy block varieties across the entire 2-story TOY Store + entrance vestibule
+    const counts = new Map<string, number>();
+    for (let y = Y; y <= Y + 15; y++) {
+      for (let z = -9; z <= 15; z++) {
+        for (let x = -111; x <= -89; x++) {
+          const v = at(x, y, z);
+          if (!v) continue;
+          expect(helix.sim.supported(x, y, z, v), `toy store supported at (${x},${y},${z})`).toBe(true);
+          const k = key(x, y, z);
+          counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+      }
+    }
+
+    for (const toy of ['teddy_bear', 'toy_robot', 'toy_racecar', 'toy_train', 'toy_blocks', 'toy_rocket', 'claw_machine', 'toy_shelf']) {
+      expect(counts.get(toy) ?? 0, `TOY Store should contain ${toy}`).toBeGreaterThanOrEqual(4);
+    }
+    expect(key(-110, Y, 4)).toBe('claw_machine');
+    expect(key(-110, Y + 1, 4)).toBe('claw_machine');
+    expect(key(-100, Y, -8)).toBe('toy_shelf');
+    expect(key(-100, Y + 8, -8)).toBe('toy_shelf'); // 2nd-floor mezzanine shelves!
+
+    // Pre-stocked Toy Store Gift & Prize Chest
+    const prizeChest = helix.sim.box('crate', [-90, Y, 9]);
+    expect(prizeChest).not.toBeNull();
+    expect(prizeChest!.some((s) => s?.key === 'rocket')).toBe(true);
+    pool.dispose();
+  });
 });
