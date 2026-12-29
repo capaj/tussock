@@ -4,7 +4,8 @@ import { Ride, Steed } from '../entity/rides.ts';
 import { Post, type Knot } from '../entity/tethers.ts';
 import type { Game } from '../game/game.ts';
 import type { HelixEventOp } from '../game/helix_events.ts';
-import { bundle, clean, same, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
+import { bundle, clean, same, used, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
+import { item } from '../game/items.ts';
 import { LYING } from '../game/physics.ts';
 import type { Player } from '../game/player.ts';
 import { runic } from '../game/runes.ts';
@@ -22,9 +23,6 @@ export class Refusal extends Error {
   readonly kind: 'away' | 'version' | 'no';
   constructor(text: string, kind: Refusal['kind']) { super(text); this.kind = kind; }
 }
-
-/** For how many ticks the player owes something that they have used up already although it was never theirs. */
-const DEBT = 600;
 
 /** The line to a server. Knows what the player did that the server has not confirmed yet. */
 export class Link {
@@ -56,8 +54,8 @@ export class Link {
   private heard = 0;
   /** Something went out of the satchel or into it; the server has to know what is left before anything else happens. */
   private owing = false;
-  /** What still has to go back as soon as they have some of it again, and until which tick. */
-  private debts: { s: Stack; until: number }[] = [];
+  /** What still has to go back as soon as they have some of it again. `fresh`: they have only just heard of it. */
+  private debts: (Stack & { fresh?: true })[] = [];
   private readonly pen = new Pen();
   sleepers: [number, number] = [0, 1];
   /** How long everybody's line takes there and back, in ms, -1 = not known yet. */
@@ -165,7 +163,7 @@ export class Link {
       case 'fx': if (m[1] in FX) { (raw.fx as unknown as Record<string, (...a: unknown[]) => void>)[m[1]]!(...m.slice(2)); if (m[1] === 'blast') g.shake(m[2] as number, m[4] as number); } break;
       case 'audio': if (m[1] in AUDIO) (g.sound as unknown as Record<string, (...a: unknown[]) => void>)[m[1]]!(...m.slice(2)); break;
       case 'give': {
-        const s = bundle(m[1], m[2], m[3], m[5]), left = m[4] ? p.grab(s) : p.inv.add(s);
+        const s = bundle(m[1], m[2], m[3], m[5]), left = this.gets(s, m[4]);
         if (left) g.toss({ ...s, n: left });
         this.owing = true;
         break;
@@ -206,8 +204,25 @@ export class Link {
     }
   }
 
-  /** Something has to go back. */
-  private owe(s: Stack, until = this.game!.tick + DEBT) { const n = this.game!.ui.owe(s); if (n > 0 && this.game!.tick < until) this.debts.push({ s: { ...s, n }, until }); }
+  /** Something has to go back. Of whatever comes in stacks it does so at once: as long as they have more of it, nothing that they have thrown to somebody comes flying back. */
+  private owe(s: Stack) { const n = item(s.key).stack > 1 ? this.game!.ui.owe(s) : s.n; if (n > 0) this.debts.push({ ...s, n, fresh: true }); }
+  /** By now everything they have thrown away is on its way back. For the rest they pay with what they still have, if need be out of the crate that was open when they heard of it, or with what they wear. What is nowhere they owe, however long it takes until they have some again: otherwise it would be in the world twice. */
+  private settle() {
+    for (const { fresh, ...s } of this.debts.splice(0)) {
+      const n = this.game!.ui.owe(s, fresh && this.box?.slots);
+      if (n > 0) this.debts.push({ ...s, n });
+    }
+  }
+  /** How many of those they owe. */
+  owed(s: Stack): number { return this.debts.reduce((n, d) => n + (used(s, d) ? d.n : 0), 0); }
+  /** They get something. What they owe of it goes on at once, needs no room and is not shown as theirs. Returns how much does not fit. */
+  gets(s: Stack, shown = true): number {
+    const p = this.game!.player;
+    let { n } = s;
+    for (const d of this.debts) if (used(s, d)) { const k = Math.min(d.n, n); d.n -= k; n -= k; }
+    this.debts = this.debts.filter((d) => d.n > 0);
+    return n && (shown ? p.grab({ ...s, n }) : p.inv.add({ ...s, n }));
+  }
 
   // ------------------------------------------------------------ twenty times a second
 
@@ -228,7 +243,7 @@ export class Link {
     }
     g.mobs.tick();
     g.things.tick();
-    for (const { s, until } of this.debts.splice(0)) this.owe(s, until);
+    this.settle();
   }
   /** Reports what the player has done in this tick, as soon as it is over: each moment that waits here makes them later on everybody else's screen. */
   tell() {

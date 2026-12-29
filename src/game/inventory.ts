@@ -6,6 +6,8 @@ export interface Stack { key: string; n: number; /** Uses spent, for tools and a
 export type Slot = Stack | null;
 
 export const same = (a: Slot, b: Slot) => !!a && !!b && a.key === b.key && (a.wear ?? 0) === (b.wear ?? 0) && (a.lore ?? '') === (b.lore ?? '');
+/** The same, or it has only been used since. */
+export const used = (now: Slot, then: Slot) => !!now && !!then && now.key === then.key && (now.wear ?? 0) >= (then.wear ?? 0) && (now.lore ?? '') === (then.lore ?? '');
 /** Reads differently whenever a slot looks different. */
 export const mark = (s: Slot) => (s ? `${s.key}/${s.n}/${s.wear ?? 0}/${s.lore ?? ''}` : '');
 /** A stack from its parts, as they travel between computers. */
@@ -99,6 +101,18 @@ export class Inventory {
     let n = same(slots[this.selected] ?? null, s) ? stow(slots, s, [this.selected]) : s.n;
     if (n && same(left[0] ?? null, s)) n = stow(left, { ...s, n }); // an empty left hand stays empty
     return n && stow(slots, { ...s, n }, HOT_FIRST);
+  }
+  /** Something has to go back: the very same thing, or else the least worn of those that it may be by now, if need be out of `more` or off their body. Returns how much is missing. */
+  owe(s: Stack, more: Slot[] = []): number {
+    let { n } = s;
+    const all = [this.slots, this.left, more, this.armor].flatMap((l) => l.flatMap((q, i) => (q && used(q, s) ? [{ l, i, q }] : [])));
+    for (const { l, i, q } of all.sort((a, b) => (a.q.wear ?? 0) - (b.q.wear ?? 0))) {
+      const k = Math.min(q.n, n);
+      q.n -= k;
+      n -= k;
+      if (!q.n) l[i] = null;
+    }
+    return n;
   }
   /** Uses up some of the held items. */
   spend(n = 1): void {

@@ -378,7 +378,8 @@ export class Realm extends Stage {
         return;
       }
       case 'take': {
-        const [, id, n, done] = m, d = this.things.lying(id < 0 ? g.marks.get(id) ?? 0 : id), there = d && d.taken < 0 && (d.wait <= 0 || g.threw(d.id)) && (reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, 5));
+        const [, id, n, done] = m, no = id < 0 ? g.marks.get(id) ?? 0 : id, d = this.things.lying(no), own = g.threw(no) || (!!d && g.threw(d.id)); // it may have become part of another pile by now, or another one part of theirs
+        const there = d && d.taken < 0 && (d.wait <= 0 || own) && (reaches(d, g) || g.near(d.m.x, d.m.y, d.m.z, own ? 16 : 5)); // whatever they have thrown away although it was never theirs comes back from there
         if (!whole(n, 1, 1024)) return;
         const hand = (q: Guest, k: number, found: boolean) => {
           if (found || d!.s.lore) q.tell(['give', d!.s.key, k, d!.s.wear ?? 0, found, d!.s.lore ?? '']); // they have the rest already

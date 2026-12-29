@@ -251,7 +251,7 @@ export class EchoThings extends Things {
   private nears(c: Cast): boolean { return !c.over && !c.a.stuck && (c.a.kind === 'gust' || ++c.late <= GRACE); }
   /** No report has come in time. */
   rest() { for (const l of [this.drops, this.falling, this.orbs]) for (const { m } of l) m.stay(); for (const a of this.shots) { a.px = a.x; a.py = a.y; a.pz = a.z; } }
-  /** Reaches for whatever lies at the player's feet and fits into the satchel. */
+  /** Reaches for whatever lies at the player's feet and fits into the satchel, and for what they have thrown away although it was never theirs, wherever that is. */
   override tick() {
     const g = this.game, me = this.link.player;
     this.tickSlides();
@@ -261,11 +261,11 @@ export class EchoThings extends Things {
     if (!me || me.dead) return;
     const waits = (id: number) => (this.asked.get(id) ?? -99) > g.tick - PATIENCE || this.told <= (this.claims.get(id)?.stale ?? -1);
     for (const d of this.drops) {
-      const c = this.sown.get(d.id);
-      if (d.wait || d.taken >= 0 || !reaches(d, me) || waits(d.id) || (c?.dug && !c.id && this.rival(d.m))) continue;
-      const n = d.s.n - me.inv.wouldLeave(d.s);
+      const c = this.sown.get(d.id), due = c && !c.dug && !this.denied.has(d.id) ? Math.min(this.link.owed(d.s), d.s.n) : 0;
+      if (d.taken >= 0 || waits(d.id) || (!due && (d.wait || !reaches(d, me) || (c?.dug && !c.id && this.rival(d.m))))) continue;
+      const n = due || d.s.n - me.inv.wouldLeave(d.s);
       if (n <= 0) continue;
-      const mine = this.first(d.id, d.m, me);
+      const mine = due > 0 || this.first(d.id, d.m, me);
       this.link.send(mine ? ['take', d.id, n, true] : ['take', d.id, n]);
       if (!mine) { this.asked.set(d.id, g.tick); continue; }
       this.claim(d.id, { ...d.s, n }, d.m, me);
@@ -287,12 +287,12 @@ export class EchoThings extends Things {
   }
   /** Is somebody else around who may have been digging there? */
   private rival({ x, y, z }: Spot): boolean { return [...this.link.peers.all.values()].some(({ dead, body: b }) => !dead && Math.hypot(x - b.x, y - b.y, z - b.z) < RIVAL); }
-  /** Puts it into the satchel. What is written on it only the server knows, so whatever has enchantments or a name of its own comes from there, but it is seen and heard right away. */
+  /** Puts it into the satchel. What is written on it only the server knows, so whatever has enchantments or a name of its own comes from there, but it is seen and heard right away, unless they owe it. */
   private claim(id: number, s: Stack, { x, y, z }: Spot, me: Player, sealed = !!s.lore) {
     const c = { s: sealed ? { ...s, lore: UNREAD } : s, at: { x, y, z }, stale: Infinity }, over = this.sown.get(id)?.id;
     this.claims.set(id, c);
     if (over) this.claims.set(over, c);
-    if (sealed) me.gains(s.key, s.n); else me.grab(s);
+    if (!sealed) this.link.gets(s); else if (!this.link.owed(s)) me.gains(s.key, s.n);
   }
   /** The server says how many of those were there, and what tick it was. Returns what has to go back. */
   took(id: number, n: number, tick: number): Stack | null {

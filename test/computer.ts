@@ -1,13 +1,14 @@
 import type { Rng } from '../src/core/math.ts';
 import { pack, stranger } from '../src/entity/look.ts';
 import { Game } from '../src/game/game.ts';
-import { take, type Stack } from '../src/game/inventory.ts';
+import type { Stack } from '../src/game/inventory.ts';
 import type { Breaking } from '../src/game/stage.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../src/net/echo.ts';
 import { Link } from '../src/net/link.ts';
 import { Pen, STATE, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import type { Guest } from '../src/server/guest.ts';
 import type { Realm } from '../src/server/realm.ts';
+import { Ui } from '../src/ui/ui.ts';
 import { Play } from './workshop.ts';
 
 export const ME = 1, FERN = 2;
@@ -21,8 +22,8 @@ export function computer(id = ME) {
   const ws = { readyState: 1, send: (d: string | Uint8Array) => { if (typeof d === 'string') said.push(JSON.parse(d) as FromClient); } };
   const g = Object.assign(new Play(10), { follow() {}, settled: false, asleep: 0, picked: (key: string, n: number) => { shown.push([key, n]); }, sound: senses, shake() {}, engine: { fx: senses, touchShadows() {} } });
   const link = new (Link as unknown as new (...a: unknown[]) => Link)(ws, { id, people: [[ME, 'Moss', pack(stranger(0))], [FERN, 'Fern', pack(stranger(1))]] }, new Map());
-  const inside = link as unknown as { game: unknown; receive(d: string | ArrayBuffer): void; reserve: { put(s: Snapshot): void }; debts: { s: Stack }[] };
-  Object.assign(g.ui, { chat() {}, owe: (s: Stack) => s.n - take(g.player.inv.slots, (k) => k === s.key, s.n), holding: () => [] });
+  const inside = link as unknown as { game: unknown; receive(d: string | ArrayBuffer): void; reserve: { put(s: Snapshot): void }; sync(): void };
+  Object.assign(g.ui, { chat() {}, owe: (...a: Parameters<Ui['owe']>) => Ui.prototype.owe.call({ game: g } as unknown as Ui, ...a), holding: () => [] });
   Object.assign(g.world, { apply: (x: number, y: number, z: number, v: number) => { g.cells.set(`${x},${y},${z}`, v); return true; } });
   g.mobs = new EchoMobs(g, link); g.things = new EchoThings(g, link); g.rides = new EchoRides(g, link); g.tethers = new EchoTethers(g); g.flock = new EchoFlock(g);
   inside.game = g;
@@ -31,7 +32,7 @@ export function computer(id = ME) {
   return {
     g, link, said, shown, noticed, inside,
     /** How much they still have to give back. */
-    owes: (key: string) => inside.debts.reduce((n, d) => n + (d.s.key === key ? d.s.n : 0), 0),
+    owes: (key: string) => link.owed({ key, n: 1 }),
     has: (key: string) => g.has(key),
     lying: () => g.things.drops.filter((d) => d.taken < 0).map((d) => [d.id, d.s.n]),
     flying: () => g.things.drops.filter((d) => d.taken >= 0).map((d) => d.id),

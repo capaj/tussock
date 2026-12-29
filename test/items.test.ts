@@ -93,6 +93,22 @@ describe('inventory', () => {
     expect(take(slots, arrow, 5)).toBe(5);
     expect(count(slots, arrow)).toBe(2);
   });
+  it('gives back the very same thing, or one that has been used since, but never one that is less worn or has something else written on it', () => {
+    const inv = new Inventory(), blade = (wear: number, lore = ''): Slot => ({ key: 'iron_blade', n: 1, ...(wear && { wear }), ...(lore && { lore }) }), dear = blade(3, 'sharp5||Widowmaker');
+    inv.slots[0] = dear; inv.slots[1] = blade(9); inv.slots[2] = blade(3); inv.slots[3] = blade(1); inv.off = blade(5);
+    const owe = () => inv.owe(blade(3)!), left = () => [...inv.slots.slice(0, 4), inv.off].map((s) => s?.wear ?? 0);
+    expect([owe(), left()]).toEqual([0, [3, 9, 0, 1, 5]]);
+    expect([owe(), left()]).toEqual([0, [3, 9, 0, 1, 0]]);
+    expect([owe(), left()]).toEqual([0, [3, 0, 0, 1, 0]]);
+    expect([owe(), inv.slots[0], inv.slots[3]]).toEqual([1, dear, blade(1)]);
+    inv.slots[4] = { key: 'coal', n: 3 }; inv.off = { key: 'coal', n: 4 };
+    expect([inv.owe({ key: 'coal', n: 5 }), inv.slots[4], inv.off]).toEqual([0, null, { key: 'coal', n: 2 }]);
+    expect([inv.owe({ key: 'coal', n: 5 }), inv.off]).toEqual([3, null]);
+    const crate: Slot[] = [null, { key: 'coal', n: 9 }, blade(3), blade(2)];
+    inv.slots[4] = { key: 'coal', n: 3 }; inv.slots[5] = blade(4); inv.armor[0] = { key: 'iron_hood', n: 1, wear: 2 };
+    expect([inv.owe({ key: 'coal', n: 5 }, crate), inv.owe(blade(3)!, crate), inv.slots[4], inv.slots[5], crate]).toEqual([0, 0, null, blade(4), [null, { key: 'coal', n: 7 }, null, blade(2)]]);
+    expect([inv.owe({ key: 'iron_hood', n: 1 }), inv.armor[0]]).toEqual([0, null]); // they have put it on meanwhile
+  });
   it('wears tools out', () => {
     const inv = new Inventory(), uses = item('wood_pick').tool!.uses;
     inv.held = { key: 'wood_pick', n: 1 };

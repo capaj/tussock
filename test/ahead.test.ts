@@ -4,6 +4,7 @@ import { Act, rest } from '../src/entity/flight.ts';
 import { Flier } from '../src/entity/flock.ts';
 import { arrow, thrown } from '../src/entity/things.ts';
 import type { Stack } from '../src/game/inventory.ts';
+import { pos } from '../src/game/sim.ts';
 import type { EchoMobs } from '../src/net/echo.ts';
 import { Pen, STATE, putPerson, type FromClient, type FromServer } from '../src/net/wire.ts';
 import type { Guest } from '../src/server/guest.ts';
@@ -82,11 +83,140 @@ describe('without a word from the server', () => {
     c.hear(['took', 7, 0, 101]);
     expect([c.has('coal'), c.owes('coal')]).toEqual([0, 4]);
     c.g.player.inv.add({ key: 'coal', n: 3 });
-    c.tick();
-    expect([c.has('coal'), c.owes('coal')]).toEqual([0, 1]);
+    for (let i = 0; i < 2000; i++) c.tick();
+    expect([c.has('coal'), c.owes('coal')]).toEqual([0, 1]); // nobody is let off, however long it takes: it would be in the world twice
     c.g.player.inv.add({ key: 'coal', n: 3 });
     c.tick(); c.tick();
     expect([c.has('coal'), c.owes('coal')]).toEqual([2, 0]);
+  });
+  /** They have two stones and pick up piles of so many, 7 and 8 by number. Of all that they throw `n` away at once, before the server has said a word about it. */
+  const thrownAway = (n: number, piles: readonly number[], lore = '') => {
+    const c = computer(), { inv } = c.g.player, all = piles.reduce((k, q) => k + q, 2);
+    inv.add({ key: 'rubble', n: 2 });
+    c.tick({ drops: piles.map((q, i) => ({ id: 7 + i, x: 0.9, y: 11, z: 0.5, key: 'rubble', n: q, wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 })) });
+    expect(c.has('rubble')).toBe(all);
+    c.toss({ key: 'rubble', n, ...(lore && { lore }) });
+    inv.spend(lore ? all : n);
+    c.tick();
+    c.said.length = 0;
+    const tag = c.g.things.drops.find((d) => d.id < 0)!.id;
+    return { c, tag, now: () => [c.has('rubble'), c.owes('rubble'), seen(c).map((d) => d.n)], quicker: (id: number, o?: Parameters<Computer['tick']>[0]) => { c.hear(['took', id, 0, 101]); c.tick(o); } };
+  };
+  it('what they have thrown away although it was never theirs comes back from where it lies, whoever stands there', () => {
+    for (const people of [[], [person(FERN, 0.5, 11, -1.5)]]) {
+      const { c, tag, now, quicker } = thrownAway(6, [5]);
+      quicker(7, { people });
+      expect([now(), c.said]).toEqual([[0, 0, [2]], [['take', tag, 4, true]]]); // the one that they still had went back first
+      c.hear(['took', tag, 4, 102]);
+      for (let i = 0; i < 9; i++) c.tick({ people });
+      expect([now(), c.said.length]).toEqual([[0, 0, [2]], 1]);
+    }
+  });
+  it('nothing comes flying back as long as they have more of it', () => {
+    const { c, now, quicker } = thrownAway(2, [5]);
+    quicker(7);
+    expect([now(), c.said]).toEqual([[0, 0, [2]], []]);
+  });
+  it('and more of it once the server has answered, if that was not all', () => {
+    const { c, tag, now, quicker } = thrownAway(10, [5, 3]);
+    quicker(7); quicker(8);
+    expect([now(), c.said]).toEqual([[0, 3, [5]], [['take', tag, 5, true]]]);
+    c.hear(['took', tag, 5, 102]);
+    c.tick(); c.tick(); c.tick();
+    expect([now(), c.said]).toEqual([[0, 0, [2]], [['take', tag, 5, true], ['take', tag, 3, true]]]);
+  });
+  it('but no more than that, however many piles they have made of it, and also if there is no room for it', () => {
+    const { c, now, quicker } = thrownAway(3, [5]), { inv } = c.g.player;
+    for (const n of [2, 2]) { c.toss({ key: 'rubble', n }); inv.spend(n); }
+    inv.slots.fill({ key: 'dirt', n: 64 });
+    c.shown.length = 0;
+    expect(now()).toEqual([0, 0, [3, 2, 2]]);
+    quicker(7);
+    expect([now(), c.said.filter((m) => m[0] === 'take').map((m) => m[2]), c.shown]).toEqual([[0, 0, [2]], [3, 2], []]); // nor does it look as if they had got something
+  });
+  it('a tool comes back from there as well, and they never lose one of their own for it, however worn that is', () => {
+    for (const [lore, own] of [['', 1], ['', 3], ['', 5], ['', 9], ['keen2', 1]] as const) {
+      const c = computer(), blade = (wear: number): Stack => ({ key: 'iron_blade', n: 1, ...(wear && { wear }), ...(lore && { lore }) }), has = () => c.g.player.inv.slots.filter(Boolean);
+      c.g.player.inv.slots[0] = blade(own);
+      c.toss(blade(5));
+      c.hear(['owe', 'iron_blade', 1, 3, lore]); // somebody else was quicker at the crate, and it has been used since
+      c.tick();
+      expect([lore, has(), c.said.at(-1), seen(c)]).toEqual([lore, [blade(own)], ['take', -32, 1, true], []]);
+      if (lore) c.hear(['give', 'iron_blade', 1, 5, false, lore]); // as always with something that has more to it
+      c.hear(['took', -32, 1, 102]);
+      c.tick();
+      expect([lore, has(), c.link.owed(blade(9)), c.shown]).toEqual([lore, [blade(own)], 0, []]);
+    }
+  });
+  it('armour that they have put on meanwhile goes back as well, but their own stays on while the other one can still come back', () => {
+    const hood = (wear = 0): Stack => ({ key: 'iron_hood', n: 1, ...(wear && { wear }) });
+    for (const [own, done, on] of [[null, 'wears', null], [hood(), 'throws', hood()], [hood(50), 'throws', hood(50)], [hood(50), 'burns', null]] as const) {
+      const c = computer(), { armor, slots } = c.g.player.inv;
+      armor[0] = own;
+      c.tick({ drops: [{ id: 7, x: 0.9, y: 11, z: 0.5, key: 'iron_hood', n: 1, wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 }] });
+      if (done === 'wears') armor[0] = { ...slots[0]!, wear: 1 }; else if (done === 'throws') c.toss(slots[0]!);
+      slots[0] = null;
+      c.hear(['took', 7, 0, 101]);
+      c.tick();
+      expect([done, armor[0], c.has('iron_hood'), seen(c), c.owes('iron_hood')]).toEqual([done, on, 0, [], 0]);
+    }
+  });
+  it('whatever else they get pays it first, and they see no more coming than what stays with them', () => {
+    const c = computer(), rubble = (id: number, n: number) => ({ drops: [{ id, x: 0.9, y: 11, z: 0.5, key: 'rubble', n, wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 }] }), now = () => [c.has('rubble'), c.owes('rubble'), c.shown.splice(0)];
+    c.tick(rubble(7, 9));
+    c.g.player.inv.spend(9);
+    c.shown.length = 0;
+    c.hear(['took', 7, 0, 101]);
+    expect(now()).toEqual([0, 9, []]);
+    c.tick(rubble(8, 4));
+    c.hear(['took', 8, 4, 102]);
+    expect(now()).toEqual([0, 5, []]);
+    c.hear(['give', 'rubble', 2, 0, true]); c.hear(['give', 'rubble', 1, 0, false]);
+    expect(now()).toEqual([0, 2, []]);
+    c.tick(rubble(9, 5));
+    expect(now()).toEqual([3, 0, [['rubble', 3]]]);
+    c.hear(['took', 9, 0, 104]); // not even that was theirs
+    expect(now()).toEqual([0, 2, []]);
+  });
+  it('what they have put into the crate that is open goes out of there again, but no older debt does', () => {
+    const c = computer(), crate = () => c.g.sim.crates.get(pos(3, 11, 0))!, now = () => [c.has('coal'), c.owes('coal'), crate().reduce((n, s) => n + (s?.n ?? 0), 0)];
+    c.link.open('crate', [3, 11, 0], () => {});
+    c.hear(['box', 0, [null, { key: 'coal', n: 9 }, null], 0, 0, 0]);
+    c.tick({ drops: [{ id: 7, x: 0.9, y: 11, z: 0.5, key: 'coal', n: 5, wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 }] });
+    crate()[2] = c.g.player.inv.slots[0]!; c.g.player.inv.slots[0] = null;
+    c.inside.sync();
+    c.said.length = 0;
+    c.hear(['took', 7, 0, 101]);
+    c.tick(); c.inside.sync();
+    expect([now(), c.said]).toEqual([[0, 0, 9], [['shift', expect.any(Number), [[1, 'coal', 0, -5, '']]]]]);
+    c.toss({ key: 'coal', n: 2 });
+    c.said.length = 0;
+    c.hear(['owe', 'coal', 2, 0, '']);
+    c.tick(); c.inside.sync();
+    expect([now(), c.said, seen(c)]).toEqual([[0, 0, 9], [['take', expect.any(Number), 2, true]], []]); // but if that lies on the ground it comes from there
+    c.link.shut();
+    c.hear(['owe', 'coal', 3, 0, '']);
+    c.tick();
+    c.link.open('crate', [3, 11, 0], () => {});
+    c.hear(['box', 9, [null, { key: 'coal', n: 9 }, null], 0, 0, 0]);
+    for (let i = 0; i < 9; i++) c.tick();
+    expect(now()).toEqual([0, 3, 9]);
+  });
+  it('if somebody else has that by now they owe it, and so they do if it is not the same thing', () => {
+    const { c, tag, now, quicker } = thrownAway(7, [5]);
+    quicker(7);
+    expect(c.said).toEqual([['take', tag, 5, true]]);
+    c.hear(['took', tag, 0, 102]);
+    for (let i = 0; i < 9; i++) c.tick(null);
+    expect([now(), c.said.length]).toEqual([[0, 5, [2]], 1]); // they ask only once
+    c.hear(['lies', 1, [77], 101]);
+    c.tick();
+    c.dig(4, 10, 0);
+    for (let i = 0; i < 30; i++) c.tick(null);
+    expect([now(), c.said.map((m) => m[0])]).toEqual([[0, 5, [1]], ['take', 'break']]); // nor does anything come flying that they have dug out
+    const other = thrownAway(1, [5], '||A present');
+    other.quicker(7);
+    expect([other.now(), other.c.said]).toEqual([[0, 5, [1]], []]);
   });
   it('a pile does not count what they have in the satchel already', () => {
     const c = computer(), coal = { x: 2.9, y: 11, z: 0.5, key: 'coal', wear: 0, age: 30, seed: 0, ready: true, lore: 0, by: 0 };
@@ -336,6 +466,76 @@ describe('on a slow line', () => {
     expect([me.shown, me.g.player.inv.slots.filter(Boolean), me.g.things.shots, r.things.shots]).toEqual([[['harpoon', 1]], [{ key: 'harpoon', n: 1, lore: 'loyal3' }], [], []]);
   });
 
+  it('two who both have the same pile on their screens, and throw it on before they hear who was first, do not double it', () => {
+    for (const [lag, both] of [[3, false], [6, true], [9, true]] as const) for (const runs of [false, true]) { // on a faster line only one of them has it
+      const { net, me, other } = open(lag), had = new Set<Computer>(), n = 20;
+      r.things.drops = [];
+      net.players[0]!.body.put(x - 5.5, y, z + 0.5); net.players[1]!.body.put(x + 6.5, y, z + 0.5);
+      r.things.drop(x + 0.5, y, z + 0.5, { key: 'coal', n }, [0, 0, 0], 0);
+      for (let i = 0; i < 40; i++) net.round();
+      for (let i = 0; i < 24 + 4 * lag; i++) net.round(({ c, body }, k) => {
+        if (runs || !had.has(c)) body.x += k ? -0.28 : 0.28; // from both sides, and past each other
+        if (!c.has('coal')) return;
+        had.add(c);
+        c.toss({ key: 'coal', n }); c.g.player.inv.spend(n);
+      });
+      expect([lag, runs, had.size]).toEqual([lag, runs, both ? 2 : 1]);
+      expect([lag, runs, r.things.drops.map((d) => d.s.n), me.owes('coal'), other.owes('coal')]).toEqual([lag, runs, [n], 0, 0]);
+      for (const c of [me, other]) expect(seen(c).map((d) => d.n)).toEqual([n]);
+    }
+  });
+  it('they can reach for what they have thrown away themselves from farther off than for anything else, also when it has become part of another pile', () => {
+    for (const heap of [0, 20]) for (const [away, own, others] of [[3, 3, 3], [12, 3, 0], [18, 0, 0]] as const) {
+      stand(a, x + 0.5, z + 0.5); stand(b, x + 0.5, z + 0.5);
+      r.things.drops = [];
+      if (heap) say(b, ['drop', ['coal', heap, 0], [x + 0.5, y, z + 0.5], [0, 0, 0], 40, 5, 99]);
+      say(a, ['drop', ['coal', 3, 0], [x + 0.5, y, z + 0.5], [0, 0, 0], 40, 5, 99]);
+      const { id } = r.things.drops.at(-1)!;
+      for (let i = 0; i < 21; i++) r.step();
+      const [d] = r.things.drops;
+      expect([r.things.drops.length, d!.s.n, d!.id === id]).toEqual([1, 3 + heap, !heap]);
+      stand(a, x + 0.5 + away, z + 0.5); stand(b, x + 0.5 + away, z + 0.5);
+      out.forEach((l) => { l.length = 0; });
+      say(a, ['take', id, 3, true]);
+      const got = heard(a, 'took')[0]![2];
+      Object.assign(d!, { taken: -1, wait: 0, s: { key: 'coal', n: 3 } });
+      say(heap ? a : b, ['take', d!.id, 3, true]); // the heap was never theirs
+      expect([heap, away, got, heard(heap ? a : b, 'took').at(-1)![2]]).toEqual([heap, away, own, others]);
+    }
+  });
+  it('what somebody else has thrown there they get just as well once it is part of a pile of theirs that still has to wait', () => {
+    stand(a, x + 0.5, z + 0.5); stand(b, x + 0.5, z + 0.5);
+    say(a, ['drop', ['coal', 3, 0], [x + 0.5, y, z + 0.5], [0, 0, 0], 40, 6, 99]);
+    say(b, ['drop', ['coal', 1, 0], [x + 0.5, y, z + 0.5], [0, 0, 0], 10, 6, 99]);
+    const [mine, other] = r.things.drops.map((d) => d.id);
+    for (let i = 0; i < 21; i++) r.step();
+    const [d] = r.things.drops;
+    expect([r.things.drops.length, d!.id === mine, d!.s.n, d!.wait > 0]).toEqual([1, true, 4, true]);
+    say(a, ['take', other!, 1, true]);
+    expect([heard(a, 'took')[0]![2], d!.s.n]).toEqual([1, 3]);
+  });
+  it('two who reach for the same stack in a crate do not double it either, wherever they put it', () => {
+    const at: [number, number, number] = [x + 2, y, z];
+    for (const lag of [0, 5]) for (const first of [0, 1]) for (const both of [false, true]) { // both of them only move it, or one takes it along
+      const { net, me, other } = open(lag), crate = (c: Computer) => c.g.sim.crates.get(pos(...at))!, real = r.sim.crate(...at);
+      net.put(...at, B.CRATE);
+      real.fill(null); real[3] = { key: 'coal', n: 5 };
+      net.players.forEach(({ body }, i) => { body.put(x + 1.5 + i, y, z + 1.5); });
+      for (let i = 0; i < 20; i++) net.round();
+      net.round(({ c }) => { c.link.open('crate', at, () => {}); });
+      for (let i = 0; i < 20; i++) net.round();
+      for (let i = 0; i < 60; i++) net.round(({ c }, k) => {
+        const l = crate(c), s = l[3];
+        if (s && i === (k === first ? 0 : 1)) { l[3] = null; if (k !== first || both) l[7 + k] = s; else c.g.player.inv.add(s); }
+        c.inside.sync();
+      });
+      const lies = real.reduce((n, s) => n + (s?.n ?? 0), 0);
+      expect([lag, first, both, lies + me.has('coal') + other.has('coal'), me.owes('coal') + other.owes('coal')]).toEqual([lag, first, both, 5, 0]);
+      for (const c of [me, other]) expect(crate(c)).toEqual(real);
+      net.round(({ c }) => { c.link.shut(); });
+      for (let i = 0; i < 9; i++) net.round();
+    }
+  });
   it('two players who dig, drop, shoot and gather lose nothing and double nothing', () => {
     const rng = new Rng(Number(process.env.DICE ?? 1)), { net, me, other } = open(slow(rng, 2, 9)), all = [me, other], blocks: [number, number, number][] = [];
     const goals = net.players.map(({ body }) => [body.x, body.z] as [number, number]);
