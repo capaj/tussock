@@ -52,7 +52,7 @@ vec4 trace(vec3 P, vec3 R, float jit) {
   } return beside(P, a, v); }
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy); float dz = texelFetch(uSceneDepth, px, 0).r; if (gl_FragCoord.z > dz) discard;
-  vec3 eye = vPos - uCam; float dist = length(eye); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd]; vec4 bn = blueNoise(px); vec2 uv = gl_FragCoord.xy / uRes; float fade, sky = vLight.r;
+  vec3 eye = vPos - uCam; float dist = max(length(eye), 1e-5); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd]; vec4 bn = blueNoise(px); vec2 uv = gl_FragCoord.xy / uRes; float fade, sky = vLight.r;
   vec3 up = skyLight(vec3(0.0, 1.0, 0.0)) * sky;
   if ((vFace & 255u) == 2u) { // the veil of light in a nether portal: violet currents that turn in and out of each other. From within there is nothing to see of it
     if (dot(dir, N) > 0.0) discard;
@@ -67,7 +67,7 @@ void main() {
     float edge = 0.0; uint cvx = (vFace >> 8) & 15u; vec4 e = vec4(vEdge.x, 1.0 - vEdge.x, vEdge.y, 1.0 - vEdge.y); for (int i = 0; i < 4; i++) if ((cvx & (1u << uint(i))) != 0u) edge = max(edge, smoothstep(0.045, 0.028, e[i]));
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;
     float nv = sat(-dot(n, dir)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0); vec3 R = reflect(dir, n), refl = skyView(normalize(vec3(R.x, abs(R.y) + 0.02, R.z)), false) * sky * 0.9 + up * 0.03; vec4 s = trace(vPos + n * 0.02, R, bn.x); refl = mix(refl, s.rgb, s.a);
-    float sh = shadowAt(vPos, n, bn.yz, 1.0, fade); vec3 H = normalize(uLightDir - dir), sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02; vec3 rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3; float a = mix(F * 0.9 + 0.05, 0.55, edge);
+    float sh = shadowAt(vPos, n, bn.yz, 1.0, fade); vec3 hv = uLightDir - dir, H = dot(hv, hv) > 1e-8 ? normalize(hv) : n, sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02; vec3 rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3; float a = mix(F * 0.9 + 0.05, 0.55, edge);
     int dyed = int(vExtra.b * 255.0 + 0.5); // stained: what is behind it takes on its colour
     if (dyed > 0) { vec3 dye, through = stained(dyed, dye); o = vec4(textureLod(uLit, uv, 0.0).rgb * through * (1.0 - F) * (1.0 - 0.6 * edge) + refl * F + min(sp, vec3(20.0)) + dye * (up * 0.10 + uLightColor * sh * 0.012 + rim * (0.10 + 0.5 * edge)), 1.0); return; }
     o = vec4(refl * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + vec3(0.6, 0.9, 0.8) * up * 0.012, a); return;
@@ -99,7 +99,7 @@ void main() {
   vec3 sn; float sr; int sc; unpackNR(textureLod(uSceneNormal, ruv, 0.0), sn, sr, sc); refr *= 1.0 + (caustics(S + uOrigin) * 2.6 - 0.30) * smoothstep(0.35, 0.8, sn.y) * sh * exp(-deep * 0.30) * smoothstep(0.0, 0.35, deep) * smoothstep(70.0, 20.0, dist); vec3 Tr = exp(-SIG * (thick + deep * 0.8)), glow = vec3(0.012, 0.074, 0.080) * (uLightColor * sh * (0.10 + 0.18 * L.y) + up * 0.95); vec3 body = refr * Tr + glow * (1.0 - Tr);
   // mirrored world
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0); vec3 R = reflect(dir, n); if (R.y < 0.01 && fd == 2) R = normalize(vec3(R.x, 0.01, R.z)); vec3 refl = skyView(R, false) * smoothstep(0.0, 0.45, sky) + up * 0.02; vec4 s = trace(vPos + n * 0.03, R, bn.x); refl = mix(refl, s.rgb, s.a);
-  vec3 col = mix(body, refl, F); float rough = mix(0.055, 0.16, smoothstep(10.0, 300.0, dist)); vec3 H = normalize(L - dir); float nl = sat(dot(n, L)); vec3 sp = uLightColor * sh * D_GGX(sat(dot(n, H)), rough * rough + 0.0012) * V_Smith(max(nv, 0.05), nl, rough) * F_Schlick(vec3(0.02), sat(dot(H, -dir))).x * nl; col += min(sp, vec3(90.0));
+  vec3 col = mix(body, refl, F); float rough = mix(0.055, 0.16, smoothstep(10.0, 300.0, dist)); vec3 hv = L - dir, H = dot(hv, hv) > 1e-8 ? normalize(hv) : n; float nl = sat(dot(n, L)); vec3 sp = uLightColor * sh * D_GGX(sat(dot(n, H)), rough * rough + 0.0012) * V_Smith(max(nv, 0.05), nl, rough) * F_Schlick(vec3(0.02), sat(dot(H, -dir))).x * nl; col += min(sp, vec3(90.0));
   // foam gathers where the water thins out against the shore
   float rim = smoothstep(0.42, 0.02, deep) * smoothstep(1.5, 0.15, thick); if (sc == C_FUR) rim *= 0.5 * smoothstep(0.05, 0.0, deep); else if (sc == C_FOLIAGE) rim *= 0.15 * smoothstep(0.08, 0.0, deep); vec4 fw = texture(uWave, wp.xz * 0.38 + uTime * vec2(0.013, 0.009)); if (fd == 2) foam = max(foam, smoothstep(0.66, 1.02, fw.b * 0.75 + rim * 0.42 + 0.05 * sin(uTime * 1.3 + wp.x + wp.z)) * rim); foam *= smoothstep(120.0, 40.0, dist);
   vec3 white = (uLightColor * sh * (0.3 + 0.7 * max(dot(N, L), 0.0)) / PI + indirect(N, sky, vLight.gba, vExtra.r, vExtra.g)) * 0.78; if (still) foam = 0.0; col = mix(col, white, sat(foam) * 0.82); col += FIRE * sq(vExtra.r) * vExtra.r * 0.35;
@@ -119,7 +119,7 @@ vec2 slope(vec2 p, float dist) {
 // c: light, times how much of the surface it covers
 void lay(vec3 c, float a) { float k = clamp(a, 0.08, 1.0); o = vec4(shown(c / k) * k, a); }
 void main() {
-  vec3 eye = vPos - uCam; float dist = length(eye); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd], L = uLightDir; float fade, sky = vLight.r; vec3 up = skyLight(vec3(0.0, 1.0, 0.0)) * sky;
+  vec3 eye = vPos - uCam; float dist = max(length(eye), 1e-5); vec3 dir = eye / dist, wp = vPos + uOrigin; int fd = int((vFace >> 24) & 7u); vec3 N = NRM[fd], L = uLightDir; float fade, sky = vLight.r; vec3 up = skyLight(vec3(0.0, 1.0, 0.0)) * sky;
   if ((vFace & 255u) == 2u) { // the veil of light in a nether portal: violet currents that turn in and out of each other. From within there is nothing to see of it
     if (dot(dir, N) > 0.0) discard;
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); if (fd == 1 || fd == 5) q.x = -q.x; float t = uTime * 0.16;
@@ -131,7 +131,7 @@ void main() {
   if ((vFace & 255u) == 1u) { // window glass: streaked, slightly green, bright rims
     float edge = 0.0; uint cvx = (vFace >> 8) & 15u; vec4 e = vec4(vEdge.x, 1.0 - vEdge.x, vEdge.y, 1.0 - vEdge.y); for (int i = 0; i < 4; i++) if ((cvx & (1u << uint(i))) != 0u) edge = max(edge, smoothstep(0.045, 0.028, e[i]));
     vec2 q = vec2(dot(wp, TNG[fd]), dot(wp, BTG[fd])); vec3 n = normalize(N + TNG[fd] * (vnoise(q * 3.0) - 0.5) * 0.035 + BTG[fd] * (vnoise(q * 3.0 + 9.0) - 0.5) * 0.035); if (dot(n, dir) > 0.0) n = -n;
-    float nv = sat(-dot(n, dir)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0), sh = shadowAt(vPos, n, vec2(0.0), 1.0, fade), a = mix(F * 0.9 + 0.05, 0.55, edge); vec3 R = reflect(dir, n), H = normalize(L - dir), sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02, rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3;
+    float nv = sat(-dot(n, dir)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0), sh = shadowAt(vPos, n, vec2(0.0), 1.0, fade), a = mix(F * 0.9 + 0.05, 0.55, edge); vec3 R = reflect(dir, n), hv = L - dir, H = dot(hv, hv) > 1e-8 ? normalize(hv) : n, sp = uLightColor * sh * D_GGX(sat(dot(n, H)), 0.012) * 0.02, rim = up * 0.35 + uLightColor * sh * 0.05 + indirect(n, sky, vLight.gba, vExtra.r, vExtra.g) * 0.3;
     int dyed = int(vExtra.b * 255.0 + 0.5); vec3 body = vec3(0.6, 0.9, 0.8) * up * 0.012; if (dyed > 0) { vec3 dye; stained(dyed, dye); body = dye * (up * 0.30 + uLightColor * sh * 0.03 + rim * 0.15); a = max(a, 0.62); }
     lay((skyView(normalize(vec3(R.x, abs(R.y) + 0.02, R.z)), false) * sky * 0.9 + up * 0.03) * F + min(sp, vec3(20.0)) + rim * edge * 0.5 + body, a); return;
   }
@@ -157,7 +157,7 @@ void main() {
   const vec3 SIG = vec3(0.42, 0.088, 0.070); float bent = sqrt(1.0 - (1.0 - nv * nv) / 1.777), F = 0.02 + 0.98 * pow(1.0 - nv, 5.0); vec3 Tr = exp(-SIG * deep * (1.0 / bent + 0.8)), glow = vec3(0.012, 0.074, 0.080) * (uLightColor * sh * (0.10 + 0.18 * L.y) + up * 0.95);
   float through = dot(Tr, vec3(0.30, 0.45, 0.25)) * (1.0 - F); vec3 R = reflect(dir, n); if (R.y < 0.01 && fd == 2) R = normalize(vec3(R.x, 0.01, R.z)); vec3 shore = vec3(0.030, 0.042, 0.022) * (up + uLightColor * 0.22), // nobody looks what stands on the other side, but where a ray leaves so flat something mostly does
     col = glow * (1.0 - Tr) * (1.0 - F) + (mix(skyView(R, false), shore, 0.7 * smoothstep(0.36, 0.05, R.y)) * smoothstep(0.0, 0.45, sky) + up * 0.02) * F;
-  float rough = mix(0.075, 0.16, smoothstep(10.0, 300.0, dist)); vec3 H = normalize(L - dir); float nl = sat(dot(n, L)); vec3 sp = uLightColor * sh * D_GGX(sat(dot(n, H)), rough * rough + 0.0012) * V_Smith(max(nv, 0.05), nl, rough) * F_Schlick(vec3(0.02), sat(dot(H, -dir))).x * nl; col += min(sp, vec3(90.0));
+  float rough = mix(0.075, 0.16, smoothstep(10.0, 300.0, dist)); vec3 hv = L - dir, H = dot(hv, hv) > 1e-8 ? normalize(hv) : n; float nl = sat(dot(n, L)); vec3 sp = uLightColor * sh * D_GGX(sat(dot(n, H)), rough * rough + 0.0012) * V_Smith(max(nv, 0.05), nl, rough) * F_Schlick(vec3(0.02), sat(dot(H, -dir))).x * nl; col += min(sp, vec3(90.0));
   vec4 fw = texture(uWave, wp.xz * 0.38 + uTime * vec2(0.013, 0.009)); float rim = smoothstep(1.1, 0.25, deep); if (fd == 2 && !still) foam = max(foam, smoothstep(0.66, 1.02, fw.b * 0.75 + rim * 0.36 + 0.05 * sin(uTime * 1.3 + wp.x + wp.z)) * rim); foam = sat(foam * smoothstep(120.0, 40.0, dist)) * (still ? 0.0 : 0.82);
   col = mix(col, (uLightColor * sh * (0.3 + 0.7 * max(dot(N, L), 0.0)) / PI + indirect(N, sky, vLight.gba, vExtra.r, vExtra.g)) * 0.78, foam) + FIRE * sq(vExtra.r) * vExtra.r * 0.35; float a = 1.0 - through * (1.0 - foam);
   if (uTorch.w > 0.0) { vec3 l = uTorchAt - eye; float ld = length(l); col += uTorch.rgb * sq(sat(1.0 - ld / uTorch.w)) * (0.02 + 0.6 * pow(sat(dot(n, normalize(l / ld - dir))), 60.0)); }

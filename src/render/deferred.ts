@@ -75,7 +75,7 @@ export const shade = (w: Means) => /* glsl */ `vec3 alb = A.rgb * A.rgb, own = a
   if (uGround.x + uGround.y > 0.004 && !view && !(uSubmerged > 0.5 && P.y + uCam.y < uWaterTop)) weathered(alb, N, rough, cls, P + uCam + uOrigin, occ, dist);
   bool changed = alb != own;
   vec4 bn = blueNoise(px); float ao = ${w.ao};
-  vec3 L = uLightDir, H = normalize(L + V); float nl = dot(N, L), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), vh = sat(dot(V, H)), fade;
+  vec3 L = uLightDir, hv = L + V, H = dot(hv, hv) > 1e-8 ? normalize(hv) : N; float nl = dot(N, L), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), vh = sat(dot(V, H)), fade;
   float soft = cls == C_FOLIAGE ? 1.6 : 1.0, sh = 1.0; bool thin = cls == C_FOLIAGE || furry;
   if ((nl > -0.02 || thin) && occ > 0.0 && uLightColor.x + uLightColor.z > 0.0) { sh = shadowAt(view ? P * 0.3 + uCam + L * 0.8 : P + uCam + normalize(N + L * 1.2) * sunk * 1.5, N, bn.xy, soft, fade); // the hand must not end up in the shadow of its own head, nor a coat in its own
     sh = mix(smoothstep(0.05, 0.4, occ), sh, fade);${w.contact} }

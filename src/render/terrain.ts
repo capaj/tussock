@@ -210,7 +210,7 @@ vec2 rotTurn(vec2 u, bool r) { return r ? vec2(-u.y, u.x) : u; }
 void main() {
   int layer = int(vFace & 255u), dir = int((vFace >> 24) & 7u), fringe = int((vFace >> 27) & 3u); bool turned = ((vFace >> 29) & 1u) != 0u;
   vec3 N = NRM[dir], T = TNG[dir], B = BTG[dir];
-  vec3 toEye = uCam - vPos; float dist = length(toEye); vec3 V = toEye / dist;
+  vec3 toEye = uCam - vPos; float dist = max(length(toEye), 1e-5); vec3 V = toEye / dist;
   vec3 wp = vPos + uOrigin;
   vec3 cell = floor(wp - N * 0.02); vec4 h = hashCell(cell);
   vec2 st = vec2(dot(wp, T), dot(wp, B));
@@ -220,7 +220,14 @@ void main() {
   bool cut = ((vFace >> 30) & 1u) != 0u, loose = (vFace >> 31) != 0u, hollow = loose && (fringe & 1) != 0; float curl = loose && fringe > 1 ? 0.0698 : 0.0349; int piece = int(vExtra.a * 255.0 + 0.5); if (loose) fringe = 0;
   if (cut && piece < 255) st = (vEdge + vec2(piece & 15, piece >> 4)) / 16.0; // from the board or the cloth this part was cut out of; 255: goes on from block to block
   if (loose) { // it leans: its true slope, and the way its picture runs over it, from one pixel to the next
-    vec3 px = dFdx(vPos), py = dFdy(vPos); vec2 ex = dFdx(vEdge), ey = dFdy(vEdge); N = normalize(cross(px, py)); if (dot(N, V) < 0.0) N = -N; T = (px * ey.y - py * ex.y) * sign(ex.x * ey.y - ey.x * ex.y); T = normalize(T - N * dot(T, N)); B = cross(N, T);
+    vec3 px = dFdx(vPos), py = dFdy(vPos); vec2 ex = dFdx(vEdge), ey = dFdy(vEdge);
+    vec3 ng = cross(px, py); float nl2 = dot(ng, ng); if (nl2 > 1e-12) N = ng * inversesqrt(nl2); if (dot(N, V) < 0.0) N = -N;
+    float det = ex.x * ey.y - ey.x * ex.y;
+    vec3 rawT = abs(det) > 1e-10 ? (px * ey.y - py * ex.y) * (det < 0.0 ? -1.0 : 1.0) : T;
+    vec3 tp = rawT - N * dot(rawT, N); float tl2 = dot(tp, tp);
+    if (tl2 > 1e-12) T = tp * inversesqrt(tl2);
+    else { vec3 ref = abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0); T = normalize(cross(ref, N)); }
+    B = cross(N, T);
   }
 #endif
   vec4 info = uLayer[layer]; float tile = info.x;

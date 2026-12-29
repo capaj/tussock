@@ -124,6 +124,28 @@ describe('what the shaders ask of a graphics card', () => {
     // it reads what it has just drawn only at a high price: then it has to put the whole picture away and fetch it again
     expect(worn.filter((m) => [m.vertexShader, m.fragmentShader].flatMap(textures).some((t) => /^u(Scene|Fluid|Albedo|Normal)/.test(t))).map((m) => m.name).filter((n) => n !== 'cracks for two eyes')).toEqual([]); // of the cracks in the window a headset draws nothing, it has its own
   });
+
+  // Small turned furniture knobs, dials and rod caps can have collapsed integer UV gradients; unguarded normalize(0) once produced NaNs that dilated into shifting black squares and bled into glass reflections.
+  it('guards degenerate loose tangents, half-vectors, and glass TAA reprojection', () => {
+    const terrain = made.find((m) => m.name === 'terrain')!.fragmentShader;
+    expect(terrain).not.toContain('sign(ex.x * ey.y - ey.x * ex.y)');
+    expect(terrain).toContain('float det = ex.x * ey.y - ey.x * ex.y;');
+    expect(terrain).toContain('if (nl2 > 1e-12)');
+    expect(terrain).toContain('if (tl2 > 1e-12)');
+
+    const light = made.find((m) => m.name === 'lighting')!.fragmentShader;
+    expect(light).not.toContain('normalize(L + V)');
+    const water = made.find((m) => m.name === 'water')!.fragmentShader;
+    expect(water).not.toContain('normalize(uLightDir - dir)');
+    expect(water).not.toContain('normalize(L - dir)');
+    const leanWater = worn.find((m) => m.name === 'water for two eyes')!.fragmentShader;
+    expect(leanWater).not.toContain('normalize(L - dir)');
+
+    const taa = made.find((m) => m.name === 'taa')!.fragmentShader;
+    expect(taa).toContain('vec3 sane(vec3 c)');
+    expect(taa).toContain('bool trans = near2 < near1;');
+    expect(taa).toContain('vec2 huv1 = placed(P1, part1);');
+  });
 });
 
 // Making one takes a weak chip up to a tenth of a second. The first butterfly once made the picture stand still, and so did the first drop of rain, the first rope and the first mirror.

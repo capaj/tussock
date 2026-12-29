@@ -20,28 +20,48 @@ vec3 through(int no, vec3 v, out int part, out int own) {
   beyond = uGlassEye[no]; across = uGlassOut[no]; v -= 2.0 * dot(v, across) * across; float w = dot(v, across), best = 2.0; vec4 m = uGlassMap[no]; ivec2 s = no == 0 ? textureSize(uGlassDepthA, 0) : textureSize(uGlassDepthB, 0), k = ivec2(((vec2(v.x * across.z * -1.0 + v.z * across.x, v.y) / w * m.xy + m.zw) * 0.5 + 0.5) * vec2(s)), at = k;
   for (int i = 0; i < 9; i++) { ivec2 q = clamp(k + ivec2(i % 3, i / 3) - 1, ivec2(0), s - 1); float d = glassDepth(no, q); if (d < best) { best = d; at = q; } }
   part = glassPart(no, at); own = glassPart(no, clamp(k, ivec2(0), s - 1)); return best >= 1.0 ? normalize(v) * 2500.0 : v / w / mix(uGlassNF[no].x, uGlassNF[no].y, best); }
-vec3 enc(vec3 c) { c *= uExpo; c = c / (1.0 + max(c.r, max(c.g, c.b))); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
+vec3 sane(vec3 c) { return vec3(c.x >= 0.0 && c.x <= 65000.0 ? c.x : 0.0, c.y >= 0.0 && c.y <= 65000.0 ? c.y : 0.0, c.z >= 0.0 && c.z <= 65000.0 ? c.z : 0.0); }
+vec3 enc(vec3 c) { c = sane(c) * uExpo; c = c / (1.0 + max(c.r, max(c.g, c.b))); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 dec(vec3 y) { vec3 c = vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); c = max(c, 0.0); c = c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3); return c / uExpo; }
 vec3 hist(vec2 uv) { // sharp bicubic history fetch in five taps
   vec2 p = uv * uOut, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f, w0 = f2 - 0.5 * (f3 + f), w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, w12 = w1 + w2, t0 = (c - 1.0) / uOut, t12 = (c + w2 / w12) / uOut, t3 = (c + 2.0) / uOut;
   vec3 s = textureLod(uHistory, vec2(t12.x, t0.y), 0.0).rgb * w12.x * w0.y + textureLod(uHistory, vec2(t0.x, t12.y), 0.0).rgb * w0.x * w12.y + textureLod(uHistory, t12, 0.0).rgb * w12.x * w12.y + textureLod(uHistory, vec2(t3.x, t12.y), 0.0).rgb * w3.x * w12.y + textureLod(uHistory, vec2(t12.x, t3.y), 0.0).rgb * w12.x * w3.y;
   return max(s / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.0); }
 void main() {
-  vec2 rs = uRes, q = (vUv + uJitter * 0.5) * rs; ivec2 c = ivec2(floor(q)), m = ivec2(rs) - 1; vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), lo = vec3(9.0), hi = vec3(-9.0); float ws = 0.0, near = 1.0; ivec2 np = c; float ratio = uOut.x / rs.x, sharp = 1.1 * ratio * ratio;
+  vec2 rs = uRes, q = (vUv + uJitter * 0.5) * rs; ivec2 c = ivec2(floor(q)), m = ivec2(rs) - 1; vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), lo = vec3(9.0), hi = vec3(-9.0); float ws = 0.0, near1 = 1.0, near2 = 1.0; ivec2 np1 = c; float ratio = uOut.x / rs.x, sharp = 1.1 * ratio * ratio;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 k = clamp(c + ivec2(x, y), ivec2(0), m); vec3 s = enc(texelFetch(uSceneTex, k, 0).rgb); vec2 d = vec2(c + ivec2(x, y)) + 0.5 - q; float w = exp(-dot(d, d) * sharp * 1.6); sum += s * w; ws += w; m1 += s; m2 += s * s; lo = min(lo, s); hi = max(hi, s);
-    float z = min(texelFetch(uDepth, k, 0).r, texelFetch(uDepth2, k, 0).r); if (z < near) { near = z; np = k; } }
+    float z1 = texelFetch(uDepth, k, 0).r, z2 = texelFetch(uDepth2, k, 0).r; if (z1 < near1) { near1 = z1; np1 = k; } if (z2 < near2) near2 = z2; }
   vec3 cur = sum / ws; m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
-  int cls = int(texelFetch(uNormal, np, 0).a * 255.0 + 0.5) & 7, part = near < 1.0 && texelFetch(uDepth2, np, 0).r >= texelFetch(uDepth, np, 0).r ? partAt(np) : 0; // what lies under water or behind glass counts as standing still
-  vec3 P = rayAt(vUv + uJitter * 0.5) * viewZ(near); if (near >= 1.0) P = normalize(P) * 2500.0;
+  vec3 ray = rayAt(vUv + uJitter * 0.5);
+  int cls = int(texelFetch(uNormal, np1, 0).a * 255.0 + 0.5) & 7;
+  bool trans = near2 < near1; float near = trans ? near2 : near1;
+  int part = !trans && near1 < 1.0 ? partAt(np1) : 0; // what lies under water or behind glass starts at surface depth
+  vec3 P = near >= 1.0 ? normalize(ray) * 2500.0 : ray * viewZ(near);
   int own = partAt(c); if (own == 253 || own == 254) own = 0; if (part == 253 || part == 254) P = through(254 - part, P, part, own); // a mirror: whatever is seen in it moves in its own way
   vec2 huv = placed(P, part);
+  bool hasH = false; vec3 h = vec3(0.0);
+  if (trans && uReset < 0.5) { // through clear or stained glass the background dominates: pick whichever depth reprojects cleanly
+    vec3 P1 = near1 >= 1.0 ? normalize(ray) * 2500.0 : ray * viewZ(near1);
+    int part1 = near1 < 1.0 ? partAt(np1) : 0; if (part1 == 253 || part1 == 254) part1 = 0;
+    vec2 huv1 = placed(P1, part1);
+    bool in1 = huv1.x >= 0.0 && huv1.y >= 0.0 && huv1.x <= 1.0 && huv1.y <= 1.0, in2 = huv.x >= 0.0 && huv.y >= 0.0 && huv.x <= 1.0 && huv.y <= 1.0;
+    if (in1 && (!in2 || length((huv1 - huv) * uOut) > 0.25)) {
+      vec3 h1 = enc(hist(huv1));
+      if (!in2) { huv = huv1; P = P1; part = part1; h = h1; hasH = true; }
+      else {
+        vec3 h2 = enc(hist(huv)), e1 = h1 - cur, e2 = h2 - cur;
+        if (dot(e1, e1) <= dot(e2, e2) + 1e-5) { huv = huv1; P = P1; part = part1; h = h1; } else h = h2;
+        hasH = true;
+      }
+    }
+  }
   if (uReset > 0.5 || huv.x < 0.0 || huv.y < 0.0 || huv.x > 1.0 || huv.y > 1.0) { o = vec4(dec(cur), float(part) + 0.125); return; }
   // next to the colour the history keeps which part it saw, and for how many pictures it has looked at it (in eighths)
   ivec2 at = ivec2(huv * uOut), most = ivec2(uOut) - 1; float was = texelFetch(uHistory, min(at, most), 0).a; for (int i = 0; i < 4 && int(was) != part; i++) was = texelFetch(uHistory, clamp(at + BESIDE[i], ivec2(0), most), 0).a;
   float age = fract(was) * 8.0, whole = 1.0;
   if (int(was) != part) { float d = apart(P, int(was), part); age *= 1.0 - d; if (d > 0.0) { whole = 0.3; for (int i = 0; i < 9; i++) if (partAt(clamp(c + ivec2(i % 3, i / 3) - 1, ivec2(0), m)) == part) whole += 0.11; } } // something has just covered it or gone away; a single hair counts for less
-  vec3 h = enc(hist(huv)); float vel = length((huv - vUv) * uOut); vec3 a = max(lo, m1 - sd * 1.25), b = min(hi, m1 + sd * 1.25); vec3 ctr = (a + b) * 0.5, ext = (b - a) * 0.5 + 1e-4, off = h - ctr, un = abs(off / ext); float mu = max(un.x, max(un.y, un.z)); if (mu > 1.0) h = ctr + off / mu;
+  if (!hasH) h = enc(hist(huv)); float vel = length((huv - vUv) * uOut); vec3 a = max(lo, m1 - sd * 1.25), b = min(hi, m1 + sd * 1.25); vec3 ctr = (a + b) * 0.5, ext = (b - a) * 0.5 + 1e-4, off = h - ctr, un = abs(off / ext); float mu = max(un.x, max(un.y, un.z)); if (mu > 1.0) h = ctr + off / mu;
   // trust fresh samples more where one landed close to this output pixel, and while moving
   float conf = sat(ws / 1.6), k = mix(0.045, 0.12, sat(vel * 0.06)) * mix(0.35, 1.0, conf); if (cls == C_FUR) k = max(k, 0.10 * conf); if (mu > 1.0) k = max(k, 0.07 * conf);
   if (age < 0.5) cur = mix(cur, m1, (1.0 - conf) * 0.6); if (age < 6.5) k = max(k, min(whole, conf / (conf + age * min(1.0, 1.1 / (ratio * ratio))))); // the first pictures all count the same
