@@ -200,7 +200,7 @@ function soil(t: Terrain, x: number, z: number, y: number, top: number, biome: n
   const n = t.detail, patch = n.n2(x / 17 + 31, z / 17);
   if (biome === Biome.Ocean || (biome === Biome.Marsh && patch > 0.3)) return false; // sand, clay
   if (crag > 0.3 && y > top - crag * 1.3 - 1 && y >= top + looseRock(t, x, y, z) * crag) return false;
-  const h = (dx: number, dz: number) => t.sample(x + 0.5 + dx, z + 0.5 + dz, near, true).h;
+  const h = (dx: number, dz: number) => t.sample(x + 0.5 + dx, z + 0.5 + dz, near).h;
   const slope = Math.max(Math.abs(h(1, 0) - h(-1, 0)), Math.abs(h(0, 1) - h(0, -1))) * 0.5;
   if (biome > Biome.End) {
     const floor = surface(biome, patch, (hash3(x, 3, z, t.seed) & 255) / 255, slope, y > t.snowline(x, z, temp));

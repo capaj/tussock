@@ -98,6 +98,7 @@ export class Guest implements Person {
   has(e: EffectKey) { return shows(this.state, e); }
   get steer(): Steer | null { const s = this.state; return s && s.ride ? { forward: s.push, strafe: s.side, yaw: s.yaw } : null; }
 
+  get home() { return this.belongings?.home ?? null; }
   /** Is their computer still with them? */
   get lively() { return this.quiet < SILENT; }
   /** How many of these they have room for, by what their computer last said. */
@@ -193,7 +194,7 @@ export const voxelOk = (v: unknown): v is number => whole(v, 0, 65535) && (v ===
 
 /** What the arguments of effects and sounds have to look like: p place, d number, v voxel, c count, k item, s word, r colour. Small letters may be missing at the end. */
 const SHAPE: Record<string, string> = {
-  'fx.shatter': 'pppv', 'fx.peck': 'pppdddvc', 'fx.crumbs': 'pppk', 'fx.dust': 'pppvc', 'fx.smoke': 'pppcd', 'fx.sparkle': 'pppcr', 'fx.bubbles': 'pppc', 'fx.splash': 'pppd', 'fx.poof': 'pppddd', 'fx.burst': 'pppr', 'fx.sweep': 'pppd',
+  'fx.shatter': 'pppv', 'fx.peck': 'pppdddvc', 'fx.crumbs': 'pppk', 'fx.dust': 'pppvc', 'fx.smoke': 'pppcd', 'fx.sparkle': 'pppcr', 'fx.bubbles': 'pppc', 'fx.splash': 'pppd', 'fx.poof': 'pppddd', 'fx.burst': 'pppr', 'fx.sweep': 'pppd', 'fx.toll': 'ppp',
   'audio.play': 'spppd', 'audio.step': 'spppd', 'audio.dig': 'sppp', 'audio.shatter': 'sppp', 'audio.place': 'sppp', 'audio.voice': 'sspppd',
 };
 const FITS: Record<string, (v: unknown) => boolean> = { p: (v) => num(v), d: (v) => num(v, 32), v: voxelOk, c: (v) => whole(v, 0, 40), k: (v) => typeof v === 'string' && ITEMS.has(v), s: (v) => typeof v === 'string' && /^\w{1,24}$/.test(v), r: (v) => triple(v, 8) };

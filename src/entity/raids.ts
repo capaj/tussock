@@ -1,17 +1,19 @@
 import { free } from '../game/physics.ts';
+import { unX, unY, unZ } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
-import { JOBS } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import type { Mob, Mobs } from './mobs.ts';
 import { SPECIES, type MobKey } from './species.ts';
 import type { Spot } from './wit.ts';
 import { CAPTAIN, Raider } from './wits/bandits.ts';
-import { Merchant, Settler, gang } from './wits/folk.ts';
+import { Merchant, Settler, gang, tradeOf } from './wits/folk.ts';
 
 /** Ticks for which a band is after whoever has beaten its captain, and for how long the people of a homestead are grateful. */
 const GRUDGE = 120000, THANKS = 24000;
 /** How close to a homestead one of those has to come for the band to follow, and how far its people are looked for. */
 const NEAR = 40, YARD = 44;
+/** The same around the bell of a village, how far from its people one looks for that bell, and how far out the band gathers there. */
+const VILLAGE = 72, BELL = 64, OUTSIDE = [46, 64] as const;
 /** Who comes, wave after wave. Three witches come right before the last wave, as in the original. */
 const WAVES: readonly (readonly MobKey[])[] = [['bandit', 'bandit', 'bandit', 'bandit'], ['bandit', 'bandit', 'bandit', 'marauder', 'marauder'], ['bandit', 'bandit', 'bandit', 'bandit', 'marauder', 'witch', 'witch', 'witch'], ['bandit', 'bandit', 'marauder', 'marauder', 'warlock']];
 /** How often one more of them comes along with the last. */
@@ -24,9 +26,11 @@ const LAIR = new Set<number>([B.TURF, B.DIRT, B.LITTER, B.MOSS, B.SNOWTURF, B.SA
 /** What the settlers give away when they are happy, in the order of their trades. */
 const GIFTS: readonly (readonly [string, number])[] = [['bread', 4], ['roast_trout', 4], ['iron_ingot', 3], ['book', 2], ['wool_russet', 4], ['fired_brick', 8], ['potion_mend', 1], ['arrow', 12]];
 
-interface Raid { home: Spot; wave: number; /** Ticks until the next wave comes, and until they give up. */ pause: number; left: number; band: Mob[]; /** Ticks for which nobody of the homestead was on their feet, and for which there was no person around. */ beaten: number; alone: number }
+interface Raid { home: Spot; /** The bell, if it is a whole village they are after. */ bell?: number | null; wave: number; /** Ticks until the next wave comes, and until they give up. */ pause: number; left: number; band: Mob[]; /** Ticks for which nobody of the homestead was on their feet, and for which there was no person around. */ beaten: number; alone: number }
 
-/** Bands of robbers: they wander about, remember who has beaten their captain, and follow them to the next homestead. */
+const yardOf = (a: Pick<Raid, 'bell'>) => (typeof a.bell === 'number' ? VILLAGE : YARD);
+
+/** Bands of robbers: they wander about, remember who has beaten their captain, and follow them to the next homestead or village. */
 export class Raids {
   private readonly g: Stage;
   private readonly m: Mobs;
@@ -47,12 +51,14 @@ export class Raids {
   mark(p: Person) {
     if (p.creative || this.g.peaceful) return;
     this.grudges.set(p.name.toLowerCase(), GRUDGE);
-    p.hear('You have beaten the captain of a band. The others will follow you to the next homestead you come to, for a long time');
+    p.hear('You have beaten the captain of a band. The others will follow you to the next homestead or village you come to, for a long time');
   }
   private near(p: { x: number; z: number }, [x, , z]: Spot, reach: number) { return Math.hypot(p.x - x, p.z - z) < reach; }
   private people(home: Spot, reach = 110) { return this.g.people.filter((p) => this.near(p.body, home, reach)); }
   /** The settlers of a place, grown up and still on their feet. */
-  private folk(home: Spot, all = false) { return this.m.list.filter((q) => q.kind === 'settler' && !q.dead && !q.lost && !q.grow && (all || !(q.wit as Settler).down) && this.near(q.body, home, YARD)); }
+  private folk(home: Spot, all = false, yard = YARD) { return this.m.list.filter((q) => q.kind === 'settler' && !q.dead && !q.lost && !q.grow && (all || !(q.wit as Settler).down) && this.near(q.body, home, yard)); }
+  /** The bell of the village somebody lives in, or null. */
+  private bell([x, y, z]: Spot) { return this.g.sim.posts.bell(x + 0.5, y, z + 0.5, BELL); }
   /** Where the settlers next to somebody live. */
   private homeOf(p: Person): Spot | null {
     let best = NEAR, home: Spot | null = null;
@@ -61,18 +67,21 @@ export class Raids {
   }
   private tell(home: Spot, text: string) { for (const p of this.people(home)) p.hear(text); }
 
-  start(home: Spot) {
-    const { g } = this;
-    this.raid = { home, wave: 0, pause: 200, left: TIME, band: [], beaten: 0, alone: 0 };
+  start(from: Spot) {
+    const { g } = this, bell = this.bell(from), [x, y, z] = bell === null ? from : [unX(bell), unY(bell), unZ(bell)], home = (bell === null ? null : this.clearing(x, y, z, 1.5, 6, 1, 2.2, 0)) ?? [x, y, z];
+    this.raid = { home, bell, wave: 0, pause: 200, left: TIME, band: [], beaten: 0, alone: 0 };
     g.audio.play('hornLow', home[0], home[1] + 8, home[2], 1);
     this.tell(home, 'A horn! The band has followed you, and it is after the people who live here. Drive it off');
+    this.alarm(this.raid);
   }
+  /** In a village somebody rings the bell, so that everybody gets home in time. */
+  private alarm({ bell }: Raid) { if (typeof bell === 'number' && this.g.sim.posts.bells.has(bell)) this.g.sim.posts.ring(unX(bell), unY(bell), unZ(bell)); }
   private run(a: Raid) {
     a.band = a.band.filter((q) => !q.dead && !q.lost && this.m.list.includes(q));
     // nothing happens while nobody is there to see it
     if (!this.people(a.home).length) { if ((a.alone += 20) > 2400) this.over(a); return; }
     a.alone = 0;
-    const up = this.folk(a.home).length;
+    const up = this.folk(a.home, false, yardOf(a)).length;
     if ((a.beaten = up ? 0 : a.beaten + 20) > 100) { this.tell(a.home, 'The band has what it came for, and moves on. The people here will be on their feet again before long'); this.over(a, true); return; }
     if ((a.left -= 20) <= 0) { this.tell(a.home, 'The band has had enough and moves on'); this.over(a, true); return; }
     if (a.pause > 0) { if ((a.pause -= 20) <= 0 && !this.wave(a)) a.pause = 40; return; }
@@ -82,7 +91,7 @@ export class Raids {
   }
   /** Lets the next of them come out of the dark, or from behind the hill. */
   private wave(a: Raid): boolean {
-    const { g, m } = this, r = g.rng, last = a.wave === WAVES.length - 1, late = last && g.days >= OXEN, at = this.clearing(a.home[0], a.home[1], a.home[2], 26, 40);
+    const { g, m } = this, r = g.rng, last = a.wave === WAVES.length - 1, late = last && g.days >= OXEN, [near, far] = typeof a.bell === 'number' ? OUTSIDE : [26, 40], at = this.clearing(a.home[0], a.home[1], a.home[2], near, far);
     if (!at) return false;
     const join = (q: Mob) => { if (q.wit instanceof Raider) { q.wit.goal = a.home; q.wit.raids = true; } a.band.push(q); };
     for (const kind of [...WAVES[a.wave]!, ...(last && r.chance(STRAGGLER) ? ['witch' as const] : [])]) { const s = this.clearing(at[0], at[1], at[2], 0, 4, SPECIES[kind].w, SPECIES[kind].h, 0); if (s) join(m.add(kind, s[0] + 0.5, s[1], s[2] + 0.5, false, kind === 'bandit' && !a.band.length ? CAPTAIN : undefined)); }
@@ -90,6 +99,7 @@ export class Raids {
     if (s) { const ox = m.add('war_ox', s[0] + 0.5, s[1], s[2] + 0.5), q = m.add('bandit', s[0] + 0.5, s[1], s[2] + 0.5); q.climb(ox); join(ox); join(q); }
     if (!a.band.length) return false;
     g.audio.play(r.chance(0.5) ? 'horn' : 'hornLow', at[0], at[1] + 3, at[2], 1);
+    this.alarm(a);
     return true;
   }
   /** Level ground under the open sky, some way off from a place. */
@@ -104,8 +114,8 @@ export class Raids {
     return null;
   }
   private win(a: Raid) {
-    const { g } = this, r = g.rng, all = this.folk(a.home, true), who = this.people(a.home, 60).filter((p) => !p.dead);
-    this.tell(a.home, 'The homestead is safe. For a day its people ask for less, and they will not forget who helped them');
+    const { g } = this, r = g.rng, all = this.folk(a.home, true, yardOf(a)), who = this.people(a.home, yardOf(a) + 16).filter((p) => !p.dead);
+    this.tell(a.home, `The ${typeof a.bell === 'number' ? 'village' : 'homestead'} is safe. For a day its people ask for less, and they will not forget who helped them`);
     g.audio.play('horn', a.home[0], a.home[1] + 3, a.home[2], 1);
     for (const q of all) {
       if (q.wit instanceof Merchant) q.wit.thank(THANKS);
@@ -113,7 +123,7 @@ export class Raids {
       g.fx.fond(b.x, b.y + 2, b.z);
       q.say('idle');
       if (!p || q.near(p.body) > 32) continue;
-      const [key, n] = GIFTS[q.coat % JOBS.length]!, d = q.near(p.body) || 1;
+      const [key, n] = GIFTS[Math.max(0, tradeOf(q))]!, d = q.near(p.body) || 1;
       g.things.drop(b.x, b.y + 1.4, b.z, { key, n: r.int(1, n) }, [((p.body.x - b.x) / d) * 0.18, 0.2, ((p.body.z - b.z) / d) * 0.18], 10);
     }
     for (const p of who) p.learn(r.int(20, 40));
@@ -152,7 +162,7 @@ export class Raids {
   // ------------------------------------------------------------ in the morning
 
   private day = -1;
-  /** At the beginning of a day a pedlar may come by, and a homestead that is big enough may have built itself a guard. */
+  /** At the beginning of a day a pedlar may come by, and a homestead that is big enough, or a village, may have built itself a guard. */
   morning(p: Person) {
     const { g, m } = this, r = g.rng, b = p.body;
     if (g.clock < 300 || g.clock > 3000 || this.day === g.days) return;
@@ -160,10 +170,12 @@ export class Raids {
     this.day = g.days;
     if (first) return; // it was already going on when somebody came
     if ((b.y > 56 || g.world.terrain?.flat) && r.chance(0.35) && !m.list.some((q) => q.kind === 'pedlar' && !q.dead)) this.pedlar(b.x, b.y, b.z);
+    const asked = new Set<number>();
     for (const q of m.list) {
       if (q.kind !== 'settler' || q.dead || q.grow || !(q.wit instanceof Settler) || !q.wit.home) continue;
-      const home = q.wit.home;
-      if (this.folk(home, true).length < 3 || m.list.some((o) => o.kind === 'iron_golem' && !o.dead && this.near(o.body, home, YARD)) || !r.chance(0.25)) continue;
+      const bell = this.bell(q.wit.home), home: Spot = bell === null ? q.wit.home : [unX(bell), unY(bell), unZ(bell)], yard = yardOf({ bell });
+      if (bell !== null) { if (asked.has(bell)) continue; asked.add(bell); } // a village makes up its mind once
+      if (this.folk(home, true, yard).length < 3 || m.list.some((o) => o.kind === 'iron_golem' && !o.dead && this.near(o.body, home, yard)) || !r.chance(bell === null ? 0.25 : 0.6)) continue;
       const at = this.clearing(home[0], home[1], home[2], 6, 14, 1.4, 2.7, 0);
       if (at) { m.add('iron_golem', at[0] + 0.5, at[1], at[2] + 0.5); break; }
     }

@@ -7,6 +7,7 @@ import { surface } from './gen/ground.ts';
 import { HELIX_FOOTPRINTS } from './gen/helix/layout.ts';
 import { BASE, HEIGHT, directions } from './gen/pyramids.ts';
 import { ruinsIn } from './gen/ruins.ts';
+import { afar } from './gen/villages.ts';
 import { outline } from './gen/spires.ts';
 import { Biome, FLAT_Y, SEA, newColumn, type Terrain } from './gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, newSite, treeShape, treeSite } from './gen/trees.ts';
@@ -207,6 +208,13 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
     const [dx, dz] = directions[q.plan as number]!;
     for (const s of [-7, 7]) course(x + 10 * dx + s * dz, z + 10 * dz - s * dx, 1, q.y - 5, q.y + 9, B.SANDSTONE);
     yMax = Math.max(yMax, q.y + HEIGHT);
+  }
+  if (size <= 16) for (const q of ruinsIn(t, X0, Z0, X0 + span - 1, Z0 + span - 1, 'village')) for (const [ax, y0, az, bx, y1, bz, block] of afar(q, size > 4)) {
+    const x0 = ax - X0, z0 = az - Z0, x1 = bx - X0, z1 = bz - Z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    if (x < 0 || z < 0 || x >= span || z >= span) continue; // belongs to the tile next door
+    rect(2, x0, y1, z0, x1, y1, z1, B.faceTex(block, 2), 1, 1, 128, 0, k);
+    for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, y0, d === 4 ? z1 : z0, d === 1 ? x0 : x1, y1, d === 5 ? z0 : z1, B.faceTex(block, 0), 0.6, 0.85, 128, 0, k);
+    yMax = Math.max(yMax, y1);
   }
   if (size < 16) plantTrees(t, X0, Z0, size, k, (y) => { if (y > yMax) yMax = y; });
   const solid = cut();

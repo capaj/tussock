@@ -6,6 +6,7 @@ import { Ride, Rides } from '../entity/rides.ts';
 import { Tethers } from '../entity/tethers.ts';
 import { Things } from '../entity/things.ts';
 import type { Limb } from '../entity/wit.ts';
+import { Settler } from '../entity/wits/folk.ts';
 import type { Effects } from '../render/effects.ts';
 import * as B from '../world/blocks.ts';
 import { UNDER } from '../world/covers.ts';
@@ -51,6 +52,8 @@ export interface Person {
   readonly sprinting: boolean;
   /** Lies in bed. */
   readonly asleep: boolean;
+  /** The bed they come back to. */
+  readonly home?: readonly [number, number, number] | null;
   /** Key of the item in the hand at work, usually the right one, and of what the left one carries. */
   readonly holding: string | null;
   readonly aside: string | null;
@@ -78,7 +81,7 @@ export interface Person {
   grab?(s: Stack): number;
 }
 
-export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist' | 'stars' | 'sweep' | 'bolt'>;
+export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' | 'sparkle' | 'fond' | 'bubbles' | 'splash' | 'poof' | 'blast' | 'burst' | 'feathers' | 'jaws' | 'breath' | 'mist' | 'stars' | 'sweep' | 'bolt' | 'toll'>;
 export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 'place' | 'voice'>;
 
 /** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
@@ -193,6 +196,7 @@ export abstract class Stage {
     if (kid) coat -= YOUNG;
     const m = this.mobs.add(kind, x, y, z, (young || kid || key === 'dry_lilt') && SPECIES[kind].likes.length > 0, coat ? coat - 1 : undefined);
     if (m.wit) m.wit.stays = true;
+    if (m.wit instanceof Settler && this.sim.posts.opening(m)) m.wit.enroll(); // there is something to learn a trade at
     m.stray = false;
     m.say('idle');
     return true;

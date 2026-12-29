@@ -3,6 +3,7 @@ import { stocked } from '../game/loot.ts';
 import { free } from '../game/physics.ts';
 import { pos } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
+import { JOBS } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { findings, ruinsIn, type Mark, type Ruin, type RuinKind } from '../world/gen/ruins.ts';
 import { Biome, type Terrain } from '../world/gen/terrain.ts';
@@ -13,6 +14,7 @@ import { WINGS } from '../data/gear.ts';
 import { PIECE } from '../world/furniture.ts';
 import { type Chunk } from '../world/world.ts';
 import { SPECIES, type MobKey } from './species.ts';
+import { JOBLESS, Settler } from './wits/folk.ts';
 
 type Weights = readonly (readonly [MobKey, number])[];
 /** Who is at home in which part of the Nether, and in its fortresses, and how often one meets them: numbers of the original. */
@@ -35,6 +37,9 @@ const WAILING: Partial<Record<number, number>> = { [Biome.Wastes]: 3, [Biome.Sou
 /** Who has been living somewhere all along. They do not come back once they are gone. */
 const LODGERS: Partial<Record<Mark, MobKey>> = { brock: 'brock', guard: 'brock_guard', hog: 'razorback', limpet: 'limpet' };
 
+/** What marks somebody who lives in a village, and which animals there are in its pens, by the number that goes with the mark. */
+const DWELLERS = new Set<Mark>(['folk', 'lost', 'golem', 'cat', 'beast']), STOCK: readonly MobKey[] = ['drumlin', 'shagbrow', 'pig', 'horse', 'camel', 'goat', 'lopkin'];
+
 /** Who turns up in the Nether, in the End, and within old walls. */
 export class Outland {
   private readonly g: Stage;
@@ -54,7 +59,7 @@ export class Outland {
   settle(c: Chunk) {
     const g = this.g, { terrain } = g.world, x0 = c.cx * 32, z0 = c.cz * 32;
     if (!terrain) return;
-    if (!realmOf(x0)) { this.leave(c, terrain); return; }
+    if (!realmOf(x0)) { this.leave(c, terrain); this.people(c, terrain); return; }
     for (const q of ruinsIn(terrain, x0, z0, x0 + 31, z0 + 31)) if (q.kind === 'bastion' || q.kind === 'spire') findings(terrain, q).marks.forEach(({ what, x, y, z }, i) => {
       const kind = LODGERS[what], key = `${q.key}/${i}`;
       if ((!kind && what !== 'wings' && what !== 'brew') || (kind && g.peaceful) || x >> 5 !== c.cx || z >> 5 !== c.cz || this.lodged.has(key)) return;
@@ -81,6 +86,23 @@ export class Outland {
       const r = g.rides.launch('crate_cart', x + 0.5, y, z + 0.5, f ? Math.PI / 2 : 0);
       if (r) r.old = true;
       if (r?.slots) stocked('mine', new Rng(hash3(x, y, z, terrain.seed)), r.slots);
+    });
+  }
+
+  /** Whoever has always lived in a village: its people, each beside a bed, a guard, cats, and what stands in the pens. */
+  private people(c: Chunk, terrain: Terrain) {
+    const g = this.g, x0 = c.cx * 32, z0 = c.cz * 32;
+    for (const q of ruinsIn(terrain, x0, z0, x0 + 31, z0 + 31, 'village')) findings(terrain, q).marks.forEach(({ what, x, y, z, f }, i) => {
+      const key = `${q.key}/${i}`;
+      if (!DWELLERS.has(what) || x >> 5 !== c.cx || z >> 5 !== c.cz || this.lodged.has(key) || (what === 'lost' && g.peaceful)) return;
+      this.lodged.add(key);
+      const r = new Rng(hash3(x + i, y, z, terrain.seed)), kind: MobKey = what === 'folk' ? 'settler' : what === 'lost' ? 'moonstruck' : what === 'golem' ? 'iron_golem' : what === 'cat' ? 'cat' : STOCK[f % STOCK.length]!;
+      const { w, h } = SPECIES[kind], at = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]].map(([dx, dz]) => [x + dx!, z + dz!] as const).find(([X, Z]) => B.SOLID[g.get(X, y - 1, Z) & 255] && free(g.get, X + 0.5, y, Z + 0.5, w, h) && (g.get(X, y, Z) & 255) !== B.BED);
+      if (!at) return; // somebody has built there meanwhile
+      const young = what === 'beast' && r.chance(0.2), m = this.m.lodge(kind, at[0] + 0.5, y, at[1] + 0.5, young, what === 'folk' || what === 'lost' ? r.int(0, JOBS.length * 2 - 1) : this.m.colour(kind, x, z), what === 'folk' && r.chance(0.12));
+      m.yaw = m.yawPrev = r.range(-3.1, 3.1);
+      if (what === 'lost') { m.dye = JOBLESS; m.wit!.stays = true; }
+      if (m.wit instanceof Settler) { m.wit.home = [at[0], y, at[1]]; m.wit.enroll(true); }
     });
   }
 

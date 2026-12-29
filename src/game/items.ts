@@ -77,7 +77,7 @@ const HINTS: Record<string, string> = {
 const ALSO: Record<string, string> = {
   seagrass: 'seaweed eelgrass underwater plant flora', kelp: 'seaweed underwater plant flora',
   thrum_dust: 'redstone', thrum_ore: 'redstone', thrum_block: 'redstone', thrum_torch: 'redstone', thrum_lamp: 'redstone', repeater: 'redstone', comparator: 'redstone', watcher: 'observer redstone', chime_block: 'note music', daylight_plate: 'sensor detector sunlight', blast_keg: 'blast keg explosive bomb dynamite', drive_rail: 'powered golden booster', sensor_rail: 'detector',
-  barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'rune table runes enchantment magic', anvil: 'repair rename smith enchanting', whetstone: 'whetstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
+  barrel: 'chest box crate', forge: 'blast furnace', smoker: 'furnace oven smoker', composter: 'composter fertilizer', pot: 'plant', trigger_rail: 'activator powered', rune_table: 'rune table runes enchantment magic', anvil: 'repair rename smith enchanting', whetstone: 'whetstone repair disenchant', still: 'brewing stand potion', cake: 'birthday', bee_nest: 'beehive honey', hive: 'beehive bee nest honey', comb_block: 'honeycomb wax',
   obsidian: 'nether portal frame', end_portal_frame: 'ender eye stronghold', end_crystal: 'ender dragon', reinforced_slate: 'ancient city warden portal', dragon_egg: 'ender', glowstone: 'lamp light', soul_sand: 'nether slow', chorus: 'end plant',
   mirror: 'looking glass skin clothes hair wardrobe avatar character', waystone: 'teleport teleporter warp portal fast travel way stone', resin_block: 'slime honey', stone_plate: 'pressure', wood_plate: 'pressure', copper_plate: 'pressure weighted', iron_plate: 'pressure weighted', trapdoor: 'hatch', iron_trapdoor: 'hatch', gate: 'fence', crate: 'chest box', kiln: 'furnace oven', workbench: 'crafting table', aurorite_ore: 'aurorite', lapis_ore: 'blue', aurorite_block: 'aurorite', rubble: 'cobblestone', glowcrystal: 'glowstone quartz',
 };
@@ -100,6 +100,11 @@ const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
   ender_chest: { hint: 'All Ender chests open your own 27 slots, even in another world. Silk Touch lifts it whole' },
   chain: { hint: 'Place on a wall to run it sideways, or hang a lantern below it' },
   spawner: { hint: 'Empty until you use an egg on it. Then those creatures come out of it whenever somebody is within 16 blocks and it is dark enough for them. Nobody can carry one away', also: 'mob cage dungeon' },
+  lectern: { hint: 'A settler without a trade learns to be a scribe at it', also: 'librarian villager job library' },
+  loom: { hint: 'A settler without a trade learns to be a weaver at it', also: 'shepherd villager job' },
+  stonecutter: { hint: 'A settler without a trade learns to be a mason at it', also: 'villager job saw' },
+  fletching_table: { hint: 'A settler without a trade learns to be a hunter at it', also: 'fletcher villager job' },
+  bell: { hint: 'The people of a village meet around it. Ring it, or shoot at it: everybody runs home, and robbers show up through every wall for a moment. A signal rings it as well. Smiths sell it', also: 'village alarm raid' },
   lodestone: { hint: 'Use to mark it on your compass in this world. Use it again to forget it', also: 'compass navigation' },
   crying_obsidian: { tab: 'nature', hint: 'Shines, but no portal holds in it' }, crimson_nylium: { tab: 'nature', also: 'nether grass' }, warped_nylium: { tab: 'nature', also: 'nether grass' }, crimson_stem: { tab: 'nature', also: 'nether wood log fungus' }, warped_stem: { tab: 'nature', also: 'nether wood log fungus' },
   crimson_cap: { tab: 'nature', also: 'fungus' }, warped_cap: { tab: 'nature', also: 'fungus' }, quartz_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it' }, sculk: { tab: 'nature', hint: 'Spreads where it is dark and quiet. Take it with a gentle hand', also: 'ancient city deep dark' }, end_bricks: { also: 'ender' },
@@ -406,6 +411,10 @@ mix('netherite_ingot', 1, [...Array(4).fill('netherite_scrap'), ...Array(4).fill
 shaped('chain', 1, ['N', 'I', 'N'], { N: 'iron_nugget', I: 'iron_ingot' });
 shaped('ender_chest', 1, ['OOO', 'OEO', 'OOO'], { O: 'obsidian', E: 'ender_eye' });
 shaped('chiseled_bricks', 1, ['S', 'S'], { S: 'ashlar_slab' });
+shaped('lectern', 1, ['SSS', ' B ', ' S '], { S: '#woodslab', B: 'bookshelf' });
+shaped('loom', 1, ['TT', 'PP'], { T: 'twine', P: '#planks' });
+shaped('stonecutter', 1, [' I ', 'SSS'], { I: 'iron_ingot', S: 'stone' });
+shaped('fletching_table', 1, ['FF', 'PP', 'PP'], { F: 'flint', P: '#planks' });
 shaped('lodestone', 1, ['BBB', 'BIB', 'BBB'], { B: 'chiseled_bricks', I: 'iron_ingot' });
 shaped('saddle', 1, [' H ', 'HIH'], { H: 'hide', I: 'iron_ingot' });
 shaped('rope', 2, ['TT ', 'TR ', '  T'], { T: 'twine', R: 'resin' });

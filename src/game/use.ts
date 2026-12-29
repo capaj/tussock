@@ -559,6 +559,8 @@ export class Use {
           }
           return true;
         }
+        if (station === 'bell') { this.wave(); g.sim.posts.ring(x, y, z); g.link?.send(['bell', x, y, z]); return true; }
+        if (station !== 'workbench' && station !== 'smithing_table') return false; // only of use to those who know how
         g.ui.open(station === 'smithing_table' ? 'smith' : 'bench', [x, y, z]); return true;
       }
       case B.KILN: g.openBox('kiln', [x, y, z]); return true;

@@ -56,6 +56,7 @@ function wall(get: Get, x: number, y: number, z: number, top: number): Box[] {
 function solidShape(v: number): Box[] {
   const id = v & 255, s = v >> 8;
   if (id === B.TILLED || id === B.PATH) return [px(0, 0, 0, 16, 15, 16)];
+  if (id === B.WORKBENCH && B.stationOf(v) === 'stonecutter') return [px(0, 0, 0, 16, 9, 16)];
   if (id === B.WORKBENCH && B.keyOf(v) === 'ender_chest') return [px(1, 0, 1, 15, 14, 15)];
   if (id === B.BARS && s & 8) return FULL;
   if (id === B.BARS && s) return [s === 2 ? px(0, 6.5, 6.5, 16, 9.5, 9.5) : s === 3 ? px(6.5, 6.5, 0, 9.5, 9.5, 16) : px(6.5, 0, 6.5, 9.5, 16, 9.5)];
@@ -402,8 +403,20 @@ export function free(get: Get, x: number, y: number, z: number, w: number, h: nu
   return !inside(F);
 }
 
+/** Where something was put away there may be something else by now, as when a village has come up there in an older world. Then it comes to stand on top of that. */
+export function unearth(get: Get, b: Mover) {
+  if (free(get, b.x, b.y + 0.02, b.z, Math.max(0.1, b.w - 0.1), Math.min(0.5, b.h - 0.1))) return;
+  for (let y = Math.floor(b.y) + 1; y < b.y + 40; y++) if (free(get, b.x, y, b.z, b.w, b.h)) { b.put(b.x, y, b.z); return; }
+}
+
 /** How much of its way somebody still makes in a cobweb: a quarter over the ground, and hardly any of a fall. */
 const WEB = { along: 0.25, down: 0.05 } as const;
+/** How high the feet have to be lifted for what is close by, from the lowest to the highest, as long as that is less than `step`. */
+function rises(step: number): number[] {
+  const out: number[] = [];
+  for (let i = 4; i < near.length; i += 6) { const up = near[i]! - A[1]!; if (up > EPS && up < step - EPS && !out.some((q) => Math.abs(q - up) < EPS)) out.push(up); }
+  return out.sort((a, b) => a - b);
+}
 /** Moves a body, sliding along what it hits and climbing steps no higher than `step`. */
 export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, step = 0, careful = false) {
   if (m.webbed) { dx *= WEB.along; dy *= WEB.down; dz *= WEB.along; m.vx = m.vy = m.vz = m.fallen = 0; }
@@ -430,8 +443,15 @@ export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, s
   let [mx, my, mz] = go(C, dy);
   const landing = dy < 0 && my !== dy;
   if (step > 0 && (m.onGround || landing) && (mx !== dx || mz !== dz)) {
-    const S = new Float64Array(A), [sx, sy, sz] = go(S, step), down = sweep(S, 1, -sy + Math.min(0, dy));
-    if (sx * sx + sz * sz > mx * mx + mz * mz + 1e-7) { mx = sx; mz = sz; my = sy + down; }
+    const S = new Float64Array(6), climb = (up: number): boolean => {
+      S.set(A);
+      const [sx, sy, sz] = go(S, up), down = sweep(S, 1, -sy + Math.min(0, dy));
+      if (sx * sx + sz * sz <= mx * mx + mz * mz + 1e-7) return false;
+      mx = sx; mz = sz; my = sy + down;
+      return true;
+    };
+    // in a doorway there may be no room to lift the feet that high, but enough for the threshold
+    if (!climb(step)) rises(step).some(climb);
   }
   const held = my < -0.9 && !m.nimble ? caught(get, m, mx, my, mz) : null; // whoever falls slower than that cannot miss a web
   if (held !== null) { m.x += mx; m.y = held; m.z += mz; m.hitSide = m.onGround = false; m.vx = m.vy = m.vz = m.fallen = m.landed = 0; m.webbed = true; return; }

@@ -183,7 +183,7 @@ export class Realm extends Stage {
   }
   /** Passes an effect on to everybody close enough to notice, except the one who caused it. */
   private spread(what: 'fx' | 'audio', name: string, args: readonly unknown[], but: Guest | null) {
-    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : TOLLS.has(name) || TOLLS.has(args[0]) || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
+    const at = (what === 'fx' ? FX : AUDIO)[name]!, x = args[at] as number, z = args[at + 2] as number, far = WIDE.has(name) || args[0] === 'blast' || args[0] === 'bell' ? HEAR * 2 : name === 'voice' && VAST.has(args[0]) ? HEAR * 4 : TOLLS.has(name) || TOLLS.has(args[0]) || (typeof args[0] === 'string' && args[0].startsWith('horn')) ? HEAR * 5 : HEAR;
     let text = '';
     for (const g of this.people) if (g !== but && Math.abs(g.body.x - x) < far && Math.abs(g.body.z - z) < far) g.line.send((text ||= JSON.stringify([what, name, ...args])));
   }
@@ -301,7 +301,7 @@ export class Realm extends Stage {
         this.shout(['look', g.id, pack(look)], g);
         return;
       }
-      case 'break': case 'set': case 'feed': case 'ender': case 'open': case 'spark': case 'hang': case 'unpack': case 'sign': case 'lay': case 'show': case 'wake': case 'name':
+      case 'break': case 'set': case 'feed': case 'ender': case 'open': case 'spark': case 'hang': case 'unpack': case 'sign': case 'lay': case 'show': case 'wake': case 'name': case 'bell':
         if (m[0] === 'open' && BOXES[m[1]] === -1) { const r = this.carrier(g, m[2]); if (r?.slots && hold(r.kind) === m[1]) { g.view = { kind: m[1], x: r.id, y: -1, z: 0, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); } return; }
         // in order, and only once that part of the world is there
         if (g.later.length || !this.act(g, m, false)) { if (g.later.length < 2000) g.later.push({ m, since: this.tick }); }
@@ -354,7 +354,7 @@ export class Realm extends Stage {
       case 'trade': {
         const [, id, i, n] = m, q = this.mob(id), t = whole(i, 0, 15) && whole(n, 1, 64) ? q?.wit?.wares[i] : undefined;
         if (!q || !t) return;
-        const price = priced(t, q.collar), rest = n - (!g.dead && g.near(q.body.x, q.body.y, q.body.z) ? q.wit!.deal(i, g, n) : 0);
+        const price = priced(t, q.collar & 3), rest = n - (!g.dead && g.near(q.body.x, q.body.y, q.body.z) ? q.wit!.deal(i, g, n) : 0);
         if (!rest) return;
         // somebody was quicker, or they have had enough: what was paid goes back, and so does what it brought
         if (!this.creative) for (const s of price) g.tell(['give', s.key, s.n * rest, 0, false]);
@@ -549,6 +549,7 @@ export class Realm extends Stage {
       const [, , , , i, s] = m, put = Array.isArray(s) ? slotOf({ key: s[0], n: 1, wear: s[2], lore: s[3] }) : null, was = near && loaded && whole(i, 0, 15) && (put || !s) ? this.sim.exhibit(x, y, z, i, put) : undefined, back = was === undefined ? put : was;
       if (back && !this.creative) g.tell(['give', back.key, 1, back.wear ?? 0, false, back.lore ?? '']);
     }
+    if (m[0] === 'bell' && near && loaded && B.stationOf(v) === 'bell') this.sim.posts.heard(x, y, z);
     if (m[0] === 'ender' && near && loaded && B.guiseOf(v)?.key === 'ender_chest') this.guard(x, y, z, g);
     if (m[0] === 'open' && near && loaded) {
       const kind = m[1];

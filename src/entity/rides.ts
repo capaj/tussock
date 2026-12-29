@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { angleDelta, clamp } from '../core/math.ts';
 import { clean, type Slot } from '../game/inventory.ts';
-import { Mover, clear, free, moveBy, sense } from '../game/physics.ts';
+import { Mover, clear, free, moveBy, sense, unearth } from '../game/physics.ts';
 import { along, isRail, onwards, reach, shapeOf } from '../game/rails.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import type { Mob } from './mobs.ts';
@@ -207,7 +207,7 @@ export class Rides {
   get launched(): number { let n = 0; for (const r of this.list) if (!r.old) n++; for (const l of this.asleep.values()) for (const s of l) if (!s.old) n++; return n; }
 
   /** A piece of the world comes up, and whatever stands in it. */
-  arrive(c: Chunk) { const k = chunkKey(c.cx, c.cz), l = this.asleep.get(k); if (l) { this.asleep.delete(k); for (const s of l) this.wake(s); } }
+  arrive(c: Chunk) { const k = chunkKey(c.cx, c.cz), l = this.asleep.get(k); if (l) { this.asleep.delete(k); for (const s of l) { const r = this.wake(s); if (r.boat) unearth(this.game.get, r.m); } } }
   /** A piece of the world is being put away together with whatever stands in it, unless somebody sits in that. */
   leave(c: Chunk) {
     this.list = this.list.filter((r) => {
@@ -494,13 +494,14 @@ export class Rides {
   // ------------------------------------------------------------ keeping
 
   private keep(r: Ride): RideSave { const tied = this.game.tethers.tied(r); return { kind: r.kind, x: r.m.x, y: r.m.y, z: r.m.z, yaw: r.yaw, v: r.v, slots: r.slots, fuel: r.fuel, ...(r.old ? { old: true } : {}), ...(tied ? { tied } : {}) }; }
-  private wake(s: RideSave) {
+  private wake(s: RideSave): Ride {
     const r = new Ride(this.next++, s.kind);
     r.m.put(s.x, s.y, s.z);
     r.yaw = r.yawPrev = s.yaw; r.fuel = s.fuel || 0; r.old = s.old === true;
     if (r.slots && s.slots) { const l = clean(s.slots); r.slots.forEach((_, i) => { r.slots![i] = l[i] ?? null; }); }
     this.list.push(r); // it finds its rail again by itself
     if (s.tied) this.game.tethers.again(r, s.tied);
+    return r;
   }
   save(): RideSave[] { return [...this.list.map((r) => this.keep(r)), ...[...this.asleep.values()].flat()]; }
   restore(list: RideSave[]) {

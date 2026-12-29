@@ -112,17 +112,17 @@ const cut = ({ x0, y0, z0, x1, y1, z1 }: Box): Box => ({ x0, y0, z0, x1, y1, z1 
 /** Every few blocks along a piece, what the ground above it looks like. */
 function* above(t: Terrain, p: Box) {
   const nx = Math.max(1, Math.round((p.x1 - p.x0 + 4) / 6)), nz = Math.max(1, Math.round((p.z1 - p.z0 + 4) / 6));
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) yield t.sample(p.x0 - 2 + ((p.x1 - p.x0 + 4) * i) / nx + 0.5, p.z0 - 2 + ((p.z1 - p.z0 + 4) * j) / nz + 0.5, c);
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) yield t.bare(p.x0 - 2 + ((p.x1 - p.x0 + 4) * i) / nx + 0.5, p.z0 - 2 + ((p.z1 - p.z0 + 4) * j) / nz + 0.5, c);
 }
 
 export function mineAt(t: Terrain, i: number, j: number, key: string, taken: Taken): Ruin | null {
   const seed = hash3(i, 771, j, t.seed), r = new Rng(seed), x = i * MINES + r.int(64, MINES - 65), z = j * MINES + r.int(64, MINES - 65);
   if (realmOf((i - 1) * MINES) || realmOf((i + 2) * MINES)) return null;
-  t.sample(x + 0.5, z + 0.5, c);
+  t.bare(x + 0.5, z + 0.5, c);
   const open = c.biome === Biome.Canyon && c.h > SEA + 1, all = dig(r, x, z, i * MINES, j * MINES, (i + 1) * MINES - 1, (j + 1) * MINES - 1), low = Math.min(...all.map((p) => p.y0)), high = Math.max(...all.map((p) => p.y1)), tall = high - low + 1;
   let shift: number;
   if (open) { // its middle lies somewhere between the sea and the ground
-    t.sample((Math.min(...all.map((p) => p.x0)) + Math.max(...all.map((p) => p.x1))) / 2, (Math.min(...all.map((p) => p.z0)) + Math.max(...all.map((p) => p.z1))) / 2, c);
+    t.bare((Math.min(...all.map((p) => p.x0)) + Math.max(...all.map((p) => p.x1))) / 2, (Math.min(...all.map((p) => p.z0)) + Math.max(...all.map((p) => p.z1))) / 2, c);
     shift = (c.h <= SEA ? SEA : r.int(SEA, Math.floor(c.h))) - Math.round((low + high) / 2);
   } else { const top = tall + LOWEST, most = SEA - BELOW; shift = (top < most ? r.int(top, most) : top) - high; }
   const pieces: Piece[] = [];
@@ -279,7 +279,7 @@ function supports(t: Terrain, p: Piece, open: boolean): boolean[] {
 /** Is this place below the ground, whatever caves there are? Only mines in the canyons ever come out from under it. */
 function covered(t: Terrain, x: number, y: number, z: number, open: boolean): boolean {
   if (!open) return true;
-  t.sample(x + 0.5, z + 0.5, c);
+  t.bare(x + 0.5, z + 0.5, c);
   return y + 1 < c.h - (c.crag > 0.3 ? 1.3 * c.crag + 1 : 0);
 }
 
@@ -294,7 +294,7 @@ interface Cellar { a: number; b: number; who: 'zombie' | 'skeleton' | 'spider'; 
 export function dungeonAt(t: Terrain, i: number, j: number, key: string, taken: Taken): Ruin | null {
   const seed = hash3(i, 773, j, t.seed), r = new Rng(seed);
   if (realmOf((i - 1) * DUNGEONS) || realmOf((i + 2) * DUNGEONS)) return null;
-  t.sample((i + 0.5) * DUNGEONS, (j + 0.5) * DUNGEONS, c);
+  t.bare((i + 0.5) * DUNGEONS, (j + 0.5) * DUNGEONS, c);
   const roof = Math.max(40, Math.floor(c.h) - COVER - HEAD);
   search: for (let n = 0; n < TRIES; n++) {
     const a = r.int(2, 3), b = r.int(2, 3), x = i * DUNGEONS + r.int(5, DUNGEONS - 6), z = j * DUNGEONS + r.int(5, DUNGEONS - 6), y = r.int(LOWEST + 1, r.chance(0.6) ? 40 : roof);

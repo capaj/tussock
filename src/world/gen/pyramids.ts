@@ -18,11 +18,11 @@ export function pyramidAt(t: Terrain, i: number, j: number, key: string, occupie
   sites: for (let attempt = 0; attempt < 16; attempt++) {
     const x = i * PYRAMIDS + r.int(42, PYRAMIDS - 43), z = j * PYRAMIDS + r.int(42, PYRAMIDS - 43);
     if (realmOf(x - REACH) || realmOf(x + REACH)) continue;
-    t.sample(x + 0.5, z + 0.5, c);
+    t.bare(x + 0.5, z + 0.5, c);
     if (!desert(c.biome)) continue;
     let lo = c.h, hi = c.h;
     for (let a = -12; a <= 12; a += 6) for (let b = -12; b <= 12; b += 6) {
-      t.sample(x + a + 0.5, z + b + 0.5, c);
+      t.bare(x + a + 0.5, z + b + 0.5, c);
       lo = Math.min(lo, c.h); hi = Math.max(hi, c.h);
       if (!desert(c.biome) || lo < SEA + 2 || hi - lo > 6 || c.crag > 0.45) continue sites;
     }
@@ -30,7 +30,7 @@ export function pyramidAt(t: Terrain, i: number, j: number, key: string, occupie
     const start = r.int(0, 3);
     for (let turn = 0; turn < 4; turn++) {
       const f = (start + turn) & 3, [dx, dz] = directions[f]!;
-      t.sample(x + dx * (REACH + 1) + 0.5, z + dz * (REACH + 1) + 0.5, c);
+      t.bare(x + dx * (REACH + 1) + 0.5, z + dz * (REACH + 1) + 0.5, c);
       if (!desert(c.biome) || Math.abs(Math.ceil(c.h) - y) > 1 || c.crag > 0.45) continue;
       if (occupied(x, z)) continue sites;
       return { kind: 'pyramid', key, seed, x, y, z, x0: x - REACH, z0: z - REACH, y0: y + VAULT - 3,

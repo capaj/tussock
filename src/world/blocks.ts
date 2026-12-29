@@ -1,6 +1,7 @@
 import { DEBRIS, ALLOY, SOIL, CARVED, BLACKBRICK, BLACKRUBBLE, BLACKSTONE, CAPS, CRIMSON, DYED, DYES, GOLD, NERO, PAGE, PALE, POLISHED, SHELLAC, SILVER, STEMS, WARPED, WRAPPER } from '../data/palette.ts';
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
+import * as J from './jobwork.ts';
 import * as W from './gatework.ts';
 import * as D from './minework.ts';
 import * as M from './modern.ts';
@@ -185,13 +186,15 @@ export const AURORITE_BLOCK = def('aurorite_block', 'Diamond Block', { tex: 'cry
 
 // furniture
 /** Freestanding workstations. Low two bits face the player. None has a world inventory:
- * even the Ender chest opens the player's own slots, out of reach of hoppers. */
-const STATIONS = ['workbench', 'smithing_table', 'ender_chest', 'lodestone'] as const;
+ * even the Ender chest opens the player's own slots, out of reach of hoppers. A bell that gets a signal is a state of its own. */
+const STATIONS = ['workbench', 'smithing_table', 'ender_chest', 'lodestone', 'lectern', 'loom', 'stonecutter', 'fletching_table', 'bell', 'bell'] as const;
+/** Which of them a bell is that gets a signal. */
+export const TOLLED = 9;
 export const WORKBENCH = def('workbench', 'Workbench', {
   kind: 'model', tex: ['oak_planks', 'oak_bark', 'oak_planks'], hardness: 2, tool: 'axe', sound: 'wood',
   chills: (s) => s >> 2 === 2 ? 7 : 0,
   drops: (s) => s >> 2 === 2 ? [['obsidian', 8]] : [[STATIONS[s >> 2] ?? 'workbench', 1]],
-  model: (s) => rotateBoxes(s >> 2 === 1 ? W.SMITHY : s >> 2 === 2 ? W.ENDER_CHEST : s >> 2 === 3 ? W.LODESTONE : [
+  model: (s) => rotateBoxes([null, W.SMITHY, W.ENDER_CHEST, W.LODESTONE, J.LECTERN, J.LOOM, J.STONECUTTER, J.FLETCHING, J.BELFRY, J.BELFRY][s >> 2] ?? [
     box([0, 12, 0], [16, 16, 16], 'oak_planks'), box([1, 0, 1], [4, 12, 4], 'pine_planks'), box([12, 0, 1], [15, 12, 4], 'pine_planks'),
     box([1, 0, 12], [4, 12, 15], 'pine_planks'), box([12, 0, 12], [15, 12, 15], 'pine_planks'), box([2, 3, 2], [14, 4.5, 14], 'birch_planks'),
     box([2, 9.5, 14.2], [14, 12, 15.2], 'pine_planks'), box([9, 16, 3], [14, 17, 7], 'metal'), box([10.5, 17, 4], [12.5, 18.5, 6], 'metal'),
@@ -948,7 +951,16 @@ for (let f = 3; f >= 0; f--) {
   guise(WORKBENCH, 4 | f, 'smithing_table', 'Smithing Table', { tex: 'metal' });
   guise(WORKBENCH, 8 | f, 'ender_chest', 'Ender Chest', { tex: 'obsidian', dug: { hardness: 22.5, tool: 'pick', tier: 1, sound: 'stone' } });
   guise(WORKBENCH, 12 | f, 'lodestone', 'Lodestone', { tex: 'ashlar', dug: { hardness: 3.5, tool: 'pick', tier: 1, sound: 'stone' } });
+  guise(WORKBENCH, 16 | f, 'lectern', 'Lectern', { tex: 'oak_planks', dug: { hardness: 2.5 } });
+  guise(WORKBENCH, 20 | f, 'loom', 'Loom', { tex: 'oak_planks', dug: { hardness: 2.5 } });
+  guise(WORKBENCH, 24 | f, 'stonecutter', 'Stonecutter', { tex: 'ashlar', dug: { hardness: 3.5, tool: 'pick', tier: 1, sound: 'stone' } });
+  guise(WORKBENCH, 28 | f, 'fletching_table', 'Fletching Table', { tex: 'birch_planks', dug: { hardness: 2.5 } });
+  for (const s of [36, 32]) guise(WORKBENCH, s | f, 'bell', 'Bell', { tex: 'metal', dug: { hardness: 5, tool: 'pick', tier: 1, sound: 'metal' } });
 }
+/** Which of the freestanding workstations this is, or null if it is none. */
+export const stationOf = (v: number): (typeof STATIONS)[number] | null => ((v & 255) === WORKBENCH ? STATIONS[v >> 10] ?? 'workbench' : null);
+/** One of those, with its front to that side. */
+export const station = (which: (typeof STATIONS)[number], f = 0): number => voxel(WORKBENCH, (STATIONS.indexOf(which) << 2) | f);
 for (let axis = 3; axis >= 1; axis--) guise(BARS, axis, 'chain', 'Iron Chain');
 /** The cage out of which creatures of one kind come, by their number in game/cages.ts. In number 0 there is nobody yet. */
 export const spawner = (who: number): number => voxel(BARS, 8 | (who & 7) | ((who >> 3) << 4));

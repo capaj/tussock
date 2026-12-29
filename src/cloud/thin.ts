@@ -2,6 +2,7 @@ import type { MobSave } from '../entity/mobs.ts';
 import { SPECIES } from '../entity/species.ts';
 import type { StoneSave } from '../game/waystones.ts';
 import type { RealmSave } from '../server/realm.ts';
+import { ruinsIn } from '../world/gen/ruins.ts';
 import { homesteadAt } from '../world/gen/structures.ts';
 import type { Terrain } from '../world/gen/terrain.ts';
 
@@ -22,7 +23,7 @@ export function thin(s: RealmSave, terrain: Terrain, built: (chunk: number) => b
   const gone = new Set<number>(), asleep = (s.mobs.asleep as [number, MobSave[]][]).filter(([k, l]) => {
     if (n <= most * 0.8 || built(k) || !l.every(wild)) return true;
     const cx = Math.floor(k / 65536) - 32768, cz = (k % 65536) - 32768, h = homesteadAt(terrain, Math.floor(cx / 7), Math.floor(cz / 7));
-    if (h && h.x >> 5 === cx && h.z >> 5 === cz) return true;
+    if ((h && h.x >> 5 === cx && h.z >> 5 === cz) || ruinsIn(terrain, cx * 32, cz * 32, cx * 32 + 31, cz * 32 + 31, 'village').length) return true; // what stands in their pens never comes back
     n -= l.length;
     gone.add(k);
     return false;

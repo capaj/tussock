@@ -76,10 +76,12 @@ interface Cell { id: number; x: number; y: number; z: number }
 interface Way { x: number; y: number; z: number; yaw: number; realm: Realm; home?: boolean }
 /** Animals that come along, and by which numbers one knows them again on the other side. */
 interface Company { p: Person; with: readonly Mob[]; x: number; z: number; until: number; laid: ReadonlySet<number> | null }
-export interface GateSave { /** Which gateway leads to which other one. */ ways: [number, number][]; /** Ruins this world does without, because people had built there before there were any. */ without: string[]; /** Knows of the bastions and of the cities in the End. */ towns?: true; pyramids?: true; /** And of old mines and dungeons. */ mines?: true; fight?: FightSave }
+export interface GateSave { /** Which gateway leads to which other one. */ ways: [number, number][]; /** Ruins this world does without, because people had built there before there were any. */ without: string[]; /** Knows of the bastions and of the cities in the End. */ towns?: true; pyramids?: true; /** And of old mines and dungeons. */ mines?: true; /** And of villages. */ villages?: true; fight?: FightSave }
 
 /** What has been added to the worlds since there are ruins, all at a time. */
-const LATER = { towns: ['bastion', 'spire'], pyramids: ['pyramid'], mines: ['mine', 'dungeon'] } as const satisfies Record<string, readonly RuinKind[]>;
+const LATER = { towns: ['bastion', 'spire'], pyramids: ['pyramid'], mines: ['mine', 'dungeon'], villages: ['village'] } as const satisfies Record<string, readonly RuinKind[]>;
+/** So far below a village caves are filled up, and with them whatever somebody has made of one. */
+const CAVED = 15;
 /** What grass, snow and hungry animals change by themselves. */
 const grown = (v: number) => { const id = v & 255; return id === B.TURF || id === B.SNOWTURF || id === B.DIRT || id === B.SNOW_LAYER || B.KIND[id] === 3; };
 
@@ -453,7 +455,7 @@ export class Gates {
 
   // ------------------------------------------------------------ keeping
 
-  save(): GateSave { return { ways: [...this.ways], without: [...(this.game.world.terrain?.without ?? [])], towns: true, pyramids: true, mines: true, fight: this.fight.save() }; }
+  save(): GateSave { return { ways: [...this.ways], without: [...(this.game.world.terrain?.without ?? [])], towns: true, pyramids: true, mines: true, villages: true, fight: this.fight.save() }; }
   /** Skip newly introduced structures wherever people had already built or dug. */
   restore(s: GateSave | undefined) {
     const { terrain } = this.game.world;
@@ -463,6 +465,7 @@ export class Gates {
     if (!s.towns) without.push(...this.spoilt('towns'));
     if (!s.pyramids) without.push(...this.spoilt('pyramids'));
     if (!s.mines) without.push(...this.spoilt('mines'));
+    if (!s.villages) without.push(...this.spoilt('villages'));
     terrain?.refuse(without);
     this.fight.restore(s.fight);
   }
@@ -475,11 +478,14 @@ export class Gates {
       if (!!realmOf(X) !== towns) continue;
       for (const q of kinds ? kinds.flatMap((k) => ruinsIn(terrain, X, Z, X + 31, Z + 31, k)) : ruinsIn(terrain, X, Z, X + 31, Z + 31)) {
         if (out.has(q.key)) continue;
-        const near = (q.rooms ?? [q]).filter((b) => b.x1 >= X - 1 && b.x0 <= X + 32 && b.z1 >= Z - 1 && b.z0 <= Z + 32), by = q.rooms ? 1 : 0;
+        const near = (q.rooms ?? [q]).filter((b) => b.x1 >= X - 1 && b.x0 <= X + 32 && b.z1 >= Z - 1 && b.z0 <= Z + 32), by = q.rooms ? 1 : 0, deep = q.kind === 'village' ? CAVED : by;
         if (kind === 'mines') near.push(...props(q).filter((b) => b.x1 >= X && b.x0 <= X + 31 && b.z1 >= Z && b.z0 <= Z + 31));
-        for (const [c, v] of m) { const x = X + ((c >> 8) & 31), y = c & 255, z = Z + (c >> 13); if (near.some((b) => x >= b.x0 - by && x <= b.x1 + by && z >= b.z0 - by && z <= b.z1 + by && y >= b.y0 - by && y <= b.y1 + by) && !grown(v)) { out.add(q.key); break; } }
+        for (const [c, v] of m) { const x = X + ((c >> 8) & 31), y = c & 255, z = Z + (c >> 13); if (near.some((b) => x >= b.x0 - by && x <= b.x1 + by && z >= b.z0 - by && z <= b.z1 + by && y >= b.y0 - deep && y <= b.y1 + by) && !grown(v)) { out.add(q.key); break; } }
       }
     }
+    // where people come to life has to stay open country, or they would do so on a roof
+    const at = this.game.cradle;
+    if (at && (!kind || kind === 'villages')) for (const q of ruinsIn(terrain, Math.floor(at[0]) - 10, Math.floor(at[2]) - 10, Math.floor(at[0]) + 10, Math.floor(at[2]) + 10, 'village')) out.add(q.key);
     return [...out];
   }
 }

@@ -1,7 +1,8 @@
 import { angleDelta, clamp } from '../../core/math.ts';
 import { seatAt } from '../../game/furnish.ts';
 import type { Stack } from '../../game/inventory.ts';
-import { FACING } from '../../game/places.ts';
+import { FACING, pos, unX, unY, unZ } from '../../game/places.ts';
+import { REACH } from '../../game/posts.ts';
 import type { Person, Stage } from '../../game/stage.ts';
 import { JOBS, RANKS, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
 import * as B from '../../world/blocks.ts';
@@ -36,7 +37,7 @@ export abstract class Merchant extends Wit {
   protected skill = 0;
   protected used: number[] = [];
   /** Which half of which day that was. */
-  private period = -1;
+  protected period = -1;
   /** Somebody broke the spell they were under; and ticks for which they are grateful for something else. */
   cured = 0;
   glad = 0;
@@ -70,7 +71,7 @@ export abstract class Merchant extends Wit {
     const { m, rank } = this, from = STEPS[rank]!, next = STEPS[rank + 1];
     const out = this.wares.reduce((bits, t, i) => bits | ((this.used[i] ?? 0) >= t.uses ? 1 << i : 0), 0);
     m.gift = entry({ out, rank, way: next === undefined ? 1 : (this.skill - from) / (next - from) });
-    m.collar = clamp(this.cured + (this.glad > 0 ? 1 : 0), 0, 3);
+    m.collar = (m.collar & ~3) | clamp(this.cured + (this.glad > 0 ? 1 : 0), 0, 3);
   }
   /** Twice a day there are new goods. */
   protected restock() {
@@ -306,6 +307,23 @@ const WORKS: Record<(typeof JOBS)[number], Work> = {
   hunter: { at: among(B.WORKBENCH, B.FENCE), tool: 'bow', swing: 0, wait: 0, reach: 14 },
 };
 const middle = ([x, y, z]: Spot): Spot => [x + 0.5, y, z + 0.5];
+const cellOf = (k: number): Spot => [unX(k), unY(k), unZ(k)];
+
+/**
+ * What a settler does for a living travels in `dye`, which means nothing else for them: 0 = the trade that goes with their face, as it is with
+ * those on the homesteads, 1 to 8 = the trade they have learned at a block, and this = none yet.
+ */
+export const JOBLESS = 9;
+/** The number of their trade, -1 = none. */
+export const tradeOf = (m: Pick<Mob, 'coat' | 'dye'>): number => (!m.dye ? m.coat % JOBS.length : m.dye === JOBLESS ? -1 : m.dye - 1);
+/** From when to when they meet at the bell. */
+const MEET = [9000, 11000] as const;
+/** How far from home the block may be at which they work, and how far they look for a bell. */
+const COMMUTE = 90, CALLS = 64;
+/** For so many ticks after they came into being those who have always lived in a village take up their trade without walking to it. */
+const NATIVE = 1200;
+/** Ticks after which it was no use to go on trying to get to a block. */
+const GIVES_UP = 1600, LETS_BE = 1200;
 
 /** Has a home, a trade and somebody to talk to. By day they work, stroll and visit each other, at night they sleep. */
 export class Settler extends Merchant {
@@ -317,12 +335,30 @@ export class Settler extends Merchant {
   /** How often they have stood in front of a door that somebody else was just going through, and for how many more ticks they let the others go first. */
   private jams = 0;
   private yields = 0;
-  private plan: 'stroll' | 'work' | 'visit' = 'stroll';
+  private plan: 'stroll' | 'work' | 'visit' | 'meet' = 'stroll';
   private left = this.g.rng.int(20, 200);
   private site: { at: Spot; on: Spot } | null = null;
   private pal: Mob | null = null;
-  get job(): (typeof JOBS)[number] { return JOBS[this.m.coat % JOBS.length]!; }
-  override get busy() { return super.busy || this.lying; }
+  /** The block at which they learned their trade and work, or want to learn one; and the bed they slept in last. */
+  post: number | null = null;
+  own: number | null = null;
+  /** Blocks they could not get to, with the tick until which they leave them be, and for how long they have been on their way to one. */
+  private readonly vain = new Map<number, number>();
+  private under = 0;
+  /** When they look around for a block again, and for how many more ticks they count as somebody who has always been here. */
+  private again = 0;
+  private native = 0;
+  /** For how many more ticks they hide because a bell was rung. */
+  private hides = 0;
+  /** Where they stand when they meet at the bell, and whether it was time for that a moment ago. */
+  private place: Spot | null = null;
+  private met = false;
+  get jobless() { return this.m.dye === JOBLESS; }
+  get job(): (typeof JOBS)[number] { return JOBS[Math.max(0, tradeOf(this.m))]!; }
+  override get roleTitle(): string | null { return this.jobless ? 'Settler' : null; }
+  /** Whoever learns a trade anew has other things to offer. */
+  override get wares() { const { m } = this; return this.jobless ? [] : m.dye ? trades(this.job, ((Math.floor(m.seed * 255 + 1e-6) + (m.collar >> 2) * 64) % 255) / 255, true) : super.wares; }
+  override get busy() { return super.busy || this.lying || this.hides > 0; }
   override get hushed() { return this.lying || this.m.sits; }
   /** Time to be at home. Not all of them have the same idea of when that is. */
   private get late() { const { clock } = this.g, lag = this.m.seed * 700; return clock > 12400 + lag || clock < lag / 2; }
@@ -331,7 +367,7 @@ export class Settler extends Merchant {
     const { m, g } = this;
     if (key === 'bread' && m.graze < 0.5 && !m.anger) {
       if (m.hp < m.full - 0.01) return 'heal';
-      if (m.grow || (!m.love && !m.rest && g.mobs.list.reduce((n, q) => n + (q.kind === m.kind && !q.dead && m.near(q.body) < 24 ? 1 : 0), 0) < CROWDED)) return 'feed';
+      if (m.grow || (!m.love && !m.rest && ((!m.dye && g.mobs.list.reduce((n, q) => n + (q.kind === m.kind && !q.dead && m.near(q.body) < 24 ? 1 : 0), 0) < CROWDED) || g.sim.posts.roomy(m)))) return 'feed';
     }
     return super.accepts(key, who);
   }
@@ -342,18 +378,157 @@ export class Settler extends Merchant {
     const { m } = this;
     this.home ??= this.settle();
     this.restock();
-    for (const v of [this.recover(), this.panic(), this.attend()]) if (v >= 0) return v;
+    if (this.native) this.native--;
+    if (this.beat) this.calling();
+    for (const v of [this.recover(), this.courtesy(), this.panic(), this.shelter(), this.attend()]) if (v >= 0) return v;
     if (m.love) return m.live(); // has eyes for somebody
     if (this.late) return this.evening();
     if (this.seat || this.bed || m.sits) { this.seat = this.bed = null; this.sought = this.jams = this.yields = 0; m.sits = false; this.left = 0; }
     if (this.follows()) return m.spec.walk * 1.8;
     return m.grow ? this.play() : this.day();
   }
-  /** Where they belong: the house they stand next to, or else the place where they came into being. */
+
+  /** For how many more ticks they let somebody else through a door first, and which way they step back. */
+  private gives = 0;
+  private back: [number, number] = [0, 0];
+  /** Two at the same door only push each other aside: whoever is closer goes first, and the other one steps back. Returns -1 when the way is free. */
+  private courtesy(): number {
+    const { m, g } = this, b = m.body;
+    if (this.gives > 0) { this.gives--; if (this.gives > 14) m.lean = this.back; return m.spec.walk; }
+    if (!m.walking || (g.tick + m.id) % 3) return -1;
+    const door = m.next(2).find((c) => isDoor(g.get(...c)));
+    if (!door) return -1;
+    const [x, y, z] = middle(door), at = { x, y, z }, d = m.near(at);
+    if (d < 0.5 || d > 1.7 || !g.mobs.list.some((q) => { if (q === m || q.dead || q.sits || !(q.wit instanceof Merchant)) return false; const k = q.near(at); return k < 1.7 && (k < d || (k === d && q.id < m.id)) && (q.walking || k < 0.6); })) return -1;
+    const dx = (b.x - x) / d, dz = (b.z - z) / d, along = ((g.get(...door) >> 8) & 1) === 1, side = Math.sign(along ? dz : dx) || (m.id & 1 ? 1 : -1), l = Math.hypot(dx + (along ? 0 : side), dz + (along ? side : 0)) || 1;
+    this.back = [(dx + (along ? 0 : side)) / l, (dz + (along ? side : 0)) / l];
+    this.gives = 24;
+    this.tried = Math.max(0, this.tried - 1);
+    m.halt();
+    return m.spec.walk;
+  }
+
+  // ------------------------------------------------------------ the block that gives them a trade
+
+  /** Has always lived here, or was born here, and so takes up a trade, at once or as soon as there is something to learn one at. */
+  enroll(native = false) { const { m } = this; m.dye = JOBLESS; this.native = native ? NATIVE : 0; this.again = 0; this.tally(); }
+  /** How good a right they have to such a block: somebody who works at it goes before somebody who would like to, and the better one before the other. */
+  private right(job: number) { return !this.jobless && tradeOf(this.m) === job ? 1 + this.skill : 0; }
+  /** Keeps an eye on the block that gave them their trade. Whoever has none looks for one. */
+  private calling() {
+    const { m, g } = this, { posts } = g.sim;
+    if (m.grow || !m.dye) return;
+    if (this.post !== null) {
+      if (!g.world.loaded(unX(this.post), unZ(this.post))) return;
+      const job = posts.jobs.get(this.post), mine = job === undefined ? 0 : this.right(job);
+      if (job !== undefined && (this.jobless || job === tradeOf(m)) && !g.mobs.list.some((q) => { if (q === m || q.dead || q.lost || !(q.wit instanceof Settler) || q.wit.post !== this.post) return false; const d = q.wit.right(job) - mine; return d > 0 || (!d && q.id < m.id); })) return;
+      this.post = null;
+      this.again = g.tick + 40;
+      if (!this.jobless && !this.skill) { m.dye = JOBLESS; m.held = null; this.left = 0; this.tally(); } // it was not for long, and nobody has bought anything
+      return;
+    }
+    if (g.tick < this.again) return;
+    this.again = g.tick + (this.native ? 20 : g.rng.int(60, 140));
+    for (const [k, until] of this.vain) if (g.tick > until || !posts.jobs.has(k)) this.vain.delete(k);
+    const found = posts.opening(m, REACH, this.jobless ? -1 : tradeOf(m), this.vain);
+    if (!found) return;
+    this.post = found.at;
+    this.under = this.tried = 0;
+    if (this.native) this.learn(true); else if (!this.jobless) this.left = 0;
+  }
+  /** Takes up the trade that goes with the block they are at. */
+  private learn(quiet = false) {
+    const { m, g } = this, b = m.body, job = this.post === null ? undefined : g.sim.posts.jobs.get(this.post);
+    if (job === undefined) { this.post = null; return; }
+    m.dye = job + 1;
+    m.collar = (m.collar & 3) | ((((m.collar >> 2) + 1) & 3) << 2);
+    this.skill = 0; this.used = []; this.period = -1; this.left = 0; this.native = 0;
+    this.vain.clear();
+    this.tally();
+    if (quiet) return;
+    g.fx.sparkle(b.x, b.y + 1.3, b.z, 18, [0.5, 1.6, 0.4]);
+    g.audio.play('cured', b.x, b.y + 1.4, b.z, 0.4);
+    m.say('idle');
+  }
+  /** Where one stands to work at a block: the closest cell beside it, one lower if it stands on a table. */
+  private besides(k: number): Spot | null {
+    const { m, g } = this, [x, y, z] = cellOf(k);
+    let best = Infinity, at: Spot | null = null;
+    for (const h of [y, y - 1]) {
+      for (const [dx, dz] of SIDES4) { const d = m.near({ x: x + dx + 0.5, y: h, z: z + dz + 0.5 }); if (d < best && standable(this.ground, x + dx, h, z + dz, 0, 2) === 0 && (g.get(x + dx, h, z + dz) & 255) !== B.BED) { best = d; at = [x + dx, h, z + dz]; } }
+      if (at) return at;
+    }
+    return at;
+  }
+  /** Is on the way to the block at which they want to learn something. */
+  private apply(k: number): number {
+    const at = this.besides(k), there = at ? this.reach(at) : null;
+    this.m.held = null;
+    if (there) this.learn(); else if (there === null || ++this.under > GIVES_UP) { this.vain.set(k, this.g.tick + LETS_BE); this.post = null; this.under = 0; }
+    return this.m.spec.walk * 1.4;
+  }
+  /** Those who work at a block get new goods there. */
+  protected override restock() {
+    if (!this.m.dye) { super.restock(); return; }
+    const now = this.half;
+    if (this.period < 0) this.period = now;
+    if (this.post !== null && now > this.period + 2) this.stock(); // something keeps them from it, but they are not to blame
+  }
+  private get half() { return this.g.days * 2 + (this.g.clock > 6000 ? 1 : 0); }
+  private stock() { this.used = []; this.period = this.half; }
+
+  // ------------------------------------------------------------ the bell
+
+  /** A bell was rung: everybody runs home and stays there for a while. */
+  hide(ticks: number) { const { m } = this; if (this.lying || this.faint) return; const runs = this.hides > 0; this.hides = Math.max(this.hides, ticks); if (runs) return; this.partner = null; m.sits = m.begs = false; m.held = null; m.halt(); }
+  /** Runs home. Returns -1 when there is no need to. */
+  private shelter(): number {
+    const { m, g } = this;
+    if (!this.hides) return -1;
+    this.hides--;
+    const at = this.refuge();
+    if (!at || m.near({ x: at[0] + 0.5, y: at[1], z: at[2] + 0.5 }) < 1.4) { m.halt(); return 0; }
+    m.anger = Math.max(m.anger, 20);
+    if (!m.walking && (g.tick + m.id) % 8 === 0) m.go(at[0], at[1], at[2], 800);
+    return m.spec.run;
+  }
+  /** Where the bell of their village hangs. The people of a homestead only care for one that hangs right there. */
+  private square(): Spot | null { const [x, y, z] = this.home!, k = this.g.sim.posts.bell(x + 0.5, y, z + 0.5, this.m.dye ? CALLS : 24); return k === null ? null : cellOf(k); }
+  /** Is it time to go there? Not all of them have the same idea of when that is. */
+  private get meets() { const { clock } = this.g, { seed } = this.m; return clock > MEET[0] + seed * 700 && clock < MEET[1] + seed * 300 && this.square() !== null; }
+  /** Stands about with the others around the bell. */
+  private meet(): number {
+    const { m, g } = this, r = g.rng, at = this.square();
+    if (!at) { this.left = 0; return 0; }
+    if (!this.place) {
+      const cells: Spot[] = [];
+      for (let i = 0; i < 30; i++) { const a = r.range(0, 6.283), d = r.range(1.6, 5), x = Math.floor(at[0] + 0.5 + Math.cos(a) * d), z = Math.floor(at[2] + 0.5 + Math.sin(a) * d); for (const y of [at[1], at[1] + 1, at[1] - 1]) if (this.fits(x, y, z)) { cells.push([x, y, z]); break; } }
+      if (!cells.length) { this.left = 0; this.plan = 'stroll'; return 0; }
+      this.place = r.pick(cells);
+    }
+    const there = this.reach(this.place, 0.9);
+    if (there === null) this.place = null;
+    if (!there) return m.spec.walk * 1.3;
+    if (m.look <= 0 && r.chance(0.03)) { const q = r.chance(0.6) ? this.company()?.body : null; if (q) { m.face(q.x, q.z, 0.4); m.watch(q.x, q.y + 1.6, q.z, r.int(30, 80)); } else m.watch(at[0] + 0.5, at[1] + 0.6, at[2] + 0.5, r.int(20, 60)); }
+    return 0;
+  }
+  /** Two of them are getting on well, and there is a bed for one more. */
+  private court(q: Mob) {
+    const { m, g } = this, ready = (o: Mob) => !o.love && !o.rest && !o.grow && !o.fear;
+    if (!ready(m) || !ready(q) || !g.rng.chance(0.2) || !g.sim.posts.roomy(m) || !g.mobs.list.some((o) => o.kind === m.kind && !o.dead && !o.grow && tradeOf(o) === 0 && m.near(o.body) < REACH)) return; // somebody has to grow what they eat
+    m.love = q.love = 600;
+  }
+
+  /** Where they belong: the house they stand next to, a bed in a village, or else the place where they came into being. */
   private settle(): Spot {
     const { m, g } = this, b = m.body, { terrain } = g.world, here: Spot = [Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)];
     if (terrain) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const s = homesteadAt(terrain, Math.floor(b.x / 224) + i, Math.floor(b.z / 224) + j); if (s && Math.hypot(s.x + s.w / 2 - b.x, s.z + s.d / 2 - b.z) < 40) return [s.x + (s.w >> 1), s.y, s.z + (s.d >> 1)]; }
-    return here;
+    return (m.dye ? this.lodging() : null) ?? here;
+  }
+  /** Beside a bed that is nobody's yet. */
+  private lodging(): Spot | null {
+    const k = this.g.sim.posts.vacant(this.m, REACH, (at) => this.beside(cellOf(at)) !== null);
+    return k === null ? null : this.beside(cellOf(k));
   }
   /** They go along with whoever has bread to give, and stay where that leads them to. */
   private follows(): boolean {
@@ -369,15 +544,20 @@ export class Settler extends Merchant {
   }
   private day(): number {
     const { m, g } = this, r = g.rng;
+    if (this.jobless && this.post !== null) return this.apply(this.post);
+    if (this.beat) { const now = this.meets; if (now !== this.met) { this.met = now; this.left = 0; } }
     if (--this.left <= 0) {
       m.held = null; m.begs = false; m.halt();
-      const roll = r.next();
-      this.site = roll < 0.55 ? this.workplace() : null;
-      this.pal = this.site || roll > 0.85 ? null : this.company();
-      this.plan = this.site ? 'work' : this.pal ? 'visit' : 'stroll';
-      this.left = r.int(300, 700) * (this.site ? 2 : 1);
+      const roll = r.next(), bell = this.met ? this.square() : null, away = !!bell && m.near({ x: bell[0], y: bell[1], z: bell[2] }) > 9;
+      this.site = !bell && !this.jobless && roll < 0.55 ? this.workplace() : null;
+      this.pal = this.site || roll > 0.85 || away ? null : this.company();
+      this.plan = this.site ? 'work' : this.pal ? 'visit' : bell ? 'meet' : 'stroll';
+      this.left = bell ? r.int(200, 500) + (away ? 400 : 0) : r.int(300, 700) * (this.site ? 2 : 1);
       this.tried = 0;
+      this.place = null;
+      if (this.pal && bell) this.court(this.pal);
     }
+    if (this.plan === 'meet') return this.meet();
     if (this.plan === 'work') return this.work();
     if (this.plan === 'visit') return this.visit();
     m.begs = false;
@@ -386,11 +566,12 @@ export class Settler extends Merchant {
   }
   private work(): number {
     const { m, g } = this, { site } = this, w = WORKS[this.job];
-    if (!site || !w.at.has(g.get(...site.on) & 255)) { this.left = 0; return 0; }
+    if (!site || !this.serves(site.on)) { this.left = 0; return 0; }
     m.held = w.tool;
     const there = this.reach(site.at), [x, y, z] = middle(site.on);
     if (there === null) this.left = 0;
     if (!there) return m.spec.walk * 1.25;
+    if (this.post !== null && this.period !== this.half && pos(...site.on) === this.post) this.stock();
     m.face(x, z, 0.2);
     m.watch(x, y + (this.job === 'fisher' ? -0.2 : 0.4), z);
     if (w.swing && !m.strike && !m.cooldown) { m.begin(w.swing); m.cooldown = w.wait + g.rng.int(0, 30); }
@@ -407,10 +588,13 @@ export class Settler extends Merchant {
       case 'healer': g.audio.dig('grass', x, b.y + 0.2, z); g.fx.sparkle(x, b.y + 0.7, z, 2, [0.6, 1.5, 0.4]); break;
     }
   }
-  /** A free place next to something they work with, not too far from home. */
+  /** Is that something they work with? */
+  private serves(on: Spot) { return WORKS[this.job].at.has(this.g.get(...on) & 255) || (this.post !== null && pos(...on) === this.post); }
+  /** A free place next to something they work with, not too far from home, or from the block they work at if there is one. */
   private workplace(): { at: Spot; on: Spot } | null {
-    const { m, g } = this, r = g.rng, w = WORKS[this.job], [hx, hy, hz] = this.home!, found: { at: Spot; on: Spot }[] = [];
-    if (this.site && w.at.has(g.get(...this.site.on) & 255) && r.chance(0.7)) return this.site;
+    const { m, g } = this, r = g.rng, w = WORKS[this.job], post = this.post === null ? null : cellOf(this.post), [hx, hy, hz] = post ?? this.home!, found: { at: Spot; on: Spot }[] = [];
+    if (post && (this.period !== this.half || r.chance(this.job === 'farmer' ? 0.25 : 0.6))) { const at = this.besides(this.post!); if (at) return { at, on: post }; }
+    if (this.site && this.serves(this.site.on) && r.chance(0.7)) return this.site;
     for (let dy = -3; dy <= 3; dy++) for (let dz = -w.reach; dz <= w.reach; dz++) for (let dx = -w.reach; dx <= w.reach; dx++) {
       const x = hx + dx, y = hy + dy, z = hz + dz;
       if (!w.at.has(g.get(x, y, z) & 255)) continue;
@@ -460,11 +644,15 @@ export class Settler extends Merchant {
 
   private evening(): number {
     const { m, g } = this;
-    if (!this.seat && !this.bed && m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) > 40) this.home = this.settle(); // this is where they live from now on
+    if (!this.seat && !this.bed && m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) > (m.dye ? COMMUTE : 40)) this.home = this.settle(); // this is where they live from now on
     m.held = null;
     m.begs = false;
     if (this.yields > 0) { this.yields--; return 0; }
-    if (!this.bed && this.sought < 3 && !m.sits && (g.tick + m.id) % 20 === 0) { this.sought++; this.bed = this.resting(); }
+    if (!this.bed && this.sought < 3 && !m.sits && (g.tick + m.id) % 20 === 0) {
+      this.sought++;
+      this.bed = this.resting();
+      if (!this.bed && m.dye && this.sought === 1) { const other = this.lodging(); if (other) { this.home = other; this.bed = this.resting(); } } // all beds here are taken, but there are more in the village
+    }
     if (this.bed) {
       this.seat = null; // somebody else may have that
       const at = this.beside(this.bed), there = at && this.reach(at);
@@ -548,6 +736,7 @@ export class Settler extends Merchant {
     const { m, g } = this, b = m.body, [x, y, z] = this.bed!, v = g.get(x, y, z);
     if ((v & 255) !== B.BED) { this.bed = null; return; }
     this.lying = true;
+    this.own = pos(x, y, z);
     m.halt();
     m.sits = false;
     [b.x, b.y, b.z, m.yaw] = lies([x, y, z], v);
@@ -579,14 +768,24 @@ export class Settler extends Merchant {
   protected override refuge(): Spot | null { if (!this.home) return null; return this.look(() => this.corner())?.cell ?? this.home; }
   /** Their children look like themselves, not like one of the two. */
   override brood(mate: Mob): boolean {
+    if (this.m.dye && !this.g.sim.posts.roomy(this.m)) return true; // somebody else's child has the bed by now
     const { m, g } = this, b = m.body, f = mate.body, k = g.mobs.add(m.kind, (b.x + f.x) / 2, Math.max(b.y, f.y), (b.z + f.z) / 2, true);
-    if (k.wit instanceof Settler) k.wit.home = this.home;
+    if (k.wit instanceof Settler) { k.wit.home = this.home; if (m.dye || mate.dye) k.wit.enroll(); }
     g.audio.voice(m.kind, 'idle', b.x, b.y, b.z, 1.7);
     return true;
   }
 
-  override save() { const [hx, hy, hz] = this.home ?? [0, -1, 0]; return { ...super.save(), ...(hy >= 0 ? { hx, hy, hz } : {}) }; }
-  override resume(s: Record<string, number>) { super.resume(s); if (Number.isInteger(s.hx) && Number.isInteger(s.hy) && Number.isInteger(s.hz)) this.home = [s.hx!, s.hy!, s.hz!]; }
+  override save() {
+    const [hx, hy, hz] = this.home ?? [0, -1, 0], turn = this.m.collar >> 2;
+    return { ...super.save(), ...(hy >= 0 ? { hx, hy, hz } : {}), ...(this.post !== null && { post: this.post }), ...(this.own !== null && { own: this.own }), ...(this.native && { native: this.native }), ...(turn && { turn }) };
+  }
+  override resume(s: Record<string, number>) {
+    super.resume(s);
+    const { m } = this, at = (k?: number) => (Number.isSafeInteger(k) && k! >= 0 ? k! : null);
+    this.post = at(s.post); this.own = at(s.own); this.native = clamp(s.native ?? 0, 0, NATIVE);
+    m.collar = (m.collar & 3) | (((s.turn ?? 0) & 3) << 2);
+    if (Number.isInteger(s.hx) && Number.isInteger(s.hy) && Number.isInteger(s.hz)) this.home = [s.hx!, s.hy!, s.hz!];
+  }
 }
 /** So many of them live in one place at most. */
 const CROWDED = 8;

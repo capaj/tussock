@@ -286,6 +286,9 @@ export class Effects implements Layer {
     this.sparkle(x, y + 0.3, z, 10, [cr * 1.6, cg * 1.6, cb * 1.6]);
     for (let i = 0; i < 9; i++) this.chip(B.GLASS, x, y + 0.1, z, r.range(-1.6, 1.6), r.range(0.6, 2.6), r.range(-1.6, 1.6), 0.012 + 0.025 * r.next(), light);
   }
+  /** Bells that somebody has just rung. Whoever draws them takes them from here. */
+  readonly tolls: [x: number, y: number, z: number][] = [];
+  toll(x: number, y: number, z: number) { if (this.tolls.length < 64) this.tolls.push([Math.floor(x), Math.floor(y), Math.floor(z)]); }
   /** Something with wings loses a few of its feathers. */
   feathers(x: number, y: number, z: number, n: number, of: string) {
     const r = this.rng, tones = of in CRITTERS ? critter(of as CritterKey).tones : undefined;

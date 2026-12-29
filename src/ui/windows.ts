@@ -9,7 +9,7 @@ import { FEE, LIMIT, NAME, RUNE, RUNES, TOMES, edge, engraved, freed, grind, ham
 import { BOXES, HEAT, STIR, type BoxKind } from '../game/sim.ts';
 import { SHELVES, WARES } from '../game/joiner.ts';
 import { TABS } from '../game/lookup.ts';
-import { RANKS, TITLE, barter, booked, lacking, priced } from '../game/trades.ts';
+import { RANKS, TITLE, barter, booked, lacking, priced, type Trade } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { MORE, SOME, bounds, button, ending, glyph, grow, h, headset, icon, nameOf, svg } from './dom.ts';
 import { chosen, dabs, seek } from './joinery.ts';
@@ -131,6 +131,7 @@ export class Window implements Sheet {
   private namedFor = '';
   private stirs: [string, HTMLElement][] = [];
   /** Trading: one row for each thing they will ever offer, how far they have got, and when the player last said a word. */
+  private wares: readonly Trade[] = [];
   private goods: { el: HTMLButtonElement; cost: HTMLElement[]; got: HTMLElement; note: HTMLElement; seen: string[] }[] = [];
   private readonly standing = h('div', 'standing');
   private asked = 0;
@@ -332,7 +333,8 @@ export class Window implements Sheet {
   /** Everything they will ever offer. Those for which they still have a lot to learn stay out of sight. */
   private market(): HTMLElement {
     const list = h('div', 'offers wares');
-    this.other?.wit?.wares.forEach((t, i) => {
+    this.wares = this.other?.wit?.wares ?? [];
+    this.wares.forEach((t, i) => {
       const el = h('button', 'offer'), cost = t.give.map(() => h('span', 'ware')), got = h('span', 'ware'), note = h('small'), runes = [...read(t.get).runes].flatMap(([k, l], j, all) => [h('span', '', runeName(k, l) + (all[j + 1] ? ',' : '')), ' ']);
       el.type = 'button';
       el.append(h('span', 'cost', ...cost), svg('0 0 32 24', ARROW, 'gives'), got, h('span', 'named', h('b', '', nameOf(t.get.key)), ...(runes.length ? [h('em', '', ...runes)] : []), note));
@@ -355,7 +357,7 @@ export class Window implements Sheet {
   private swap(i: number, all: boolean) {
     const g = this.game, p = g.player, m = this.other, t = m?.wit?.wares[i], complain = (text: string) => { this.moan = [text, performance.now() + 2600]; g.audio.ui('dry', 0.5); };
     if (!m || !t) return;
-    const { out, rank } = booked(m.gift), price = p.creative ? [] : priced(t, m.collar), slots = p.inv.slots, trial = slots.map((s) => (s ? { ...s } : null));
+    const { out, rank } = booked(m.gift), price = p.creative ? [] : priced(t, m.collar & 3), slots = p.inv.slots, trial = slots.map((s) => (s ? { ...s } : null));
     if (t.rank > rank || (out >> i) & 1) { complain('That is sold out for now'); return; }
     const most = barter(trial, t, price, all ? t.uses : 1, this.bagFirst);
     if (!most) { const s = lacking(slots, price); complain(s ? `That costs ${s.n} ${nameOf(s.key)}` : 'There is no room in your satchel'); return; }
@@ -830,11 +832,11 @@ export class Window implements Sheet {
   /** Shows how things stand with whoever the player trades with. Returns false when they are gone or have had enough. */
   private haggle(): boolean {
     const g = this.game, p = g.player, m = this.other, now = performance.now();
-    if (!m || m.accepts(null, p) !== 'ask' || m.aim === p) return false;
+    if (!m || m.accepts(null, p) !== 'ask' || m.aim === p || m.wit!.wares !== this.wares) return false; // whoever has forgotten their trade sells nothing
     if (now - this.asked > 5000) { if (this.asked) { if (g.link) g.link.offer(m, '', 'ask'); else m.offer(null, p); } this.asked = now; }
     const { out, rank, way } = booked(m.gift), text = (el: HTMLElement, what: string) => { if (el.textContent !== what) el.textContent = what; };
     m.wit!.wares.forEach((t, i) => {
-      const { el, cost, got, note, seen } = this.goods[i]!, price = priced(t, m.collar), gone = !!((out >> i) & 1), short = p.creative ? null : lacking(p.inv.slots, price);
+      const { el, cost, got, note, seen } = this.goods[i]!, price = priced(t, m.collar & 3), gone = !!((out >> i) & 1), short = p.creative ? null : lacking(p.inv.slots, price);
       el.hidden = t.rank > rank;
       el.classList.toggle('none', gone);
       el.classList.toggle('no', !gone && !!short);
@@ -850,7 +852,7 @@ export class Window implements Sheet {
       this.standing.replaceChildren(...(job === 'pedlar' ? [h('small', '', 'Comes from far away and soon moves on')] : [h('b', '', RANKS[rank]!), meter, h('small', '', last ? 'Nobody knows the trade better' : `${RANKS[rank + 1]} next`)]));
     }
     if (now < this.moan[1]) this.tell(this.moan[0], 'bad');
-    else if (m.collar && !p.creative) this.tell('Grateful to you, and asks for less than usual', 'ok');
+    else if (m.collar & 3 && !p.creative) this.tell('Grateful to you, and asks for less than usual', 'ok');
     else this.tell(g.use.gamepad ? 'A takes an offer, Y takes it as often as you can' : headset() ? 'The trigger takes an offer, with the grip held as often as you can' : document.documentElement.classList.contains('touch') ? 'Tap an offer to take it, hold it for as many as you can' : 'Click an offer to take it, with Shift as often as you can');
     return true;
   }

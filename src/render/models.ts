@@ -7,6 +7,7 @@ import { otherHalf } from '../game/furnish.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS } from '../world/covers.ts';
 import { PIECE } from '../world/furniture.ts';
+import { HUNG } from '../world/jobwork.ts';
 import { THREADS } from '../world/minework.ts';
 import { brushModel, sampleOf } from '../world/samples.ts';
 import { moved, placed, type Frame, type ModelBox } from '../world/shapes.ts';
@@ -567,10 +568,12 @@ function looseParts(q: ModelBox, hollow = false): ItemBox[] {
   }
   return Array.from({ length: n / 2 }, (_, i) => { const a = (i * Math.PI * 2) / n, c = Math.cos(a), s = Math.sin(a), e = i * 0.004; return { from: [-w, y0 - e, -d], to: [w, y1 + e, d], ...look, grain: q.grain ?? 1, curve: 180 / n, frame: moved(([x, y, z]) => { const p: V3 = [cx + (x * c + z * s) * kx, y, cz + (z * c - x * s) * kz]; return q.frame ? placed(q.frame, ...p) : p; }) } as ItemBox; });
 }
+/** Parts of a block that move by themselves, and so are drawn by somebody else. */
+export const loose = (parts: readonly ModelBox[]): ItemBox[] => parts.flatMap((q) => looseParts(q));
 /** Boxes of a voxel as an object of its own. */
 export function voxelBoxes(v: number): ItemBox[] {
   const b = B.BLOCKS[v & 255]!, s = v >> 8;
-  if (b.model) { const all = b.model(s, () => 0).filter((q) => !q.glass || b.id !== B.HIVE), open = all.filter(dish); return all.flatMap((q) => looseParts(q, open.some((d) => d === q || holds(q, d)))); }
+  if (b.model) { const all = (B.stationOf(v) === 'bell' ? HUNG : b.model(s, () => 0)).filter((q) => !q.glass || b.id !== B.HIVE), open = all.filter(dish); return all.flatMap((q) => looseParts(q, open.some((d) => d === q || holds(q, d)))); }
   if (B.guiseOf(v)) { // grass of the Nether hangs down over the rim of its stone
     const tex = [0, 1, 2, 3, 4, 5].map((d) => B.faceTex(v, d)), lid = B.cubeTint(v, 0) !== B.cubeTint(v), whole: ItemBox = { from: [0, 0, 0], to: [16, 16, 16], tex, color: TINT[lid ? 0 : B.cubeTint(v)] }, rim = (from: V3, to: V3): ItemBox => ({ from, to, tex: tex[2]!, color: TINT[B.cubeTint(v)] });
     return lid ? [whole, rim([-0.3, 13.2, -0.3], [16.3, 16.25, 16.3]), rim([-0.25, 11.6, 1], [5, 13.4, 16.25]), rim([7, 10.8, 9], [11, 13.4, 16.25]), rim([12.4, 12.3, 3], [16.25, 13.4, 16.25]), rim([-0.25, 11.8, -0.25], [6, 13.4, 5])] : [whole];

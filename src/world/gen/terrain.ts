@@ -5,6 +5,7 @@ import { Biome, district, landscape, type BiomeId } from './biomes.ts';
 import { island } from './end.ts';
 import { helixColumn } from './helix/layout.ts';
 import { netherBiome } from './nether.ts';
+import { level } from './villages.ts';
 
 export { Biome, BIOME_NAMES, type BiomeId } from './biomes.ts';
 
@@ -95,7 +96,14 @@ export class Terrain {
     return s / t;
   }
 
+  /** The land as people find it. `original`: as it was before there were so many regions, and without what villages have levelled, for whatever has always been where it is. */
   sample(x: number, z: number, out: Column, original = false): Column {
+    this.bare(x, z, out, original);
+    if (!original && this.kind === 'normal' && !realmOf(x)) level(this, x, z, out);
+    return out;
+  }
+  /** The same without villages, for those who look for a place for one, or came before them. */
+  bare(x: number, z: number, out: Column, original = false): Column {
     const realm = realmOf(x);
     if (realm) {
       Object.assign(out, newColumn());
@@ -206,4 +214,5 @@ export class Terrain {
   }
 }
 
-export const newColumn = (): Column => ({ h: 0, crag: 0, biome: 0, temp: 0, moist: 0, mountain: 0, bed: 0, forest: 0 });
+/** A function by its own name, because the ruins ask for one while this file is still being read. */
+export function newColumn(): Column { return { h: 0, crag: 0, biome: 0, temp: 0, moist: 0, mountain: 0, bed: 0, forest: 0 }; }

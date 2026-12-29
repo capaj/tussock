@@ -63,8 +63,8 @@ npm run dev      # http://localhost:5173
 
 Phones, tablets, Xbox controllers and VR headsets work as well, each with a section of its own below.
 
-- **World:** endless and made from a seed. 53 regions from lavender fields to snowy maple woods, rivers, caves with magma, ores and crystals, old mines and dungeons among them, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
-- **Things:** 249 blocks, 535 items (every kind of potion counted, furniture not), 320 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **World:** endless and made from a seed. 53 regions from lavender fields to snowy maple woods, rivers, caves with magma, ores and crystals, old mines and dungeons among them, villages with a trade in every other house, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
+- **Things:** 249 blocks, 540 items (every kind of potion counted, furniture not), 324 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height. Waystones take you from one place to another, see below.
@@ -145,7 +145,7 @@ A waystone remembers whoever touches it, and takes them to every other one they 
 
 | | |
 |---|---|
-| Old ones | Stand beside the paths to many homesteads, others out in the open. Nobody knows who put them up. Use one, it begins to shine, and from then on it is on your list. In worlds that exist already they come up as well, as long as nobody has built there |
+| Old ones | Stand in the square of every village and beside the paths to many homesteads, others out in the open. Nobody knows who put them up. Use one, it begins to shine, and from then on it is on your list. In worlds that exist already they come up as well, as long as nobody has built there |
 | Travelling | Use a waystone you know, and it shows the others: where they are, how far off and at what price. That is one point of experience for every hundred blocks, and never more than 27. In creative mode it is free |
 | Company | Animals you ride or lead on a rope come along, and so do those of your own that follow you. They have to be within ten blocks |
 | Building one | At the workbench: three basalt at the bottom, a warp stone between two ashlar above it, and one more ashlar on top. It asks for a name when you put it up |
@@ -154,6 +154,23 @@ A waystone remembers whoever touches it, and takes them to every other one they 
 | Scrolls | Three at a time, from three sheets of paper, two bars of copper and ink. A return scroll takes you to the closest waystone you know. A warp scroll also needs a flicker pearl, and takes you to any of them. They cost no experience, but work only once |
 
 In company everybody has a list of their own, so your friends have to touch a waystone once themselves.
+
+### Villages
+
+![The people of a village on the plateau meet around its bell in the afternoon](docs/village.jpg)
+
+Most of the open country has a village somewhere: around a square with a well, a fountain, a tree or a market, along streets that follow the hills. There are five kinds, on the plains, in the desert, in the savanna, in the taiga and in the snow, each built of what grows there. One in fifty has long been left to spiders and zombies.
+
+| | |
+|---|---|
+| Houses | Cottages and lofts with a bed for everybody, a smithy, a library, a weavery, a mason's yard, a chapel, a fishery and a hunting lodge, fields and pens. Most of them have a chest with what goes with the trade. In a village nobody minds if you open it |
+| Trades | A block makes the trade: compost bin the farmer, barrel the fisher, smithing table, forge or grindstone the smith, lectern the scribe, loom the weaver, stonecutter the mason, alembic the healer, fletching table or smokehouse the hunter. Put one down near somebody without a trade, and they learn it. Take it away before you have bought anything, and they look for another one, often with other offers. All of these can be crafted |
+| The day | They work until the afternoon, then meet around the bell, and at dusk everybody goes home and to bed. Twice a day they get new goods at their block |
+| Children | Give two of them bread. A child is born only if there is a bed to spare, and it learns a trade when it has grown up. So more beds make a bigger village |
+| The bell | Use it, shoot at it or send it a signal. Everybody runs home and stays there for a while, and robbers within 48 blocks show up through every wall. Smiths sell bells, so you can also found a village of your own |
+| Raids | If a band is after you, it follows you into a village as well. It comes from outside, and somebody rings the bell before each wave |
+
+In worlds that exist already villages come up wherever nobody has built or dug yet.
 
 ### Mines and dungeons
 
@@ -333,13 +350,13 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Settlers | Two or three grown-ups live in every homestead, some of them with a child. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Those without a bed sit down along the walls, each in a place of their own. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
+| Settlers | Two or three grown-ups live in every homestead, some of them with a child, and about a dozen in a village. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Those without a bed sit down along the walls, each in a place of their own. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
 | Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
-| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
+| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and villages and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |
-| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in four waves, with a warlock and later on a war ox. The third wave brings three witches, who throw healing flasks at the others and only turn on you when you hurt them or nobody else is left. Help the settlers, and they ask for less for a day and give you presents |
+| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead or village in four waves, with a warlock and later on a war ox. The third wave brings three witches, who throw healing flasks at the others and only turn on you when you hurt them or nobody else is left. Help the settlers, and they ask for less for a day and give you presents |
 
 **Two giants**
 

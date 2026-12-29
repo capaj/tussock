@@ -5,16 +5,17 @@ import { ID as PIECE } from '../furniture.ts';
 import { bastionAt, buildBastion } from './bastions.ts';
 import { DUNGEONS, MINES, buildDungeon, buildMine, dungeonAt, mineAt, type Taken } from './mines.ts';
 import { PYRAMIDS, buildPyramid, pyramidAt } from './pyramids.ts';
+import { VILLAGES, buildVillage, villageIn } from './villages.ts';
 import { SPIRES, SPRAWL, buildSpire, spireAt } from './spires.ts';
 import { END, HUB, LAVA, NETHER, OVERWORLD, realmOf, type Realm } from '../realms.ts';
 import { homesteadAt } from './structures.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 
 /**
- * What others have left behind in all worlds: old mines and dungeons, desert pyramids, broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
+ * What others have built, or left behind, in all worlds: villages, old mines and dungeons, desert pyramids, broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
  * Each lies somewhere in its own large square of the map, so that whoever asks about a place has to look at few of them.
  */
-export type RuinKind = 'mine' | 'dungeon' | 'pyramid' | 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
+export type RuinKind = 'village' | 'mine' | 'dungeon' | 'pyramid' | 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
 /** Everything between two corners, both included. */
 export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 export interface Ruin {
@@ -32,9 +33,10 @@ export interface Ruin {
   rooms?: readonly Box[];
 }
 /** What lies in a chest, see game/loot.ts. */
-export type Hoard = 'pyramid' | 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire' | 'mine' | 'dungeon';
-/** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city, spawners, carts that have been left behind. */
-export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew' | 'cage' | 'cart';
+export type Hoard = 'pyramid' | 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire' | 'mine' | 'dungeon'
+  | 'home_plains' | 'home_desert' | 'home_savanna' | 'home_taiga' | 'home_snowy' | 'smithy' | 'mapmaker' | 'weavery' | 'masonry' | 'chapel' | 'fishery' | 'lodge';
+/** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city, spawners, carts that have been left behind; in a village the bell, homes of its people, of those who are none any more, and of their animals. */
+export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew' | 'cage' | 'cart' | 'bell' | 'folk' | 'lost' | 'golem' | 'cat' | 'beast';
 export interface Findings { chests: { x: number; y: number; z: number; hoard: Hoard }[]; marks: { what: Mark; x: number; y: number; z: number; f: number }[] }
 
 /** Whoever builds something: into a chunk, or only in thought, to find out where the chests are. */
@@ -435,16 +437,18 @@ const a7 = (s: number, k: number) => s * (12 + k);
 
 // ------------------------------------------------------------------ all of them
 
-const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { mine: buildMine, dungeon: buildDungeon, pyramid: buildPyramid, portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
+const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { village: buildVillage, mine: buildMine, dungeon: buildDungeon, pyramid: buildPyramid, portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
 
 /** Whatever touches a part of the map, but for what this world has to do without. */
 export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: number, only?: RuinKind): Ruin[] {
   return touching(t, x0, z0, x1, z1, only ? (k) => k === only : () => true, t.without);
 }
 const NONE: ReadonlySet<string> = new Set();
+/** Whether there is anything where somebody would like to settle. All of it was there before the villages, and none of it looks at them. */
+export const spoken = (t: Terrain, b: Box): boolean => takenBy(t, b.x0, b.z0, b.x1, b.z1, true)(b);
 /** Where mines and dungeons must not be, because something else is there, or was before this world had to do without it. */
 function takenBy(t: Terrain, x0: number, z0: number, x1: number, z1: number, mines: boolean): Taken {
-  const all: Box[] = touching(t, x0, z0, x1, z1, (k) => k !== 'dungeon' && (mines || k !== 'mine'), NONE).flatMap((q) => q.rooms ?? [q]);
+  const all: Box[] = touching(t, x0, z0, x1, z1, (k) => k !== 'village' && k !== 'dungeon' && (mines || k !== 'mine'), NONE).flatMap((q) => q.rooms ?? [q]);
   // mines in the canyons come up to where people live
   for (let j = Math.floor((z0 - 24) / 224); j <= Math.floor((z1 + 24) / 224); j++) for (let i = Math.floor((x0 - 24) / 224); i <= Math.floor((x1 + 24) / 224); i++) { const s = homesteadAt(t, i, j); if (s) all.push({ x0: s.x - 3, y0: s.y - 5, z0: s.z - 3, x1: s.x + s.w + 5, y1: s.y + s.tall + s.w, z1: s.z + s.d + 6 }); }
   return (b) => all.some((q) => q.x1 >= b.x0 && q.x0 <= b.x1 && q.z1 >= b.z0 && q.z0 <= b.z1 && q.y1 >= b.y0 && q.y0 <= b.y1);
@@ -459,6 +463,7 @@ function touching(t: Terrain, x0: number, z0: number, x1: number, z1: number, wa
     if (wanted('mine')) cells(MINES, 0, (i, j) => { const key = `m${i}:${j}`; return once(`${t.seed}${key}`, () => mineAt(t, i, j, key, takenBy(t, i * MINES, j * MINES, (i + 1) * MINES, (j + 1) * MINES, false))); });
     if (wanted('dungeon')) cells(DUNGEONS, 0, (i, j) => { const key = `r${i}:${j}`; return once(`${t.seed}${key}`, () => dungeonAt(t, i, j, key, takenBy(t, i * DUNGEONS, j * DUNGEONS, (i + 1) * DUNGEONS, (j + 1) * DUNGEONS, true))); });
   }
+  if (realm === OVERWORLD && wanted('village')) cells(VILLAGES, 0, (i, j) => villageIn(t, i, j));
   if (wanted('portal')) cells(PORTALS, 16, (i, j) => portalAt(t, realm, i, j));
   if (realm === NETHER) {
     if (wanted('fort')) cells(FORTS, 80, (i, j) => fortAt(t, i, j));

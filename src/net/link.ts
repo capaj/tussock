@@ -155,7 +155,9 @@ export class Link {
         for (let i = 0; i < l.length; i += 4) {
           const x = l[i]!, y = l[i + 1]!, z = l[i + 2]!, k = pos(x, y, z), own = this.mine.get(k);
           if (own !== undefined) { if (own > ack) continue; this.mine.delete(k); }
+          const before = g.get(x, y, z);
           g.world.apply(x, y, z, l[i + 3]!);
+          if (g.world.loaded(x, z)) g.sim.posts.changed(x, y, z, l[i + 3]!, before);
         }
         raw.touchShadows();
         break;

@@ -70,7 +70,7 @@ export class Stones implements Sheet {
       this.offer(r);
       return r;
     });
-    this.list.replaceChildren(...(some.length ? this.rows.map((r) => r.el) : [h('p', 'blank', all.length ? 'None of them is called that' : 'You do not remember any other waystone yet. Some stand beside the paths to homesteads, others out in the open. Use one once and you will remember it. You can also build your own.')]));
+    this.list.replaceChildren(...(some.length ? this.rows.map((r) => r.el) : [h('p', 'blank', all.length ? 'None of them is called that' : 'You do not remember any other waystone yet. Some stand in villages and beside the paths to homesteads, others out in the open. Use one once and you will remember it. You can also build your own.')]));
     this.sorts.hidden = all.length < 2;
     this.search.hidden = all.length < MANY;
     this.panel.classList.toggle('none', !all.length);

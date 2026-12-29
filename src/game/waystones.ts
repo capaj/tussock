@@ -2,7 +2,9 @@ import { hash3, rand3 } from '../core/math.ts';
 import type { Mob, MobSave } from '../entity/mobs.ts';
 import * as B from '../world/blocks.ts';
 import { cidx } from '../world/gen/generate.ts';
+import { ruinsIn } from '../world/gen/ruins.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
+import type { Village } from '../world/gen/villages.ts';
 import { SEA, WORLD_H, type Terrain } from '../world/gen/terrain.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
@@ -45,8 +47,8 @@ export function doorstep(k: number, v: number): Doorstep { const [dx, dz] = FACI
 
 // ------------------------------------------------------------------ where they stand by themselves
 
-/** One of old: beside the path to a homestead, or somewhere out in the open. */
-interface Site { x: number; y: number; z: number; facing: number; house: Homestead | null }
+/** One of old: beside the path to a homestead, in the square of a village, or somewhere out in the open. */
+interface Site { x: number; y: number; z: number; facing: number; house: Homestead | null; /** On a floor that is to stay as it is. */ paved?: boolean }
 /** Pieces of land along one side of a cell in which there is at most one homestead, or one waystone in the open. */
 const HOME = 7, WILD = 14;
 /** Those that somebody may have put there: ground on which one may stand by itself. */
@@ -62,14 +64,20 @@ function homely(t: Terrain, i: number, j: number): Site | null {
   return !s || (s.seed >>> 7) % 5 > 2 ? null : { x: s.x + (s.w >> 1) - 2, y: s.y, z: s.z + s.d + 2, facing: 1, house: s };
 }
 function besideHome(t: Terrain, cx: number, cz: number): Site | null { const s = homely(t, Math.floor(cx / HOME), Math.floor(cz / HOME)); return s && s.x >> 5 === cx && s.z >> 5 === cz ? s : null; }
+/** That of a village: in the square, across from the bell. */
+function central(t: Terrain, x0: number, z0: number, x1: number, z1: number): Site[] {
+  return ruinsIn(t, x0, z0, x1, z1, 'village').map((q) => { const [bx, y, bz] = (q.plan as Village).bell; return { x: q.x * 2 - bx, y, z: q.z * 2 - bz, facing: bz > q.z ? 0 : 2, house: null, paved: true }; });
+}
+const inVillage = (t: Terrain, cx: number, cz: number): Site | null => central(t, cx * 32, cz * 32, cx * 32 + 31, cz * 32 + 31).find((s) => s.x >> 5 === cx && s.z >> 5 === cz) ?? null;
 /** Is this the piece of land in which one stands in the open, and with which dice? Never at the edge of its cell, where it might meet the next one. */
 function inTheOpen(seed: number, cx: number, cz: number): number | null {
   if (realmOf(cx * 32) || realmOf(cx * 32 + 31)) return null;
   const i = Math.floor(cx / WILD), j = Math.floor(cz / WILD), h = hash3(i, 7411, j, seed), at = (v: number) => 2 + (v & 255) % (WILD - 4);
   return cx - i * WILD === at(h) && cz - j * WILD === at(h >>> 8) ? hash3(cx, 7412, cz, seed) : null;
 }
-/** Is there one beside a homestead that is not far? */
+/** Is there one beside a homestead or in a village that is not far? */
 function spare(t: Terrain, x: number, z: number): boolean {
+  if (central(t, x - APART, z - APART, x + APART, z + APART).some((s) => Math.hypot(s.x - x, s.z - z) < APART)) return true;
   const i = Math.floor((x >> 5) / HOME), j = Math.floor((z >> 5) / HOME);
   return [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => { const s = homely(t, i + a, j + b); return !!s && Math.hypot(s.x - x, s.z - z) < APART; }));
 }
@@ -143,7 +151,7 @@ export class Waystones {
   // ------------------------------------------------------------ those of old
 
   /** A piece of the world has come up. */
-  arrive(c: Chunk) { const { world } = this.game; if (world.terrain && (inTheOpen(world.seed, c.cx, c.cz) !== null || besideHome(world.terrain, c.cx, c.cz))) this.fresh.push({ cx: c.cx, cz: c.cz }); }
+  arrive(c: Chunk) { const { world } = this.game; if (world.terrain && (inTheOpen(world.seed, c.cx, c.cz) !== null || besideHome(world.terrain, c.cx, c.cz) || inVillage(world.terrain, c.cx, c.cz))) this.fresh.push({ cx: c.cx, cz: c.cz }); }
   tick() {
     if (this.fresh.length && this.game.tick % 10 === 0) this.fresh = this.fresh.filter((c) => !this.settle(c.cx, c.cz));
     if (this.coming.length) this.coming = this.coming.filter((c) => !this.seat(c));
@@ -152,10 +160,10 @@ export class Waystones {
   private settle(cx: number, cz: number): boolean {
     const { world } = this.game, X = cx * 32, Z = cz * 32;
     if (!world.loaded(X, Z)) return true; // it is gone again, and will come back
-    const home = besideHome(world.terrain, cx, cz), dice = inTheOpen(world.seed, cx, cz);
+    const homes = [besideHome(world.terrain, cx, cz), inVillage(world.terrain, cx, cz)], dice = inTheOpen(world.seed, cx, cz);
     // so many blocks away the land around has to be there as well, for whatever somebody may have built
     if (![[-1, 0], [1, 0], [0, -1], [0, 1]].every(([i, j]) => world.loaded(X + i! * 32, Z + j! * 32))) return false;
-    if (home && !this.put(home)) return false;
+    for (const home of homes) if (home && !this.put(home)) return false;
     if (dice === null || spare(world.terrain, X + 16, Z + 16)) return true;
     for (let n = 0; n < TRIES; n++) {
       const x = X + 4 + ((hash3(n, 1, 0, dice) >>> 4) % 24), z = Z + 4 + ((hash3(n, 2, 0, dice) >>> 4) % 24), y = world.topSolid(x, z, false) + 1, s: Site = { x, y, z, facing: (dice >>> 20) & 3, house: null };
@@ -201,7 +209,7 @@ export class Waystones {
     if (g.people.some((p) => Math.hypot(p.body.x - x - 0.5, p.body.z - z - 0.5) < 2.5 && Math.abs(p.body.y - y) < 4)) return false;
     if (g.mobs.list.some(({ body: b }) => Math.max(Math.abs(b.x - x - 0.5), Math.abs(b.z - z - 0.5)) < 0.5 + b.w / 2 && b.y < y + 2 && b.y + b.h > y)) return false;
     // whoever put them up laid a few stones around them, and most of those are still there
-    if (!s.house) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((!i && !j) || rand3(x + i, 5, z + j, y) < (i && j ? 0.35 : 0.8)) { const h = g.world.topSolid(x + i, z + j, false); if (h === y - 1) g.world.set(x + i, h, z + j, B.MOSSY_RUBBLE); }
+    if (!s.house && !s.paved) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((!i && !j) || rand3(x + i, 5, z + j, y) < (i && j ? 0.35 : 0.8)) { const h = g.world.topSolid(x + i, z + j, false); if (h === y - 1) g.world.set(x + i, h, z + j, B.MOSSY_RUBBLE); }
     g.world.set(x, y, z, B.voxel(B.WAYSTONE, s.facing | 4));
     g.world.set(x, y + 1, z, B.voxel(B.WAYSTONE, s.facing | 4 | 8));
     return true;

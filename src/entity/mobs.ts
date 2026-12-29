@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { angleDelta, clamp, type Rng } from '../core/math.ts';
 import { clean, type Slot, type Stack } from '../game/inventory.ts';
-import { Mover, clear, fluidLevel, free, travel } from '../game/physics.ts';
+import { Mover, clear, fluidLevel, free, travel, unearth } from '../game/physics.ts';
 import type { Fx, Harm, Noises, Person, Stage, Steer } from '../game/stage.ts';
 import { ITEMS, SCOOPED, holds, smelted } from '../game/items.ts';
 import { SWARM } from '../game/hives.ts';
 import { Bee } from './bee.ts';
 import { keepOff } from './berth.ts';
-import { SORTS } from './bodies/folk.ts';
+import { SORTS, dressed } from './bodies/folk.ts';
 import { EFFECT, type Dose, type EffectKey } from '../game/potions.ts';
 import type { FrameInfo } from '../render/engine.ts';
 import type { BoxRenderer } from '../render/boxes.ts';
@@ -18,7 +18,7 @@ import { Biome, habitat } from '../world/gen/biomes.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
-import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plumage, plump, type BodyKey, type Motion } from './body.ts';
+import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plumage, plump, type Body, type BodyKey, type Motion } from './body.ts';
 import { Worn } from './collar.ts';
 import { bare } from './flesh.ts';
 import { Comers, FAUNA, HERDS, HOMELY, LATER, LATEST, NEWEST } from './comers.ts';
@@ -33,6 +33,7 @@ import { SPECIES, type MobKey, type Species } from './species.ts';
 import type { Tied } from './tethers.ts';
 import type { Wit } from './wit.ts';
 import { WITS } from './wits.ts';
+import { tradeOf } from './wits/folk.ts';
 import { raise } from './wits/golems.ts';
 import { COCK, PLUMES, drawYard } from './yard.ts';
 
@@ -346,6 +347,8 @@ export class Mob {
     this.stuck = 0;
   }
   get walking() { return this.step < this.path.length; }
+  /** The next few cells on its way. */
+  next(n: number): [number, number, number][] { return Array.from({ length: Math.min(n, Math.max(0, this.path.length - this.step) / 3) }, (_, i) => this.path.slice(this.step + i * 3, this.step + i * 3 + 3) as [number, number, number]); }
   /** Sets out for there. Returns whether there is a way at all, and one that is not too long. */
   finds(x: number, y: number, z: number): boolean { this.vain = null; this.go(x, y, z, 300); return !this.vain && this.path.length < 16 * 3; }
   /** What is left of its path, x, y, z from the first place on that is not `close` yet: for those that get there in their own way. */
@@ -1260,6 +1263,12 @@ export class Mob {
 const DOZES = new Set<string>(['settler', 'pedlar', 'citizen']);
 /** Those that bite off what grows there; and the ground on which most herds are at home. */
 const MOWS = new Set<string>(['drumlin', 'shagbrow']), PASTURE = new Set<number>([B.TURF, B.LITTER, B.SNOWTURF, B.REDSAND, B.MOSS]);
+/** What somebody looks like. Settlers wear what goes with their trade, whatever their face is. */
+function figureOf(m: Mob): Body {
+  if (m.kind === 'settler' && m.dye) return dressed(m.coat, tradeOf(m), m.poor);
+  const kind = m.kind as BodyKey, looks = LOOKS[kind];
+  return looks?.[m.guise % looks.length] ?? BODIES[kind];
+}
 const root = new THREE.Matrix4(), rot = new THREE.Matrix4(), place = new THREE.Matrix4(), vast = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 const dyeColor = (i: number): [number, number, number] | null => { const d = B.DYES[i]; return d ? [d[2], d[3], d[4]] : null; };
 
@@ -1358,6 +1367,7 @@ export class Mobs {
     const b = m.body, same = kind === 'settler' || m.kind === 'settler', k = this.add(kind, b.x, b.y, b.z, m.grow > 0, same ? m.coat : undefined, same ? m.seed : undefined);
     k.yaw = k.yawPrev = m.yaw; k.foe = m.foe; k.anger = m.anger; k.grow = m.grow; k.hp = Math.max(1, (m.hp / m.full) * k.full);
     k.poor = same && m.poor;
+    if (same) k.dye = m.dye;
     if (same) { const own = m.wit?.save(); if (own) k.wit?.resume(own); } // remembers who it was
     if (m.wit?.stays && k.wit) k.wit.stays = true;
     k.body.vx = b.vx; k.body.vy = b.vy; k.body.vz = b.vz;
@@ -1368,7 +1378,7 @@ export class Mobs {
   /** A chunk came into being: wake its creatures, or settle it for the first time. */
   arrive(c: Chunk) {
     const g = this.game, k = chunkKey(c.cx, c.cz), back = this.asleep.get(k);
-    if (back) { this.asleep.delete(k); for (const s of back) this.wake(s); }
+    if (back) { this.asleep.delete(k); for (const s of back) { const m = this.wake(s); if (m && !m.spec.swims && m.kind !== 'settler') unearth(g.get, m.body); } }
     this.comers.lodge(c);
     const again = this.early.delete(k), anew = this.late.delete(k), fresh = this.recent.delete(k), only = again ? LATER : anew ? NEWEST : fresh ? LATEST : null;
     if (this.settled.has(k) && !only) return;
@@ -1396,6 +1406,8 @@ export class Mobs {
     if (l) l.push(m.save()); else this.asleep.set(k, [m.save()]);
     return m;
   }
+  /** All of a kind whose land has been put away for now. */
+  *dreams(kind: MobKey): Iterable<MobSave> { for (const l of this.asleep.values()) for (const s of l) if (s.kind === kind) yield s; }
   /** Is it still there when somebody comes back? */
   private kept(m: Mob) { return !!m.wit?.stays || (!m.spec.hostile && !((m.stray || m.spec.passing) && !this.game.tethers.of(m) && m.owner === null)); }
   /** A chunk is being put away together with whoever is in it. */
@@ -1437,7 +1449,7 @@ export class Mobs {
   /** Puts into their hands whatever they hold: a thing like any other. */
   carry(f: FrameInfo, boxes: BoxRenderer, alpha: number) {
     for (const m of this.list) {
-      const body = m.held && !m.dead ? LOOKS[m.kind as BodyKey]?.[m.guise] ?? BODIES[m.kind as BodyKey] : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
+      const body = m.held && !m.dead ? figureOf(m) : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
       if (!body?.grip || Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 48) continue;
       root.makeRotationY(m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha, z).scale(vast.setScalar(m.big));
       handOver(boxes, body, m.motion(alpha, f.now), root, m.held!, lightOn(this.game.world, x, y + b.h * 0.6, z, light), m.knot);
@@ -1457,7 +1469,7 @@ export class Mobs {
         fur.glowing = false;
         continue;
       }
-      const looks = LOOKS[m.kind], body = looks?.[m.guise % looks.length] ?? BODIES[m.kind], motion = m.motion(alpha, f.now), full = plump(m.kind, motion.swell);
+      const body = figureOf(m), motion = m.motion(alpha, f.now), full = plump(m.kind, motion.swell);
       root.makeRotationY(yaw).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha + (1 - full) * b.h * 0.5, z);
       if (m.dead && !m.spec.dying) root.multiply(rot.makeRotationZ(Math.min(1, (m.gone + alpha) / 12) * 1.5));
       if (k * full !== 1) root.scale(vast.setScalar(k * full));

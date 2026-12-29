@@ -4,7 +4,9 @@ import * as B from '../world/blocks.ts';
 import { habitat } from '../world/gen/biomes.ts';
 import { surface } from '../world/gen/ground.ts';
 import { HELIX_FOOTPRINTS, type HelixFootprint } from '../world/gen/helix/layout.ts';
+import { ruinsIn } from '../world/gen/ruins.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
+import { cottages } from '../world/gen/villages.ts';
 import { Biome, FLAT_Y, SEA, Terrain, newColumn, type WorldKind } from '../world/gen/terrain.ts';
 import { TREE_CELL, TREE_LEAF, TREE_LOG, TreeKind, canopyHeight, canopyKind, growTree, newSite, treeShape, treeSite, type TreeSite } from '../world/gen/trees.ts';
 import { FINE, HIGH, LEVEL, Thing, WIDE, cell, depthOf, written, type ThingId } from './view.ts';
@@ -51,6 +53,7 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
       if (s.ok) { const at = seen(s.x + 0.5, s.z + 0.5); things.push({ away: at.away, paint: () => tree(s, at.away) }); }
     }
     for (let j = -2; j <= 1; j++) for (let i = -2; i <= 1; i++) { const s = homesteadAt(t, Math.floor(px / 224 + 0.5) + i, Math.floor(pz / 224 + 0.5) + j); if (s) { const { away } = seen(s.x + s.w / 2, s.z + s.d / 2); if (away < TREES) things.push({ away, paint: () => house(s) }); } }
+    for (const q of ruinsIn(t, px - TREES, pz - TREES, px + TREES, pz + TREES, 'village')) for (const [x0, y0, z0, x1, y1, z1] of cottages(q)) { const { away } = seen((x0 + x1) / 2, (z0 + z1) / 2); if (away < TREES && away > 12) things.push({ away, paint: () => house({ x: x0, y: y0, z: z0, w: x1 - x0, d: z1 - z0, tall: y1 - y0 }) }); }
     things.sort((a, b) => a.away - b.away);
   }
 
@@ -66,7 +69,7 @@ function painted(t: Terrain, [px, py, pz, yaw]: Spot): Uint8Array {
     const placed = all.map(([x, y, z, v]) => ({ ...seen(s.x + x + 0.5, s.z + z + 0.5), y: s.y + y, v })).sort((a, b) => b.away - a.away);
     for (const b of placed) { const w = FINE / b.away / 2, lo = row(b.y, b.away); fill(b.at - w, b.at + w, lo, lo + w * 2, b.v); }
   }
-  function house(s: Homestead) {
+  function house(s: Pick<Homestead, 'x' | 'y' | 'z' | 'w' | 'd' | 'tall'>) {
     const corners = [[0, 0], [s.w, 0], [0, s.d], [s.w, s.d]].map(([x, z]) => seen(s.x + x!, s.z + z!)), away = Math.min(...corners.map((k) => k.away)), l = Math.min(...corners.map((k) => k.at)), r = Math.max(...corners.map((k) => k.at)), size = FINE / away, d = depthOf(away);
     if (r - l > WIDE) return;
     const eaves = row(s.y + s.tall, away);

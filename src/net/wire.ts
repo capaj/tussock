@@ -77,6 +77,7 @@ export type FromClient =
   | ['lay', x: number, y: number, z: number, /** Of the block, or 6 for a rug under furniture. */ side: number, v: number, before: number, /** It came out of their satchel, and what was there before went into it. */ paid: boolean]
   | ['show', x: number, y: number, z: number, /** Which place on it. */ i: number, /** Null takes off what is there. */ s: Item | null]
   | ['sign', x: number, y: number, z: number, text: string]
+  | ['bell', /** They have rung it. */ x: number, y: number, z: number]
   | ['wake' | 'forget' | 'warp', /** A waystone, by its lower half: they have touched it, want it off their list, or want to go there. */ x: number, y: number, z: number]
   | ['name', /** What a waystone is to be called. */ x: number, y: number, z: number, text: string]
   | ['shift', seq: number, moves: Shift[]]
@@ -138,7 +139,7 @@ export type FromServer =
   | ['ping', /** Public servers cannot ask the browser itself for a sign of life, so they ask the page. It says this back. */ n: number];
 
 /** Effects and sounds that travel, with the place of x among their arguments. */
-export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0, sweep: 0, bolt: 0 };
+export const FX: Record<string, number> = { shatter: 0, peck: 0, crumbs: 0, dust: 0, smoke: 0, sparkle: 0, fond: 0, bubbles: 0, splash: 0, poof: 0, blast: 0, burst: 0, feathers: 0, jaws: 0, breath: 0, mist: 0, stars: 0, sweep: 0, bolt: 0, toll: 0 };
 export const AUDIO: Record<string, number> = { play: 1, step: 1, hoof: 1, dig: 1, shatter: 1, place: 1, voice: 2 };
 
 // ------------------------------------------------------------------ numbers in bytes

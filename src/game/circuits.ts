@@ -9,7 +9,7 @@ import type { Stage } from './stage.ts';
 
 /** Everything that reacts to signals or passes them on. */
 const PART = new Uint8Array(256);
-for (const id of [B.DUST, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, ...B.DOORS, ...B.HATCHES, ...B.GATES, ...B.RAIL_KINDS]) PART[id] = 1;
+for (const id of [B.DUST, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.WORKBENCH, B.DAYLIGHT, B.BLAST_KEG, ...B.DOORS, ...B.HATCHES, ...B.GATES, ...B.RAIL_KINDS]) PART[id] = 1;
 /** Parts that have to look around themselves again and again. */
 const ALERT = new Set([B.COMPARATOR, B.DAYLIGHT, B.HOPPER]);
 const BUTTONS = new Set([B.STONE_BUTTON, B.WOOD_BUTTON]);
@@ -262,6 +262,11 @@ export class Circuits {
       case B.DISPENSER: case B.DROPPER: { const on = this.charge(x, y, z) > 0; if (on !== ((s & 8) !== 0)) { this.set(x, y, z, id, s ^ 8); if (on) this.schedule(x, y, z, 4); } return; }
       case B.HOPPER: if (this.charge(x, y, z) > 0 !== ((s & 8) !== 0)) this.set(x, y, z, id, s ^ 8); return;
       case B.CHIME: { const on = this.charge(x, y, z) > 0; if (on !== ((s & 32) !== 0)) { this.set(x, y, z, id, s ^ 32); if (on) this.machines.ring(x, y, z, s & 31); } return; }
+      case B.WORKBENCH: { // of those only a bell
+        const on = B.stationOf(v) === 'bell' && this.charge(x, y, z) > 0;
+        if (B.stationOf(v) === 'bell' && on !== (s >> 2 === B.TOLLED)) { this.set(x, y, z, id, ((on ? B.TOLLED : B.TOLLED - 1) << 2) | (s & 3)); if (on) this.game.sim.posts.ring(x, y, z); }
+        return;
+      }
       case B.BLAST_KEG: if (this.charge(x, y, z) > 0) this.machines.light(x, y, z); return;
       case B.RAIL: if (meeting(g.get, x, y, z) === 3) layRail(g.get, (a, b, c, w) => g.world.set(a, b, c, w), x, y, z, this.charge(x, y, z) > 0); return;
       case B.DRIVE_RAIL: case B.TRIGGER_RAIL: { const on = this.track(x, y, z, (a, b, c) => this.charge(a, b, c) > 0); if (on !== ((s & 16) !== 0)) this.set(x, y, z, id, s ^ 16); return; }

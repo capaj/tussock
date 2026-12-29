@@ -420,6 +420,7 @@ export class Things {
     if (gust) { a.x += f[0]! * OFF; a.y += f[1]! * OFF; a.z += f[2]! * OFF; return false; } // the rest is up to `whirl`
     if (breaks(a)) { this.shards(a, a.x, a.y, a.z, fx, audio); return false; }
     audio.play(HITS[a.kind][2], a.x, a.y, a.z, 0.7);
+    if (B.stationOf(hit.v) === 'bell') { const { x, y, z } = hit; fx.toll(x, y, z); audio.play('bell', x + 0.5, y + 0.5, z + 0.5, 1); this.game.sim.posts.heard(x, y, z); }
     if (STICKS.has(a.kind)) fx.peck(a.x, a.y, a.z, f[0]!, f[1]!, f[2]!, hit.v, 5); else this.splinter(a, a.x, a.y, a.z, [-f[0]!, -f[1]!, -f[2]!], fx);
     return STICKS.has(a.kind);
   }

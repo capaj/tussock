@@ -22,7 +22,8 @@ export interface Trade {
 
 /**
  * What each of them deals in, rank by rank: `20 wheat = penny`. A star behind the last thing means that it is enchanted. Everything
- * except that is sold for pennies or bought with them. The quantities are those people know from other places.
+ * except that is sold for pennies or bought with them. The quantities are those people know from other places. What begins with a plus
+ * came later: only those offer it who learned their trade at a block, so that nobody else has other things to sell all of a sudden.
  */
 const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
   farmer: [
@@ -34,7 +35,7 @@ const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
     ['6 reef_fish = penny', '5 penny = reef_bucket'], ['4 pufferfish = penny', '6 penny = oak_crate_boat'],
   ],
   smith: [
-    ['15 coal = penny', '4 penny = iron_hood', '3 penny = stone_axe'], ['4 iron_ingot = penny', '7 penny = iron_leggings', '3 penny = bucket'], ['30 flint = penny', '5 penny = shield', '9 penny = iron_axe*'],
+    ['15 coal = penny', '4 penny = iron_hood', '3 penny = stone_axe'], ['4 iron_ingot = penny', '7 penny = iron_leggings', '3 penny = bucket', '+36 penny = bell'], ['30 flint = penny', '5 penny = shield', '9 penny = iron_axe*'],
     ['1 aurorite = penny', '11 penny = iron_pick*', '12 penny = iron_blade*'], ['19 penny = aurorite_boots*', '24 penny = aurorite_pick*', '26 penny = aurorite_blade*'],
   ],
   scribe: [
@@ -63,10 +64,11 @@ const BUYS = ['3 bread = penny', 'water_vial = penny', 'milk_bucket = 2 penny', 
 const RARITIES = ['1 penny = 4 spore_dust', '5 penny = nautilus_shell', '4 penny = resin', '2 penny = glowcrystal', '6 penny = 4 ice', '6 penny = flicker_pearl', '6 penny = tadpole_bucket', '5 penny = axolotl_bucket', '6 penny = iron_pick*', '5 penny = limpet_shell', '4 penny = goat_horn', '4 penny = rope', '5 penny = potion_owl', '6 penny = gust'];
 const FINDS = ['1 penny = flower_0', '1 penny = flower_1', '1 penny = flower_2', '1 penny = flower_3', '1 penny = flower_4', '1 penny = flower_5', '1 penny = seeds', '5 penny = oak_sapling', '5 penny = birch_sapling', '5 penny = pine_sapling', '5 penny = blossom_sapling', '5 penny = maple_sapling', '3 penny = cactus', '1 penny = 2 moss', '1 penny = 8 sand', '1 penny = 8 redsand', '1 penny = mushroom', '1 penny = fern', '1 penny = 3 reed', '1 penny = 3 berries', '5 penny = reef_bucket', '1 penny = 4 clay', '1 penny = 2 ochre'];
 
+const bare = (line: string) => line.replace(/^\+/, '');
 const stack = (text: string): Stack => { const [a, b] = text.trim().split(' '); return b ? { key: b, n: Number(a) } : { key: a!, n: 1 }; };
 /** One line of a list. Enchantments come from the seed, so that everybody sees the same ones. */
 function parse(line: string, rank: number, seed: number): Trade {
-  const [from, to] = line.split(' = ') as [string, string], fine = to.endsWith('*'), give = from.split(' + ').map(stack), sells = give[0]!.key === COIN;
+  const [from, to] = bare(line).split(' = ') as [string, string], fine = to.endsWith('*'), give = from.split(' + ').map(stack), sells = give[0]!.key === COIN;
   let get = stack(fine ? to.slice(0, -1) : to);
   if (fine) {
     const book = get.key === 'rune_book', key = book ? 'book' : get.key, r = new Rng(seed);
@@ -79,22 +81,22 @@ function parse(line: string, rank: number, seed: number): Trade {
 }
 /** Everything anybody deals in, for whoever wants to look it up: who, from which rank on, and whether it comes enchanted. */
 export const DEALS: readonly { job: Job; rank: number; give: Stack[]; get: Stack; fine: boolean }[] = [...Object.entries(LISTS) as [Job, readonly (readonly string[])[]][], ['pedlar', [[...BUYS, ...RARITIES, ...FINDS]]] as [Job, string[][]]].flatMap(([job, ranks]) => ranks.flatMap((lines, rank) => lines.map((line) => {
-  const [from, to] = line.split(' = ') as [string, string], fine = to.endsWith('*');
+  const [from, to] = bare(line).split(' = ') as [string, string], fine = to.endsWith('*');
   return { job, rank, give: from.split(' + ').map(stack), get: stack(fine ? to.slice(0, -1) : to), fine };
 })));
 const known = new Map<string, readonly Trade[]>();
 /** Up to so many lines of each rank, always in the same order: what somebody offers never changes, only how much of it they show. */
 const EACH = 2;
-/** Everything somebody will ever offer. `seed`: 0..1, the same on every computer to one part in 255. */
-export function trades(job: Job, seed: number): readonly Trade[] {
-  const s = Math.floor(seed * 255 + 1e-6), key = `${job}${s}`, was = known.get(key);
+/** Everything somebody will ever offer. `seed`: 0..1, the same on every computer to one part in 255. `learned`: at a block, in a village. */
+export function trades(job: Job, seed: number, learned = false): readonly Trade[] {
+  const s = Math.floor(seed * 255 + 1e-6), key = `${job}${s}${learned ? '+' : ''}`, was = known.get(key);
   if (was) return was;
   const r = new Rng((s * 7919 + job.length * 104729 + job.charCodeAt(0) * 131 + 17) >>> 0), some = (list: readonly string[], n: number) => { const left = [...list]; return Array.from({ length: Math.min(n, left.length) }, () => left.splice(r.int(0, left.length - 1), 1)[0]!); };
   const seedOf = () => r.int(1, 0x7ffffffe);
   // the first line of each rank is something they buy, so that nobody needs a penny to begin with
   const all = job === 'pedlar'
     ? [...some(BUYS, 2).map((l) => ({ ...parse(l, 0, seedOf()), uses: 6 })), ...some(RARITIES, 3).map((l) => ({ ...parse(l, 0, seedOf()), uses: 5 })), ...some(FINDS, 4).map((l) => ({ ...parse(l, 0, seedOf()), uses: 8 }))]
-    : LISTS[job].flatMap((list, rank) => { const buys = list.filter((l) => l.endsWith('penny')), first = rank < 3 && buys.length ? some(buys, 1) : []; return [...first, ...some(list.filter((l) => !first.includes(l)), EACH - first.length)].map((l) => parse(l, rank, seedOf())); });
+    : LISTS[job].flatMap((lines, rank) => { const list = lines.filter((l) => learned || !l.startsWith('+')); const buys = list.filter((l) => l.endsWith('penny')), first = rank < 3 && buys.length ? some(buys, 1) : []; return [...first, ...some(list.filter((l) => !first.includes(l)), EACH - first.length)].map((l) => parse(l, rank, seedOf())); });
   known.set(key, all);
   return all;
 }

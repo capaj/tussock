@@ -67,6 +67,18 @@ describe('the server world', () => {
     a.heard.length = b.heard.length = 0;
   }, 30000);
 
+  it('lets everybody hear a bell that one of them rings, and sends the settlers home', async () => {
+    r.world.set(x + 1, y, z, B.station('bell', 0));
+    const m = r.mobs.add('settler', x + 0.5, y, z + 3.5), hides = () => (m.wit as unknown as { hides: number }).hides;
+    await steps(r, 2);
+    b.heard.length = 0;
+    say(r, a, ['bell', x + 30, y, z]); say(r, a, ['bell', x + 1, y + 1, z]); say(r, a, ['bell', 'x', y, z] as unknown as FromClient); // too far away, not a bell, and nonsense
+    expect(hides()).toBe(0);
+    say(r, a, ['fx', 'toll', x + 1.5, y + 0.5, z + 0.5]); say(r, a, ['bell', x + 1, y, z]);
+    expect(hides()).toBeGreaterThan(200);
+    await steps(r, 1);
+    expect(b.got('fx').some((k) => k[1] === 'toll')).toBe(true);
+  });
   it('shows everybody a block that one of them places', async () => {
     say(r, a, ['set', 1, x + 1, y, z, B.CRATE, 0]);
     await steps(r, 1);

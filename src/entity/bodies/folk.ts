@@ -24,8 +24,8 @@ const PEOPLE: Folk[] = [
 export const SORTS = PEOPLE.length - 2;
 
 /** Somebody from one of the homesteads, broad in the shoulders and round in the face. `ill`: under the spell of the moon. `poor`: in clothes that have been worn for years, with patches on them, and without boots. */
-export function settler(n: number, ill = false, poor = false): Body {
-  const who = PEOPLE[n % PEOPLE.length]!, job: Job = n < SORTS ? JOBS[n % JOBS.length]! : 'pedlar', robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
+export function settler(n: number, ill = false, poor = false, job: Job | null = n < SORTS ? JOBS[n % JOBS.length]! : 'pedlar'): Body {
+  const who = PEOPLE[n % PEOPLE.length]!, robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
   const skirt = robed ? b.bone(body, 0, 0.02, 0) : -1, plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [], load = job === 'pedlar' ? b.bone(body, 0, 0.100, -0.170) : -1, dangles = load < 0 ? [] : [b.bone(load, -0.330, 0.960, 0.300), b.bone(load, 0.262, 0.330, -0.180), b.bone(load, -0.262, 0.400, -0.160)];
   const sk = SKINS[who.skin]!, pale: V3 = ill ? [sk[0] * 0.35 + 0.115, sk[1] * 0.45 + 0.150, sk[2] * 0.40 + 0.115] : [...sk], dim = ill ? 0.55 : 1, hair = by(TINTS, who.hair), eyes = by(EYES, who.eyes).rgb;
   const S = (h: V3, m = 1, o: Partial<Skin> = {}): Skin => bare(h, [pale[0] * m, pale[1] * m, pale[2] * m], { rough: 0.55, round: Math.min(...h) * 0.5, ...o }), worn = (c: readonly [number, number, number]) => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, k = 0.55, g = l * 0.7 + 0.045; return [c[0] + (g * 1.12 - c[0]) * k, c[1] + (g * 0.96 - c[1]) * k, c[2] + (g * 0.74 - c[2]) * k] as const; }, dyed = (c: readonly [number, number, number], m: number): V3 => { const [x, y, z] = poor ? worn(c) : c; return [x * m * dim, y * m * dim, z * m * dim]; };
@@ -154,3 +154,12 @@ export const sick = (n: number): Body => settler(n, true);
 const people = Array.from({ length: SORTS * 2 }, (_, i) => settler(i % SORTS, false, i >= SORTS)), pedlars = [settler(SORTS), settler(SORTS + 1)];
 export const FOLK_BODIES = { settler: people[0]!, pedlar: pedlars[0]! };
 export const FOLK_LOOKS = { settler: people, pedlar: pedlars };
+const clad = new Map<number, Body>();
+/** Somebody who has learned another trade than the one that goes with their face, by its number, or has none yet (-1). They are made when somebody first sees one. */
+export function dressed(n: number, trade: number, poor: boolean): Body {
+  if (trade === n % JOBS.length) return people[(n % SORTS) + (poor ? SORTS : 0)]!;
+  const key = ((n % SORTS) * 16 + trade + 1) * 2 + (poor ? 1 : 0);
+  let b = clad.get(key);
+  if (!b) clad.set(key, (b = settler(n % SORTS, false, poor, JOBS[trade] ?? null)));
+  return b;
+}

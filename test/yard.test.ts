@@ -237,19 +237,19 @@ describe('wild nests', () => {
   it('are full of bees when somebody comes by for the first time', { timeout: 30_000 }, () => {
     const w = visit();
     expect(chunk.at(cidx(N[0] & 31, N[1], N[2] & 31)) & 255).toBe(B.BEE_NEST);
-    w.sim.hives.arrive(chunk);
+    w.sim.arrive(chunk);
     w.run(5);
     const l = w.sim.hives.all.get(k)!;
     expect(l.length).toBeGreaterThan(1);
     l.length = 0;
-    w.sim.hives.arrive(chunk);
+    w.sim.arrive(chunk);
     w.run(5);
     expect(w.sim.hives.all.get(k)).toHaveLength(0);
   });
   it('are gone where somebody has felled the tree long ago', () => {
     const w = visit();
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (B.TREE_TRUNKS.has(w.id(N[0] + x, N[1], N[2] + z))) w.cells.set(`${N[0] + x},${N[1]},${N[2] + z}`, 0);
-    w.sim.hives.arrive(chunk);
+    w.sim.arrive(chunk);
     w.run(5);
     expect([w.id(...N), w.sim.hives.all.has(k)]).toEqual([0, false]);
   });
@@ -258,7 +258,7 @@ describe('wild nests', () => {
     let there = false;
     world.loaded = (x, z) => there || (x === N[0] && z === N[2]);
     world.get = (x, y, z) => (world.loaded(x, z) ? get(x, y, z) : 0);
-    w.sim.hives.arrive(chunk);
+    w.sim.arrive(chunk);
     w.run(20);
     expect([w.id(...N), w.sim.hives.all.has(k)]).toEqual([B.BEE_NEST, false]);
     there = true;

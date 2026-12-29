@@ -35,7 +35,7 @@ const VARIANTS = 5, CRIES = 4, SONGS = 4;
 const NEXT: Partial<Record<string, readonly string[]>> = { step: ['dig', 'break', 'put'], dig: ['break'] };
 
 /** Sounds that carry farther than others, and how far. */
-export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, thunder: 70, thunderFar: 90, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7 };
+export const FAR: Record<string, number> = { blast: 12, fuse: 5, pistonIn: 5, pistonOut: 5, horn: 26, hornHigh: 26, hornLow: 26, boom: 14, fireball: 9, rise: 30, thunder: 70, thunderFar: 90, rocket: 8, starBurst: 18, largeBurst: 24, starBurstFar: 24, largeBurstFar: 30, twinkle: 12, twinkleFar: 18, flap: 9, beat: 5, clank: 5, spell: 6, gong: 7, bell: 15 };
 /** How far the giants and those up in the sky are heard when they raise their voices, and otherwise. */
 const VAST: Partial<Record<string, readonly [number, number]>> = { dragon: [40, 14], barrow_king: [20, 9], pegasus: [16, 3] };
 
