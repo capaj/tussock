@@ -38,6 +38,8 @@ import { COCK, PLUMES, drawYard } from './yard.ts';
 
 export { SPECIES, type MobKey, type Species };
 
+/** Whom cobwebs do not hold. */
+const NIMBLE = new Set<MobKey>(['spider', 'cave_spider', 'limpet', 'imp', 'pixie', 'dragon']);
 /** Ticks between two eggs. */
 const EGG: [number, number] = [6000, 12000];
 /** Ticks for which a horse stands on its hind legs. */
@@ -271,6 +273,7 @@ export class Mob {
     const k = young ? this.spec.small ?? 0.55 : 1;
     this.body = new Mover(this.spec.w * k, this.spec.h * k);
     this.body.supple = this.spec.w < 2.1;
+    this.body.nimble = NIMBLE.has(kind);
     this.body.put(x, y, z);
     this.hp = this.spec.hp;
     if (young && this.spec.undead) this.grow = AGELESS;

@@ -5,6 +5,7 @@ import { Post } from '../entity/tethers.ts';
 import type { Limb } from '../entity/wit.ts';
 import type { Peer } from '../net/peers.ts';
 import * as B from '../world/blocks.ts';
+import { CAGED } from '../world/caged.ts';
 import { PIECE } from '../world/furniture.ts';
 import { WORLD_H } from '../world/gen/terrain.ts';
 import { realmOf } from '../world/realms.ts';
@@ -460,7 +461,7 @@ export class Use {
     this.stop();
     if (!quick) this.wait = 5;
     // shears keep leaves and grass whole
-    if (tool?.kind === 'shears' && (b.leaves || b.id === B.TALLGRASS || b.id === B.FERN)) { g.breakBlock(h.x, h.y, h.z, { drops: false }); g.things.drop(h.x + 0.5, h.y + 0.4, h.z + 0.5, { key: b.key, n: 1 }); this.wear(1); } else {
+    if (tool?.kind === 'shears' && (b.leaves || b.id === B.TALLGRASS || b.id === B.FERN || b.id === B.COBWEB)) { g.breakBlock(h.x, h.y, h.z, { drops: false }); g.things.drop(h.x + 0.5, h.y + 0.4, h.z + 0.5, { key: b.key, n: 1 }); this.wear(1); } else {
       g.breakBlock(h.x, h.y, h.z, { drops: harvest, skill: { gentle: rune(held, 'gentle') > 0, bounty: rune(held, 'bounty') } });
       if (!quick) this.wear(!sturdy(tool) ? 0 : tool!.kind === 'blade' ? 2 : 1);
     }
@@ -506,7 +507,7 @@ export class Use {
     if (held.key === 'rocket') { if (p.gliding ? fresh || !p.boosts.length : fresh && h) { this.light(held, h); this.wave(); return true; } return false; }
     if (held.key === 'ender_eye' && h && (h.v & 255) === B.END_FRAME) { if (fresh && !((h.v >> 8) & 4)) this.stare(h); return true; }
     if (lobbed(held.key)) { this.hurls ||= fresh; if (this.hurls && (fresh || !LOBS[held.key]?.keep)) this.lob(held); return true; }
-    if (hatches(held.key)) { if (fresh && this.release(held)) this.wave(); return true; }
+    if (hatches(held.key)) { if (fresh && ((h && this.cage(h, held)) || this.release(held))) this.wave(); return true; }
     if (held.key === 'goat_horn') { if (fresh) this.toot(); return true; }
     if (held.key === 'rod') { if (fresh) { const l = this.line, caught = this.cast.pull(l, l.d); this.wave(); if (caught) this.wear(caught); } return true; }
     if (held.key === 'shield') { this.guarding = 1; return true; }
@@ -715,6 +716,15 @@ export class Use {
     g.fx.splash(b.x, b.y + Math.min(1.2, b.wet), b.z, 1);
     this.wear(1);
   }
+  /** An egg used on a spawner: from now on such creatures come out of it. */
+  private cage(h: Hit, s: Stack): boolean {
+    const g = this.game, who = s.key.startsWith('egg_') && B.caged(h.v) >= 0 ? (CAGED as readonly string[]).indexOf(s.key.slice(4)) : -1;
+    if (who < 1) return false;
+    g.world.set(h.x, h.y, h.z, B.spawner(who));
+    g.audio.play('ember', h.x + 0.5, h.y + 0.5, h.z + 0.5, 0.6);
+    if (!g.player.creative) g.player.inv.spend();
+    return true;
+  }
   /** Lets whoever is in an egg or a bucket out, on the ground or into the water. */
   private release(s: Stack): boolean {
     const g = this.game, p = g.player, l = this.line, { d } = l, h = raycast(g.get, l.x, l.y, l.z, d[0], d[1], d[2], p.creative ? 5 : 4.5, true), egg = s.key.startsWith('egg_'), dry = s.key === 'dry_lilt';
@@ -774,7 +784,7 @@ export class Use {
     else if (whole !== undefined) v = B.voxel(id, (upper ? 1 : 0) | (voxel >> 8));
     else if (B.STAIRS.includes(id)) v = B.voxel(id, toward | (upper ? 4 : 0) | (voxel >> 8));
     else if (id === B.CRATE || id === B.WORKBENCH) v = B.voxel(id, toward | (voxel >> 8));
-    else if (id === B.BARS && voxel >> 8) v = B.voxel(id, face < 2 ? 2 : face > 3 ? 3 : 1);
+    else if (id === B.BARS && voxel >> 8 && B.caged(voxel) < 0) v = B.voxel(id, face < 2 ? 2 : face > 3 ? 3 : 1);
     else if (B.KILNS.has(id) || id === B.WHETSTONE || B.HOMES.has(id)) v = B.voxel(id, toward);
     else if (id === B.ANVIL) v = B.voxel(id, ((away + 1) & 3) | (voxel >> 8));
     else if (id === B.BARREL) v = B.voxel(id, side(look) ^ 1);

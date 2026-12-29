@@ -16,6 +16,7 @@ import { Realm, type Likeness, type RealmOptions } from '../src/server/realm.ts'
 import { Store, readWorld } from '../src/server/store.ts';
 import { homely } from '../src/server/web.ts';
 import * as B from '../src/world/blocks.ts';
+import { cageFor } from '../src/world/caged.ts';
 import { ASIDE, UNDER, coverOf } from '../src/world/covers.ts';
 import { ID, PIECE } from '../src/world/furniture.ts';
 import { homesteadAt } from '../src/world/gen/structures.ts';
@@ -176,6 +177,21 @@ describe('the server world', () => {
     expect(cart.riders).toEqual([null]);
     say(r, a, ['launch', 'dragon' as 'cart', x + 1.5, y + 0.2, z + 0.5, 0]);
     expect(r.rides.list).toHaveLength(1);
+  });
+  it('gives a boat back when there are far too many, not counting the carts that came with the world', () => {
+    for (let i = 0; i < 700; i++) r.rides.launch('crate_cart', x + 40, y + 5, z + i, 0)!.old = true;
+    say(r, a, ['launch', 'oak_boat', x + 0.5, y + 0.7, z + 0.5, 0]);
+    expect([r.rides.launched, a.got('give')]).toEqual([1, []]);
+    for (let i = 0; i < 600; i++) r.rides.launch('oak_boat', x + 44, y + 5, z + i * 2, 0);
+    say(r, a, ['launch', 'oak_boat', x + 0.5, y + 0.7, z + 0.5, 0]);
+    expect([r.rides.launched, a.got('give').map((m) => m.slice(1, 3))]).toEqual([601, [['oak_boat', 1]]]);
+  });
+  it('lets nobody make a spawner of their own, unless anything goes', () => {
+    const cage = cageFor('zombie');
+    say(r, a, ['set', 1, x + 1, y, z, cage, 0]);
+    expect(r.get(x + 1, y, z)).toBe(0);
+    say(r, a, ['set', 2, x + 1, y, z, B.BARS, 0]);
+    expect(r.get(x + 1, y, z)).toBe(B.BARS);
   });
   it('shows a sign to everybody, without anything that does not belong on it', async () => {
     r.world.set(x + 1, y, z, B.SIGN);
@@ -590,7 +606,7 @@ describe('the server world', () => {
     for (let j = 0; j < 2; j++) for (let i = -2; i <= 2; i++) for (let h = 0; h < 4; h++) r.world.set(x + 20 + i, y + h - 1, z + j, h ? 0 : B.STONE);
     stand(r, b, x + 20.5, y, z + 0.5);
     say(r, a, ['launch', 'oak_boat', x + 0.5, y, z + 0.5, 0]);
-    const boat = r.rides.list[0]!;
+    const boat = r.rides.list.find((q) => q.boat)!; // there are carts in the mines below as well
     say(r, a, ['ride', boat.id]);
     expect(boat.riders[0]).toBe(a.g);
     say(r, a, ['visit', b.g.id]);

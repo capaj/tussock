@@ -1,5 +1,6 @@
 import { Rng, hash3, rand3 } from '../../core/math.ts';
 import * as B from '../blocks.ts';
+import { cageFor } from '../caged.ts';
 import { HUB, LAVA, NETHER, realmOf } from '../realms.ts';
 import { netherBiome } from './nether.ts';
 import type { Hand, Ruin } from './ruins.ts';
@@ -197,7 +198,7 @@ export function buildBastion(t: Terrain, q: Ruin, o: Hand) {
     const heap = [-1, 1].flatMap((s) => [-1, 1].flatMap((e) => ([[3, 4, 3], [2, 4, 3], [3, 4, 2], [3, 5, 3], [2, 5, 2]] as const).map(([a, k, b]) => [a * s, k, b * e] as const)));
     for (const s of [-1, 1]) for (const e of [-1, 1]) w.put(2 * s, 4, 2 * e, POLISHED);
     for (let much = piece.int(12, 19); much > 0; much--) { const [a, k, b] = heap.splice(piece.int(0, heap.length - 1), 1)[0]!; if (k === 5 && a * a === 9) w.put(a, 4, b, GOLD); w.put(a, k, b, GOLD); }
-    w.put(0, 4, 0, B.voxel(B.CAMPFIRE, 0)); w.mark('slime', 0, 4, 0);
+    w.put(0, 4, 0, cageFor('magma_slime')); w.mark('slime', 0, 4, 0);
     w.chest(0, 4, 3, 2, 'treasure'); if (piece.chance(0.7)) w.chest(0, 4, -3, 0, 'treasure');
     // ways up: from the hoard to the lower gallery, and from there to the upper one
     w.box(4, 0, -11, 15, 1, -9, (a, k, b) => (k ? POLISHED : W(a, k, b))); w.box(4, 0, -9, 6, 1, -6, W);

@@ -57,6 +57,7 @@ function solidShape(v: number): Box[] {
   const id = v & 255, s = v >> 8;
   if (id === B.TILLED || id === B.PATH) return [px(0, 0, 0, 16, 15, 16)];
   if (id === B.WORKBENCH && B.keyOf(v) === 'ender_chest') return [px(1, 0, 1, 15, 14, 15)];
+  if (id === B.BARS && s & 8) return FULL;
   if (id === B.BARS && s) return [s === 2 ? px(0, 6.5, 6.5, 16, 9.5, 9.5) : s === 3 ? px(6.5, 6.5, 0, 9.5, 9.5, 16) : px(6.5, 0, 6.5, 9.5, 16, 9.5)];
   if (id === B.CRATE) return [s >> 2 ? px(0, 0, 0, 16, 16, 16) : px(1, 0, 1, 15, 14, 15)];
   if (id === B.LANTERN) return [s & 1 ? px(4, 3, 4, 12, 14, 12) : px(4, 0, 4, 12, 11, 12)];
@@ -317,6 +318,9 @@ export class Mover {
   wet = 0;
   hot = 0;
   ladder = false;
+  /** It is caught in a cobweb, and whether threads cannot hold it at all. */
+  webbed = false;
+  nimble = false;
   /** Distance fallen since the last footing. */
   fallen = 0;
   /** Set for the tick in which it hit the ground: how far it fell. */
@@ -398,8 +402,11 @@ export function free(get: Get, x: number, y: number, z: number, w: number, h: nu
   return !inside(F);
 }
 
+/** How much of its way somebody still makes in a cobweb: a quarter over the ground, and hardly any of a fall. */
+const WEB = { along: 0.25, down: 0.05 } as const;
 /** Moves a body, sliding along what it hits and climbing steps no higher than `step`. */
 export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, step = 0, careful = false) {
+  if (m.webbed) { dx *= WEB.along; dy *= WEB.down; dz *= WEB.along; m.vx = m.vy = m.vz = m.fallen = 0; }
   if (careful && m.onGround && dy <= 0) { // sneaking never walks off an edge
     const grounded = (x: number, z: number) => !free(get, m.x + x, m.y - 0.6, m.z + z, m.w, 0.55);
     const less = (v: number) => (Math.abs(v) < 0.05 ? 0 : v - Math.sign(v) * 0.05);
@@ -426,6 +433,8 @@ export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, s
     const S = new Float64Array(A), [sx, sy, sz] = go(S, step), down = sweep(S, 1, -sy + Math.min(0, dy));
     if (sx * sx + sz * sz > mx * mx + mz * mz + 1e-7) { mx = sx; mz = sz; my = sy + down; }
   }
+  const held = my < -0.9 && !m.nimble ? caught(get, m, mx, my, mz) : null; // whoever falls slower than that cannot miss a web
+  if (held !== null) { m.x += mx; m.y = held; m.z += mz; m.hitSide = m.onGround = false; m.vx = m.vy = m.vz = m.fallen = m.landed = 0; m.webbed = true; return; }
   m.x += mx; m.y += my; m.z += mz;
   m.hitSide = Math.abs(mx - dx) > 1e-7 || Math.abs(mz - dz) > 1e-7;
   const down = dy < 0 && my > dy + 1e-7;
@@ -438,12 +447,21 @@ export function moveBy(get: Get, m: Mover, dx: number, dy: number, dz: number, s
   if (Math.abs(my - dy) > 1e-7 && (down || dy > 0)) m.vy = 0;
 }
 
+/** Where the uppermost cobweb on the way of somebody who falls would stop their feet, or null. */
+function caught(get: Get, m: Mover, dx: number, dy: number, dz: number): number | null {
+  const r = m.w / 2 - 0.001;
+  for (let y = Math.ceil(m.y) - 1; y >= Math.floor(m.y + dy); y--) for (let z = Math.floor(m.z + dz - r); z <= Math.floor(m.z + dz + r); z++) for (let x = Math.floor(m.x + dx - r); x <= Math.floor(m.x + dx + r); x++) if ((get(x, y, z) & 255) === B.COBWEB) return Math.min(m.y, y + 0.9);
+  return null;
+}
+
 /** Finds out what a body stands in; currents push it along. */
 export function sense(get: Get, m: Mover, push = 0.014) {
   const r = m.w / 2 - 0.001;
   let wet = 0, hot = 0, fx = 0, fz = 0;
+  m.webbed = false;
   for (let z = Math.floor(m.z - r); z <= Math.floor(m.z + r); z++) for (let x = Math.floor(m.x - r); x <= Math.floor(m.x + r); x++) for (let y = Math.floor(m.y); y <= Math.floor(m.y + m.h - 0.001); y++) {
     const v = get(x, y, z), id = v & 255;
+    if (id === B.COBWEB && !m.nimble) m.webbed = true;
     if (B.KIND[id] !== 4 && !B.UNDERWATER[id]) continue;
     const top = y + fluidLevel(get, x, y, z, v) - m.y;
     if (top <= 0) continue;

@@ -7,7 +7,7 @@ import { prepare } from '../render/boxes.ts';
 import type { Contact } from '../render/engine.ts';
 import type { Skin } from '../render/fur.ts';
 import type { ItemBox } from '../render/models.ts';
-import { KIND } from '../world/blocks.ts';
+import { COBWEB, KIND } from '../world/blocks.ts';
 import { BIT, blockFaces, DIRS, GRID, TAN } from '../world/mesher.ts';
 import type { Arm } from './hands.ts';
 import type { Rig } from './rig.ts';
@@ -156,6 +156,11 @@ export class Swing implements Contact {
               a.copy(u); b.copy(v); c.copy(w); d.copy(w);
               if (this.quad(true)) struck(2);
             });
+            continue;
+          }
+          if ((v & 255) === COBWEB) { // its threads are too thin to be hit
+            const at = (p: Vector3, f: number, u: number, w: number) => p.fromArray(DIRS[f]!).addScaledVector(pivot.fromArray(TAN[f]!), u).addScaledVector(pivot.fromArray(BIT[f]!), w).addScalar(1).multiplyScalar(0.5).add(pivot.set(x, y, z));
+            for (let f = 0; f < 6; f++) { at(a, f, -1, -1); at(b, f, 1, -1); at(c, f, 1, 1); at(d, f, -1, 1); if (this.quad()) struck(f); }
             continue;
           }
           const off = rests(get, x, y, z, v) ?? zero;

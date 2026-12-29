@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MobKey } from '../src/entity/species.ts';
 import * as B from '../src/world/blocks.ts';
+import { cageFor } from '../src/world/caged.ts';
 import { findings, ruinsIn, type RuinKind } from '../src/world/gen/ruins.ts';
 import { homesteadAt } from '../src/world/gen/structures.ts';
 import { Biome, Terrain } from '../src/world/gen/terrain.ts';
@@ -33,6 +34,13 @@ function come({ w, p }: Visit, seconds: number) {
 /** As dark as in a cave, with so much light of fire everywhere. */
 const lit = (block: number) => () => ({ sky: 0, block, warm: block, cool: 0 });
 const seen: Workshop['mobs']['list'] = [];
+/** Lets the spawner at a place do its work for so many seconds, and says how many of its kind there were around it at the most. */
+function brood({ w }: Visit, at: { x: number; y: number; z: number }, kind: MobKey, seconds: number): number {
+  let most = 0;
+  w.sim.arrive(land.chunk(at.x >> 5, at.z >> 5));
+  w.run(seconds * 20, () => { most = Math.max(most, w.mobs.list.filter((m) => m.kind === kind && Math.hypot(m.body.x - at.x, m.body.z - at.z) < 8).length); });
+  return most;
+}
 /** Somewhere in the Nether where somebody can stand in a part of a kind. */
 function standing(biome: number): [number, number, number] {
   for (let k = 0; k < 4000; k++) {
@@ -74,12 +82,13 @@ describe('who lives beyond the portals', () => {
     expect(kinds).toEqual(['lankin']);
     expect(n.lankin).toBeGreaterThan(10);
   }, 60_000);
-  it('keeps the fortresses and their fires', () => {
+  it('keeps the fortresses and the spawners in them', () => {
     const q = ruin('fort', HUB[NETHER]), fire = findings(t, q).marks.find((m) => m.what === 'blaze')!, v = visit(fire.x + 2.5, fire.y, fire.z + 0.5);
-    let most = 0;
-    for (let i = 0; i < 5 * 200; i++) { v.w.tick += 4; v.w.mobs.comers.tick(v.p); most = Math.max(most, v.w.mobs.list.filter((m) => m.kind === 'kindler' && Math.hypot(m.body.x - fire.x, m.body.z - fire.z) < 8).length); }
-    expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThan(7);
+    expect(v.w.get(fire.x, fire.y, fire.z)).toBe(cageFor('kindler'));
+    v.w.world.lightAt = lit(11);
+    const most = brood(v, fire, 'kindler', 200);
+    expect(most).toBeGreaterThan(3);
+    expect(most).toBeLessThan(10);
     expect(come(visit(q.x + 0.5, fire.y - 2, q.z + 0.5), 240).kinds).toEqual(expect.arrayContaining(['kindler', 'sootbones']));
   }, 60_000);
 });
@@ -87,14 +96,15 @@ describe('who lives beyond the portals', () => {
 describe('who lives in old walls of the Overworld', () => {
   it('are silverfish around the portal of a stronghold, as long as somebody is there', () => {
     const q = ruin('hold'), nest = findings(t, q).marks.find((m) => m.what === 'nest')!, v = visit(nest.x + 3.5, nest.y, nest.z + 0.5);
-    const close = () => v.w.mobs.list.filter((m) => m.kind === 'silverfish' && Math.hypot(m.body.x - nest.x, m.body.z - nest.z) < 8).length;
+    expect(v.w.get(nest.x, nest.y, nest.z)).toBe(cageFor('silverfish'));
     v.w.world.lightAt = lit(0);
-    for (let i = 0; i < 5 * 120; i++) { v.w.tick += 4; v.w.mobs.comers.tick(v.p); }
-    expect(close()).toBeGreaterThan(1);
+    expect(brood(v, nest, 'silverfish', 120)).toBeGreaterThan(1);
     v.w.mobs.list.length = 0;
     v.w.world.lightAt = lit(14);
-    for (let i = 0; i < 5 * 120; i++) { v.w.tick += 4; v.w.mobs.comers.tick(v.p); }
-    expect(close()).toBe(0);
+    expect(brood(v, nest, 'silverfish', 60)).toBe(0);
+    v.w.world.lightAt = lit(0);
+    v.p.body.x += 20;
+    expect(brood(v, nest, 'silverfish', 60)).toBe(0);
   }, 60_000);
   it('is only one in a city of the deep, and it comes when somebody is too loud', () => {
     const q = ruin('city'), heart = findings(t, q).marks.find((m) => m.what === 'heart')!, v = visit(heart.x + 0.5, heart.y + 1, heart.z + 6.5), { w, p } = v;

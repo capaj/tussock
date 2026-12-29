@@ -7,6 +7,7 @@ import { otherHalf } from '../game/furnish.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS } from '../world/covers.ts';
 import { PIECE } from '../world/furniture.ts';
+import { THREADS } from '../world/minework.ts';
 import { brushModel, sampleOf } from '../world/samples.ts';
 import { moved, placed, type Frame, type ModelBox } from '../world/shapes.ts';
 
@@ -602,6 +603,11 @@ special.waystone = () => [
   ...mini(voxelBoxes(B.WAYSTONE), 0.5, [4, 0, 4]), ...mini(voxelBoxes(B.voxel(B.WAYSTONE, 8)), 0.5, [4, 8, 4]),
   ...mini([{ from: [6.1, B.EYE.y0 + 1.1, 6.1], to: [9.9, B.EYE.y1 - 1.1, 9.9], tex: mat('crystal'), glow: 7, rot: [0, 0.785, 0] }], 0.5, [4, 0, 4]),
 ];
+/** One web, seen from its front. */
+special.cobweb = () => THREADS.map(([a0, b0, a1, b1], i) => {
+  const R = 7.6, x = 8 + (a0 + a1) * R / 2, y = 8 + (b0 + b1) * R / 2, l = Math.hypot(a1 - a0, b1 - b0) * R / 2 + 0.1, t = i < 8 ? 0.3 : 0.24;
+  return box([x - l, y - t, 8 - t], [x + l, y + t, 8 + t], tone('plaster', 0.78, 0.8, 0.82), [0, 0, Math.atan2(b1 - b0, a1 - a0)]);
+});
 special.paintbrush = () => brushModel().flatMap((q) => looseParts(q));
 function build(key: string): ItemModel {
   const make = special[key], d = ITEMS.get(key);

@@ -1,9 +1,11 @@
+import { Rng, hash3 } from '../core/math.ts';
+import { stocked } from '../game/loot.ts';
 import { free } from '../game/physics.ts';
 import { pos } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { findings, ruinsIn, type Mark, type Ruin, type RuinKind } from '../world/gen/ruins.ts';
-import { Biome } from '../world/gen/terrain.ts';
+import { Biome, type Terrain } from '../world/gen/terrain.ts';
 import { END, LAVA, NETHER, ROOF, realmOf } from '../world/realms.ts';
 import type { Comers } from './comers.ts';
 import type { Mobs } from './mobs.ts';
@@ -30,14 +32,8 @@ const BANDS: Partial<Record<MobKey, readonly [least: number, most: number, lit: 
 const CROWD = 17, MOST: Partial<Record<MobKey, number>> = { lankin: 9, skeleton: 8, kindler: 6, razorback: 7 };
 /** The dirges wail in these parts, no more of them at a time around somebody. */
 const WAILING: Partial<Record<number, number>> = { [Biome.Wastes]: 3, [Biome.Souls]: 3, [Biome.Deltas]: 2 };
-/** What comes out of an old place again and again while somebody is near, how many there may be around it, and how many come at once. */
-const NESTS: Partial<Record<Mark, { kind: MobKey; most: number; band: readonly [number, number]; /** It is a fire, and there is an end to it when somebody takes that away. */ fire?: true }>> = {
-  blaze: { kind: 'kindler', most: 5, band: [1, 3], fire: true }, slime: { kind: 'magma_slime', most: 5, band: [1, 3], fire: true }, nest: { kind: 'silverfish', most: 6, band: [2, 4] },
-};
 /** Who has been living somewhere all along. They do not come back once they are gone. */
 const LODGERS: Partial<Record<Mark, MobKey>> = { brock: 'brock', guard: 'brock_guard', hog: 'razorback', limpet: 'limpet' };
-/** How close somebody has to be to it, how far around it they come, and one in how many looks they do: five times a second. */
-const NEAR = 16, AROUND = 4, SELDOM = 80;
 
 /** Who turns up in the Nether, in the End, and within old walls. */
 export class Outland {
@@ -57,7 +53,8 @@ export class Outland {
   /** A piece of the world comes into being, with those who have been living there all along. */
   settle(c: Chunk) {
     const g = this.g, { terrain } = g.world, x0 = c.cx * 32, z0 = c.cz * 32;
-    if (!terrain || !realmOf(x0)) return;
+    if (!terrain) return;
+    if (!realmOf(x0)) { this.leave(c, terrain); return; }
     for (const q of ruinsIn(terrain, x0, z0, x0 + 31, z0 + 31)) if (q.kind === 'bastion' || q.kind === 'spire') findings(terrain, q).marks.forEach(({ what, x, y, z }, i) => {
       const kind = LODGERS[what], key = `${q.key}/${i}`;
       if ((!kind && what !== 'wings' && what !== 'brew') || (kind && g.peaceful) || x >> 5 !== c.cx || z >> 5 !== c.cz || this.lodged.has(key)) return;
@@ -73,6 +70,20 @@ export class Outland {
     });
   }
 
+  /** Carts that miners have left standing in the dark, still full. */
+  private leave(c: Chunk, terrain: Terrain) {
+    const g = this.g, x0 = c.cx * 32, z0 = c.cz * 32;
+    for (const q of ruinsIn(terrain, x0, z0, x0 + 31, z0 + 31, 'mine')) findings(terrain, q).marks.forEach(({ what, x, y, z, f }, i) => {
+      const key = `${q.key}/${i}`;
+      if (what !== 'cart' || x >> 5 !== c.cx || z >> 5 !== c.cz || this.lodged.has(key)) return;
+      this.lodged.add(key);
+      if ((g.get(x, y, z) & 255) !== B.RAIL) return; // somebody has been here already
+      const r = g.rides.launch('crate_cart', x + 0.5, y, z + 0.5, f ? Math.PI / 2 : 0);
+      if (r) r.old = true;
+      if (r?.slots) stocked('mine', new Rng(hash3(x, y, z, terrain.seed)), r.slots);
+    });
+  }
+
   /** A moment in the life of somebody who is not in the Overworld. */
   tick(p: Person) {
     const g = this.g, realm = realmOf(p.body.x);
@@ -81,7 +92,6 @@ export class Outland {
     if (realm === END) { this.strangers(p); return; }
     this.gather(p);
     this.wails(p);
-    this.nests(p);
   }
 
   /** Somewhere around somebody there is a floor on which one of a kind could stand. */
@@ -154,26 +164,6 @@ export class Outland {
     if (y > 4 && Math.abs(y - p.body.y) < 60) for (let i = r.int(1, 4), k = 0; i > 0 && k < 10; k++) {
       const X = x + (k ? r.int(-5, 5) : 0), Z = z + (k ? r.int(-5, 5) : 0), Y = g.world.loaded(X, Z) && g.distance(X, Z) >= 24 ? this.stands('lankin', X, y, Z, 0) : null;
       if (Y !== null) { this.m.add('lankin', X + 0.5, Y, Z + 0.5); i--; }
-    }
-  }
-
-  /** Some places never run out of them: the fires on the platforms of a fortress, the hoard of a bastion, and the hall of the portal in a stronghold. */
-  nests(p: Person) {
-    const g = this.g, { terrain } = g.world, r = g.rng, b = p.body, q = realmOf(b.x) === NETHER ? this.within(b.x, b.y, b.z, 'fort') ?? this.within(b.x, b.y, b.z, 'bastion') : this.within(b.x, b.y, b.z, 'hold');
-    if (!q || !terrain || p.dead) return;
-    for (const { what, x, y, z } of findings(terrain, q).marks) {
-      const n = NESTS[what];
-      if (!n || !r.chance(1 / SELDOM) || Math.hypot(x + 0.5 - b.x, y - b.y, z + 0.5 - b.z) > NEAR || (n.fire && g.world.loaded(x, z) && (g.get(x, y, z) & 255) !== B.CAMPFIRE)) continue;
-      let here = this.m.list.reduce((k, m) => k + (m.kind === n.kind && !m.dead && Math.hypot(m.body.x - x, m.body.z - z) < 14 ? 1 : 0), 0);
-      const s = SPECIES[n.kind];
-      for (let i = r.int(...n.band), k = 0; i > 0 && k < 30 && here < n.most; k++) {
-        const X = x + 0.5 + r.range(-AROUND, AROUND), Y = y + r.int(-1, 1), Z = z + 0.5 + r.range(-AROUND, AROUND), cell = [Math.floor(X), Math.floor(Y), Math.floor(Z)] as const;
-        if (g.world.lightAt(...cell).block > 11 && !n.fire) continue; // torches keep them away
-        if (Math.hypot(X - b.x, Z - b.z) < 2 || (!s.flies && !B.SOLID[g.get(cell[0], cell[1] - 1, cell[2]) & 255]) || !free(g.get, X, Y, Z, s.w, s.h)) continue;
-        this.m.add(n.kind, X, Y, Z);
-        g.fx.poof(X, Y, Z, s.w * 0.5, s.h * 0.6, 0.5);
-        here++; i--;
-      }
     }
   }
 }

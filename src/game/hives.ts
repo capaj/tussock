@@ -61,13 +61,13 @@ export class Hives {
 
   // ------------------------------------------------------------ the homes
 
-  /** A piece of the world has come up: wild nests in it are full of bees the first time. */
-  arrive(c: Chunk) {
+  /** A piece of the world has come up: wild nests in it are full of bees the first time. On the way through all of it, `cage` gets to know where its spawners are. */
+  arrive(c: Chunk, cage?: (at: number) => void) {
     for (let o = 0; o < 1024; o++) for (let i = o << 8, end = i + c.maxY; i <= end; i++) {
-      const id = c.at(i) & 255;
-      if (id !== B.BEE_NEST && id !== B.HIVE) continue;
+      const v = c.at(i), id = v & 255;
+      if (id !== B.BEE_NEST && id !== B.HIVE && id !== B.BARS) continue;
       const k = pos((c.cx << 5) + (o & 31), i & 255, (c.cz << 5) + (o >> 5));
-      if (!this.all.has(k)) this.fresh.push(k);
+      if (id === B.BARS) { if (B.caged(v) >= 0) cage?.(k); } else if (!this.all.has(k)) this.fresh.push(k);
     }
   }
   /** Fills a home that has just come up. Returns false as long as the land around it is missing. */

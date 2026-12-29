@@ -65,6 +65,7 @@ const HINTS: Record<string, string> = {
   barrel: 'Holds 27 stacks and opens even with something on top', forge: 'Smelts ore twice as fast as a kiln', smoker: 'Roasts food twice as fast as a kiln', composter: 'Turns plants and seeds into bone meal', pot: 'Use a flower or a sapling on it', cake: 'Put it down and eat it slice by slice. Seven in all',
   trigger_rail: 'On a signal it throws out riders, lights TNT and holds hoppers shut', rune_table: 'Puts enchantments on tools, weapons, armour and books, for lapis lazuli and experience. Up to 15 bookshelves around it make them stronger', anvil: 'Mends, joins and renames things for experience. Wears out in time', whetstone: 'Mends two worn things into one, and takes enchantments off for some of their experience', still: 'Brews potions from vials of water',
   aurorite_ore: 'Glows faintly. Most of it lies below a height of 20, and it takes an iron pick', iron_ore: 'Lies nearly everywhere below ground. Takes a stone pick', coal_ore: 'Lies everywhere from the hills down to a height of 20', lapis_ore: 'Lies deep below ground, most of it between a height of 16 and 44. Takes a stone pick',
+  cobweb: 'Holds everybody but spiders. A blade cuts it into twine, shears take it whole',
   mirror: 'Two blocks high. Step in front of it and change what you look like',
   path: 'Use a shovel on turf to tread one', waystone: 'Touch it once and you remember it. From then on any waystone brings you to any other you know. That costs experience, more for a longer way',
   obsidian: 'Where water runs over still magma. Takes a diamond or netherite pick. Build a frame of it, at least 4 wide and 5 high, and light it inside: that is the way to the Nether',
@@ -98,6 +99,7 @@ const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
   smithing_table: { hint: 'Upgrade a diamond tool or piece of armour with a template and a netherite ingot. It keeps its enchantments', also: 'netherite upgrade smithy' },
   ender_chest: { hint: 'All Ender chests open your own 27 slots, even in another world. Silk Touch lifts it whole' },
   chain: { hint: 'Place on a wall to run it sideways, or hang a lantern below it' },
+  spawner: { hint: 'Empty until you use an egg on it. Then those creatures come out of it whenever somebody is within 16 blocks and it is dark enough for them. Nobody can carry one away', also: 'mob cage dungeon' },
   lodestone: { hint: 'Use to mark it on your compass in this world. Use it again to forget it', also: 'compass navigation' },
   crying_obsidian: { tab: 'nature', hint: 'Shines, but no portal holds in it' }, crimson_nylium: { tab: 'nature', also: 'nether grass' }, warped_nylium: { tab: 'nature', also: 'nether grass' }, crimson_stem: { tab: 'nature', also: 'nether wood log fungus' }, warped_stem: { tab: 'nature', also: 'nether wood log fungus' },
   crimson_cap: { tab: 'nature', also: 'fungus' }, warped_cap: { tab: 'nature', also: 'fungus' }, quartz_ore: { tab: 'nature', hint: 'Lies in the netherrack, and any pick takes it' }, sculk: { tab: 'nature', hint: 'Spreads where it is dark and quiet. Take it with a gentle hand', also: 'ancient city deep dark' }, end_bricks: { also: 'ender' },
@@ -647,10 +649,10 @@ export function rots(key: string): number {
 /** Does a tool earn the drops of a block, and how fast does it dig? */
 export function digging(b: B.BlockDef, tool: ToolInfo | undefined): { harvest: boolean; speed: number } {
   const right = !!tool && tool.kind === b.tool;
-  const harvest = b.tier === 0 || (right && tool.tier >= b.tier);
+  const harvest = b.tier === 0 || (right && tool.tier >= b.tier) || (b.id === B.COBWEB && tool?.kind === 'shears');
   let speed = right ? tool.speed : 1;
-  if (tool?.kind === 'shears') speed = b.leaves ? 15 : b.id === B.WOOL ? 5 : 1;
-  if (tool?.kind === 'blade' && (b.leaves || b.kind === 'plant')) speed = 1.5;
+  if (tool?.kind === 'shears') speed = b.leaves || b.id === B.COBWEB ? 15 : b.id === B.WOOL ? 5 : 1;
+  if (tool?.kind === 'blade') { if (b.id === B.COBWEB) speed = 15; else if (b.leaves || b.kind === 'plant') speed = 1.5; }
   return { harvest, speed };
 }
 /** Share of a block dug away per tick of 1/20 s. */

@@ -165,7 +165,7 @@ export class Realm extends Stage {
     world.dark = true;
     world.onBlock = (x, y, z, now, before) => { this.sim.changed(x, y, z, now, before); this.sets.set(pos(x, y, z), [x, y, z]); };
     world.onTorn = (x, y, z, side, v) => { this.torn(x, y, z, side, v); this.shout(['laid', x, y, z, side, 0], this.doer); };
-    world.onChunk = (c) => { this.mobs.arrive(c); this.sim.arrive(c); };
+    world.onChunk = (c) => { this.rides.arrive(c); this.mobs.arrive(c); this.sim.arrive(c); };
     if (world.terrain.helix) {
       const ev = new HelixEvents(this);
       ev.onChange = () => { for (const q of this.guests.values()) q.tell(['helixEvent', ev.view(q.name)]); };
@@ -372,8 +372,8 @@ export class Realm extends Stage {
       case 'stoke': { const r = this.ride(g, m[1]); if (r?.kind === 'kiln_cart' || r?.kind === 'keg_cart') this.rides.stoke(r, g.body); return; }
       case 'launch': {
         const [, key, x, y, z, yaw] = m, boat = typeof key === 'string' && key.endsWith('_boat');
-        if (typeof key !== 'string' || !isRide(key) || !num(x) || !num(y, 300) || !num(z) || !num(yaw) || !g.near(x, y, z) || this.rides.list.length > 600) return;
-        if (!boat && !isRail(this.get(Math.floor(x), Math.floor(y), Math.floor(z)))) { g.tell(['give', key, 1, 0, false]); return; }
+        if (typeof key !== 'string' || !isRide(key) || !num(x) || !num(y, 300) || !num(z) || !num(yaw) || !g.near(x, y, z)) return;
+        if (this.rides.launched > 600 || (!boat && !isRail(this.get(Math.floor(x), Math.floor(y), Math.floor(z))))) { if (!this.creative) g.tell(['give', key, 1, 0, false]); return; }
         this.rides.launch(key, x, y, z, yaw);
         return;
       }
@@ -520,7 +520,7 @@ export class Realm extends Stage {
     }
     else if (m[0] === 'set') {
       const to = m[5], before = m[6];
-      if (near && voxelOk(to) && voxelOk(before)) {
+      if (near && voxelOk(to) && voxelOk(before) && (this.creative || B.caged(to) < 0)) {
         if (!loaded) { if ((done = !wind || ((this.world.known(x, y, z) ?? before) & 255) === (before & 255)) && this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
         else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255, g); }
       }
@@ -641,7 +641,7 @@ export class Realm extends Stage {
     }
     // a dragon has its summit beneath it, no matter from how far away somebody watches it
     for (const [x, z] of this.mobs.giants.homes()) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) w.ensureMesh((Math.floor(x) >> 5) + i, (Math.floor(z) >> 5) + j, now);
-    if (this.tick % 100 === 1) w.evict(now, (R + 2) * 32, (c) => this.mobs.leave(c));
+    if (this.tick % 100 === 1) w.evict(now, (R + 2) * 32, (c) => { this.mobs.leave(c); this.rides.leave(c); });
   }
   private night() {
     let asleep = 0, ready = 0, alive = 0;

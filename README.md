@@ -63,8 +63,8 @@ npm run dev      # http://localhost:5173
 
 Phones, tablets, Xbox controllers and VR headsets work as well, each with a section of its own below.
 
-- **World:** endless and made from a seed. 53 regions from lavender fields to snowy maple woods, rivers, caves with magma, ores and crystals, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
-- **Things:** 248 blocks, 533 items (every kind of potion counted, furniture not), 320 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **World:** endless and made from a seed. 53 regions from lavender fields to snowy maple woods, rivers, caves with magma, ores and crystals, old mines and dungeons among them, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
+- **Things:** 249 blocks, 535 items (every kind of potion counted, furniture not), 320 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height. Waystones take you from one place to another, see below.
@@ -155,6 +155,23 @@ A waystone remembers whoever touches it, and takes them to every other one they 
 
 In company everybody has a list of their own, so your friends have to touch a waystone once themselves.
 
+### Mines and dungeons
+
+![A corridor of an old mine, with rails and cobwebs](docs/mine.jpg)
+
+Whoever goes down into the caves comes across what others have left there, by the rules of the original.
+
+| | |
+|---|---|
+| Abandoned mine | One in every 256 by 256 blocks: corridors with timber and rails, crossings on one or two floors and stairs, all from one large room. Where a corridor meets a cave, planks and pillars or chains carry it across. Most lie at heights between 11 and 54. In the Red Canyon they lie higher, are built of pine, and come out of the slopes |
+| Cart with a crate | A few stand at the side of the rails in every mine, with rails, torches, bread, ore and now and then a golden apple or an enchanted book in them. The cart is yours as well |
+| Cave spiders | Live where a corridor is full of webs. They are small enough for a gap of half a block, and their bite is poisonous. The spawner is on the floor in the middle of it all |
+| Dungeon | A small room of rubble and moss at the side of a cave, with a spawner in the middle and up to two chests along its walls. Zombies in every other one, or else skeletons or spiders |
+| Monster spawner | Lets up to four creatures out every ten to forty seconds while somebody is within 16 blocks of it, until there are six around it. Zombies, skeletons and spiders need complete darkness, so a single torch on it is enough to stop them. Break it with a pick for a lot of experience. It cannot be taken along. In creative mode an egg says who comes out of it. Strongholds and fortresses have some, too |
+| Cobweb | Holds everybody but spiders, and breaks every fall. A blade cuts it into twine, shears take it whole |
+
+In worlds that exist already there are mines and dungeons too, except where somebody has dug or built in the same place.
+
 ### Portals, the Nether and the End
 
 ![A nether portal among maples in the evening, around it what has spilled out of the Nether](docs/portal.jpg)
@@ -171,7 +188,7 @@ All portals of the original are here, by the rules of the original.
 | End portal | Twelve frames, some of which have their eye already. Fill the rest, and the portal opens. An Eye of Ender is made from a flicker pearl and blaze powder, which comes from the rods of the kindlers in a fortress |
 | Exit portal | Opens in the middle of the End when the dragon falls, with its egg on top, and leads back to where you wake up |
 | End gateway | One comes up for each dragon that falls, up to twenty of them. It leads to the outer islands, a thousand blocks away, where the chorus grows. A flicker pearl thrown into it takes you as well |
-| Bastion | A ruin of blackstone in the Nether, in four kinds: a bridge, stables, houses and a treasure room. Brocks, their guards and razorbacks live in it, and nobody else moves in. In the middle of the treasure room gold lies in a lake of magma, and beside it burns the fire that the magma slimes come from. Take it away and they stay away |
+| Bastion | A ruin of blackstone in the Nether, in four kinds: a bridge, stables, houses and a treasure room. Brocks, their guards and razorbacks live in it, and nobody else moves in. In the middle of the treasure room gold lies in a lake of magma, and beside it stands the spawner that the magma slimes come from. Break it and they stay away |
 | End city | Towers of purpur on the outer islands, often with bridges from one to the next and higher and higher. The limpets in them guard the chests |
 | End ship | Hovers beside many of the large cities. In its hold a pair of elytra hangs on the wall between two chests, two potions stand in the cabin, and the head of a dragon looks out from the bow |
 | Ancient city | Lies in the deepest dark, and in its middle stands a frame of reinforced deepslate that looks like a portal. Nobody has ever got it to open, and no tool gets a block out of it. Only the delver lives there, and it hears you |

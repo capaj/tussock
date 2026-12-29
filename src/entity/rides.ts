@@ -11,6 +11,7 @@ import type { FrameInfo } from '../render/engine.ts';
 import type { PartLight } from '../render/fur.ts';
 import { rideModel } from '../render/models.ts';
 import * as B from '../world/blocks.ts';
+import { chunkKey, type Chunk } from '../world/world.ts';
 import { BODIES, lightOn, swayOf, type BodyKey, type Sway } from './body.ts';
 import { PACE, paces } from './gait.ts';
 
@@ -49,6 +50,10 @@ export class Ride {
   /** What it carries. */
   slots: Slot[] | null;
   fuel = 0;
+  /** It came with the world, and nobody has put it down. */
+  old = false;
+  /** It has been put away together with the land it stood on. */
+  away = false;
   /** Ticks until a keg on wheels goes off, 0 = it is not lit. */
   fuse = 0;
   /** The way a kiln cart wants to go. */
@@ -88,7 +93,7 @@ export class Steed {
 /** How high one sits on whom, and how far in front of the middle. */
 const backOf = (m: Mob): readonly [number, number] => m.spec.back ?? [1, 0];
 
-export interface RideSave { kind: RideKind; x: number; y: number; z: number; yaw: number; v: number; slots: Slot[] | null; fuel: number; tied?: Tied }
+export interface RideSave { kind: RideKind; x: number; y: number; z: number; yaw: number; v: number; slots: Slot[] | null; fuel: number; old?: true; tied?: Tied }
 
 /** Height of a seat above the bottom, and how far below it the feet of somebody standing would be. */
 const seatOf = (r: Ride | Steed) => (r instanceof Steed ? backOf(r.mob)[0] - (r.mob.saddled ? 0 : 0.07) - 0.75 : (r.boat ? 0.42 : 0.34) - 0.68);
@@ -108,7 +113,10 @@ const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 
 /** All boats and carts of a world. */
 export class Rides {
+  /** Those in the land around people. */
   list: Ride[] = [];
+  /** Those in pieces of the world that are put away, by piece. */
+  private asleep = new Map<number, RideSave[]>();
   private next = 1;
   protected readonly game: Stage;
   constructor(game: Stage) { this.game = game; }
@@ -194,6 +202,22 @@ export class Rides {
     r.fuel = Math.min(32000, r.fuel + COAL); const dx = r.m.x - from.x, dz = r.m.z - from.z, l = Math.hypot(dx, dz) || 1; r.head = [dx / l, dz / l];
   }
   private light(r: Ride) { if (r.fuse) return; r.fuse = 80; this.game.audio.play('fuse', r.m.x, r.m.y + 0.8, r.m.z, 0.8); }
+
+  /** How many people have put down, wherever that was; those that came with the world do not count. */
+  get launched(): number { let n = 0; for (const r of this.list) if (!r.old) n++; for (const l of this.asleep.values()) for (const s of l) if (!s.old) n++; return n; }
+
+  /** A piece of the world comes up, and whatever stands in it. */
+  arrive(c: Chunk) { const k = chunkKey(c.cx, c.cz), l = this.asleep.get(k); if (l) { this.asleep.delete(k); for (const s of l) this.wake(s); } }
+  /** A piece of the world is being put away together with whatever stands in it, unless somebody sits in that. */
+  leave(c: Chunk) {
+    this.list = this.list.filter((r) => {
+      if (Math.floor(r.m.x) >> 5 !== c.cx || Math.floor(r.m.z) >> 5 !== c.cz || r.riders.some(Boolean)) return true;
+      this.rest(this.keep(r));
+      r.away = true;
+      return false;
+    });
+  }
+  private rest(s: RideSave) { const k = chunkKey(Math.floor(s.x) >> 5, Math.floor(s.z) >> 5), l = this.asleep.get(k); if (l) l.push(s); else this.asleep.set(k, [s]); }
 
   // ------------------------------------------------------------ twenty times a second
 
@@ -392,8 +416,9 @@ export class Rides {
 
   /** Carts push each other along, and whoever leans against something moves it a little. */
   protected bump() {
-    const g = this.game, l = this.list;
+    const g = this.game, l = this.list, xs = Float64Array.from(l, (r) => r.m.x);
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      if (Math.abs(xs[j]! - xs[i]!) > 2) continue; // most of them are nowhere near each other
       const a = l[i]!, b = l[j]!, dx = b.m.x - a.m.x, dz = b.m.z - a.m.z, d = Math.hypot(dx, dz), near = a.boat || b.boat ? (a.m.w + b.m.w) * 0.5 : 1.12;
       if (d >= near || d < 1e-4 || Math.abs(a.m.y - b.m.y) > 0.9) continue;
       const ux = dx / d, uz = dz / d, k = (near - d) * 0.05;
@@ -402,15 +427,18 @@ export class Rides {
       if (a.rail && b.rail) { const [ax, az] = this.course(a), [bx, bz] = this.course(b), va = a.v * (ax * ux + az * uz), vb = b.v * (bx * ux + bz * uz); if (va > vb) w = a.fuel > 0 && b.fuel <= 0 ? va : b.fuel > 0 && a.fuel <= 0 ? vb : (va + vb) / 2; }
       give(a, -1, w); give(b, 1, w);
     }
+    const afoot = l.length ? g.people.filter((who) => !who.dead && !who.flying && !this.of(who)) : [];
     for (const r of l) {
       const lean = (b: Mover, own: boolean) => {
-        const dx = r.m.x - b.x, dz = r.m.z - b.z, d = Math.hypot(dx, dz), near = (r.m.w + b.w) * 0.5;
+        const dx = r.m.x - b.x;
+        if (Math.abs(dx) > 5) return;
+        const dz = r.m.z - b.z, d = Math.hypot(dx, dz), near = (r.m.w + b.w) * 0.5;
         if (d >= near || d < 0.01 || b.y > r.m.y + r.m.h - 0.05 || b.y + b.h < r.m.y) return;
         const f = (near - d) / near, ux = dx / d, uz = dz / d;
         if (r.rail) { const [x, z] = this.course(r); r.v = clamp(r.v + (x * ux + z * uz) * f * 0.03, -TOP, TOP); } else { r.m.vx += ux * f * 0.03; r.m.vz += uz * f * 0.03; }
         if (own) { b.vx -= ux * f * 0.05; b.vz -= uz * f * 0.05; }
       };
-      for (const who of g.people) if (!who.dead && !who.flying && !this.of(who)) lean(who.body, who.grab !== undefined);
+      for (const who of afoot) lean(who.body, who.grab !== undefined);
       for (const o of g.mobs.list) if (!o.dead && !o.spec.flies) lean(o.body, true);
     }
   }
@@ -465,16 +493,20 @@ export class Rides {
 
   // ------------------------------------------------------------ keeping
 
-  save(): RideSave[] { return this.list.map((r) => { const tied = this.game.tethers.tied(r); return { kind: r.kind, x: r.m.x, y: r.m.y, z: r.m.z, yaw: r.yaw, v: r.v, slots: r.slots, fuel: r.fuel, ...(tied ? { tied } : {}) }; }); }
+  private keep(r: Ride): RideSave { const tied = this.game.tethers.tied(r); return { kind: r.kind, x: r.m.x, y: r.m.y, z: r.m.z, yaw: r.yaw, v: r.v, slots: r.slots, fuel: r.fuel, ...(r.old ? { old: true } : {}), ...(tied ? { tied } : {}) }; }
+  private wake(s: RideSave) {
+    const r = new Ride(this.next++, s.kind);
+    r.m.put(s.x, s.y, s.z);
+    r.yaw = r.yawPrev = s.yaw; r.fuel = s.fuel || 0; r.old = s.old === true;
+    if (r.slots && s.slots) { const l = clean(s.slots); r.slots.forEach((_, i) => { r.slots![i] = l[i] ?? null; }); }
+    this.list.push(r); // it finds its rail again by itself
+    if (s.tied) this.game.tethers.again(r, s.tied);
+  }
+  save(): RideSave[] { return [...this.list.map((r) => this.keep(r)), ...[...this.asleep.values()].flat()]; }
   restore(list: RideSave[]) {
     for (const s of list) {
       if (!isRide(s.kind) || ![s.x, s.y, s.z, s.yaw].every(Number.isFinite)) continue;
-      const r = new Ride(this.next++, s.kind);
-      r.m.put(s.x, s.y, s.z);
-      r.yaw = r.yawPrev = s.yaw; r.fuel = s.fuel || 0;
-      if (r.slots && s.slots) { const l = clean(s.slots); r.slots.forEach((_, i) => { r.slots![i] = l[i] ?? null; }); }
-      this.list.push(r); // it finds its rail again once the world around it is there
-      if (s.tied) this.game.tethers.again(r, s.tied);
+      if (this.game.world.loaded(Math.floor(s.x), Math.floor(s.z))) this.wake(s); else this.rest(s);
     }
   }
 }
