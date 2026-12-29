@@ -296,6 +296,9 @@ function buildGym(c: Canvas) {
 
   // Sleek charcoal-black & bright cyan modern gym building (X = 59..81, Z = -34..-25, ERM2vBwC9-g!)
   c.box(59, Y - 1, -34, 81, Y + 7, -25, BLACK, ASHLAR, BLACK);
+  // Wide cyan-tinted front showcase windows flanking the entrance so the weight benches gleam from Center Ave
+  c.fill(61, Y + 1, -25, 65, Y + 4, -25, GLASS_CYAN);
+  c.fill(75, Y + 1, -25, 79, Y + 4, -25, GLASS_CYAN);
   // Bright cyan accent entrance arch facing South toward Center Ave
   c.fill(66, Y, -25, 74, Y + 4, -25, TEAL_BRIGHT);
   c.fill(68, Y, -25, 72, Y + 3, -25, GLASS_CYAN);
@@ -303,12 +306,40 @@ function buildGym(c: Canvas) {
   // Huge bold 3D RED 'GYM' letters standing tall on the roof (exact match to ERM2vBwC9-g!)
   c.text(64, Y + 8, -25, 1, 0, 'GYM', RED, 1);
   c.text(64, Y + 8, -26, 1, 0, 'GYM', RED, 1);
-  // Workout mats & dumbbells inside
-  c.fill(61, Y, -32, 66, Y, -27, B.voxel(B.CARPET, 5));
-  c.fill(74, Y, -32, 79, Y, -27, B.voxel(B.CARPET, 2));
-  c.set(63, Y, -30, B.ANVIL);
-  c.set(77, Y, -30, B.ANVIL);
-  c.set(70, Y + 6, -30, LAMP_ON);
+
+  // Full-length mirrored glass panels & bright overhead LED ceiling lights
+  c.fill(61, Y + 1, -34, 66, Y + 4, -34, GLASS_WHITE);
+  c.fill(74, Y + 1, -34, 79, Y + 4, -34, GLASS_WHITE);
+  for (const lx of [63, 70, 77]) for (const lz of [-32, -28]) c.set(lx, Y + 6, lz, LAMP_ON);
+
+  // Seamless flush rubber training floors (cyan west lifting zone & crimson east powerlifting zone)
+  c.fill(60, Y - 1, -33, 67, Y - 1, -26, CYAN);
+  c.fill(73, Y - 1, -33, 80, Y - 1, -26, B.voxel(B.WOOL, 2));
+
+  // --- West Lifting Zone: 2 Olympic Bench Presses, Power Squat Rack, Dumbbell Racks, Kettlebells & Deadlift Bar ---
+  c.modern(62, Y, -31, 'bench_press', 0);
+  c.modern(66, Y, -31, 'bench_press', 0);
+  c.modernTall(62, Y, -33, 'squat_rack', 0);
+  c.modern(60, Y, -29, 'dumbbell_rack', 1);
+  c.modern(60, Y, -27, 'dumbbell_rack', 1);
+  c.modern(62, Y, -27, 'kettlebell_set', 2);
+  c.modern(65, Y, -27, 'loaded_barbell', 0);
+
+  // --- Center Audio, Wall TV & Stocked Protein Fridge ---
+  c.modernTall(68, Y, -33, 'speaker_tower', 0);
+  c.modern(69, Y + 2, -33, 'flat_tv', 0);
+  c.modern(70, Y + 2, -33, 'flat_tv', 0);
+  c.modernTall(71, Y, -33, 'modern_fridge', 0); // Stocked Gym Protein & Hydration Fridge!
+  c.modernTall(73, Y, -33, 'speaker_tower', 0);
+
+  // --- East Powerlifting Zone: 2 More Bench Presses, Power Squat Rack, Dumbbell Racks, Kettlebells & Deadlift Bar ---
+  c.modern(75, Y, -31, 'bench_press', 0);
+  c.modern(79, Y, -31, 'bench_press', 0);
+  c.modernTall(78, Y, -33, 'squat_rack', 0);
+  c.modern(80, Y, -29, 'dumbbell_rack', 3);
+  c.modern(80, Y, -27, 'dumbbell_rack', 3);
+  c.modern(75, Y, -27, 'loaded_barbell', 0);
+  c.modern(78, Y, -27, 'kettlebell_set', 2);
 }
 
 // ------------------------------------------------------------------ 26a. Modern White Glass Villa with Pool (NXd1h3SFbqw, EPsZ30qmRgc, HWf0vzis-VE)

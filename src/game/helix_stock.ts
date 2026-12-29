@@ -230,6 +230,9 @@ const HELIX_STOCK = new Map<string, { id: number; kind?: number; entries: readon
   [keyOf(-23, 66, 4), { id: B.CRATE, entries: KEVIN_STASH }],
   [keyOf(-23, 66, 5), { id: B.CRATE, entries: ARMORY_METALS }],
   [keyOf(-40, 72, 2), { id: B.CRATE, entries: KEVIN_STASH }],
+
+  // --- GYM Protein & Hydration Fridge (Y = 66) ---
+  [keyOf(71, 66, -33), { id: B.MODERN_TALL, kind: 0, entries: FRIDGE_FEAST }],
 ]);
 
 /** Returns pre-stocked 27-slot contents for a known Helix's Town chest, fridge, or pantry container, or null. */

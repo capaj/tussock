@@ -61,7 +61,7 @@ export const HELIX_NPCS: readonly HelixNpcSpot[] = [
 
   // --- Black & Cyan GYM ---
   { role: 'gym_coach', x: 70, y: HELIX_Y, z: -29, radius: 6, yaw: 0 },     // Head Gym Trainer inside the GYM
-  { role: 'gym_coach', x: 65, y: HELIX_Y, z: -28, radius: 5, yaw: 1.57 },  // Fitness Coach by the workout mats
+  { role: 'gym_coach', x: 64, y: HELIX_Y, z: -29, radius: 5, yaw: 1.57 },  // Fitness Coach spotting at the bench presses
 
   // --- Yellow ŠKOLA & Grand Red Brick School (Teachers + School Wardens!) ---
   { role: 'teacher', x: -71, y: HELIX_Y, z: -84, radius: 5, yaw: 0 },                   // School Teacher at the ŠKOLA blackboard

@@ -172,7 +172,16 @@ export interface Seat { cell: Cell; x: number; y: number; z: number; turn: numbe
 /** How far the feet of somebody who sits are below the seat, were their legs to hang down. */
 export const HIP = 0.65;
 export function seatAt(get: Get, x: number, y: number, z: number): Seat | null {
-  const v = get(x, y, z), p = PIECE[v & 255], s = p?.seat;
+  const v = get(x, y, z), id = v & 255;
+  if (id === B.MODERN) {
+    const s = v >> 8, kind = s >> 2, facing = s & 3;
+    if (kind === 10) {
+      const [dx, dz] = way(facing, 0, 1.5 / 16);
+      return { cell: [x, y, z], x: x + 0.5 + dx, y: y + 7.5 / 16, z: z + 0.5 + dz, turn: (facing * Math.PI) / 2 };
+    }
+    return null;
+  }
+  const p = PIECE[id], s = p?.seat;
   if (!p || !s) return null;
   const look = read(p, v >> 8);
   if (s.far && !look.up) { const { at: [dx, , dz], v: far } = otherHalf(v)!; if (!half(get(x + dx, y, z + dz), far)) return null; x += dx; z += dz; }

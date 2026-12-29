@@ -5,6 +5,7 @@ import { HIGH, Thing, WIDE, read } from '../src/cloud/view.ts';
 import { CITIZEN_PROP, CITIZEN_ROLES, CITIZEN_TITLE, WARDEN_COAT, WARDEN_TITLE, citizenTrades, isSchoolWarden } from '../src/game/citizen_trades.ts';
 import { HELIX_NPCS } from '../src/entity/helix_npcs.ts';
 import { Citizen } from '../src/entity/wits/citizen.ts';
+import { seatAt } from '../src/game/furnish.ts';
 import { ITEMS, RECIPES, item } from '../src/game/items.ts';
 import { WARES } from '../src/game/joiner.ts';
 import { finder, shelved } from '../src/game/lookup.ts';
@@ -580,6 +581,53 @@ describe("Helix's Town world", () => {
           const v = at(x, y, z);
           if (!v || (v & 255) === B.WATER) continue;
           expect(helix.sim.supported(x, y, z, v), `supported at (${x},${y},${z}) block=${B.BLOCKS[v & 255]?.key}`).toBe(true);
+        }
+      }
+    }
+    pool.dispose();
+  });
+
+  it("equips Helix's Town GYM with bench presses, big loaded barbells, dumbbell racks, kettlebells & power squat racks", () => {
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    for (let cz = -2; cz <= 0; cz++) for (let cx = 1; cx <= 3; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    const Y = HELIX_Y;
+    const at = (x: number, y: number, z: number) => helix.world.get(x, y, z);
+    const key = (x: number, y: number, z: number) => B.keyOf(at(x, y, z));
+
+    // 4 Olympic Bench Presses with big bars, 2 Power Squat Racks, 4 Dumbbell Racks, Kettlebells & Deadlift Barbells
+    expect(key(62, Y, -31)).toBe('bench_press');
+    expect(key(66, Y, -31)).toBe('bench_press');
+    expect(key(75, Y, -31)).toBe('bench_press');
+    expect(key(79, Y, -31)).toBe('bench_press');
+    expect(key(62, Y, -33)).toBe('squat_rack');
+    expect(key(62, Y + 1, -33)).toBe('squat_rack');
+    expect(key(78, Y, -33)).toBe('squat_rack');
+    expect(key(60, Y, -29)).toBe('dumbbell_rack');
+    expect(key(80, Y, -29)).toBe('dumbbell_rack');
+    expect(key(65, Y, -27)).toBe('loaded_barbell');
+    expect(key(75, Y, -27)).toBe('loaded_barbell');
+    expect(key(62, Y, -27)).toBe('kettlebell_set');
+    expect(key(78, Y, -27)).toBe('kettlebell_set');
+    expect(key(71, Y, -33)).toBe('modern_fridge');
+
+    // Bench Press is sittable via seatAt() and Gym Protein Fridge is pre-stocked
+    const seat = seatAt(helix.get, 62, Y, -31);
+    expect(seat).not.toBeNull();
+    expect(seat!.cell).toEqual([62, Y, -31]);
+    const gymFridge = helix.sim.box('fridge', [71, Y, -33]);
+    expect(gymFridge).not.toBeNull();
+    expect(gymFridge!.filter(Boolean).length).toBeGreaterThanOrEqual(20);
+
+    // Every non-air block inside the GYM is structurally supported
+    for (let y = Y; y <= Y + 7; y++) {
+      for (let z = -34; z <= -25; z++) {
+        for (let x = 59; x <= 81; x++) {
+          const v = at(x, y, z);
+          if (!v) continue;
+          expect(helix.sim.supported(x, y, z, v), `gym supported at (${x},${y},${z})`).toBe(true);
         }
       }
     }

@@ -534,7 +534,8 @@ export class Use {
     if (PIECE[id]) return this.house.touch(h, fresh);
     const chosen = Circuits.flip(h.v);
     if (B.FENCES.has(id)) { const post = new Post(x, y, z); return fresh ? g.hitch(post) : g.player.holding === 'rope' || g.tethers.of(post) !== null; }
-    if (!fresh) return chosen !== null || TOUCHY.has(id);
+    const modernTouch = (id === B.MODERN && (s >> 2) >= 10 && (s >> 2) <= 13) || (id === B.MODERN_TALL && ((s >> 4) === 0 || (s >> 4) === 6));
+    if (!fresh) return chosen !== null || TOUCHY.has(id) || modernTouch;
     if (chosen !== null) {
       if (chosen !== h.v) g.swing(x, y, z, chosen);
       return true;
@@ -588,7 +589,25 @@ export class Use {
         return true;
       }
       case B.CRATE: if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('Something blocks the lid'); return true; } g.audio.play('crateOpen', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('crate', [x, y, z]); return true;
-      case B.MODERN_TALL: if ((s >> 4) !== 0) return false; g.audio.play('cupboard', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('fridge', [x, s & 8 ? y - 1 : y, z]); return true;
+      case B.MODERN: {
+        const kind = s >> 2;
+        if (kind < 10 || kind > 13) return false;
+        if (!fresh) return true;
+        if (kind === 10) {
+          const onBench = g.player.seat && g.player.seat.cell[0] === x && g.player.seat.cell[1] === y && g.player.seat.cell[2] === z;
+          if (!onBench) g.player.sit([x, y, z]);
+          this.liftWeight(x, y, z, 'Bench Press', '225 lb bar');
+        } else if (kind === 11) this.liftWeight(x, y, z, 'Dumbbell Curls', '50 lb bells');
+        else if (kind === 12) this.liftWeight(x, y, z, 'Heavy Deadlift', '315 lb bar');
+        else this.liftWeight(x, y, z, 'Kettlebell Swings', '32 kg bell');
+        return true;
+      }
+      case B.MODERN_TALL: {
+        const kind = s >> 4;
+        if (kind === 0) { g.audio.play('cupboard', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('fridge', [x, s & 8 ? y - 1 : y, z]); return true; }
+        if (kind === 6) { if (fresh) this.liftWeight(x, s & 8 ? y - 1 : y, z, 'Power Squat', '405 lb rack'); return true; }
+        return false;
+      }
       case B.DISPENSER: g.openBox('dispenser', [x, y, z]); return true;
       case B.DROPPER: g.openBox('dropper', [x, y, z]); return true;
       case B.HOPPER: g.openBox('hopper', [x, y, z]); return true;
@@ -614,6 +633,26 @@ export class Use {
       case B.BERRYBUSH: if (s < 3) return false; g.world.set(x, y, z, B.voxel(id, 1)); g.things.drop(x + 0.5, y + 0.5, z + 0.5, { key: 'berries', n: g.rng.int(2, 3) }); g.audio.dig('leaf', x + 0.5, y + 0.5, z + 0.5); return true;
     }
     return false;
+  }
+
+  /** Pumps a heavy gym rep on a bench press, barbell, dumbbell rack, kettlebell set, or squat rack. */
+  private gymReps = 0;
+  private gymAt = '';
+  private liftWeight(x: number, y: number, z: number, exercise: string, load: string) {
+    const g = this.game, p = g.player, spot = `${x},${y},${z}`;
+    this.gymReps = this.gymAt === spot ? this.gymReps + 1 : 1;
+    this.gymAt = spot;
+    this.wave();
+    p.tire(0.25);
+    g.audio.dig('metal', x + 0.5, y + 0.8, z + 0.5);
+    g.fx.sparkle(x + 0.5, y + 1.0, z + 0.5, 8, [0.4, 1.3, 1.5]);
+    if (this.gymReps % 5 === 0) {
+      g.audio.play('anvil', x + 0.5, y + 0.9, z + 0.5, 0.35);
+      p.effects.set('might', { level: 1, left: 900 });
+      g.ui.say(`${exercise} (${load}) — Rep ${this.gymReps}! Feeling pumped (+Strength!)`);
+    } else {
+      g.ui.say(`${exercise} (${load}) — Rep ${this.gymReps}!`);
+    }
   }
 
   /** Puts an eye of ender into the frame of an end portal. Nobody gets it out again. */

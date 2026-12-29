@@ -33,6 +33,10 @@ export const MODERN_PIECES: readonly ModernMeta[] = [
   { key: 'dual_monitor_pc', name: 'Streaming PC Setup', tex: 'metal', sound: 'metal', petty: true, cool: 6, hint: 'Twin-monitor streaming PC desk setup with boom microphone and backlit keyboard', also: 'desktop pc computer streaming dual monitor gaming helix' },
   { key: 'tv_cabinet', name: 'Media Console', tex: 'fine_wood', sound: 'wood', hint: 'Low modern TV stand and media cabinet. Several side by side become one unit', also: 'tv stand cabinet entertainment console living room helix' },
   { key: 'sun_lounger', name: 'Pool Lounger', tex: 'plaster', sound: 'wood', hint: 'Reclining poolside sun lounger with headrest cushion', also: 'beach chair pool patio deck helix' },
+  { key: 'bench_press', name: 'Weight Bench Press', tex: 'metal', sound: 'metal', hint: 'Heavy-duty weight bench with a big racked Olympic barbell. Right-click to sit and bench heavy reps', also: 'gym bench press barbell weights workout lift bar fitness helix' },
+  { key: 'dumbbell_rack', name: 'Dumbbell Weight Rack', tex: 'metal', sound: 'metal', hint: 'Two-tier steel gym rack loaded with graduated hexagonal dumbbells. Right-click to curl reps', also: 'gym dumbbells bells weights fitness workout helix' },
+  { key: 'loaded_barbell', name: 'Heavy Loaded Barbell', tex: 'metal', sound: 'metal', hint: 'Olympic floor barbell loaded with heavy bumper plates for deadlifts and cleans. Right-click to lift', also: 'gym barbell big bar deadlift weights plates lift fitness helix' },
+  { key: 'kettlebell_set', name: 'Kettlebells & Plates', tex: 'metal', sound: 'metal', hint: 'Cast-iron kettlebells and stacked Olympic bumper weight plates on a gym mat. Right-click to train', also: 'gym kettlebells bells weights plates fitness workout helix' },
 ] as const;
 
 /** Two-block-tall modern interior pieces: state = (kind << 4) | (up ? 8 : 0) | facing. */
@@ -43,6 +47,7 @@ export const MODERN_TALL_PIECES: readonly ModernMeta[] = [
   { key: 'armor_stand_diamond', name: 'Diamond Armor Stand', tex: 'ice', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full diamond armour', also: 'armour aurorite display statue trophy helix' },
   { key: 'armor_stand_iron', name: 'Iron Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full iron armour', also: 'armour display statue trophy helix' },
   { key: 'armor_stand_gold', name: 'Gold Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full golden armour', also: 'armour display statue trophy helix' },
+  { key: 'squat_rack', name: 'Power Squat Rack', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Olympic steel power cage with a loaded squat barbell, weight horns and pull-up bar. Right-click to lift', also: 'gym squat rack power cage barbell pullup weights fitness helix' },
 ] as const;
 
 export const MODERN_BY_KEY = new Map(MODERN_PIECES.map((m, i) => [m.key, i]));
@@ -97,6 +102,10 @@ export function buildModern(id: number, s: number, link: Link): ModelBox[] {
     case 7: buildDualMonitorPc(k); break;
     case 8: buildTvCabinet(k, mask); break;
     case 9: buildSunLounger(k); break;
+    case 10: buildBenchPress(k); break;
+    case 11: buildDumbbellRack(k); break;
+    case 12: buildLoadedBarbell(k); break;
+    case 13: buildKettlebellSet(k); break;
   }
   const boxes = k.done(facing);
   if (singleCache.size > 1024) singleCache.clear();
@@ -119,6 +128,7 @@ export function buildModernTall(s: number): ModelBox[] {
     case 3: buildArmorStand(k, up, 'crystal', 0, CHROME, 4); break;
     case 4: buildArmorStand(k, up, 'metal', CHROME, 2); break;
     case 5: buildArmorStand(k, up, 'metal', GOLD, GOLD); break;
+    case 6: buildSquatRack(k, up); break;
   }
   const boxes = k.done(facing);
   if (tallCache.size > 512) tallCache.clear();
@@ -383,6 +393,122 @@ function buildSunLounger(k: Kit) {
   });
 }
 
+// ------------------------------------------------------------------ gym equipment builders (facing +z)
+
+/** Draws a massive loaded Olympic barbell centered along X at (y, z) with triple-stacked bumper plates & chrome collars. */
+function olympicBarbell(k: Kit, cy: number, cz: number, span = 5.2) {
+  const xL = -span, xR = 16 + span;
+  // Gleaming chrome Olympic shaft + dark knurled grip bands + inner sleeves
+  k.rod([xL, cy, cz], [xR, cy, cz], 0.42, 'metal', CHROME, 10);
+  k.rod([3.4, cy, cz], [6.2, cy, cz], 0.46, 'metal', STEEL, 8);
+  k.rod([9.8, cy, cz], [12.6, cy, cz], 0.46, 'metal', STEEL, 8);
+  for (const s of [-1, 1]) {
+    const cx = (off: number) => (s < 0 ? 0.6 - off : 15.4 + off);
+    const plate = (off: number, thick: number, r: number, tint: number) => {
+      const a = cx(off), b = cx(off + thick);
+      k.rod([a, cy, cz], [b, cy, cz], r, 'plaster', tint, 12);
+      k.rod([a - s * 0.06, cy, cz], [b + s * 0.06, cy, cz], r * 0.34, 'metal', CHROME, 8);
+    };
+    // Chrome sleeve flange + 45 lb black, 35 lb red, 25 lb cyan competition bumper plates + locking collar
+    k.rod([cx(-0.5), cy, cz], [cx(0.2), cy, cz], 0.85, 'metal', CHROME, 8);
+    plate(0.3, 1.1, 3.35, SHELLAC); // 45 lb heavy black bumper plate
+    plate(1.55, 0.95, 2.85, WRAPPER); // 35 lb crimson competition plate
+    plate(2.65, 0.85, 2.3, GLAZE + 5); // 25 lb cyan plate
+    k.rod([cx(3.65), cy, cz], [cx(4.25), cy, cz], 0.78, 'metal', CHROME, 8); // spring collar
+  }
+}
+
+function buildBenchPress(k: Kit) {
+  // Heavy-duty black steel Olympic Bench Press with twin J-hook uprights & massive racked barbell!
+  k.part(1.6, 0, 1.0, 14.4, 1.1, 3.2, 'plaster', SHELLAC, { soft: 1 }); // rear base crossbar
+  k.part(5.0, 0, 13.4, 11.0, 1.1, 15.4, 'plaster', SHELLAC, { soft: 1 }); // front foot bar
+  k.part(7.1, 0.9, 2.6, 8.9, 2.2, 14.2, 'plaster', SHELLAC); // heavy steel spine beam
+  k.part(7.2, 2.0, 12.6, 8.8, 5.8, 14.2, 'plaster', SHELLAC); // front bench post
+  k.part(7.2, 2.0, 2.8, 8.8, 5.8, 4.4, 'plaster', SHELLAC); // rear bench post
+  // Thick padded leather weight bench cushion + crimson racing trim stripes
+  k.part(4.8, 5.6, 1.4, 11.2, 7.5, 15.2, 'leather', HIDE + 7, { soft: 5 });
+  k.part(4.5, 5.8, 1.8, 5.1, 7.2, 14.8, 'plaster', WRAPPER, { soft: 3 });
+  k.part(10.9, 5.8, 1.8, 11.5, 7.2, 14.8, 'plaster', WRAPPER, { soft: 3 });
+  // Twin upright barbell rack posts & chrome J-hooks behind head
+  for (const ux of [2.0, 12.6]) {
+    k.part(ux, 1.0, 1.6, ux + 1.4, 14.8, 3.0, 'plaster', SHELLAC, { soft: 1 });
+    k.rod([ux + 0.7, 1.2, 4.2], [ux + 0.7, 6.2, 2.4], 0.45, 'metal', STEEL, 6); // angled stabilizer brace
+    k.metal(ux + 0.1, 12.6, 2.8, ux + 1.3, 13.4, 4.2, CHROME); // J-hook lower cradle
+    k.metal(ux + 0.1, 13.0, 3.8, ux + 1.3, 14.4, 4.3, CHROME); // J-hook front lip
+  }
+  k.metal(3.4, 3.4, 2.0, 12.6, 4.4, 2.8, STEEL); // lower rack crossbrace
+  // Big loaded Olympic barbell resting solidly in the J-hooks!
+  olympicBarbell(k, 13.9, 3.3, 5.2);
+}
+
+function buildDumbbellRack(k: Kit) {
+  // Sleek 2-tier heavy-duty steel A-frame Dumbbell Rack loaded with 6 hexagonal cast-iron dumbbells!
+  for (const sx of [1.0, 13.8]) {
+    k.part(sx, 0, 2.2, sx + 1.2, 1.2, 13.8, 'plaster', SHELLAC); // rubberized base rails
+    k.rod([sx + 0.6, 1.0, 3.2], [sx + 0.6, 12.2, 5.8], 0.65, 'plaster', SHELLAC, 6); // back upright
+    k.rod([sx + 0.6, 1.0, 12.8], [sx + 0.6, 11.4, 6.2], 0.65, 'plaster', SHELLAC, 6); // front angled leg
+    k.part(sx + 0.2, 2.4, 5.4, sx + 1.0, 10.6, 6.0, 'plaster', GLAZE + 5); // cyan gym accent stripe
+  }
+  // Lower & upper steel dumbbell trays
+  k.metal(1.6, 4.4, 7.6, 14.4, 5.2, 12.4, STEEL);
+  k.metal(1.6, 9.8, 3.6, 14.4, 10.6, 8.2, STEEL);
+  k.part(1.6, 4.6, 12.0, 14.4, 5.7, 12.6, 'plaster', SHELLAC); // front lip
+  k.part(1.6, 10.0, 7.8, 14.4, 11.1, 8.4, 'plaster', SHELLAC); // upper lip
+
+  // Helper drawing a hexagonal cast-iron dumbbell oriented front-to-back along Z
+  const bell = (cx: number, cy: number, cz: number, r: number, band: number) => {
+    k.rod([cx, cy, cz - 2.1], [cx, cy, cz + 2.1], 0.34, 'metal', CHROME, 8); // knurled chrome handle
+    k.rod([cx, cy, cz - 2.3], [cx, cy, cz - 1.1], r, 'plaster', SHELLAC, 6); // rear hex iron weight
+    k.rod([cx, cy, cz + 1.1], [cx, cy, cz + 2.3], r, 'plaster', SHELLAC, 6); // front hex iron weight
+    k.rod([cx, cy, cz - 1.15], [cx, cy, cz - 0.9], r * 0.82, 'plaster', band, 6); // weight color ring
+    k.rod([cx, cy, cz + 0.9], [cx, cy, cz + 1.15], r * 0.82, 'plaster', band, 6);
+  };
+  // Upper tier: 3 light/medium dumbbells (15 lb, 20 lb, 25 lb)
+  bell(3.9, 11.8, 5.8, 1.2, GLAZE + 5);
+  bell(8.0, 11.9, 5.8, 1.35, GLAZE + 5);
+  bell(12.1, 12.0, 5.8, 1.45, WRAPPER);
+  // Lower tier: 3 heavy cast-iron dumbbells (40 lb, 50 lb, 60 lb)
+  bell(3.9, 6.7, 10.0, 1.55, WRAPPER);
+  bell(8.0, 6.8, 10.0, 1.68, WRAPPER);
+  bell(12.1, 6.9, 10.0, 1.78, GOLD);
+}
+
+function buildLoadedBarbell(k: Kit) {
+  // Low charcoal rubber lifting pad + cradles + massive floor Olympic Deadlift Barbell!
+  k.part(0.6, 0, 3.0, 15.4, 0.5, 13.0, 'plaster', NERO, { soft: 1 });
+  k.part(1.0, 0.45, 3.4, 15.0, 0.6, 4.0, 'plaster', WRAPPER);
+  k.part(1.0, 0.45, 12.0, 15.0, 0.6, 12.6, 'plaster', WRAPPER);
+  // Rubber plate chocks keeping the heavy floor barbell tidy
+  k.part(0.4, 0.5, 5.4, 2.2, 1.3, 10.6, 'plaster', SHELLAC);
+  k.part(13.8, 0.5, 5.4, 15.6, 1.3, 10.6, 'plaster', SHELLAC);
+  // Big loaded Olympic barbell right on the mat (plates sit flush at y = 0.5..7.2!)
+  olympicBarbell(k, 3.85, 8.0, 5.2);
+}
+
+function buildKettlebellSet(k: Kit) {
+  // Rubber gym mat holding 3 graduated cast-iron Kettlebells + vertical Olympic Weight-Plate Stack!
+  k.part(0.8, 0, 1.2, 15.2, 0.5, 14.8, 'plaster', NERO, { soft: 1 });
+  // Rear vertical chrome weight-plate tree with 3 stacked bumper plates
+  k.lathe(8.0, 4.4, [[0.5, 3.2], [1.7, 3.2]], 'plaster', SHELLAC, 12); // bottom 45 lb plate
+  k.lathe(8.0, 4.4, [[1.75, 2.6], [2.8, 2.6]], 'plaster', WRAPPER, 12); // middle 35 lb red plate
+  k.lathe(8.0, 4.4, [[2.85, 2.05], [3.8, 2.05]], 'plaster', GLAZE + 5, 12); // top 25 lb cyan plate
+  k.lathe(8.0, 4.4, [[0.5, 0.55], [7.2, 0.55]], 'metal', CHROME, 10); // center chrome spindle
+
+  // 3 graduated cast-iron kettlebells across the front (12 kg cyan, 20 kg red, 32 kg black)
+  const kb = (cx: number, cz: number, r: number, band: number) => {
+    const h = r * 1.9;
+    k.lathe(cx, cz, [[0.5, r * 0.65], [0.5 + h * 0.35, r], [0.5 + h * 0.72, r * 0.96], [0.5 + h, r * 0.55]], 'plaster', SHELLAC, 10);
+    // Arched steel kettlebell handle + color-coded weight band
+    const top = 0.5 + h + r * 0.85, hw = r * 0.72;
+    k.rod([cx - hw * 0.85, 0.5 + h * 0.8, cz], [cx - hw, top, cz], 0.28, 'metal', STEEL, 6);
+    k.rod([cx + hw * 0.85, 0.5 + h * 0.8, cz], [cx + hw, top, cz], 0.28, 'metal', STEEL, 6);
+    k.rod([cx - hw, top, cz], [cx + hw, top, cz], 0.32, 'plaster', band, 6);
+  };
+  kb(3.5, 10.6, 1.55, GLAZE + 5);
+  kb(8.0, 10.6, 1.95, WRAPPER);
+  kb(12.6, 10.6, 2.3, GOLD);
+}
+
 // ------------------------------------------------------------------ two-block-tall piece builders (facing +z)
 
 function buildModernFridge(k: Kit, up: boolean) {
@@ -479,6 +605,45 @@ function buildArmorStand(k: Kit, up: boolean, tex: string, tint: number, trimTin
   }
 }
 
+function buildSquatRack(k: Kit, up: boolean) {
+  // Two-block-tall Heavy Olympic Power Cage / Squat Rack with loaded squat barbell, weight horns & pull-up bar!
+  const posts: readonly [number, number][] = [[1.4, 1.6], [13.2, 1.6], [1.4, 13.0], [13.2, 13.0]];
+  if (!up) {
+    // Charcoal rubber floor deck + steel base rails
+    k.part(0.6, 0, 0.6, 15.4, 0.6, 15.4, 'plaster', NERO, { soft: 1 });
+    k.part(1.2, 0.6, 1.4, 2.8, 1.8, 14.6, 'plaster', SHELLAC);
+    k.part(13.2, 0.6, 1.4, 14.8, 1.8, 14.6, 'plaster', SHELLAC);
+    k.part(1.2, 0.6, 1.4, 14.8, 1.8, 2.8, 'plaster', SHELLAC);
+    for (const [px, pz] of posts) k.part(px, 1.4, pz, px + 1.4, 16.0, pz + 1.4, 'plaster', SHELLAC);
+    // Horizontal chrome safety spotter bars on left & right sides
+    k.rod([2.1, 11.6, 2.2], [2.1, 11.6, 13.8], 0.42, 'metal', CHROME, 8);
+    k.rod([13.9, 11.6, 2.2], [13.9, 11.6, 13.8], 0.42, 'metal', CHROME, 8);
+    // Rear weight-plate storage horns loaded with spare 45 lb & 25 lb bumper plates!
+    for (const [hx, dir] of [[1.4, -1], [14.6, 1]] as const) {
+      k.rod([hx, 6.2, 2.3], [hx + dir * 2.6, 6.2, 2.3], 0.35, 'metal', CHROME, 8);
+      k.rod([hx + dir * 0.4, 6.2, 2.3], [hx + dir * 1.4, 6.2, 2.3], 2.7, 'plaster', SHELLAC, 10);
+      k.rod([hx + dir * 1.55, 6.2, 2.3], [hx + dir * 2.3, 6.2, 2.3], 2.15, 'plaster', WRAPPER, 10);
+    }
+  } else {
+    // Upper steel uprights & top connecting crossbeams
+    for (const [px, pz] of posts) k.part(px, 0, pz, px + 1.4, 15.0, pz + 1.4, 'plaster', SHELLAC);
+    k.part(1.4, 13.8, 1.6, 2.8, 15.2, 14.4, 'plaster', SHELLAC);
+    k.part(13.2, 13.8, 1.6, 14.6, 15.2, 14.4, 'plaster', SHELLAC);
+    k.part(1.4, 13.8, 1.6, 14.6, 15.2, 3.0, 'plaster', SHELLAC);
+    k.part(2.8, 14.2, 1.8, 13.2, 15.0, 2.8, 'plaster', GLAZE + 5); // cyan top accent stripe
+    // High chrome Pull-Up / Chin-Up Bar across the front top!
+    k.rod([2.0, 14.4, 13.7], [14.0, 14.4, 13.7], 0.38, 'metal', CHROME, 8);
+    k.rod([4.0, 14.4, 13.7], [6.2, 14.4, 13.7], 0.48, 'plaster', SHELLAC, 8);
+    k.rod([9.8, 14.4, 13.7], [12.0, 14.4, 13.7], 0.48, 'plaster', SHELLAC, 8);
+    // Chrome J-hooks on the front uprights holding a HUGE loaded Olympic Squat Barbell!
+    for (const jx of [1.5, 13.3]) {
+      k.metal(jx, 5.2, 14.2, jx + 1.2, 6.0, 15.5, CHROME);
+      k.metal(jx, 5.6, 15.1, jx + 1.2, 6.9, 15.6, CHROME);
+    }
+    olympicBarbell(k, 6.5, 14.7, 5.2);
+  }
+}
+
 // ------------------------------------------------------------------ hitboxes (in sixteenths, facing +z, rotated by physics.ts)
 
 export type RawBox = readonly [number, number, number, number, number, number];
@@ -495,6 +660,10 @@ export function modernBounds(kind: number): readonly RawBox[] {
     case 7: return [[0.6, 0, 1.4, 15.4, 11.4, 13.8]]; // dual_monitor_pc
     case 8: return [[0, 0, 1.2, 16, 9.0, 14.0]]; // tv_cabinet
     case 9: return [[1.8, 0, 0.4, 14.2, 9.6, 15.2]]; // sun_lounger
+    case 10: return [[1.6, 0, 1.0, 14.4, 15.0, 15.4]]; // bench_press
+    case 11: return [[1.0, 0, 2.2, 15.0, 13.5, 13.8]]; // dumbbell_rack
+    case 12: return [[0.4, 0, 3.0, 15.6, 7.4, 13.0]]; // loaded_barbell
+    case 13: return [[0.8, 0, 1.2, 15.2, 7.2, 14.8]]; // kettlebell_set
     default: return [[0, 0, 0, 16, 16, 16]];
   }
 }
@@ -503,6 +672,7 @@ export function modernTallBounds(kind: number): readonly RawBox[] {
   switch (kind) {
     case 0: return [[0.6, 0, 0.6, 15.4, 16, 14.8]]; // modern_fridge
     case 1: return [[2.8, 0, 2.8, 13.2, 16, 13.5]]; // speaker_tower
+    case 6: return [[0.6, 0, 0.6, 15.4, 16, 15.4]]; // squat_rack
     default: return [[2.0, 0, 3.0, 14.0, 16, 13.0]]; // armor stands
   }
 }
