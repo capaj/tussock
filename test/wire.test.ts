@@ -5,7 +5,7 @@ const person: PersonState = { id: 7, x: -1234.567, y: 71.25, z: 98765.4, vy: -0.
 const mob: MobState = { id: 99999, kind: 'cragling', x: 1, y: 2, z: 3, vy: 0.3, yaw: -3, headYaw: 0.4, headPitch: -0.2, stride: 33.25, gait: 1, graze: 0, strike: 0.5, swell: 0, grow: 24000, dye: 5, seed: 0.5, gone: 3, dead: true, hurt: false, sheared: true, keen: false, aloft: true, burning: true, saddled: true, sits: false, begs: true, mad: false, laden: true, packed: true, petted: true, naps: true, waits: true, poor: true, coat: 6, collar: 7, rider: 32, owner: 255, life: 0.5, gift: [10, 250], aim: 32, held: 'wool_red' };
 const drop: DropState = { id: 5, x: 1, y: 2, z: 3, key: 'iron_pick', n: 1, wear: 200, age: 5999, seed: 0.25, ready: true, by: 32, lore: 2 };
 const ride: RideState = { id: 70000, kind: 'pine_boat', x: 4, y: 62.5, z: -9, yaw: 1.5, pitch: -0.5, shake: 0.5, lit: false, riders: [7, 32], row: [1, -0.25] };
-const shot: ShotState = { id: 6, kind: 'arrow', x: 1, y: 2, z: 3, vx: 1.5, vy: -0.25, vz: 0, age: 10, seed: 0.75, stuck: true, keep: true, fire: 1, item: 'flask_venom' };
+const shot: ShotState = { id: 6, kind: 'arrow', x: 1, y: 2, z: 3, vx: 1.5, vy: -0.25, vz: 0, age: 10, seed: 0.75, stuck: true, keep: true, fire: 1, item: 'flask_venom', wild: true };
 const returning: ShotState = { id: 8, kind: 'harpoon', x: 1, y: 2, z: 3, vx: 0, vy: 0, vz: 1, age: 3, seed: 0.5, stuck: false, keep: true, home: true, gleam: true };
 const ropes: TetherState[] = [{ id: 12, a: { kind: 'mob', id: 99999 }, b: { kind: 'person', id: 32 } }, { id: 13, a: { kind: 'ride', id: 7 }, b: { kind: 'post', x: -4000, y: 70, z: 12 } }];
 

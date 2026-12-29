@@ -2,12 +2,14 @@ import type { Sound } from '../audio/audio.ts';
 import { Rng, clamp } from '../core/math.ts';
 import { Flock } from '../entity/flock.ts';
 import { Mob, Mobs, YOUNG } from '../entity/mobs.ts';
-import { Rides } from '../entity/rides.ts';
+import { Ride, Rides } from '../entity/rides.ts';
 import { Tethers } from '../entity/tethers.ts';
 import { Things } from '../entity/things.ts';
+import type { Limb } from '../entity/wit.ts';
 import type { Effects } from '../render/effects.ts';
 import * as B from '../world/blocks.ts';
 import { UNDER } from '../world/covers.ts';
+import { PIECE } from '../world/furniture.ts';
 import type { World } from '../world/world.ts';
 import { NEAR, bang, unpacked } from './fireworks.ts';
 import { sheetKey } from './furnish.ts';
@@ -16,9 +18,11 @@ import { SPECIES } from '../entity/species.ts';
 import { ITEMS, hatches, item } from './items.ts';
 import type { Dose } from './potions.ts';
 import { clear, raycast, solids, submergedCell, type Get, type Mover } from './physics.ts';
+import { pos } from './places.ts';
 import type { HelixEvents } from './helix_events.ts';
 import { Sim } from './sim.ts';
 import { Skies, Weather } from './weather.ts';
+import { blown } from './wind.ts';
 
 export const DAY = 24000;
 
@@ -275,20 +279,45 @@ export abstract class Stage {
   }
   /**
    * Wind that carries everybody around off their feet, or only `whom`. One that was thrown does it exactly as in the original: burst at somebody's feet it takes them six blocks
-   * up, and more if they jump. Coming down again hurts neither people nor their animals, nor what they ride. The wind of a dust devil reaches farther, but is weaker.
+   * up, and more if they jump. Coming down again hurts neither people nor their animals, nor what they ride. It pushes boats, carts and whatever else is on the move as well, but
+   * things that lie around stay where they are. The wind of a dust devil reaches farther, but is weaker.
    */
-  puff(x: number, y: number, z: number, by: Mob | Person | null, whom: readonly (Mob | Person)[] = [...this.people, ...this.mobs.list]) {
+  puff(x: number, y: number, z: number, by: Mob | Person | null, whom: readonly (Mob | Person | Ride)[] = [...this.people, ...this.mobs.list, ...this.rides.list]) {
     const wild = by instanceof Mob;
     const swirl = (b: Mover): [number, number, number] | null => { const dx = b.x - x, dy = b.y + 0.4 - y, dz = b.z - z, d = Math.hypot(dx, dy, dz) || 1, k = 1 - d / 3.4; return k > 0 ? [(dx / d) * k * 0.7, 0.35 * k + 0.5 * k * Math.max(0, dy / d), (dz / d) * k * 0.7] : null; };
     for (const q of whom) {
-      if (q.dead || q === by && wild) continue;
-      const person = !(q instanceof Mob), who = (person && this.mobs.list.find((m) => m.rider === q && m.guided)) || q; // in the saddle they go wherever it takes the animal
-      const b = who.body, mob = who instanceof Mob, v = wild ? swirl(b) : this.wave(b, mob ? b.y + b.h * 0.85 : who.eyeY, x, y, z, GUST)?.push, k = (wild ? 1 : GUSTY) * (mob ? who.spec.gives ?? 1 : 1);
+      if (q instanceof Ride ? wild : q.dead || q === by && wild) continue;
+      const who = q instanceof Mob || q instanceof Ride ? q : this.steered(q) ?? q;
+      const b = who instanceof Ride ? who.m : who.body, v = wild ? swirl(b) : this.wave(b, who instanceof Ride ? b.y + b.h * (who.boat ? 1 : 0.85) : who instanceof Mob ? b.y + b.h * 0.85 : who.eyeY, x, y, z, GUST)?.push, k = (wild ? 1 : GUSTY) * (who instanceof Mob ? who.spec.gives ?? 1 : 1);
       if (!v?.some(Boolean)) continue;
-      if (person) { if (!q.flying) q.shove(v[0] * k, v[1] * k, v[2] * k, !wild); continue; }
-      b.vx += v[0] * k; b.vy += v[1] * k; b.vz += v[2] * k;
-      if (!wild && (q.owner !== null || q.rider)) b.loft();
+      if (q instanceof Ride) this.rides.shove(q, v[0] * k, v[1] * k, v[2] * k);
+      else if (!(q instanceof Mob)) { if (!q.flying) q.shove(v[0] * k, v[1] * k, v[2] * k, !wild); }
+      else { b.vx += v[0] * k; b.vy += v[1] * k; b.vz += v[2] * k; if (!wild && (q.owner !== null || q.rider)) b.loft(); }
     }
+    if (wild) return;
+    const { falling, orbs, shots } = this.things, carry = (m: Limb, eye: number, to: { vx: number; vy: number; vz: number }) => { const v = this.wave(m, eye, x, y, z, GUST)?.push; if (v) { to.vx += v[0] * GUSTY; to.vy += v[1] * GUSTY; to.vz += v[2] * GUSTY; } };
+    for (const { m, fuse } of falling) carry(m, m.y + (fuse === undefined ? m.h * 0.85 : 0), m); // lit TNT slides and does not hop
+    for (const { m } of orbs) carry(m, m.y + m.h * 0.85, m);
+    for (const a of shots) if (!a.stuck && !a.home && a.kind !== 'gust') carry({ x: a.x, y: a.y - 0.125, z: a.z, w: 0.25, h: 0.25 }, a.y + 0.09, a);
+  }
+  /** The animal somebody rides, or the boat they row: in the saddle, or at the oars, they go wherever the wind takes that. */
+  steered(who: Person): Mob | Ride | null { return this.mobs.list.find((m) => m.rider === who && m.guided) ?? this.rides.list.find((r) => r.boat && r.riders[0] === who) ?? null; }
+  /** What a gust does to the house around it. A door is moved by its lower half, and nothing but bedrock is in the way. */
+  rattle(x: number, y: number, z: number) {
+    const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), loose: [number, number, number, number][] = [], met = new Set<number>();
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) { const v = this.get(X + i, Y + j, Z + k), now = blown(v); if (now !== null && !(B.DOORS.has(v & 255) && (v >> 8) & 8)) loose.push([X + i, Y + j, Z + k, now]); }
+    if (!loose.length) return;
+    this.rays(x, y, z, GUST, (a, b, c, left) => { if ((this.get(a, b, c) & 255) === B.ROOTROCK) return 0; met.add(pos(a, b, c)); return left; });
+    for (const [a, b, c, now] of loose) if (met.has(pos(a, b, c))) this.swing(a, b, c, now);
+  }
+  /** Something with a hinge, a switch or a flame becomes `now`, by a hand or by the wind, and everybody hears it. */
+  swing(x: number, y: number, z: number, now: number) {
+    const id = now & 255, s = now >> 8, door = B.DOORS.has(id), play = (name: string, vol: number) => { this.audio.play(name, x + 0.5, y + 0.5, z + 0.5, vol); };
+    this.world.set(x, y, z, now);
+    if (door) { const other = s & 8 ? y - 1 : y + 1, o = this.get(x, other, z); if ((o & 255) === id) this.world.set(x, other, z, B.voxel(id, (o >> 8) & ~4 | s & 4)); }
+    if (B.hinged(id)) play(s & 4 ? 'doorOpen' : 'doorShut', door ? 0.8 : 0.7);
+    else if (PIECE[id]) { play('hiss', 0.25); this.fx.smoke(x + 0.5, y + 0.7, z + 0.5, 2, 0.6); }
+    else play(id === B.LEVER && !(s & 8) ? 'switchOff' : 'switchOn', 0.5);
   }
   /** What a blast does to a body: how much it hurts, and where it throws it. */
   private gale(m: Mover, x: number, y: number, z: number, power: number): { harm: number; push: [number, number, number] } {
@@ -316,7 +345,7 @@ export abstract class Stage {
   allows(_by: Person | null, _who: Person): boolean { return true; }
 
   /** What a blow in all directions does to a body, exactly as in the original: how much of it can be seen from the middle decides how much it hurts, and how far it flies. */
-  private wave(m: Mover, eye: number, x: number, y: number, z: number, power: number): { harm: number; push: [number, number, number] } | null {
+  private wave(m: Limb, eye: number, x: number, y: number, z: number, power: number): { harm: number; push: [number, number, number] } | null {
     const d = Math.hypot(m.x - x, m.y - y, m.z - z) / (power * 2);
     if (d > 1) return null;
     const hard = solids(this.get), s = 1 / (m.w * 2 + 1), t = 1 / (m.h * 2 + 1), o = (1 - Math.floor(1 / s) * s) / 2, r = m.w / 2;
@@ -329,25 +358,28 @@ export abstract class Stage {
     const k = ((1 - d) * seen) / all, dx = m.x - x, dy = eye - y, dz = m.z - z, l = Math.hypot(dx, dy, dz) || 1;
     return { harm: ((k * k + k) / 2) * 7 * power * 2 + 1, push: [(dx / l) * k, (dy / l) * k, (dz / l) * k] };
   }
-  /** Blows a hole into the world. */
-  explode(x: number, y: number, z: number, power: number, cause: string) {
-    const r = this.rng, gone = new Set<string>();
+  /** Goes out from there in all directions, exactly as in the original, each way as far as luck has it. `pass` says how much of its force it has left behind a cell. */
+  private rays(x: number, y: number, z: number, power: number, pass: (x: number, y: number, z: number, left: number) => number) {
     for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) for (let k = 0; k < 16; k++) {
       if (i && i < 15 && j && j < 15 && k && k < 15) continue;
       let dx = i / 7.5 - 1, dy = j / 7.5 - 1, dz = k / 7.5 - 1;
       const l = Math.hypot(dx, dy, dz);
       dx /= l; dy /= l; dz /= l;
       let px = x, py = y, pz = z;
-      for (let f = power * r.range(0.7, 1.3); f > 0; f -= 0.225) {
-        const bx = Math.floor(px), by = Math.floor(py), bz = Math.floor(pz), v = this.get(bx, by, bz), id = v & 255;
-        if (id) {
-          const guise = B.guiseOf(v), resistance = guise ? WITHSTANDS[guise.key] : undefined;
-          f -= ((resistance ?? TOUGH[id]!) + 0.3) * 0.3;
-          if (f > 0 && by > 0) gone.add(`${bx},${by},${bz}`);
-        }
-        px += dx * 0.3; py += dy * 0.3; pz += dz * 0.3;
-      }
+      for (let f = power * this.rng.range(0.7, 1.3); f > 0; f -= 0.225) { f = pass(Math.floor(px), Math.floor(py), Math.floor(pz), f); px += dx * 0.3; py += dy * 0.3; pz += dz * 0.3; }
     }
+  }
+  /** Blows a hole into the world. */
+  explode(x: number, y: number, z: number, power: number, cause: string) {
+    const r = this.rng, gone = new Set<string>();
+    this.rays(x, y, z, power, (bx, by, bz, f) => {
+      const v = this.get(bx, by, bz), id = v & 255;
+      if (!id) return f;
+      const guise = B.guiseOf(v), resistance = guise ? WITHSTANDS[guise.key] : undefined;
+      f -= ((resistance ?? TOUGH[id]!) + 0.3) * 0.3;
+      if (f > 0 && by > 0) gone.add(`${bx},${by},${bz}`);
+      return f;
+    });
     const blow = (m: Mover, eye: number) => this.wave(m, eye, x, y, z, power), fling = (m: Mover, [a, b, c]: readonly [number, number, number]) => { m.vx += a; m.vy += b; m.vz += c; };
     for (const p of this.people) { const h = p.dead ? null : blow(p.body, p.eyeY); if (h) { p.hurt(h.harm, cause, { from: [x, z], push: 0, kind: 'blast' }); if (!p.flying) p.shove(...h.push); } }
     for (const m of [...this.mobs.list]) { const h = m.dead ? null : blow(m.body, m.body.y + m.body.h * 0.85); if (h) { m.hurt(h.harm, null, [x, z], 0, { kind: 'blast' }); fling(m.body, h.push); } }

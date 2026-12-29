@@ -1,5 +1,5 @@
 import { CLOTHS, COLOURS, pack, stranger, unpack, type Look } from '../entity/look.ts';
-import { costs, type Mob } from '../entity/mobs.ts';
+import { Mob, costs } from '../entity/mobs.ts';
 import { Ride, Rides, STEED, Steed, isRide, type RideSave } from '../entity/rides.ts';
 import { Post, SNAP, isPost, type End } from '../entity/tethers.ts';
 import { Things, arrow, lobbed, picked, reaches, thrown, within, type DropSave, type Shot } from '../entity/things.ts';
@@ -22,6 +22,7 @@ import { DAY, Stage, type Fx, type Noises, type Person } from '../game/stage.ts'
 import { priced } from '../game/trades.ts';
 import { WARPS, doorstep } from '../game/waystones.ts';
 import { MADE, SKIES, wished, type WeatherSave } from '../game/weather.ts';
+import { blown } from '../game/wind.ts';
 import { ABSENT, AUDIO, DICE, DROP, Eye, FALL, FX, MOB, MOST_PEOPLE, ORB, PERSON, Pen, RIDE, SHOT, STATE, TETHER, breaking, getPerson, putDrop, putEdits, putFall, putFlock, putHead, putMob, putOrb, putPerson, putRide, putShot, putTether, type EndState, type FlierState, type FromClient, type FromServer, type Shift, type Welcome } from '../net/wire.ts';
 import * as B from '../world/blocks.ts';
 import { COVERS, UNDER } from '../world/covers.ts';
@@ -76,7 +77,7 @@ class HouseThings extends Things {
   protected override thud(a: Shot, d: readonly [number, number, number], hit: Hit, fx: Fx, audio: Noises): boolean { return this.known(a, () => super.thud(a, d, hit, fx, audio)); }
   protected override shards(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) { this.known(a, () => super.shards(a, x, y, z, fx, audio)); }
   /** Their own gust has carried them off there as well. */
-  protected override whirl(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) { this.known(a, (by) => super.whirl(a, x, y, z, fx, audio, [...this.game.people.filter((p) => p !== by), ...this.game.mobs.list])); }
+  protected override whirl(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises) { this.known(a, (by) => super.whirl(a, x, y, z, fx, audio, [...this.game.people.filter((p) => p !== by), ...this.game.mobs.list, ...this.game.rides.list])); }
   /** Every screen shows how a piston moves a block, and moves whoever stands on it. */
   override slide(x: number, y: number, z: number, v: number, d: number) { super.slide(x, y, z, v, d); (this.game as Realm).nearby(x, z, ['slide', x, y, z, v, d]); }
 }
@@ -312,12 +313,12 @@ export class Realm extends Stage {
         return;
       }
       case 'shoot': {
-        const [, at, v, damage, keep, fire, push, spectral, no] = m, right = triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at);
+        const [, at, v, damage, keep, fire, push, spectral, no] = m, right = triple(at) && triple(v, 8) && num(damage, 10) && whole(fire, 0, 200) && num(push, 3) && g.near(...at, 16); // whoever falls may be a good way ahead of what is known of them here
         this.christen(g, no, right ? this.things.shoot({ ...arrow(spectral === true ? 'spectral_arrow' : 'arrow'), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g, damage: Math.abs(damage), keep: keep === true, push: Math.abs(push), ...(fire ? { fire } : {}) }) : undefined);
         return;
       }
       case 'lob': {
-        const [, at, v, key, wear, lore, no] = m, right = triple(at) && triple(v, 8) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at, 16); // whoever falls may be a good way ahead of what is known of them here
+        const [, at, v, key, wear, lore, no] = m, right = triple(at) && triple(v, 8) && lobbed(key) && whole(wear, 0, 65535) && g.near(...at, 16) && (key !== 'gust' || g.gust(at, v, this.tick));
         this.christen(g, no, right ? this.things.shoot({ ...thrown(bundle(key, 1, wear, decent(lore)), !this.creative), x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], by: g }) : undefined);
         return;
       }
@@ -489,6 +490,8 @@ export class Realm extends Stage {
   }
   /** Wolves take sides when people fight. */
   feud(a: Guest, b: Guest) { this.mobs.rally(a, b); this.mobs.rally(b, a); }
+  /** Whoever has thrown it tells what became of doors and switches: on their screen that has happened already. */
+  override rattle(x: number, y: number, z: number) { if (!this.ahead) super.rattle(x, y, z); }
   /** Fireworks need the permission of the house as well. */
   override allows(by: Person | null, who: Person) { if (!(by instanceof Guest) || by === who) return true; if (this.duel) this.feud(by, who as Guest); return this.duel; }
 
@@ -496,9 +499,9 @@ export class Realm extends Stage {
   private act(g: Guest, m: FromClient, anyway: boolean): boolean {
     const own = m[0] === 'break' || m[0] === 'set', [x, y, z] = (own ? m.slice(2, 5) : m[0] === 'open' ? m.slice(2, 5) : m.slice(1, 4)) as [number, number, number];
     if (!spot(x, y, z)) return true;
-    const loaded = this.world.loaded(x, z);
-    if (!loaded && !anyway) return false;
-    const full = own && this.full, near = !full && g.near(x, y, z, 12), v = this.get(x, y, z);
+    const loaded = this.world.loaded(x, z), wind = m[0] === 'set' && !g.near(x, y, z, 12) && blown(m[6]) === m[5] && g.blew(x, y, z, this.tick); // a gust of theirs reaches farther than their hands, and what it did nobody has to wait for
+    if (!loaded && !anyway && !wind) return false;
+    const full = own && this.full, near = !full && (wind || g.near(x, y, z, 12)), v = this.get(x, y, z);
     if (full) g.hear('This world has no room for further changes');
     if (m[0] === 'break' || m[0] === 'set') {
       if (!whole(m[1], 0, 1e12)) return true;
@@ -517,7 +520,7 @@ export class Realm extends Stage {
     else if (m[0] === 'set') {
       const to = m[5], before = m[6];
       if (near && voxelOk(to) && voxelOk(before)) {
-        if (!loaded) { done = true; if (this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
+        if (!loaded) { if ((done = !wind || ((this.world.known(x, y, z) ?? before) & 255) === (before & 255)) && this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
         else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255, g); }
       }
     }
@@ -691,7 +694,7 @@ export class Realm extends Stage {
       mark(this.mobs.list, (m) => (m.spec.boss ? 320 : 112), MOB, (m) => m.body, (m) => { const b = m.body; putMob(p, { glowing: !!m.has('glowing'), id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: m.headYaw, headPitch: m.headPitch, stride: m.stride, gait: m.gait, graze: m.graze, strike: m.strike, swell: m.swell, grow: m.grow, dye: m.dye, seed: m.seed, gone: m.gone, dead: m.dead, hurt: m.hurtTime > 0, sheared: m.sheared, keen: m.grow > 0 || (!m.love && !m.rest), aloft: !b.onGround, burning: m.burning, saddled: m.saddled, sits: m.sits || !!m.on, naps: m.naps, begs: m.begs, mad: m.mad, laden: m.laden, poor: m.poor, packed: !!m.packs, petted: m.fondled > 0, waits: m.waits, coat: m.coat, collar: m.collar, rider: m.rider instanceof Guest ? m.rider.id : 0, owner: m.owner === null ? 0 : owners.get(m.owner) ?? ABSENT, life: clamp(m.hp / m.full, 0, 1), gift: m.gift, aim: m.aim instanceof Guest ? m.aim.id : 0, held: m.held }); }),
       mark(drops, 60, DROP, (d) => d.m, (d) => putDrop(p, { id: d.id, x: d.m.x, y: d.m.y, z: d.m.z, key: d.s.key, n: d.s.n, wear: d.s.wear ?? 0, age: d.age, seed: d.seed, ready: d.wait <= 0, lore: runic(d.s) ? 1 : d.s.lore ? 2 : 0, by: d.taken >= 0 && d.by instanceof Guest ? d.by.id : 0 })),
       mark(falling, 120, FALL, (f) => f.m, (f) => putFall(p, { id: f.id, x: f.m.x, y: f.m.y, z: f.m.z, v: f.v })),
-      mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a.home && a.by instanceof Guest ? { ...a, to: a.by.id } : a)),
+      mark(shots, 120, SHOT, (a) => a, (a) => putShot(p, a.by instanceof Mob ? { ...a, wild: true } : a.home && a.by instanceof Guest ? { ...a, to: a.by.id } : a)),
       mark(this.rides.list, 128, RIDE, (r) => r.m, (r) => { const who = (i: number) => { const q = r.riders[i]; return q instanceof Guest ? q.id : 0; }; putRide(p, { id: r.id, kind: r.kind, x: r.m.x, y: r.m.y, z: r.m.z, yaw: r.yaw, pitch: r.pitch, shake: r.shake, lit: r.lit, riders: [who(0), who(1)], row: r.row }); }),
       mark(orbs, 48, ORB, (o) => o.m, (o) => putOrb(p, { id: o.id, x: o.m.x, y: o.m.y, z: o.m.z, n: o.n })),
       mark(this.tethers.list, 112, TETHER, (t) => this.tethers.place(t.a), (t) => putTether(p, { id: t.id, a: end(t.a), b: end(t.b) })),

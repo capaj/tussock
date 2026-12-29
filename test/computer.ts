@@ -53,7 +53,7 @@ export function network(r: Realm, out: ReadonlyMap<number, (string | Uint8Array)
   const X = Math.floor(r.spawn[0]), Z = Math.floor(r.spawn[2]), soil = Array.from({ length: 256 }, (_, y) => r.get(X, y, Z));
   const players = guests.map((guest) => {
     const c = computer(guest.id), at = (x: number, y: number, z: number) => c.g.cells.get(`${x},${y},${z}`) ?? soil[y] ?? 0;
-    Object.assign(c.g.world, { get: at, known: at });
+    Object.assign(c.g.world, { get: at, known: at, set: (x: number, y: number, z: number, v: number) => { const before = at(x, y, z); if (v === before) return false; c.g.cells.set(`${x},${y},${z}`, v); c.link.changed(x, y, z, v, before); return true; } });
     c.g.player.body.put(guest.body.x, guest.body.y, guest.body.z);
     return { guest, c, body: c.g.player.body, /** What else the server hears about them. */ pose: {} as Partial<PersonState>, up: line<string | Uint8Array>(), down: line<string | Uint8Array>() };
   });

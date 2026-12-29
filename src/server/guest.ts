@@ -10,6 +10,7 @@ import type { Blow, Person, Steer } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { stranger, type Look } from '../entity/look.ts';
 import type { Mob } from '../entity/mobs.ts';
+import { lasts } from '../entity/things.ts';
 import { tagOf, type FromClient, type FromServer, type PersonState } from '../net/wire.ts';
 
 /** The wire to one player's computer. */
@@ -24,6 +25,8 @@ const SILENT = 20;
 
 /** How many of the things that came from somebody are remembered as theirs. */
 const MARKS = 256;
+/** For how many ticks a gust flies at most, how long after that its thrower may still say what it has done, how far from its way that can be, and how many of them count at a time. */
+const FLIES = lasts({ kind: 'gust' }), LATE = 100, WAY = 4, GUSTS = 30;
 
 /** Somebody who joined. Their own computer moves the body and keeps the belongings; this is what the world sees of them. */
 export class Guest implements Person {
@@ -49,6 +52,8 @@ export class Guest implements Person {
   view: { kind: BoxKind; x: number; y: number; z: number; seq: number; shown: string } | null = null;
   /** What they dropped, threw or dug out lately, by the numbers their own computer gave it. */
   readonly marks = new Map<number, number>();
+  /** The gusts they have thrown lately: where from, which way, and until when what their own computer says about them counts. */
+  private gusts: { at: readonly [number, number, number]; v: readonly [number, number, number]; until: number }[] = [];
   /** The birds and insects they know of, and which of their plans they heard last. */
   readonly birds = new Map<number, number>();
   /** Ticks in bed. */
@@ -128,6 +133,18 @@ export class Guest implements Person {
   /** Did that come from them, and was on their screen before anybody else's? */
   threw(id: number): boolean { for (const k of this.marks.values()) if (k === id) return true; return false; }
 
+  /** They throw a gust. Can that be, or have they thrown more of them lately than anybody can? */
+  gust(at: readonly [number, number, number], v: readonly [number, number, number], now: number): boolean {
+    this.gusts = this.gusts.filter((q) => q.until > now);
+    return this.gusts.length < GUSTS && this.gusts.push({ at, v, until: now + FLIES + LATE }) > 0;
+  }
+  /** Can one of them have burst close to that block? */
+  blew(x: number, y: number, z: number, now: number): boolean {
+    return this.gusts.some(({ at: [a, b, c], v: [vx, vy, vz], until }) => {
+      const dx = x + 0.5 - a, dy = y + 0.5 - b, dz = z + 0.5 - c, t = clamp((dx * vx + dy * vy + dz * vz) / (vx * vx + vy * vy + vz * vz || 1), 0, FLIES);
+      return until > now && Math.hypot(dx - vx * t, dy - vy * t, dz - vz * t) < WAY;
+    });
+  }
   /** Their computer reports. */
   moved(s: PersonState) {
     if (![s.x, s.y, s.z, s.walked, s.turn].every(Number.isFinite)) return;

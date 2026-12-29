@@ -177,8 +177,8 @@ export class Link {
       case 'learn': p.learn(m[1]); this.owing = true; break;
       case 'dose': p.dose({ effect: m[1], level: m[2], ticks: m[3] }, m[4], m[5]); break;
       case 'shove': {
-        const own = m[4] ? (g.mobs as EchoMobs).own?.body : null; // a gust carries off what they ride, and that moves nowhere but here
-        if (own) { own.vx += m[1]; own.vy += m[2]; own.vz += m[3]; own.loft(); } else p.shove(m[1], m[2], m[3], m[4]);
+        const on = m[4] ? g.steered(p) : null; // a gust carries off what they steer, and that moves nowhere but here
+        if (on instanceof Ride) g.rides.shove(on, m[1], m[2], m[3]); else if (on) { const { body: b } = on; b.vx += m[1]; b.vy += m[2]; b.vz += m[3]; b.loft(); } else p.shove(m[1], m[2], m[3], m[4]);
         break;
       }
       case 'box': this.fill(m); break;

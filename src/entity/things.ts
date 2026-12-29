@@ -7,7 +7,7 @@ import { item } from '../game/items.ts';
 import { BREWS, EFFECT, type Brew, type Dose } from '../game/potions.ts';
 import { edge, rune, runic } from '../game/runes.ts';
 import { RAIN } from '../game/weather.ts';
-import { Mover, free, moveBy, rayBox, raycast, sense, solids, type Hit } from '../game/physics.ts';
+import { Mover, free, moveBy, rayBox, raycast, sense, solids, type Get, type Hit } from '../game/physics.ts';
 import { SIDES } from '../game/places.ts';
 import { VIOLET } from '../game/violet.ts';
 import { findings, nearestHold } from '../world/gen/ruins.ts';
@@ -21,6 +21,7 @@ import { itemModel, tone, voxelBoxes, type ItemBox } from '../render/models.ts';
 import { lightOn } from './body.ts';
 import { Mob } from './mobs.ts';
 import { FALLS, type Missile } from './missiles.ts';
+import { Ride } from './rides.ts';
 import { called } from './species.ts';
 import type { Limb } from './wit.ts';
 
@@ -54,6 +55,8 @@ const LOOK: Partial<Record<Missile, ItemBox[]>> = {
   skull: [{ from: [3, 4, 3], to: [13, 13, 13], ...tone('plaster', 0.07, 0.065, 0.065) }, { from: [4.4, 2.2, 6], to: [11.6, 4.4, 12.6], ...tone('plaster', 0.06, 0.055, 0.055) }, ...[4.6, 9.2].map((x): ItemBox => ({ from: [x, 7.2, 12.6], to: [x + 2.2, 9.8, 13.3], ...tone('plaster', 0.4, 0.75, 1), glow: 5 }))],
 };
 const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.item === 'spectral_arrow' ? a.item : a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind === 'bolt' ? 'arrow' : a.kind).boxes);
+/** Those that can be struck in flight. */
+export const BATS: ReadonlySet<Missile> = new Set<Missile>(['fireball', 'orb', 'gust']);
 /** Those that go to pieces wherever they hit. */
 export const breaks = (a: { kind: Missile }) => a.kind === 'flask' || a.kind === 'pearl';
 /** What people throw besides flasks, by the key of the item. */
@@ -70,9 +73,11 @@ const STAYS = 5;
 /** How far a flask reaches when it bursts. */
 const BURST = 4;
 /** For how many ticks a shot flies on that meets nothing. */
-export const lasts = (a: Shot) => (a.kind === 'gust' ? 60 : a.kind === 'ember' ? 100 : 400);
+export const lasts = (a: { kind: Missile }) => (a.kind === 'gust' ? 60 : a.kind === 'ember' ? 100 : 400);
 /** How far off a wall a gust bursts. */
 const OFF = 0.25;
+/** The world as a gust meets it: it goes through grass and flowers, and through End Crystals. */
+const airy = (get: Get): Get => { const hard = solids(get); return (x, y, z) => { const v = hard(x, y, z); return (v & 255) === B.END_CRYSTAL ? 0 : v; }; };
 const mtx = new THREE.Matrix4(), t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 /** Feels its way for whichever rocket moves just now. */
@@ -177,12 +182,13 @@ export class Things {
     return false;
   }
 
-  /** Somebody strikes a ball of fire back to where it came from. A drifting orb simply bursts. */
+  /** Can somebody strike that? A gust only if a creature has sent it. */
+  strikes(a: Shot, by: Person): boolean { return BATS.has(a.kind) && a.by !== null && a.by !== by && (a.kind !== 'gust' || a.by instanceof Mob); }
+  /** Somebody strikes a ball of fire, or a gust, back to where it came from. A drifting orb simply bursts. */
   bat(a: Shot, by: Person, [x, y, z]: readonly [number, number, number]): boolean {
-    if (a.by === by) return false;
+    if (!this.strikes(a, by)) return false;
     if (a.kind === 'orb') { this.shots = this.shots.filter((q) => q !== a); this.splinter(a, a.x, a.y, a.z, [x, y, z], this.game.fx); this.game.audio.play('smash', a.x, a.y, a.z, 0.6); return true; }
-    if (a.kind !== 'fireball') return false;
-    const v = Math.max(0.7, Math.hypot(a.vx, a.vy, a.vz));
+    const v = a.kind === 'gust' ? 1.5 : Math.max(0.7, Math.hypot(a.vx, a.vy, a.vz));
     a.vx = x * v; a.vy = y * v; a.vz = z * v; a.by = by; a.age = 0; delete a.after;
     this.game.audio.play('knock', a.x, a.y, a.z, 0.7);
     return true;
@@ -321,7 +327,8 @@ export class Things {
         return false;
       }
       m.vy = (m.vy - 0.04) * 0.98;
-      moveBy(g.get, m, 0, m.vy, 0);
+      moveBy(g.get, m, m.vx, m.vy, m.vz);
+      m.vx *= 0.98; m.vz *= 0.98;
       if (!m.onGround && m.y > -10) return true;
       const x = Math.floor(m.x), y = Math.floor(m.y + 0.01), z = Math.floor(m.z), at = g.get(x, y, z);
       if (m.y <= -10) return false;
@@ -382,20 +389,22 @@ export class Things {
   protected get marks(): readonly Person[] { return this.game.people; }
   /** Does it end at this one? The dead are not in its way. */
   protected stops(q: Mob | Person): boolean { return !q.dead; }
-  /** What is in the way of a shot in this tick: a wall, somebody, or a bird. */
-  protected ahead(a: Shot, len: number): { d: [number, number, number]; hit: Hit | null; who: Mob | Person | null; best: number; bird: ReturnType<Stage['flock']['struck']> } {
-    const g = this.game, d = unit(a), hit = raycast(a.kind === 'gust' ? solids(g.get) : g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len; // wind goes through grass and flowers
+  /** What is in the way of a shot in this tick: a wall, somebody, a bird, or for a gust a boat, a cart or a block that falls. Everything else flies past those. */
+  protected ahead(a: Shot, len: number): { d: [number, number, number]; hit: Hit | null; who: Mob | Person | null; what: Ride | Falling | null; best: number; bird: ReturnType<Stage['flock']['struck']> } {
+    const g = this.game, gust = a.kind === 'gust', d = unit(a), hit = raycast(gust ? airy(g.get) : g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len;
     // whoever is in the way first
-    let best = reach, who = null as Mob | Person | null;
+    let best = reach, who = null as Mob | Person | null, what = null as Ride | Falling | null;
     const giant = a.by instanceof Mob && !!a.by.spec.boss; // it never gets in the way of what it spits
-    const test = (m: Limb, id: Mob | Person) => { if ((id === a.by && (a.age < 6 || giant)) || (id instanceof Mob && id.rider && id.rider === a.by && a.age < 6)) return; const r = m.w / 2 + 0.15, k = rayBox(a.x, a.y, a.z, d[0], d[1], d[2], m.x - r, m.y - 0.1, m.z - r, m.x + r, m.y + m.h + 0.1, m.z + r); if (k < best) { best = k; who = id; } };
+    const near = (m: Limb) => { const r = m.w / 2 + 0.15; return rayBox(a.x, a.y, a.z, d[0], d[1], d[2], m.x - r, m.y - 0.1, m.z - r, m.x + r, m.y + m.h + 0.1, m.z + r); };
+    const test = (m: Limb, id: Mob | Person) => { if ((id === a.by && (a.age < 6 || giant)) || (id instanceof Mob && id.rider && id.rider === a.by && a.age < 6)) return; const k = near(m); if (k < best) { best = k; who = id; } };
     for (const m of g.mobs.list) if (this.stops(m) && m !== (a.by instanceof Mob ? a.by.on : null)) { test(m.body, m); for (const l of m.wit?.limbs ?? []) test(l, m); }
     for (const p of this.marks) if (this.stops(p)) test(p.body, p);
-    return { d, hit, who, best, bird: a.kind === 'flask' || a.by instanceof Mob ? null : g.flock.struck(a.x, a.y, a.z, d[0], d[1], d[2], best) };
+    if (gust) for (const q of [...g.rides.list, ...this.falling]) { const k = q instanceof Ride && a.age < 6 && q.riders.some((p) => p && p === a.by) ? Infinity : near(q.m); if (k < best) { best = k; who = null; what = q; } }
+    return { d, hit, who, what, best, bird: a.kind === 'flask' || a.by instanceof Mob ? null : g.flock.struck(a.x, a.y, a.z, d[0], d[1], d[2], best) };
   }
   /** The air, or the water, slows a shot down, and it falls. Returns whether it is in the water. */
   protected brake(a: Shot): boolean {
-    const wet = B.WET[this.game.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255] === 1, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : wet ? 0.6 : down ? 0.99 : 1;
+    const wet = B.WET[this.game.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)) & 255] === 1, down = FALLS[a.kind], k = a.kind === 'harpoon' ? 0.99 : a.kind === 'gust' ? 1 : wet ? 0.6 : down ? 0.99 : 1;
     a.vx *= k; a.vy = a.vy * k - down; a.vz *= k;
     return wet;
   }
@@ -425,7 +434,7 @@ export class Things {
       }
       const len = Math.hypot(a.vx, a.vy, a.vz);
       if (len > 1e-4) {
-        const { d, hit, who, best, bird } = this.ahead(a, len);
+        const { d, hit, who, what, best, bird } = this.ahead(a, len);
         if (bird) {
           const X = a.x + d[0] * bird.t, Y = a.y + d[1] * bird.t, Z = a.z + d[2] * bird.t;
           g.flock.hit(bird.f, a.by, a.vx, a.vy, a.vz);
@@ -451,6 +460,7 @@ export class Things {
           this.spatter(a, X, Y, Z);
           return false;
         }
+        if (what) { if (what instanceof Ride) g.rides.strike(what, a.damage, a.by instanceof Mob ? null : a.by); this.spatter(a, a.x + d[0] * best, a.y + d[1] * best, a.z + d[2] * best); return false; }
         if (hit && (hit.v & 255) === B.END_CRYSTAL && !(a.by instanceof Mob)) { g.sim.gates.crack(hit.x, hit.y, hit.z, a.by); if (a.back) this.drop(a.x, a.y, a.z, a.back); return false; }
         if (hit) {
           const stays = this.thud(a, d, hit, g.fx, g.audio);
@@ -486,11 +496,12 @@ export class Things {
     if (a.blast) this.game.burst(x, y, z, a.blast, a.kind === 'skull' ? 'a bursting skull' : 'a fireball', a.by);
     if (a.kind === 'gust') this.whirl(a, x, y, z, this.game.fx, this.game.audio); else if (a.kind === 'breath') this.game.mobs.giants.cloud(x, y, z, 3, 280);
   }
-  /** A gust bursts: it is seen and heard, and carries off everybody around, or only `whom`. */
-  protected whirl(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises, whom?: readonly (Mob | Person)[]) {
+  /** A gust bursts: it is seen and heard, and carries off everybody around, or only `whom`. One that a creature has thrown leaves doors and switches alone. */
+  protected whirl(a: Shot, x: number, y: number, z: number, fx: Fx, audio: Noises, whom?: readonly (Mob | Person | Ride)[]) {
     fx.poof(x, y - 0.3, z, 0.5, 0.6, 0.9);
     audio.play(HITS.gust[2], x, y, z);
     this.game.puff(x, y, z, a.by, whom);
+    if (!(a.by instanceof Mob)) this.game.rattle(x, y, z);
   }
   /** What is seen of it then. */
   private splinter(a: Shot, x: number, y: number, z: number, d: readonly number[], fx: Fx) {

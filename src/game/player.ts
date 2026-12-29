@@ -298,7 +298,7 @@ export class Player implements Person {
       this.ride = on;
       this.steer = null;
       this.stands = this.charge = this.gather = 0;
-      if (was) { const up = was instanceof Steed ? Math.min(b.lofted, was.m.lofted) : Infinity; b.put(...g.rides.beside(was, b.w, 1.8)); b.lofted = up; b.h = 1.8; this.safe = Math.max(this.safe, 4); }
+      if (was) { const up = Math.min(b.lofted, was.m.lofted); b.put(...g.rides.beside(was, b.w, 1.8)); b.lofted = up; b.h = 1.8; this.safe = Math.max(this.safe, 4); }
       if (on) { this.flying = this.sprinting = this.sneaking = false; g.ui.say(on instanceof Steed && this.soars(on) ? `Press ${g.use.names.jump} to take off. It flies where you look, and ${g.use.names.sneak} brings it down again` : `Press ${g.use.names.sneak} to get ${on instanceof Steed ? 'off' : 'out'}`); }
     }
     if (!on) return false;

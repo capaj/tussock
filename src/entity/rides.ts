@@ -179,6 +179,15 @@ export class Rides {
     g.audio.shatter(r.boat ? 'wood' : 'metal', m.x, m.y + 0.3, m.z);
     for (let i = 0; i < 3; i++) g.fx.dust(m.x + g.rng.range(-0.4, 0.4), m.y + 0.3, m.z + g.rng.range(-0.4, 0.4), r.boat ? B.OAK_PLANKS : B.IRON_BLOCK, 5);
   }
+  /** The wind takes hold of it. On rails a cart goes forwards or backwards, and nowhere else, but with all of its might. What it cannot run right away it keeps for later. */
+  shove(r: Ride, x: number, y: number, z: number) {
+    const { m } = r;
+    if (r.rail) { const [dx, dz] = this.course(r), vx = r.v * dx + x, vz = r.v * dz + z; r.v = Math.min(2, Math.hypot(vx, vz)) * (vx * dx + vz * dz < 0 ? -1 : 1); return; }
+    m.vx += x; m.vy += y; m.vz += z;
+    m.loft();
+  }
+  /** Which way the rail leads on which it stands. */
+  private course(r: Ride): [number, number] { const c = r.rail!, a = along(shapeOf(this.game.get(c.x, c.y, c.z)), c.t); return [a.dx, a.dz]; }
   /** Puts coal into a kiln cart; it runs away from whoever did it. */
   stoke(r: Ride, from: { x: number; z: number }) {
     if (r.kind === 'keg_cart') { this.light(r); return; }
@@ -205,7 +214,7 @@ export class Rides {
     this.hold();
     if (this.list.some((r) => r.harm >= 1e3)) this.list = this.list.filter((r) => r.harm < 1e3);
   }
-  protected calm(r: Ride) { if (r.harm > 0) r.harm = Math.max(0, r.harm - 1); r.shake = Math.max(0, r.shake - 0.1); }
+  protected calm(r: Ride) { if (r.harm > 0) r.harm = Math.max(0, r.harm - 1); r.shake = Math.max(0, r.shake - 0.1); r.m.rests(r.m.onGround || r.m.wet > 0); }
   /** Does somebody elsewhere steer this boat? */
   protected helmed(_r: Ride): boolean { return false; }
 
@@ -306,16 +315,17 @@ export class Rides {
     r.pitch += (pitch - r.pitch) * 0.5;
   }
   private roll(r: Ride) {
-    const g = this.game, { m } = r, driver = r.riders[0]?.steer ?? null;
+    const g = this.game, { m } = r, driver = r.riders[0]?.steer ?? null, most = Math.max(TOP, Math.abs(r.v));
     if (r.fuel > 0) { r.fuel--; if (g.tick % 6 === 0) g.fx.smoke(m.x, m.y + 1.05, m.z, 1); }
     let c = r.rail;
-    if (c && !isRail(g.get(c.x, c.y, c.z))) { r.rail = c = null; m.vx = -Math.sin(r.yaw) * r.v; m.vz = -Math.cos(r.yaw) * r.v; }
+    if (c && !isRail(g.get(c.x, c.y, c.z))) { r.rail = c = null; m.vx = -Math.sin(r.yaw) * r.v; m.vz = -Math.cos(r.yaw) * r.v; m.onGround = false; }
     if (!c) {
       sense(g.get, m);
-      m.vy -= m.wet > 0.2 ? 0.005 : 0.04;
-      moveBy(g.get, m, clamp(m.vx, -TOP, TOP), m.vy, clamp(m.vz, -TOP, TOP));
-      const k = m.onGround ? 0.5 : 0.95;
-      m.vx *= k; m.vz *= k; m.vy *= 0.95;
+      const slow = (k: number) => { m.vx *= k; m.vy *= k; m.vz *= k; };
+      m.vx = clamp(m.vx, -TOP, TOP); m.vy -= m.wet > 0.2 ? 0.005 : 0.04; m.vz = clamp(m.vz, -TOP, TOP);
+      if (m.onGround) slow(0.5);
+      moveBy(g.get, m, m.vx, m.vy, m.vz);
+      if (!m.onGround) slow(0.95);
       r.pitch *= 0.7;
       if (m.landed > 0.5) g.audio.step('metal', m.x, m.y, m.z, 0.7);
       this.embark(r);
@@ -335,7 +345,7 @@ export class Rides {
     }
     if (r.fuel > 0) { const want = Math.sign(r.head[0] * a.dx + r.head[1] * a.dz) || 1; r.v = r.v * 0.8 + want * 0.044; r.head = [a.dx * want, a.dz * want]; }
     if (driver && driver.forward > 0.3 && Math.abs(r.v) < 0.1) r.v += (-Math.sin(driver.yaw) * a.dx - Math.cos(driver.yaw) * a.dz) * 0.02;
-    r.v = clamp(r.v * (r.riders[0] ? 0.997 : r.slots ? 0.98 : r.fuel > 0 ? 1 : 0.96), -TOP, TOP);
+    r.v = clamp(r.v * (r.riders[0] ? 0.997 : r.slots ? 0.98 : r.fuel > 0 ? 1 : 0.96), -most, most);
     if (Math.abs(r.v) < 0.0005) r.v = 0;
     this.travel(r, c);
     if (r.rail) this.place(r);
@@ -345,7 +355,7 @@ export class Rides {
   /** Rolls on along the rails, from cell to cell. */
   private travel(r: Ride, c: Track) {
     const { get } = this.game, { m } = r;
-    let way = r.v;
+    let way = clamp(r.v, -TOP, TOP);
     for (let guard = 0; way && guard < 4; guard++) {
       const shape = shapeOf(get(c.x, c.y, c.z)), long = reach(shape), end = way > 0 ? 1 : 0, next = onwards(get, c.x, c.y, c.z, end), t1 = c.t + way / long;
       if (!next) {
@@ -354,10 +364,11 @@ export class Rides {
       }
       if (t1 >= 0 && t1 <= 1) { c.t = t1; return; }
       const over = (end ? t1 - 1 : -t1) * long, a = along(shape, end);
-      if (!next) { // off the end of the track
+      if (!next) { // off the end of the track, and through the air first
         const s = Math.sign(way), l = Math.abs(r.v);
         m.x = c.x + a.x + a.dx * s * over; m.y = c.y + a.y + 0.02; m.z = c.z + a.z + a.dz * s * over;
         m.vx = a.dx * s * l; m.vz = a.dz * s * l; m.vy = 0;
+        m.onGround = false;
         r.rail = null;
         return;
       }
@@ -381,14 +392,14 @@ export class Rides {
 
   /** Carts push each other along, and whoever leans against something moves it a little. */
   protected bump() {
-    const g = this.game, l = this.list, dir = (r: Ride): [number, number] => { const c = r.rail!, a = along(shapeOf(g.get(c.x, c.y, c.z)), c.t); return [a.dx, a.dz]; };
+    const g = this.game, l = this.list;
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
       const a = l[i]!, b = l[j]!, dx = b.m.x - a.m.x, dz = b.m.z - a.m.z, d = Math.hypot(dx, dz), near = a.boat || b.boat ? (a.m.w + b.m.w) * 0.5 : 1.12;
       if (d >= near || d < 1e-4 || Math.abs(a.m.y - b.m.y) > 0.9) continue;
       const ux = dx / d, uz = dz / d, k = (near - d) * 0.05;
-      const give = (r: Ride, s: number, w: number | null) => { if (r.rail) { const [x, z] = dir(r), f = x * ux + z * uz; r.v = clamp((w === null ? r.v : r.v + (w - r.v * f) * f) + f * s * k, -TOP, TOP); } else { r.m.vx += ux * s * k; r.m.vz += uz * s * k; } };
+      const give = (r: Ride, s: number, w: number | null) => { if (r.rail) { const [x, z] = this.course(r), f = x * ux + z * uz; r.v = clamp((w === null ? r.v : r.v + (w - r.v * f) * f) + f * s * k, -TOP, TOP); } else { r.m.vx += ux * s * k; r.m.vz += uz * s * k; } };
       let w: number | null = null;
-      if (a.rail && b.rail) { const [ax, az] = dir(a), [bx, bz] = dir(b), va = a.v * (ax * ux + az * uz), vb = b.v * (bx * ux + bz * uz); if (va > vb) w = a.fuel > 0 && b.fuel <= 0 ? va : b.fuel > 0 && a.fuel <= 0 ? vb : (va + vb) / 2; }
+      if (a.rail && b.rail) { const [ax, az] = this.course(a), [bx, bz] = this.course(b), va = a.v * (ax * ux + az * uz), vb = b.v * (bx * ux + bz * uz); if (va > vb) w = a.fuel > 0 && b.fuel <= 0 ? va : b.fuel > 0 && a.fuel <= 0 ? vb : (va + vb) / 2; }
       give(a, -1, w); give(b, 1, w);
     }
     for (const r of l) {
@@ -396,7 +407,7 @@ export class Rides {
         const dx = r.m.x - b.x, dz = r.m.z - b.z, d = Math.hypot(dx, dz), near = (r.m.w + b.w) * 0.5;
         if (d >= near || d < 0.01 || b.y > r.m.y + r.m.h - 0.05 || b.y + b.h < r.m.y) return;
         const f = (near - d) / near, ux = dx / d, uz = dz / d;
-        if (r.rail) { const [x, z] = dir(r); r.v = clamp(r.v + (x * ux + z * uz) * f * 0.03, -TOP, TOP); } else { r.m.vx += ux * f * 0.03; r.m.vz += uz * f * 0.03; }
+        if (r.rail) { const [x, z] = this.course(r); r.v = clamp(r.v + (x * ux + z * uz) * f * 0.03, -TOP, TOP); } else { r.m.vx += ux * f * 0.03; r.m.vz += uz * f * 0.03; }
         if (own) { b.vx -= ux * f * 0.05; b.vz -= uz * f * 0.05; }
       };
       for (const who of g.people) if (!who.dead && !who.flying && !this.of(who)) lean(who.body, who.grab !== undefined);

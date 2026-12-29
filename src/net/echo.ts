@@ -4,7 +4,7 @@ import { Flier, Flock } from '../entity/flock.ts';
 import { Mob, Mobs } from '../entity/mobs.ts';
 import { Ride, Rides, Steed } from '../entity/rides.ts';
 import { Post, Tethers, type End } from '../entity/tethers.ts';
-import { POCKETED, Things, breaks, lasts, picked, reaches, within, type Drop, type Shot } from '../entity/things.ts';
+import { BATS, POCKETED, Things, breaks, lasts, picked, reaches, within, type Drop, type Shot } from '../entity/things.ts';
 import { bundle, type Stack } from '../game/inventory.ts';
 import { Mover, sense } from '../game/physics.ts';
 import { adapt, PACE } from '../entity/gait.ts';
@@ -166,7 +166,9 @@ export class EchoThings extends Things {
   /** On a fast line the news of what a shot has done is here before the shot. So it still ends at a creature that it has just killed. */
   protected override stops(q: Mob | Person): boolean { return !q.dead || (q instanceof Mob && q.gone <= GRACE); }
   override loft(x: number, y: number, z: number, fire: string) { this.link.send(['rocket', [x, y, z], fire]); }
-  override bat(a: Shot): boolean { if (a.kind !== 'fireball' && a.kind !== 'orb') return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0, 0]); return true; }
+  /** Who has sent it the server knows. But a gust of other people never takes a blow that is meant for whoever is behind it. */
+  override strikes(a: Shot & { wild?: boolean }): boolean { return a.id > 0 && BATS.has(a.kind) && (a.kind !== 'gust' || !!a.wild); }
+  override bat(a: Shot): boolean { if (!this.strikes(a)) return false; this.link.send(['hit', 'shot', a.id, 1, 0, 0, 0, 0]); return true; }
   override fall() {}
   override prime() {}
   /** Only the player's own body is pushed here; everything else is reported. */
@@ -315,10 +317,10 @@ export class EchoThings extends Things {
     }
     if (less) this.sift();
   }
-  /** What they have shot or thrown flies on, until it is in a wall, in pieces, or in somebody. What it does to them, or to anything else, happens on the server, and of whatever breaks the player sees only here how it does. Only the player, or what they ride, is carried off by their own gust right here. */
+  /** What they have shot or thrown flies on, until it is in a wall, in pieces, or in somebody. What it does to them, or to anything else, happens on the server, and of whatever breaks the player sees only here how it does. Only the player, or what they steer, is carried off by their own gust right here, and what it does to doors and switches the server hears from here. */
   private dash() {
     if (!this.cast.size) return;
-    const { fx, audio } = this.link.raw, { own } = this.game.mobs as EchoMobs;
+    const { fx, audio } = this.link.raw;
     for (const [tag, c] of this.cast) {
       const { a } = c;
       a.age++;
@@ -327,11 +329,11 @@ export class EchoThings extends Things {
       if (c.over || a.stuck) continue;
       const len = Math.hypot(a.vx, a.vy, a.vz);
       if (len > 1e-4) {
-        const { d, hit, who, best, bird } = this.ahead(a, len), at = bird ? bird.t : who ? best : -1;
+        const { d, hit, who, what, best, bird } = this.ahead(a, len), at = bird ? bird.t : who ? best : -1;
         if (at >= 0 && (a.keep || a.loyal) && a.back) { a.x += d[0] * at; a.y += d[1] * at; a.z += d[2] * at; a.stuck = true; continue; } // either it falls down there or it comes back
-        const lifts = a.kind === 'gust' && a.by ? [own ?? a.by] : null;
-        if (who && !bird) { const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best; if (lifts) this.whirl(a, X, Y, Z, fx, audio, lifts); else if (breaks(a)) this.shards(a, X, Y, Z, fx, audio); }
-        if (bird || who || (hit && (hit.v & 255) === B.END_CRYSTAL)) { c.over = true; continue; }
+        const lifts = a.kind === 'gust' ? [this.game.steered(this.link.player!) ?? this.link.player!] : null;
+        if ((who || what) && !bird) { const X = a.x + d[0] * best, Y = a.y + d[1] * best, Z = a.z + d[2] * best; if (lifts) this.whirl(a, X, Y, Z, fx, audio, lifts); else if (breaks(a)) this.shards(a, X, Y, Z, fx, audio); }
+        if (bird || who || what || (hit && (hit.v & 255) === B.END_CRYSTAL)) { c.over = true; continue; }
         if (hit) { a.stuck = this.thud(a, d, hit, fx, audio); if (lifts) this.whirl(a, a.x, a.y, a.z, fx, audio, lifts); a.age = 0; c.over = !a.stuck; continue; }
         a.x += a.vx; a.y += a.vy; a.z += a.vz;
       }
