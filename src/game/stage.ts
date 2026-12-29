@@ -85,7 +85,7 @@ export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' 
 export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 'place' | 'voice'>;
 
 /** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
-const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST, B.COBWEB]);
+const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST, B.COBWEB, B.GOURD]);
 const intact = (b: B.BlockDef, v: number) => { const key = B.keyOf(v); return (key === 'ender_chest' || b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(key) ? key : null; };
 /** Experience in a vein, and those a good hand gets many times as much from. The others give a few pieces more. */
 const VEINS: Record<string, [number, number]> = { coal_ore: [0, 2], thrum_ore: [1, 5], aurorite_ore: [3, 7], lapis_ore: [2, 5], glowcrystal: [0, 1], nether_gold_ore: [0, 1], quartz_ore: [2, 5], spawner: [15, 43] };

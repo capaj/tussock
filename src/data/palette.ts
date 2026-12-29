@@ -18,7 +18,7 @@ export type Shade = [r: number, g: number, b: number, sheen: number];
  * Sheen 0 leaves it as the material is, up to 1 it is polished or varnished to that roughness, above 1 it is painted and only a hint of the grain is left, or glazed (up to GLOSSY above 1) and hardly anything is.
  */
 export const PAINTED = 0.3, GLAZED = 0.12, GLOSSY = 0.25;
-export const PALETTE: Shade[] = Array.from({ length: 86 }, () => [1, 1, 1, 0]);
+export const PALETTE: Shade[] = Array.from({ length: 92 }, () => [1, 1, 1, 0]);
 const set = (i: number, r: number, g: number, b: number, sheen = 0) => { PALETTE[i] = [r, g, b, sheen]; };
 /** The same for a colour one wants to end up with on a certain material. */
 const onto = (i: number, material: string, r: number, g: number, b: number, sheen = 0) => {
@@ -111,3 +111,11 @@ onto(DEBRIS, 'pine_bark', 0.18, 0.082, 0.060, 0.38);
 onto(ALLOY, 'metal', 0.083, 0.065, 0.088, 0.24);
 onto(SOIL, 'dirt', 0.097, 0.065, 0.057);
 onto(CARVED, 'ashlar', 0.32, 0.335, 0.36, 0.34);
+/** Pumpkins and melons: their skins, what the light shows through in a face, and the dark in one without a light; and dry stalks. */
+export const RIND = 86, DARKRIND = 87, PALERIND = 88, FLESH = 89, HOLLOW = 90, STALK = 91;
+onto(RIND, 'plaster', 0.62, 0.205, 0.022, 0.36);
+onto(DARKRIND, 'plaster', 0.030, 0.105, 0.022, 0.40);
+onto(PALERIND, 'plaster', 0.215, 0.345, 0.085, 0.40);
+onto(FLESH, 'plaster', 0.95, 0.62, 0.20);
+onto(HOLLOW, 'plaster', 0.030, 0.011, 0.003);
+onto(STALK, 'pine_bark', 0.150, 0.165, 0.052);

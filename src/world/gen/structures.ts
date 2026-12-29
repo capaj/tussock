@@ -6,6 +6,8 @@ import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 const CELL = 224; // one possible homestead per cell of this size
 const c = newColumn();
 
+/** What grows in the garden of a homestead, each in its own bed. */
+const BEDS = ['wheat', 'carrots', 'potatoes', 'beetroots', 'wheat', 'potatoes', 'carrots'] as const satisfies readonly B.Crop[];
 export interface Homestead { x: number; y: number; z: number; w: number; d: number; tall: number; style: number; seed: number }
 const cache = new Map<string, Homestead | null>();
 
@@ -41,7 +43,7 @@ export function placeHomestead(t: Terrain, cx: number, cz: number, blocks: Uint1
   for (let j = Math.floor((Z0 - 24) / CELL); j <= Math.floor((Z0 + 40) / CELL); j++) for (let i = Math.floor((X0 - 24) / CELL); i <= Math.floor((X0 + 40) / CELL); i++) {
     const s = homesteadAt(t, i, j);
     if (!s || s.x - 8 > X0 + 32 || s.x + s.w + 8 < X0 || s.z - 8 > Z0 + 32 || s.z + s.d + 10 < Z0) continue;
-    build(s, (x, y, z, v) => {
+    build(t, s, (x, y, z, v) => {
       const px = x - X0, pz = z - Z0;
       if (px >= 0 && pz >= 0 && px < 32 && pz < 32 && y > 0 && y < WORLD_H) blocks[(((pz << 5) | px) << 8) | y] = v;
     }, (x, y, z) => {
@@ -52,7 +54,7 @@ export function placeHomestead(t: Terrain, cx: number, cz: number, blocks: Uint1
 }
 
 /** A timber framed cottage with a steep gable roof, stone footing, porch, chimney and a kitchen garden. */
-function build(s: Homestead, set: (x: number, y: number, z: number, v: number) => void, get: (x: number, y: number, z: number) => number) {
+function build(t: Terrain, s: Homestead, set: (x: number, y: number, z: number, v: number) => void, get: (x: number, y: number, z: number) => number) {
   const { x, y, z, w, d, tall } = s;
   const r = new Rng(s.seed);
   const wall = [B.PLASTER, B.BRICK, B.PLASTER][s.style]!, roof = [0, 1, 2][s.style]!; // clay tiles, slate, thatch
@@ -103,6 +105,6 @@ function build(s: Homestead, set: (x: number, y: number, z: number, v: number) =
     if (!B.OPAQUE[B.idOf(get(gx + dx, y - 1, z + dz))]) continue;
     set(gx + dx, y, z + dz, B.AIR); set(gx + dx, y + 1, z + dz, B.AIR);
     if (dx === 0 || dx === 3 || dz === 1 || dz === 5) set(gx + dx, y, z + dz, dz === 5 && dx === 1 ? B.AIR : B.FENCE);
-    else { set(gx + dx, y - 1, z + dz, B.TILLED); set(gx + dx, y, z + dz, B.voxel(B.WHEAT, r.int(4, 7))); }
+    else { const age = r.int(4, 7), what = t.lived(gx + dx, z + dz) ? 'wheat' : BEDS[(s.seed + dx * 5) % BEDS.length]!; set(gx + dx, y - 1, z + dz, B.TILLED); set(gx + dx, y, z + dz, B.crop(what, what === 'beetroots' ? age - 4 : age)); }
   }
 }

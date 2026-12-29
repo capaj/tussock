@@ -64,7 +64,7 @@ npm run dev      # http://localhost:5173
 Phones, tablets, Xbox controllers and VR headsets work as well, each with a section of its own below.
 
 - **World:** endless and made from a seed. 53 regions from lavender fields to snowy maple woods, rivers, caves with magma, ores and crystals, old mines and dungeons among them, villages with a trade in every other house, and homesteads with the people who live in them, each furnished in its own way. Portals lead from there to the Nether and to the End, see below.
-- **Things:** 249 blocks, 540 items (every kind of potion counted, furniture not), 324 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and wheat to farm. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
+- **Things:** 250 blocks, 561 items (every kind of potion counted, furniture not), 338 recipes, nine smithing upgrades, and a list that knows how each of them is made and what it is good for. Tools come in wood, stone, copper, iron, gold, diamond and netherite, armour from copper upwards. There are also a bow and a shield, a fishing rod and a clock, buckets, crates and barrels, signs to write on, bedrolls, flower pots, cake and eight crops to farm, see below. A kiln smelts anything, a forge does ore and a smokehouse food twice as fast, a campfire needs no fuel, and a compost bin turns leftovers into bone meal. Doors, hatches, fences and gates come in every wood, walls in several stones.
 - **At home:** sixty pieces of furniture in eight finishes and eight colours, wallpaper, tiles and parquet, thirty-two pictures, see below.
 - **On the move:** boats from four kinds of wood for two people, and carts on rails that bend, climb and switch. Drive rails push when they get a signal, sensor rails give one. A trigger rail with a signal throws riders out. Boats also come with a crate, carts with a crate, a kiln as an engine, a hopper or TNT. And elytra with rockets, see below.
 - **Finding your way:** the bar above the slots is a compass. A little house on it stands for the place where you wake up. Below ground the number beside it is your height. Waystones take you from one place to another, see below.
@@ -171,6 +171,23 @@ Most of the open country has a village somewhere: around a square with a well, a
 | Raids | If a band is after you, it follows you into a village as well. It comes from outside, and somebody rings the bell before each wave |
 
 In worlds that exist already villages come up wherever nobody has built or dug yet.
+
+### Crops
+
+![A garden beside a village in the morning: melons, pumpkins, beetroots, potatoes, carrots and wheat between two ditches, with jack o'lanterns on the fence](docs/crops.jpg)
+
+A hoe turns turf and dirt into tilled soil. Whatever stands on it wants light, and near water it grows three times as fast. Bone meal helps everything along but nether wart.
+
+| | |
+|---|---|
+| Wheat | From the seeds that tall grass leaves behind. For bread, cake and cookies |
+| Carrots, potatoes | Sown as they are, and one becomes two to five. Zombies have one on them now and then, and they grow on the fields of villages. Potatoes are better baked, and hardly ever one of them is poisonous |
+| Beetroots | Six of them and a bowl make a soup, and they dye wool |
+| Pumpkins, melons | The stem stays where it is and bears one fruit after the other beside it, as long as there is room. Pumpkins also lie about in meadows and woods, melons in the jungle |
+| Cocoa | Hangs in pods on the great trees of the jungle. The beans grow on any trunk |
+| Nether wart | Grows on soul sand, in fortresses and bastions. Nearly every potion begins with it, or with a mushroom as before |
+
+Shears cut a face into a pumpkin. With a torch it becomes a jack o'lantern, as bright as a lantern. Either of them is a head for a golem. Gold makes golden carrots, for horses, for seeing in the dark and for a long walk, and glistering melons, which heal. Pigs, lopkins and hens follow whoever holds what they like. In worlds that exist already all of this grows wherever nobody has built or dug yet. Seeds also lie in chests.
 
 ### Mines and dungeons
 
@@ -352,9 +369,9 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 |---|---|
 | Settlers | Two or three grown-ups live in every homestead, some of them with a child, and about a dozen in a village. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Those without a bed sit down along the walls, each in a place of their own. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
 | Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
-| Iron golem | Four blocks of iron in the shape of a T, and a lantern on top. Protects homesteads and villages and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
-| Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
-| Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
+| Iron golem | Four blocks of iron in the shape of a T, and a lantern or a pumpkin with a face on top. Protects homesteads and villages and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
+| Snowman | Two blocks of packed snow, and a flower pot or a pumpkin with a face. Throws snowballs at whatever comes at night |
+| Copper porter | A block of copper, and a flower pot or a pumpkin with a face. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |
 | Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead or village in four waves, with a warlock and later on a war ox. The third wave brings three witches, who throw healing flasks at the others and only turn on you when you hurt them or nobody else is left. Help the settlers, and they ask for less for a day and give you presents |
 
@@ -375,7 +392,7 @@ In peaceful worlds everything that hunts people stays away, and the dragons leav
 |---|---|
 | Wolf | Lives in packs in the woods (broadleaf, birch, maple, pine) and in the snow. By day it leaves people alone unless somebody strikes it, which brings the pack down on them. At night it hunts them, and more packs come by, which move on in the morning. Click on one with bones: it eats every one of them, and each has a chance of one in three to make it your ally, even in the middle of an attack. An ally sits down first. A right click strokes it for as long as you hold the button: it closes its eyes and wags its tail. A left click tells it to stay, and another one to come along. It catches up when you get too far ahead and goes for whatever you fight. Meat heals it, and two well-fed ones have pups. Flowers, ferns and coal recolour its collar, and six armadillo plates make armour for it |
 | Bones | Left behind by skeletons, wolves, shagbrows and pigs, found in the crates of homesteads and on the hook of a fishing rod |
-| Horse | Lives in open country. Click on it with apples: each one makes it trust you more, and after seven at the most, usually two or three, it is yours. Aurora apples work faster, wheat more slowly. Or climb on with an empty hand and let it throw you off until it stops doing so. Under a saddle it goes where you look, at a walk, trot, canter or gallop, and at most 7 to 13 m/s depending on the animal. It wades through shallow water and swims through deep. Hold Space and let go to leap, 1 to 5 blocks high. Its hearts take the place of the food bar while you ride |
+| Horse | Lives in open country. Click on it with apples: each one makes it trust you more, and after seven at the most, usually two or three, it is yours. Aurora apples and golden carrots work faster, wheat more slowly. Or climb on with an empty hand and let it throw you off until it stops doing so. Under a saddle it goes where you look, at a walk, trot, canter or gallop, and at most 7 to 13 m/s depending on the animal. It wades through shallow water and swims through deep. Hold Space and let go to leap, 1 to 5 blocks high. Its hearts take the place of the food bar while you ride |
 | Pegasus | A white horse with wings, and hardly anybody has ever seen one. On average it takes eight sunny days in meadows, among blossoms or in the High Fells until one comes down out of the sky, and a good deal longer elsewhere. It grazes there for three days and then flies on. It takes to the air as soon as somebody comes within nine metres, half as far if they sneak. Only a sky apple brings it to you and wins it over: one to four of them, mostly one or two. Apples, wheat and climbing on do not help. Under a saddle it goes like a horse, and it flies. Space takes off, and so does looking up at a gallop. In the air ahead means where you look, up and down as well, at 11 to 16 m/s. It stays where it is when you let go of the keys. Point it at the ground, or hold Shift, and it lands softly. Nobody gets off in mid-air, and neither of you is ever hurt by a fall |
 | Sky apple | An aurora apple with two kite membranes, a wind charge and four feathers at the workbench. Nightkites leave the membranes behind, and dust devils the wind charges. In peaceful worlds a cat brings a membrane now and then, and some pedlars sell wind charges. Whoever eats one falls softly for a minute |
 | Pig | Needs no taming, only a saddle. A good deal slower than a horse |

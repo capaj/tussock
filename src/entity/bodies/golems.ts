@@ -69,7 +69,8 @@ function ironGolem(worn: number): Body {
 
 // ------------------------------------------------------------------ snow
 
-function snowman(): Body {
+/** Three balls of snow. What sits on top is what it was made with: a flower pot, or a pumpkin with a face. */
+function snowman(gourd: boolean): Body {
   const b = new Builder(), root = b.bone(-1, 0, 0, 0), base = b.bone(root, 0, 0.330, 0), mid = b.bone(base, 0, 0.490, 0), head = b.bone(mid, 0, 0.395, 0), tail = b.bone(head, 0.130, -0.150, 0.225), arms = [1, -1].map((s) => { const a = b.bone(mid, s * 0.250, 0.110, 0.010); return [a, b.bone(a, 0, -0.260, 0)] as const; });
   const S = (h: V3, m = 1, o: Partial<Skin> = {}): Skin => made('snow', h, 0.80 * m, 0.85 * m, 0.93 * m, { rough: 0.85, wool: 1.4, ...o }), coal = (h: V3): Skin => made('stone', h, 0.030, 0.028, 0.030, { rough: 0.45 }), twig = (h: V3, m = 1): Skin => made('oak_bark', h, 0.17 * m, 0.10 * m, 0.055 * m, { rough: 0.8 }), P0: V3 = [0.62, 0.70, 0.84], P1: V3 = [0.93, 0.96, 1.0], powder = (h: V3, l = 0.020) => coat(h, l, P0, P1, { density: 300, clump: 0.3, comb: [0, 0.2, 0] });
   // three balls that somebody has rolled, one on top of the other
@@ -90,10 +91,23 @@ function snowman(): Body {
     if (i) b.put(f, 0, -0.240, 0.004, wool([0.050, 0.054, 0.032])).put(f, 0, -0.180, 0.002, knit([0.046, 0.016, 0.034], 0.70, 0.62, 0.48)).put(f, 0.048, -0.224, 0.012, wool([0.017, 0.032, 0.020], 0.9), [0, 0, 0.5]).put(f, 0, -0.330, 0.020, powder([0.064, 0.064, 0.064], 0.010), undefined, 'nock');
     else b.add([-1, 0, 1].map((n) => ({ bone: f, at: [n * 0.034, -0.246, 0] as V3, tilt: [0, 0, n * 0.5] as V3, skin: twig([0.008, 0.050, 0.008], 1.1) })));
   });
-  // the pot that everything began with, upside down, with a sprig of berries
-  const pot = (h: V3, m = 1): Skin => made('clay', h, 0.42 * m, 0.175 * m, 0.090 * m, { rough: 0.75 });
-  b.put(head, 0.008, 0.196, -0.010, pot([0.236, 0.036, 0.232], 1.1), [0, 0, -0.07], 'crop').put(head, 0.018, 0.306, -0.010, pot([0.196, 0.084, 0.192]), [0, 0, -0.07], 'crop').put(head, 0.027, 0.400, -0.010, pot([0.168, 0.018, 0.164], 0.85), [0, 0, -0.07], 'crop').put(head, 0.028, 0.418, -0.010, bare([0.030, 0.003, 0.030], [0.05, 0.02, 0.01]), [0, 0, -0.07], 'crop').put(head, 0.030, 0.412, -0.060, powder([0.110, 0.014, 0.080], 0.022), [0, 0, -0.07], 'crop');
-  for (const [x, z, t] of [[-0.130, 0.216, 0.7], [-0.076, 0.224, -0.6]] as const) b.put(head, x, 0.262, z, made('moss', [0.040, 0.017, 0.007], 0.09, 0.19, 0.045), [0, 0, t], 'crop'); for (const [x, y] of [[-0.112, 0.246], [-0.088, 0.262], [-0.102, 0.276]] as const) b.put(head, x, y, 0.232, bare([0.013, 0.013, 0.013], [0.62, 0.045, 0.035], { rough: 0.2 }), undefined, 'crop');
+  if (gourd) {
+    // a pumpkin over its head, in ribs all around, with the same face as one that stands on the ground
+    const rind = (h: V3, m = 1): Skin => made('plaster', h, 0.80 * m, 0.285 * m, 0.045 * m, { rough: 0.55, round: Math.min(...h) * 0.85 }), hole = (h: V3): Skin => bare(h, [0.035, 0.012, 0.004], { rough: 0.9, round: 0.002 }), Y = 0.080;
+    b.put(head, 0, Y, 0, rind([0.262, 0.222, 0.256], 0.80), undefined, 'crop');
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, wide = 0.232 + 0.012 * Math.cos(a * 4); b.put(head, Math.sin(a) * wide, Y, Math.cos(a) * wide, rind([0.066, 0.228, 0.052], i & 1 ? 0.96 : 1.04), [0, a, 0], 'crop'); }
+    for (const [x, z] of [[0.090, 0.090], [-0.090, 0.090], [0.090, -0.090], [-0.090, -0.090]] as const) b.put(head, x, Y + 0.196, z, rind([0.092, 0.040, 0.092], 0.95), undefined, 'crop');
+    b.put(head, 0.006, Y + 0.262, 0, made('pine_bark', [0.028, 0.058, 0.028], 0.20, 0.24, 0.07, { rough: 0.8 }), [0.10, 0.4, -0.22], 'crop');
+    for (const s of [1, -1]) b.put(head, s * 0.098, Y + 0.056, 0.282, hole([0.050, 0.016, 0.012]), undefined, 'crop').put(head, s * 0.098, Y + 0.086, 0.281, hole([0.026, 0.018, 0.012]), undefined, 'crop');
+    b.put(head, 0, Y - 0.004, 0.290, hole([0.020, 0.018, 0.010]), undefined, 'crop').put(head, 0, Y - 0.084, 0.284, hole([0.128, 0.022, 0.014]), undefined, 'crop');
+    for (const s of [1, -1]) b.put(head, s * 0.124, Y - 0.056, 0.270, hole([0.022, 0.026, 0.014]), undefined, 'crop').put(head, s * 0.052, Y - 0.072, 0.292, rind([0.018, 0.014, 0.010], 1), undefined, 'crop');
+    b.put(head, 0, Y - 0.098, 0.292, rind([0.018, 0.012, 0.010], 1), undefined, 'crop');
+  } else {
+    // the pot that everything began with, upside down, with a sprig of berries
+    const pot = (h: V3, m = 1): Skin => made('clay', h, 0.42 * m, 0.175 * m, 0.090 * m, { rough: 0.75 });
+    b.put(head, 0.008, 0.196, -0.010, pot([0.236, 0.036, 0.232], 1.1), [0, 0, -0.07], 'crop').put(head, 0.018, 0.306, -0.010, pot([0.196, 0.084, 0.192]), [0, 0, -0.07], 'crop').put(head, 0.027, 0.400, -0.010, pot([0.168, 0.018, 0.164], 0.85), [0, 0, -0.07], 'crop').put(head, 0.028, 0.418, -0.010, bare([0.030, 0.003, 0.030], [0.05, 0.02, 0.01]), [0, 0, -0.07], 'crop').put(head, 0.030, 0.412, -0.060, powder([0.110, 0.014, 0.080], 0.022), [0, 0, -0.07], 'crop');
+    for (const [x, z, t] of [[-0.130, 0.216, 0.7], [-0.076, 0.224, -0.6]] as const) b.put(head, x, 0.262, z, made('moss', [0.040, 0.017, 0.007], 0.09, 0.19, 0.045), [0, 0, t], 'crop'); for (const [x, y] of [[-0.112, 0.246], [-0.088, 0.262], [-0.102, 0.276]] as const) b.put(head, x, y, 0.232, bare([0.013, 0.013, 0.013], [0.62, 0.045, 0.035], { rough: 0.2 }), undefined, 'crop');
+  }
   return { ...b, knot: { bone: head, at: [0, -0.20, 0] }, pose: (m, set) => {
     // it hops along on its lowest ball, and the rest of it follows a moment later
     const p = m.stride * 2.9, busy = Math.min(1, m.gait * 4), hop = Math.abs(Math.sin(p)), late = Math.abs(Math.sin(p - 0.55)), s = Math.sin(p - 0.3), t = m.time, v = m.strike, melt = m.swell, sway = Math.sin(t * 1.5 + m.seed * 7) * 0.02 * (1 - busy);
@@ -179,6 +193,6 @@ function pixie(): Body {
   } };
 }
 
-const golems = [0, 1, 2, 3].map(ironGolem), porters = [0, 1, 2, 3].map(porter);
-export const GOLEM_BODIES = { iron_golem: golems[0]!, snowman: snowman(), porter: porters[0]!, pixie: pixie() };
-export const GOLEM_LOOKS = { iron_golem: golems, porter: porters };
+const golems = [0, 1, 2, 3].map(ironGolem), porters = [0, 1, 2, 3].map(porter), snowmen = [false, true].map(snowman);
+export const GOLEM_BODIES = { iron_golem: golems[0]!, snowman: snowmen[0]!, porter: porters[0]!, pixie: pixie() };
+export const GOLEM_LOOKS = { iron_golem: golems, porter: porters, snowman: snowmen };

@@ -634,6 +634,15 @@ export class Use {
         g.world.set(x, y, z, B.withHoney(h.v, 0));
         return true;
       }
+      case B.GOURD: { // shears cut a face into a pumpkin, on the side they were put to
+        if (s || g.player.holding !== 'shears') return false;
+        const f = FACES[h.face]!, look = g.player.look(), to = h.face === 2 || h.face === 3 ? (heading(look[0], look[2]) + 2) & 3 : heading(f[0], f[2]);
+        g.world.set(x, y, z, B.headed(to));
+        g.things.drop(x + 0.5 + f[0] * 0.6, y + 0.5 + f[1] * 0.6, z + 0.5 + f[2] * 0.6, { key: 'pumpkin_seeds', n: 4 });
+        g.audio.play('shear', x + 0.5, y + 0.5, z + 0.5, 0.7); g.fx.dust(x + 0.5 + f[0] * 0.5, y + 0.5, z + 0.5 + f[2] * 0.5, h.v, 10); this.wear(1);
+        g.mobs.crown(x, y, z); // it may be the head of something already
+        return true;
+      }
       case B.BERRYBUSH: if (s < 3) return false; g.world.set(x, y, z, B.voxel(id, 1)); g.things.drop(x + 0.5, y + 0.5, z + 0.5, { key: 'berries', n: g.rng.int(2, 3) }); g.audio.dig('leaf', x + 0.5, y + 0.5, z + 0.5); return true;
     }
     return false;
@@ -888,7 +897,9 @@ export class Use {
     else if (id === B.END_FRAME) v = B.voxel(id, toward);
     else if (id === B.REED) { const low = (g.get(x, y - 1, z) & 255) === B.REED; if (!low && !this.bank(x, y - 1, z)) return false; v = B.voxel(id, low ? 1 : 3); }
     else if (id === B.KELP) { const low = (g.get(x, y - 1, z) & 255) === B.KELP; v = B.voxel(id, low ? 1 : 3); }
+    else if (voxel === B.crop('cocoa')) { if (face === 2 || face === 3) return false; const f = FACES[face]!; v = B.crop('cocoa', 0, heading(f[0], f[2])); }
     else if (id === B.WHEAT && face !== 2) return false;
+    else if (B.faced(voxel)) v = B.voxel(id, ((voxel >> 8) & ~3) | toward);
     else if (B.DOORS.has(id)) return this.placeTall(x, y, z, away, id);
     else if (id === B.MIRROR) return this.placeTall(x, y, z, toward, id);
     else if (id === B.WAYSTONE) { if (!this.placeTall(x, y, z, toward, id)) return false; g.ui.christen(pos(x, y, z)); return true; }
@@ -961,7 +972,7 @@ export class Use {
     this.eating = 0;
     this.again = 8;
     p.eat(food.hunger, food.saturation);
-    for (const d of def.dose ?? []) p.dose(d);
+    if (held.key !== 'poisonous_potato' || g.rng.chance(0.6)) for (const d of def.dose ?? []) p.dose(d);
     if (held.key === 'milk_bucket') p.cure();
     if (held.key === 'honey') p.effects.delete('venom');
     if (held.key === 'chorus_fruit') this.astray();
@@ -1027,7 +1038,7 @@ export class Use {
     const g = this.game, p = g.player;
     if (!h) return;
     const id = h.v & 255, s = h.v >> 8, named = B.BLOCKS[id]!.drops(s)[0]?.[0];
-    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING || id === B.CORAL ? named : id === B.WHEAT ? 'seeds' : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.guiseOf(h.v)?.key ?? (id === B.LANTERN && s & 2 ? 'soul_lantern' : id === B.CHORUS_PLANT && s & 1 ? 'chorus_flower' : B.PASSAGES.has(id) ? null : B.BLOCKS[id]!.key));
+    const key = this.house.itemOf(h) ?? (id === B.WOOL ? `wool_${B.DYES[s & 7]![0]}` : id === B.FLOWER || id === B.SAPLING || id === B.CORAL ? named : id === B.WHEAT ? B.SOWN[B.cropOf(h.v)!] : id === B.BERRYBUSH ? 'berries' : id === B.TILLED ? 'dirt' : id === B.CARPET ? named : id === B.PISTON_HEAD ? (s & 8 ? 'sticky_piston' : 'piston') : B.guiseOf(h.v)?.key ?? (id === B.LANTERN && s & 2 ? 'soul_lantern' : id === B.CHORUS_PLANT && s & 1 ? 'chorus_flower' : B.PASSAGES.has(id) ? null : B.BLOCKS[id]!.key));
     if (!key) return;
     const inv = p.inv, at = inv.slots.findIndex((q) => q?.key === key);
     if (at >= 0 && at < 9) inv.selected = at;

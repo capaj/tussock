@@ -13,6 +13,9 @@ const KIT = ['pick', 'axe', 'shovel', 'hoe', 'blade'] as const, ARMS = ['hood', 
 /** The same for several things: all of them of one material, each as likely as the others. */
 const each = (of: string, parts: readonly string[], w: number, o: Partial<Find> = {}): Find[] => parts.map((k) => ({ key: `${of}_${k}`, w, ...o }));
 
+/** Seeds of what does not grow wild, or not everywhere. */
+const sown = (w: number, n: readonly [number, number]): Find[] => ['beetroot_seeds', 'pumpkin_seeds', 'melon_seeds'].map((key) => ({ key, n, w }));
+
 /**
  * What lies in the chests of all those ruins, after the original, as far as there is such a thing here.
  */
@@ -28,7 +31,7 @@ export const STORES: Record<Hoard, Store> = {
     { key: 'lodestone', w: 5 },
     { key: 'obsidian', n: [1, 2], w: 40 }, { key: 'flint', n: [1, 4], w: 40 }, { key: 'iron_ingot', n: [1, 3], w: 40 }, { key: 'firesteel', w: 40 }, { key: 'fire_charge', w: 40 }, { key: 'aurora_apple', w: 15 },
     { key: 'gold_nugget', n: [4, 24], w: 15 }, ...each('gold', [...KIT, ...ARMS], 15, { rune: true }),
-    { key: 'clock', w: 5 }, { key: 'gold_ingot', n: [2, 8], w: 5 }, { key: 'penny', n: [2, 8], w: 5 }, { key: 'gold_block', n: [1, 2], w: 1 },
+    { key: 'golden_carrot', n: [4, 12], w: 5 }, { key: 'glistering_melon', n: [4, 12], w: 5 }, { key: 'clock', w: 5 }, { key: 'gold_ingot', n: [2, 8], w: 5 }, { key: 'penny', n: [2, 8], w: 5 }, { key: 'gold_block', n: [1, 2], w: 1 },
   ] },
   hold: { rolls: [2, 4], finds: [
     { key: 'flicker_pearl', w: 50 }, { key: 'bread', n: [1, 3], w: 75 }, { key: 'apple', n: [1, 3], w: 75 }, { key: 'iron_ingot', n: [1, 5], w: 50 }, { key: 'gold_ingot', n: [1, 3], w: 25 }, { key: 'thrum_dust', n: [4, 9], w: 25 }, { key: 'coal', n: [3, 8], w: 25 },
@@ -36,33 +39,33 @@ export const STORES: Record<Hoard, Store> = {
   ] },
   library: { rolls: [2, 10], finds: [{ key: 'book', n: [1, 3], w: 100 }, { key: 'paper', n: [2, 7], w: 100 }, { key: 'warp_scroll', w: 5 }, { key: 'clock', w: 5 }, { key: 'rune_book', w: 60, rune: true }] },
   fort: { rolls: [2, 4], finds: [
-    { key: 'gold_ingot', n: [1, 3], w: 15 }, { key: 'iron_ingot', n: [1, 5], w: 5 }, { key: 'aurorite', n: [1, 3], w: 5 }, { key: 'gold_blade', w: 5 }, { key: 'gold_coat', w: 5 }, { key: 'firesteel', w: 5 }, { key: 'magma_cream', n: [1, 3], w: 5 },
+    { key: 'gold_ingot', n: [1, 3], w: 15 }, { key: 'iron_ingot', n: [1, 5], w: 5 }, { key: 'aurorite', n: [1, 3], w: 5 }, { key: 'gold_blade', w: 5 }, { key: 'gold_coat', w: 5 }, { key: 'firesteel', w: 5 }, { key: 'magma_cream', n: [1, 3], w: 5 }, { key: 'nether_wart', n: [3, 7], w: 5 },
     { key: 'obsidian', n: [2, 4], w: 2 }, { key: 'saddle', w: 10 }, { key: 'wolf_coat', w: 3 }, { key: 'ember_rod', w: 4 }, { key: 'soot_skull', w: 1 },
   ] },
   city: { rolls: [5, 10], finds: [
     { key: 'coal', n: [6, 15], w: 7 }, { key: 'bone', n: [1, 15], w: 5 }, { key: 'soul_lantern', n: [1, 3], w: 5 }, { key: 'book', n: [3, 10], w: 5 }, { key: 'potion_renew', n: [1, 3], w: 5 }, { key: 'rune_book', w: 5, rune: true }, { key: 'sculk', n: [4, 10], w: 3 }, { key: 'candles_white', n: [1, 4], w: 3 },
     { key: 'flicker_pearl', n: [1, 2], w: 3 }, { key: 'crystal_shard', n: [1, 15], w: 3 }, { key: 'rune_book', w: 3, rune: 'mend' }, { key: 'aurorite_leggings', w: 2, rune: true }, { key: 'aurorite_hoe', w: 2, rune: true }, { key: 'rope', w: 2 }, { key: 'saddle', w: 2 }, { key: 'aurora_apple', n: [1, 2], w: 1 },
   ] },
-  ice: { rolls: [4, 10], finds: [{ key: 'potion_renew', n: [1, 1], w: 1 }, { key: 'aurora_apple', w: 1 }, { key: 'stew', n: [1, 1], w: 2 }, { key: 'roast_beef', n: [1, 4], w: 3 }, { key: 'ice', n: [2, 7], w: 4 }, { key: 'snowball', n: [2, 6], w: 4 }] },
+  ice: { rolls: [4, 10], finds: [{ key: 'potion_renew', n: [1, 1], w: 1 }, { key: 'aurora_apple', w: 1 }, { key: 'stew', n: [1, 1], w: 2 }, { key: 'roast_beef', n: [1, 4], w: 3 }, { key: 'ice', n: [2, 7], w: 4 }, { key: 'snowball', n: [2, 6], w: 4 }, { key: 'golden_carrot', n: [1, 10], w: 1 }, { key: 'baked_potato', n: [1, 10], w: 1 }] },
   // name tags, records and armour for horses do not exist here: whoever would have found some goes away empty-handed, so that everything else is as rare as in the original
   dungeon: { rolls: [1, 3], finds: [{ key: 'saddle', w: 20 }, { key: 'hide', n: [1, 5], w: 20 }, { key: 'aurora_apple', w: 15 }, { key: 'rune_book', w: 10, rune: true }, { key: 'enchanted_apple', w: 2 }, { key: '', w: 77 }], more: [
     { rolls: [1, 4], finds: [
-      { key: 'wheat', n: [1, 4], w: 20 }, { key: 'bread', w: 20 }, { key: 'coal', n: [1, 4], w: 15 }, { key: 'thrum_dust', n: [1, 4], w: 15 }, { key: 'iron_ingot', n: [1, 4], w: 10 }, { key: 'bucket', w: 10 }, { key: 'seeds', n: [2, 4], w: 10 }, { key: 'gold_ingot', n: [1, 4], w: 5 },
+      { key: 'wheat', n: [1, 4], w: 20 }, { key: 'bread', w: 20 }, { key: 'coal', n: [1, 4], w: 15 }, { key: 'thrum_dust', n: [1, 4], w: 15 }, { key: 'iron_ingot', n: [1, 4], w: 10 }, { key: 'bucket', w: 10 }, ...sown(10, [2, 4]), { key: 'gold_ingot', n: [1, 4], w: 5 },
     ] },
     { rolls: [3, 3], finds: [{ key: 'bone', n: [1, 8], w: 10 }, { key: 'spore_dust', n: [1, 8], w: 10 }, { key: 'rotten_meat', n: [1, 8], w: 10 }, { key: 'twine', n: [1, 8], w: 10 }] },
   ] },
   mine: { rolls: [1, 1], finds: [{ key: 'aurora_apple', w: 20 }, { key: 'rune_book', w: 10, rune: true }, { key: 'iron_pick', w: 5 }, { key: '', w: 35 }, { key: 'enchanted_apple', w: 1 }], more: [
     { rolls: [2, 4], finds: [
-      { key: 'berries', n: [3, 6], w: 15 }, { key: 'bread', n: [1, 3], w: 15 }, { key: 'coal', n: [3, 8], w: 10 }, { key: 'iron_ingot', n: [1, 5], w: 10 }, { key: 'seeds', n: [2, 4], w: 10 }, { key: 'lapis', n: [4, 9], w: 5 }, { key: 'thrum_dust', n: [4, 9], w: 5 }, { key: 'gold_ingot', n: [1, 3], w: 5 }, { key: 'aurorite', n: [1, 2], w: 3 },
+      { key: 'berries', n: [3, 6], w: 15 }, { key: 'bread', n: [1, 3], w: 15 }, { key: 'coal', n: [3, 8], w: 10 }, { key: 'iron_ingot', n: [1, 5], w: 10 }, ...sown(10, [2, 4]), { key: 'lapis', n: [4, 9], w: 5 }, { key: 'thrum_dust', n: [4, 9], w: 5 }, { key: 'gold_ingot', n: [1, 3], w: 5 }, { key: 'aurorite', n: [1, 2], w: 3 },
     ] },
     { rolls: [3, 3], finds: [{ key: 'rail', n: [4, 8], w: 20 }, { key: 'torch', n: [1, 16], w: 15 }, { key: 'drive_rail', n: [1, 4], w: 5 }, { key: 'sensor_rail', n: [1, 4], w: 5 }, { key: 'trigger_rail', n: [1, 4], w: 5 }] },
   ] },
   // villages: what is in a house depends on the land around it, and workshops keep what their people work with
-  home_plains: { rolls: [3, 8], finds: [{ key: 'apple', n: [1, 5], w: 10 }, { key: 'wheat', n: [1, 7], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'oak_sapling', n: [1, 2], w: 5 }, { key: 'penny', n: [1, 4], w: 2 }, { key: 'flower_1', w: 2 }, { key: 'gold_nugget', n: [1, 3], w: 1 }, { key: 'feather', w: 1 }, { key: 'book', w: 1 }, { key: 'flower_0', w: 1 }] },
+  home_plains: { rolls: [3, 8], finds: [{ key: 'apple', n: [1, 5], w: 10 }, { key: 'potato', n: [1, 7], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'oak_sapling', n: [1, 2], w: 5 }, { key: 'penny', n: [1, 4], w: 2 }, { key: 'flower_1', w: 2 }, { key: 'gold_nugget', n: [1, 3], w: 1 }, { key: 'feather', w: 1 }, { key: 'book', w: 1 }, { key: 'flower_0', w: 1 }] },
   home_desert: { rolls: [3, 8], finds: [{ key: 'wheat', n: [1, 7], w: 10 }, { key: 'cactus', n: [1, 4], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'penny', n: [1, 3], w: 1 }, { key: 'clay_lump', w: 1 }, { key: 'book', w: 1 }] },
   home_savanna: { rolls: [3, 8], finds: [{ key: 'birch_sapling', n: [1, 2], w: 10 }, { key: 'seeds', n: [1, 5], w: 15 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'penny', n: [1, 4], w: 2 }, { key: 'gold_nugget', n: [1, 3], w: 1 }, { key: 'saddle', w: 1 }, { key: 'bucket', w: 1 }, { key: 'torch', n: [1, 2], w: 1 }] },
-  home_snowy: { rolls: [3, 8], finds: [{ key: 'snowball', n: [1, 7], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'berries', n: [1, 7], w: 10 }, { key: 'seeds', n: [1, 5], w: 10 }, { key: 'coal', n: [1, 4], w: 5 }, { key: 'snow', w: 4 }, { key: 'kiln', w: 1 }, { key: 'stew', w: 1 }, { key: 'penny', n: [1, 4], w: 1 }, { key: 'ice', w: 1 }] },
-  home_taiga: { rolls: [3, 8], finds: [{ key: 'pine_log', n: [1, 5], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'mushroom', n: [1, 5], w: 10 }, { key: 'pine_sapling', n: [1, 5], w: 5 }, { key: 'berries', n: [1, 7], w: 5 }, { key: 'penny', n: [1, 4], w: 2 }, { key: 'iron_nugget', n: [1, 5], w: 1 }] },
+  home_snowy: { rolls: [3, 8], finds: [{ key: 'snowball', n: [1, 7], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'potato', n: [1, 7], w: 10 }, { key: 'beetroot_seeds', n: [1, 5], w: 10 }, { key: 'coal', n: [1, 4], w: 5 }, { key: 'snow', w: 4 }, { key: 'kiln', w: 1 }, { key: 'beetroot_soup', w: 1 }, { key: 'penny', n: [1, 4], w: 1 }, { key: 'ice', w: 1 }] },
+  home_taiga: { rolls: [3, 8], finds: [{ key: 'pine_log', n: [1, 5], w: 10 }, { key: 'bread', n: [1, 4], w: 10 }, { key: 'potato', n: [1, 7], w: 10 }, { key: 'pine_sapling', n: [1, 5], w: 5 }, { key: 'berries', n: [1, 7], w: 5 }, { key: 'pumpkin_seeds', n: [1, 5], w: 5 }, { key: 'pumpkin_pie', w: 1 }, { key: 'penny', n: [1, 4], w: 2 }, { key: 'iron_nugget', n: [1, 5], w: 1 }] },
   smithy: { rolls: [3, 8], finds: [{ key: 'apple', n: [1, 3], w: 15 }, { key: 'bread', n: [1, 3], w: 15 }, { key: 'iron_ingot', n: [1, 5], w: 10 }, { key: 'obsidian', n: [3, 7], w: 5 }, { key: 'gold_ingot', n: [1, 3], w: 5 }, { key: 'oak_sapling', n: [3, 7], w: 5 }, ...['blade', 'pick', 'hood', 'coat', 'leggings', 'boots'].map((k): Find => ({ key: `iron_${k}`, w: 5 })), { key: 'aurorite', n: [1, 3], w: 3 }, { key: 'saddle', w: 3 }] },
   mapmaker: { rolls: [1, 5], finds: [{ key: 'paper', n: [1, 5], w: 15 }, { key: 'bread', n: [1, 4], w: 15 }, { key: 'book', n: [1, 3], w: 10 }, { key: 'stick', n: [1, 2], w: 5 }, { key: 'clock', w: 5 }] },
   weavery: { rolls: [1, 5], finds: [{ key: 'wheat', n: [1, 6], w: 6 }, { key: 'wool_white', n: [1, 8], w: 6 }, { key: 'twine', n: [1, 3], w: 5 }, { key: 'wool_charcoal', n: [1, 3], w: 3 }, { key: 'wool_russet', n: [1, 3], w: 2 }, { key: 'shears', w: 1 }, { key: 'penny', w: 1 }] },
@@ -73,13 +76,13 @@ export const STORES: Record<Hoard, Store> = {
   // what the brocks have hoarded: anywhere in a bastion, at the foot of a bridge, beside the stables, and in the middle of the hall
   bastion: { rolls: [1, 1], finds: [
     { key: 'ancient_debris', w: 8 }, { key: 'netherite_scrap', w: 4 }, { key: 'rune_book', w: 8, rune: 'soul' }, { key: 'iron_boots', w: 8, rune: 'soul' },
-    { key: 'aurorite_pick', w: 6, rune: true }, { key: 'aurorite_shovel', w: 6 }, { key: 'bow', w: 6, rune: true, worn: true }, { key: 'aurora_apple', w: 10 }, { key: 'spectral_arrow', n: [10, 22], w: 10 }, { key: 'honey', n: [1, 3], w: 8 },
+    { key: 'aurorite_pick', w: 6, rune: true }, { key: 'aurorite_shovel', w: 6 }, { key: 'bow', w: 6, rune: true, worn: true }, { key: 'aurora_apple', w: 10 }, { key: 'spectral_arrow', n: [10, 22], w: 10 }, { key: 'honey', n: [1, 3], w: 8 }, { key: 'golden_carrot', n: [6, 17], w: 12 },
   ], more: [
     { rolls: [2, 2], finds: [{ key: 'iron_blade', w: 2, rune: true, worn: true }, { key: 'iron_block', w: 2 }, { key: 'gold_block', w: 2 }, { key: 'iron_ingot', n: [1, 6], w: 3 }, { key: 'gold_ingot', n: [1, 6], w: 3 }, { key: 'gold_blade', w: 1 }, { key: 'gold_coat', w: 1 }, { key: 'gold_hood', w: 1 }, { key: 'gold_leggings', w: 1 }, { key: 'gold_boots', w: 1, rune: true }, { key: 'crying_obsidian', n: [1, 5], w: 2 }] },
     { rolls: [3, 4], finds: [{ key: 'gilded_blackstone', n: [1, 5], w: 2 }, { key: 'chain', n: [2, 10], w: 1 }, { key: 'magma_cream', n: [2, 6], w: 2 }, { key: 'bone', n: [3, 6], w: 1 }, { key: 'gold_nugget', n: [2, 8], w: 1 }, { key: 'obsidian', n: [4, 6], w: 1 }, { key: 'twine', n: [4, 6], w: 1 }, { key: 'spectral_arrow', n: [5, 17], w: 1 }, { key: 'roast_pork', w: 1 }] },
   ] },
   spire: { rolls: [2, 6], finds: [
-    { key: 'gold_ingot', n: [2, 7], w: 15 }, { key: 'iron_ingot', n: [4, 8], w: 10 }, { key: 'seeds', n: [1, 10], w: 5 }, { key: 'aurorite', n: [2, 7], w: 5 }, { key: 'penny', n: [2, 6], w: 2 }, { key: 'saddle', w: 3 },
+    { key: 'gold_ingot', n: [2, 7], w: 15 }, { key: 'iron_ingot', n: [4, 8], w: 10 }, { key: 'beetroot_seeds', n: [1, 10], w: 5 }, { key: 'aurorite', n: [2, 7], w: 5 }, { key: 'penny', n: [2, 6], w: 2 }, { key: 'saddle', w: 3 },
     ...['iron', 'aurorite'].flatMap((of) => each(of, ['pick', 'shovel', 'blade', ...ARMS], 3, { rune: true, grade: [20, 39] })),
   ] },
   bridge: { rolls: [1, 1], finds: [{ key: 'lodestone', w: 1 }], more: [
@@ -89,7 +92,7 @@ export const STORES: Record<Hoard, Store> = {
   ] },
   stable: { rolls: [1, 1], finds: [
     { key: 'ancient_debris', w: 6 }, { key: 'netherite_scrap', w: 5 },
-    { key: 'aurorite_shovel', w: 15, rune: true }, { key: 'aurorite_pick', w: 12, rune: true }, { key: 'saddle', w: 12 }, { key: 'aurora_apple', w: 10 }, { key: 'gold_block', n: [2, 4], w: 16 }, { key: 'honey', n: [2, 5], w: 10 },
+    { key: 'aurorite_shovel', w: 15, rune: true }, { key: 'aurorite_pick', w: 12, rune: true }, { key: 'saddle', w: 12 }, { key: 'aurora_apple', w: 10 }, { key: 'gold_block', n: [2, 4], w: 16 }, { key: 'honey', n: [2, 5], w: 10 }, { key: 'golden_carrot', n: [8, 17], w: 10 },
   ], more: [{ rolls: [3, 4], finds: [{ key: 'crying_obsidian', n: [1, 5], w: 1 }, { key: 'glowstone', n: [3, 6], w: 1 }, { key: 'gilded_blackstone', n: [2, 5], w: 1 }, { key: 'soul_sand', n: [2, 7], w: 1 }, { key: 'crimson_nylium', n: [2, 7], w: 1 }, { key: 'gold_nugget', n: [2, 8], w: 1 }, { key: 'hide', n: [1, 3], w: 1 }, { key: 'spectral_arrow', n: [5, 17], w: 1 }, { key: 'twine', n: [3, 8], w: 1 }, { key: 'raw_pork', n: [2, 5], w: 1 }, { key: 'roast_pork', n: [2, 5], w: 1 }] }] },
   treasure: { rolls: [3, 3], finds: [
     { key: 'netherite_ingot', w: 4 }, { key: 'ancient_debris', n: [1, 2], w: 10 }, { key: 'netherite_scrap', w: 4 },

@@ -336,7 +336,7 @@ function buildFort(t: Terrain, q: Ruin, o: Hand) {
     if (m.kind === 'cross') for (const a of [-3, 3]) for (const b of [-3, 3]) { for (let k = 0; k < 6; k++) wall(a, k, b); put(a, 5, b + (b > 0 ? 1 : -1), B.GLOWSTONE); }
     if (m.kind === 'wart') { // stairs up to a balcony, and two beds of soul sand beside them
       const F = turned(m.from);
-      for (let b = -4; b <= 4; b++) for (const s of [-1, 1]) for (let a = 2; a <= 4; a++) { const [X, Z] = F(a * s, b); if (a === 2 || Math.abs(b) === 4) wall(X, 0, Z); else { put(X, -1, Z, B.MAGMA); put(X, 0, Z, B.SOUL_SAND); if (rand3(x + X, 722, z + Z, q.seed) < 0.7) put(X, 1, Z, B.MUSHROOM); } }
+      for (let b = -4; b <= 4; b++) for (const s of [-1, 1]) for (let a = 2; a <= 4; a++) { const [X, Z] = F(a * s, b); if (a === 2 || Math.abs(b) === 4) wall(X, 0, Z); else { put(X, -1, Z, B.MAGMA); put(X, 0, Z, B.SOUL_SAND); if (rand3(x + X, 722, z + Z, q.seed) < 0.7) put(X, 1, Z, B.crop('nether_wart', hash3(x + X, 723, z + Z, q.seed) & 3)); } }
       const [X, Z] = F(0, 4); o.chest(x + mid + X, y, z + mid + Z, (m.from + 0) & 3, 'fort'); put(...at3(F(0, 0), 5), B.GLOWSTONE);
     }
     if (m.kind === 'chest') { const F = turned(m.from), [X, Z] = F(3, 4), [X2, Z2] = F(-3, 4); o.chest(x + mid + X, y, z + mid + Z, m.from, 'fort'); if (rand3(x, 723, z, q.seed) < 0.5) o.chest(x + mid + X2, y, z + mid + Z2, m.from, 'fort'); put(0, 5, 0, B.GLOWSTONE); }

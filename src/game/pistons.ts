@@ -18,7 +18,7 @@ export function hold(v: number): number {
   const id = v & 255;
   if (!id) return NONE;
   if (FIXED.has(id) || (id === B.WORKBENCH && B.keyOf(v) === 'ender_chest') || B.caged(v) >= 0) return FIRM;
-  if (B.KIND[id] === 4 || B.KIND[id] === 3 || B.IS_LEAF[id] || DELICATE.has(id)) return FRAIL;
+  if (B.KIND[id] === 4 || B.KIND[id] === 3 || B.IS_LEAF[id] || id === B.GOURD || DELICATE.has(id)) return FRAIL;
   if (!Number.isFinite(B.BLOCKS[id]!.hardness)) return FIRM;
   return (id === B.PISTON || id === B.STICKY_PISTON) && (v >> 8) & 8 ? FIRM : LOOSE;
 }

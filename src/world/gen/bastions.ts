@@ -165,7 +165,7 @@ export function buildBastion(t: Terrain, q: Ruin, o: Hand) {
     // beds of soul sand on both sides of the way to a pillar with a lump of gold on it
     w.box(-8, -1, -17, 8, 0, 3, (a, k, b) => {
       const A = Math.abs(a), bed = A > 2 && (b < -9 || b > -4), rim = bed && (A === 3 || A === 8 || b === -17 || b === -10 || b === -3 || b === 3);
-      return !bed ? LEAVE : rim ? (k ? SLAB : W(a, k, b)) : k ? (rand3(w.X(a, b), 744, w.Z(a, b), q.seed) < 0.62 ? B.MUSHROOM : B.AIR) : B.SOUL_SAND;
+      return !bed ? LEAVE : rim ? (k ? SLAB : W(a, k, b)) : k ? (rand3(w.X(a, b), 744, w.Z(a, b), q.seed) < 0.62 ? B.crop('nether_wart', hash3(w.X(a, b), 745, w.Z(a, b), q.seed) & 3) : B.AIR) : B.SOUL_SAND;
     });
     w.box(-2, 0, -9, 2, 0, -5, (a, _k, b) => (Math.max(Math.abs(a), Math.abs(b + 7)) === 2 ? SLAB : POLISHED));
     for (let k = 1; k < 5; k++) w.put(0, k, -7, k === 4 ? GOLD : k === 1 ? GILDED : B.BASALT);

@@ -1,9 +1,10 @@
-import { DEBRIS, ALLOY, SOIL, CARVED, BLACKBRICK, BLACKRUBBLE, BLACKSTONE, CAPS, CRIMSON, DYED, DYES, GOLD, NERO, PAGE, PALE, POLISHED, SHELLAC, SILVER, STEMS, WARPED, WRAPPER } from '../data/palette.ts';
+import { DEBRIS, ALLOY, SOIL, CARVED, DARKRIND, RIND, BLACKBRICK, BLACKRUBBLE, BLACKSTONE, CAPS, CRIMSON, DYED, DYES, GOLD, NERO, PAGE, PALE, POLISHED, SHELLAC, SILVER, STEMS, WARPED, WRAPPER } from '../data/palette.ts';
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
 import * as J from './jobwork.ts';
 import * as W from './gatework.ts';
 import * as D from './minework.ts';
+import { gourd } from './cropwork.ts';
 import * as M from './modern.ts';
 import { aimBoxes, box, faces, moved, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
@@ -348,8 +349,49 @@ export const FLOWER = def('flower', 'Wildflower', { ...PLANT, drops: (s) => [[`f
 export const MUSHROOM = def('mushroom', 'Fell Mushroom', { ...PLANT, light: [0, 0], drops: [['mushroom', 1]] });
 /** Berry bush state: 0..3 growth, 3 = ripe. */
 export const BERRYBUSH = def('berrybush', 'Bramble', { ...PLANT, hardness: 0.2, sound: 'leaf', drops: (s) => (s >= 3 ? [['berries', 3]] : [['berries', 1, 0.3]]) });
-/** Wheat state: 0..7 growth. */
-export const WHEAT = def('wheat', 'Wheat', { ...PLANT, drops: (s) => (s >= 7 ? [['wheat', 1], ['wheat', 1, 0.4], ['seeds', 2]] : [['seeds', 1]]) });
+/** Whatever is sown, all of it under one number: how far it has grown is in the lower three bits of its state, which of these it is in the next three. */
+export const CROPS = ['wheat', 'carrots', 'potatoes', 'beetroots', 'nether_wart', 'pumpkin_stem', 'melon_stem', 'cocoa'] as const;
+export type Crop = (typeof CROPS)[number];
+/** How far each of them grows. */
+const GROWN: Record<Crop, number> = { wheat: 7, carrots: 7, potatoes: 7, beetroots: 3, nether_wart: 3, pumpkin_stem: 7, melon_stem: 7, cocoa: 2 };
+const NAMED: Record<Crop, string> = { wheat: 'Wheat', carrots: 'Carrots', potatoes: 'Potatoes', beetroots: 'Beetroots', nether_wart: 'Nether Wart', pumpkin_stem: 'Pumpkin Stem', melon_stem: 'Melon Stem', cocoa: 'Cocoa' };
+/** Two for sure and up to three more, as with everything that is sown again as it is. */
+const several = (key: string, n: number): Drop[] => [[key, n], ...[0, 1, 2].map((): Drop => [key, 1, 4 / 7])];
+export const WHEAT = def('wheat', 'Wheat', { ...PLANT, drops: (s) => {
+  const age = s & 7, what = CROPS[(s >> 3) & 7]!, ripe = age >= GROWN[what];
+  switch (what) {
+    case 'carrots': return ripe ? several('carrot', 2) : [['carrot', 1]];
+    case 'potatoes': return ripe ? [...several('potato', 2), ['poisonous_potato', 1, 0.02]] : [['potato', 1]];
+    case 'beetroots': return ripe ? [['beetroot', 1], ...several('beetroot_seeds', 1)] : [['beetroot_seeds', 1]];
+    case 'nether_wart': return ripe ? [['nether_wart', 2], ['nether_wart', 1, 0.5], ['nether_wart', 1, 0.5]] : [['nether_wart', 1]];
+    case 'cocoa': return [['cocoa_beans', ripe ? 3 : 1]];
+    case 'pumpkin_stem': case 'melon_stem': return [0, 1, 2].map((): Drop => [what === 'pumpkin_stem' ? 'pumpkin_seeds' : 'melon_seeds', 1, ((s & 64 ? 7 : age) + 1) / 15]);
+    default: return ripe ? [['wheat', 1], ['wheat', 1, 0.4], ['seeds', 2]] : [['seeds', 1]];
+  }
+} });
+/** One of those, so far grown. Cocoa hangs on a trunk, and what it hangs on is behind it: `f` is where it looks. */
+export const crop = (what: Crop, age = 0, f = 0): number => voxel(WHEAT, (CROPS.indexOf(what) << 3) | age | (what === 'cocoa' ? f << 6 : 0));
+/** What one sows to get it. */
+export const SOWN: Record<Crop, string> = { wheat: 'seeds', carrots: 'carrot', potatoes: 'potato', beetroots: 'beetroot_seeds', nether_wart: 'nether_wart', pumpkin_stem: 'pumpkin_seeds', melon_stem: 'melon_seeds', cocoa: 'cocoa_beans' };
+/** What birds peck at. */
+export const SEEDS: readonly string[] = ['seeds', 'beetroot_seeds', 'pumpkin_seeds', 'melon_seeds'];
+/** Which of them this is, or null. */
+export const cropOf = (v: number): Crop | null => ((v & 255) === WHEAT ? CROPS[(v >> 11) & 7]! : null);
+/** The fruit that a stem has borne lies on this side of it (as in FACING), or -1 if there is none. */
+export const bears = (v: number): number => ((v & 255) === WHEAT && (((v >> 11) & 7) === 5 || ((v >> 11) & 7) === 6) && (v >> 14) & 1 ? (v >> 8) & 3 : -1);
+/** A stem bent towards its fruit. */
+export const bearing = (v: number, f: number): number => (v & 0x38ff) | ((64 | f) << 8);
+/** How far it has grown, and how far it can. */
+export const growth = (v: number): readonly [age: number, of: number] => { const what = cropOf(v); return what ? [bears(v) < 0 ? (v >> 8) & 7 : 7, GROWN[what]] : [(v >> 8) & 3, 3]; };
+/** Can it be brought in? */
+export const ripe = (v: number): boolean => { const [age, of] = growth(v); return age >= of; };
+/** What a crop or a bramble turns into as it goes on growing by `n`, or null if it is grown. */
+export const ripens = (v: number, n = 1): number | null => {
+  if ((v & 255) !== WHEAT && (v & 255) !== BERRYBUSH) return null;
+  const [age, of] = growth(v); return age >= of ? null : v + (Math.min(n, of - age) << 8);
+};
+/** The same where bees and bumblebees have been: neither wart nor cocoa waits for them. */
+export const pollinated = (v: number): number | null => { const what = cropOf(v); return what === 'nether_wart' || what === 'cocoa' ? null : ripens(v); };
 export const SAPLING_KINDS = ['oak', 'birch', 'pine', 'blossom', 'maple'] as const;
 export const SAPLING = def('sapling', 'Sapling', { ...PLANT, drops: (s) => [[`${SAPLING_KINDS[s] ?? 'oak'}_sapling`, 1]] });
 
@@ -938,6 +980,14 @@ export const modernTallVoxel = (key: string, facing = 0, up = false): number => 
 /** Threads across a passage. Whoever walks into them hardly gets on any more, except spiders. */
 export const COBWEB = def('cobweb', 'Cobweb', { kind: 'model', solid: false, tex: 'wool', hardness: 4, tool: 'blade', tier: 1, absorb: 1, sound: 'cloth', drops: [['twine', 1]], model: () => D.WEB });
 
+/** Pumpkins and melons, and pumpkins somebody has cut a face into, see cropwork.ts. One can stand on them, but they are not quite as square as a block. */
+export const GOURD = def('gourd', 'Pumpkin', { kind: 'model', tex: 'leather', hardness: 1, tool: 'axe', sound: 'wood', glows: (s) => (s >> 2 === 2 ? 15 : 0), model: gourd, drops: (s) => (s === 1 ? [['melon_slice', 3], ...[0, 1, 2, 3].map((): Drop => ['melon_slice', 1, 0.5])] : [[['pumpkin', 'carved_pumpkin', 'jack_o_lantern'][s >> 2] ?? 'pumpkin', 1]]) });
+export const PUMPKIN = GOURD, MELON = voxel(GOURD, 1);
+/** A pumpkin with a face that looks to that side, with or without a light in it. */
+export const headed = (f: number, lit = false): number => voxel(GOURD, (lit ? 8 : 4) | f);
+/** Has it got a face? Then it can be the head of a golem. */
+export const faced = (v: number): boolean => (v & 255) === GOURD && v >> 10 > 0;
+
 /** Numbers of blocks are few. What some states of a cube are called, look like and shine like, where that is something else altogether. */
 export interface Guise { key: string; name: string; /** Its sides: +x -x +y -y +z -z. */ tex: number[]; tint: number; /** Only its upper side has that tint. */ lid: boolean; glow: number; /** How it breaks, where that is not as with the others of its number. */ dug?: BlockDef }
 const GUISES = new Map<number, Guise>();
@@ -961,6 +1011,9 @@ for (let f = 3; f >= 0; f--) {
 export const stationOf = (v: number): (typeof STATIONS)[number] | null => ((v & 255) === WORKBENCH ? STATIONS[v >> 10] ?? 'workbench' : null);
 /** One of those, with its front to that side. */
 export const station = (which: (typeof STATIONS)[number], f = 0): number => voxel(WORKBENCH, (STATIONS.indexOf(which) << 2) | f);
+guise(GOURD, 1, 'melon', 'Melon', { tint: DARKRIND });
+for (let f = 3; f >= 0; f--) { guise(GOURD, 8 | f, 'jack_o_lantern', "Jack o'Lantern", { tint: RIND }); guise(GOURD, 4 | f, 'carved_pumpkin', 'Carved Pumpkin', { tint: RIND }); }
+guise(GOURD, 0, 'pumpkin', 'Pumpkin', { tint: RIND });
 for (let axis = 3; axis >= 1; axis--) guise(BARS, axis, 'chain', 'Iron Chain');
 /** The cage out of which creatures of one kind come, by their number in game/cages.ts. In number 0 there is nobody yet. */
 export const spawner = (who: number): number => voxel(BARS, 8 | (who & 7) | ((who >> 3) << 4));
@@ -1013,7 +1066,7 @@ export const shell = (v: number): string | null => ((v & 255) === CRATE && v >> 
 export const dugAs = (v: number): BlockDef => guiseOf(v)?.dug ?? BLOCKS[v & 255]!;
 /** What a block is called. */
 export const keyOf = (v: number): string => guiseOf(v)?.key ?? BLOCKS[v & 255]!.key;
-export const nameOf = (v: number): string => guiseOf(v)?.name ?? BLOCKS[v & 255]!.name;
+export const nameOf = (v: number): string => { const what = cropOf(v); return what ? NAMED[what] : guiseOf(v)?.name ?? BLOCKS[v & 255]!.name; };
 /** Material of one side of a cube. */
 export const faceTex = (v: number, d: number): number => (DISGUISED[v & 255] ? guiseOf(v)?.tex[d] : undefined) ?? BLOCKS[v & 255]!.tex[d]!;
 /** Nothing at all can break or move what makes up a portal, but for whoever builds a world. */
@@ -1140,7 +1193,7 @@ export function cubeTint(v: number, d = 2): number {
 
 /** Lies flat on the ground: no grass comes through, and next to it the grass is kept short, so that tracks and signals stay in sight. */
 export const LOW = new Uint8Array(256);
-for (const id of [DUST, REPEATER, COMPARATOR, ...RAIL_KINDS, ...PLATES, ...HATCHES, CARPET, CAMPFIRE, DAYLIGHT, BED, CAKE, POT]) LOW[id] = 1;
+for (const id of [GOURD, DUST, REPEATER, COMPARATOR, ...RAIL_KINDS, ...PLATES, ...HATCHES, CARPET, CAMPFIRE, DAYLIGHT, BED, CAKE, POT]) LOW[id] = 1;
 /** Furniture in the garden: the grass goes on growing between legs, but not into a sofa. */
 const LEGGED: ReadonlySet<string> = new Set(['chair', 'spindle_chair', 'stool', 'bar_stool', 'bench', 'table', 'round_table', 'coffee_table', 'desk', 'floor_lamp'] satisfies F.PieceKey[]);
 for (const p of F.PIECES) if (p.put === 'floor' && !LEGGED.has(p.key)) LOW[F.ID[p.key]!] = 1;

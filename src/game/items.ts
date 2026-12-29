@@ -50,7 +50,7 @@ const add = (key: string, name: string, tab: Tab, o: Partial<ItemDef> = {}) => {
 // ------------------------------------------------------------------ things that can be placed
 
 const NATURE = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.GRAVEL, B.SNOW, B.ICE, B.CLAY, B.MOSS, B.LITTER, B.STONE, B.SLATE, B.BASALT, B.REDROCK, B.OCHRE, B.SANDSTONE, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.AURORITE_ORE, B.LAPIS_ORE, B.THRUM_ORE, B.GLOWCRYSTAL, B.CACTUS, B.TALLGRASS, B.FERN, B.DRYGRASS, B.REED, B.MUSHROOM, B.SEAGRASS, B.KELP, B.SNOW_LAYER, B.BEE_NEST, B.OBSIDIAN, B.NETHERRACK, B.SOUL_SAND, B.GLOWSTONE, B.END_STONE, B.CHORUS_PLANT, B.DRAGON_EGG]);
-const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.CORAL, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS, B.MODERN, B.MODERN_TALL]);
+const HIDDEN = new Set([B.CAKE, B.AIR, B.WATER, B.MAGMA, B.ROOTROCK, B.TILLED, B.WHEAT, B.BERRYBUSH, B.FLOWER, B.CORAL, B.SAPLING, B.WOOL, B.CARPET, B.PISTON_HEAD, B.MOVING, ...B.PASSAGES, B.FUNGUS, B.GOURD, B.MODERN, B.MODERN_TALL]);
 /** Signals, machines and everything that moves. */
 const WORKS = new Set([B.DUST, B.THRUM_BLOCK, B.THRUM_TORCH, B.LEVER, B.STONE_BUTTON, B.WOOD_BUTTON, ...B.PLATES, B.REPEATER, B.COMPARATOR, B.LAMP, B.PISTON, B.STICKY_PISTON, B.WATCHER, B.DISPENSER, B.DROPPER, B.HOPPER, B.CHIME, B.DAYLIGHT, B.BLAST_KEG, B.IRON_DOOR, B.IRON_TRAPDOOR, ...B.RAIL_KINDS, B.RESIN_BLOCK]);
 const FUEL: Record<string, number> = { ...Object.fromEntries(['birch', 'pine', 'blossom'].flatMap((k) => [[`${k}_fence`, 15], [`${k}_gate`, 15], [`${k}_door`, 10], [`${k}_trapdoor`, 15]])), birch_slab: 7.5, blossom_slab: 7.5, hive: 15, mirror: 15, birch_stairs: 15, blossom_stairs: 15, barrel: 15, composter: 15, workbench: 15, crate: 15, ladder: 15, fence: 15, door: 10, oak_slab: 7.5, pine_slab: 7.5, oak_stairs: 15, pine_stairs: 15, bed: 15, trapdoor: 15, gate: 15, bookshelf: 15, sign: 10, chime_block: 15, daylight_plate: 15, wood_plate: 15, wood_button: 5 };
@@ -98,6 +98,10 @@ const ALIAS: Record<string, { tab?: Tab; hint?: string; also?: string }> = {
   netherite_block: { hint: 'Nine ingots. Stands up to blasts and magma' },
   smithing_table: { hint: 'Upgrade a diamond tool or piece of armour with a template and a netherite ingot. It keeps its enchantments', also: 'netherite upgrade smithy' },
   ender_chest: { hint: 'All Ender chests open your own 27 slots, even in another world. Silk Touch lifts it whole' },
+  pumpkin: { tab: 'nature', hint: 'Shears cut a face into it. It lies about in woods and meadows, and grows beside a stem', also: 'halloween gourd' },
+  melon: { tab: 'nature', hint: 'Falls into slices when it is cut. It lies about in jungles, and grows beside a stem', also: 'watermelon gourd' },
+  carved_pumpkin: { hint: 'The head of a golem: put it on four blocks of iron in the shape of a T, on two of snow or on one of copper', also: 'halloween face golem' },
+  jack_o_lantern: { hint: 'As bright as a lantern, under water too, and as good a head for a golem', also: 'halloween pumpkin lamp light' },
   chain: { hint: 'Place on a wall to run it sideways, or hang a lantern below it' },
   spawner: { hint: 'Empty until you use an egg on it. Then those creatures come out of it whenever somebody is within 16 blocks and it is dark enough for them. Nobody can carry one away', also: 'mob cage dungeon' },
   lectern: { hint: 'A settler without a trade learns to be a scribe at it', also: 'librarian villager job library' },
@@ -128,6 +132,11 @@ for (const [key, v] of B.ALIASES) {
 add('soul_lantern', 'Soul Lantern', 'build', { voxel: B.voxel(B.LANTERN, 2), hint: 'Burns with a cold light' });
 add('chorus_flower', 'Chorus Flower', 'nature', { voxel: B.voxel(B.CHORUS_PLANT, 1), also: 'end plant' });
 add('seeds', 'Wheat Seeds', 'nature', { voxel: B.WHEAT, hint: 'Sow on tilled soil near water, or feed hens with them' });
+add('beetroot_seeds', 'Beetroot Seeds', 'nature', { voxel: B.crop('beetroots'), hint: 'Sow on tilled soil near water, or feed hens with them. Old chests hold some' });
+add('pumpkin_seeds', 'Pumpkin Seeds', 'nature', { voxel: B.crop('pumpkin_stem'), hint: 'Sow on tilled soil and leave room beside it: the stem bears one pumpkin after the other there' });
+add('melon_seeds', 'Melon Seeds', 'nature', { voxel: B.crop('melon_stem'), hint: 'Sow on tilled soil and leave room beside it: the stem bears one melon after the other there', also: 'watermelon' });
+add('nether_wart', 'Nether Wart', 'nature', { voxel: B.crop('nether_wart'), hint: 'Turns water into the plain brew that nearly every potion begins with. Lies in the beds of fortresses and bastions in the Nether, and grows on soul sand, in the dark as well. Nothing makes it grow faster', also: 'fungus brewing awkward' });
+add('cocoa_beans', 'Cocoa Beans', 'nature', { voxel: B.crop('cocoa'), hint: 'Grow in pods on the trunks of jungle trees. Use them on the side of any trunk to grow more', also: 'chocolate' });
 
 // ------------------------------------------------------------------ furniture, and what one puts on walls and floors
 
@@ -211,6 +220,17 @@ const food = (key: string, name: string, hunger: number, saturation: number, o: 
 food('apple', 'Apple', 4, 2.4, { hint: 'Pigs like them, and a few win a wild horse over' });
 food('berries', 'Brambleberries', 2, 0.4, { voxel: B.BERRYBUSH, hint: 'Eat them, or plant them on turf' });
 food('bread', 'Bread', 5, 6);
+food('carrot', 'Carrot', 3, 3.6, { voxel: B.crop('carrots'), hint: 'Eat it, or put it into tilled soil and get several. Pigs, lopkins and horses like it' });
+food('potato', 'Potato', 1, 0.6, { voxel: B.crop('potatoes'), hint: 'Better baked. Put it into tilled soil and get several, or give it to a pig' });
+food('baked_potato', 'Baked Potato', 5, 6);
+food('poisonous_potato', 'Poisonous Potato', 2, 1.2, { dose: [{ effect: 'venom', level: 1, ticks: 100 }], hint: 'Now and then one is among the others. It does not grow, and it does not do one good' });
+food('beetroot', 'Beetroot', 1, 1.2, { hint: 'Pigs like it, and it dyes things red', also: 'red dye' });
+food('beetroot_soup', 'Beetroot Soup', 6, 7.2, { stack: 1, also: 'borscht' }, 'bowl');
+food('melon_slice', 'Melon Slice', 2, 1.2, { also: 'watermelon' });
+food('pumpkin_pie', 'Pumpkin Pie', 8, 4.8);
+food('cookie', 'Cookie', 2, 0.4, { also: 'biscuit chocolate' });
+food('hare_stew', 'Hare Stew', 10, 12, { stack: 1, also: 'rabbit' }, 'bowl');
+food('golden_carrot', 'Golden Carrot', 6, 14.4, { hint: 'Nothing keeps one from getting hungry for longer. Stirred into a brew it lets one see in the dark, and horses trust whoever has some' });
 food('berry_tart', 'Bramble Tart', 8, 4.8);
 food('stew', 'Mushroom Stew', 6, 7.2, { stack: 1 }, 'bowl');
 food('raw_mutton', 'Raw Mutton', 2, 1.2);
@@ -236,6 +256,7 @@ food('pizza_slice', 'Pizza Slice', 8, 10.4, { hint: "Hot pepperoni slice from He
 food('rotten_meat', 'Rotten Meat', 4, 0.8, { dose: [{ effect: 'hunger', level: 1, ticks: 600 }], hint: 'A wolf does not mind. You will', also: 'flesh zombie' });
 food('spider_eye', 'Spider Eye', 2, 3.2, { dose: [{ effect: 'venom', level: 1, ticks: 100 }], hint: 'Stir it into a brew for venom' });
 food('honey', 'Vial of Honey', 6, 1.2, { stack: 16, always: true, drink: true, hint: 'Ends venom. Use a vial on a nest or hive that drips', also: 'bottle bee' }, 'vial');
+add('glistering_melon', 'Glistering Melon Slice', 'goods', { hint: 'Stirred into a brew it heals', also: 'golden watermelon' });
 add('cake', 'Cream Cake', 'food', { voxel: B.CAKE, stack: 1, hint: HINTS.cake });
 add('milk_bucket', 'Bucket of Milk', 'food', { stack: 1, food: { hunger: 0, saturation: 0, leaves: 'bucket' }, always: true, drink: true, hint: 'Ends every effect, good or bad. Use a bucket on a shagbrow' });
 food('aurora_apple', 'Golden Apple', 4, 9.6, { always: true, dose: [{ effect: 'renew', level: 2, ticks: 100 }, { effect: 'stout', level: 1, ticks: 2400 }], hint: 'Heals quickly and gives two extra hearts for a while', also: 'aurora apple gold' });
@@ -527,6 +548,7 @@ mix('wool_rose', 1, ['#wool', 'flower_4']);
 mix('wool_charcoal', 1, ['#wool', 'ink']);
 mix('wool_indigo', 1, ['#wool', 'lapis']);
 mix('wool_indigo', 1, ['#wool', 'flower_6']);
+mix('wool_russet', 1, ['#wool', 'beetroot']);
 // what the Nether and the End are good for
 mix('blaze_powder', 2, ['ember_rod']);
 mix('ender_eye', 1, ['blaze_powder', 'flicker_pearl']);
@@ -542,7 +564,7 @@ shaped('purpur', 4, ['CC', 'CC'], { C: 'popped_chorus' });
 shaped('purpur_pillar', 1, ['S', 'S'], { S: 'purpur_slab' });
 shaped('end_rod', 4, ['R', 'C'], { R: 'ember_rod', C: 'popped_chorus' });
 shaped('shulker_box', 1, ['L', 'C', 'L'], { L: 'limpet_shell', C: 'crate' });
-const TINCTURE: [string, string][] = [...DYE_FROM, ['teal', 'glow_ink'], ['indigo', 'lapis'], ['rose', 'flower_4'], ['charcoal', 'ink']];
+const TINCTURE: [string, string][] = [...DYE_FROM, ['teal', 'glow_ink'], ['indigo', 'lapis'], ['rose', 'flower_4'], ['charcoal', 'ink'], ['russet', 'beetroot']];
 for (const [dye, from] of TINCTURE) { shaped(`glass_${dye}`, 8, ['GGG', 'GDG', 'GGG'], { G: 'glass', D: from }); mix(`shulker_box_${dye}`, 1, ['shulker_box', from], {}, true); }
 mix('glass_magenta', 2, ['glass_rose', 'glass_indigo']);
 mix('soul_lantern', 1, ['lantern', 'soul_sand']);
@@ -559,6 +581,17 @@ mix('bone_meal', 3, ['bone']);
 shaped('bowl', 4, ['P P', ' P '], { P: '#planks' });
 shaped('bread', 1, ['WWW'], { W: 'wheat' });
 mix('stew', 1, ['mushroom', 'mushroom', 'bowl']);
+mix('beetroot_soup', 1, [...Array(6).fill('beetroot'), 'bowl']);
+mix('hare_stew', 1, ['roast_hare', 'carrot', 'baked_potato', 'mushroom', 'bowl']);
+mix('pumpkin_pie', 1, ['pumpkin', 'berries', 'egg']);
+shaped('cookie', 8, ['WCW'], { W: 'wheat', C: 'cocoa_beans' });
+mix('pumpkin_seeds', 4, ['pumpkin']);
+mix('melon_seeds', 1, ['melon_slice']);
+shaped('melon', 1, ['SSS', 'SSS', 'SSS'], { S: 'melon_slice' });
+shaped('jack_o_lantern', 1, ['P', 'T'], { P: 'carved_pumpkin', T: 'torch' });
+shaped('golden_carrot', 1, ['NNN', 'NCN', 'NNN'], { N: 'gold_nugget', C: 'carrot' });
+shaped('glistering_melon', 1, ['NNN', 'NSN', 'NNN'], { N: 'gold_nugget', S: 'melon_slice' });
+shaped('crimson_cap', 1, ['WWW', 'WWW', 'WWW'], { W: 'nether_wart' });
 shaped('vial', 3, ['G G', ' G '], { G: 'glass' });
 mix('bitter_paste', 1, ['spore_dust', 'berries', 'mushroom']);
 mix('bitter_paste', 1, ['spider_eye', 'berries', 'mushroom']);
@@ -622,12 +655,12 @@ export const SMELT: Record<string, string> = {
   ancient_debris: 'netherite_scrap', netherrack: 'nether_brick', quartz_ore: 'quartz', chorus_fruit: 'popped_chorus', blackstone_bricks: 'cracked_blackstone', raw_gold: 'gold_ingot', gold_ore: 'gold_ingot', nether_gold_ore: 'gold_ingot',
   ...Object.fromEntries(EQUIPMENT.map((k) => [`gold_${k}`, 'gold_nugget'])),
   sand: 'glass', redsand: 'glass', rubble: 'stone', clay_lump: 'fired_brick', clay: 'plaster', cactus: 'wool_moss',
-  raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char',
+  raw_mutton: 'roast_mutton', raw_beef: 'roast_beef', raw_pork: 'roast_pork', raw_hare: 'roast_hare', raw_poultry: 'roast_poultry', egg: 'fried_egg', raw_trout: 'roast_trout', raw_char: 'roast_char', potato: 'baked_potato',
 };
 export const smelted = (key: string): string | null => SMELT[key] ?? (TAGS['#log']!(key) ? 'charcoal' : null);
 export const SMELT_SECONDS = 10;
 /** Food to roast: a smokehouse and a campfire take nothing else. */
-export const roasts = (key: string) => key === 'egg' || (key.startsWith('raw_') && !!ITEMS.get(key)?.food);
+export const roasts = (key: string) => key === 'egg' || key === 'potato' || (key.startsWith('raw_') && !!ITEMS.get(key)?.food);
 /** Three of these over a campfire call somebody whom nobody wants to meet. */
 export const SKULL = 'soot_skull';
 /** Does it hang over a campfire? */
@@ -639,17 +672,23 @@ export function bakes(id: number, key: string): string | null {
   return out;
 }
 /** Experience in one piece of what comes out of the fire. */
-export const lesson = (out: string): number => (out === 'netherite_scrap' ? 2 : out === 'aurorite' || out === 'gold_ingot' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
+export const lesson = (out: string): number => (out === 'netherite_scrap' ? 2 : out === 'aurorite' || out === 'gold_ingot' ? 1 : out === 'copper_ingot' || out === 'iron_ingot' || out === 'thrum_dust' ? 0.7 : out.startsWith('roast_') || out === 'fried_egg' || out === 'baked_potato' ? 0.35 : out === 'fired_brick' ? 0.3 : out === 'wool_moss' ? 0.2 : out === 'charcoal' ? 0.15 : 0.1);
 /** Ticks it takes there. */
 export const bakeTime = (id: number) => (SMELT_SECONDS * 20) / (id === B.KILN ? 1 : 2);
 
 // ------------------------------------------------------------------ compost
 
+const ROTS: Record<string, number> = {
+  pumpkin_pie: 1, baked_potato: 0.85, cookie: 0.85, crimson_cap: 0.85, warped_cap: 0.85, carrot: 0.65, potato: 0.65, beetroot: 0.65, pumpkin: 0.65, carved_pumpkin: 0.65, melon: 0.65, cocoa_beans: 0.65, nether_wart: 0.65, melon_slice: 0.5,
+  beetroot_seeds: 0.35, pumpkin_seeds: 0.35, melon_seeds: 0.35,
+};
 /** How likely something raises the level in a compost bin, or 0 when it does not belong there. */
 export function rots(key: string): number {
   const d = ITEMS.get(key);
   if (!d) return 0;
   if (key === 'bread' || key === 'berry_tart' || key === 'stew' || key === 'cake') return key === 'cake' ? 1 : 0.85;
+  const more = ROTS[key];
+  if (more) return more;
   if (key === 'apple' || key === 'wheat' || key === 'mushroom' || key === 'fern' || key.startsWith('flower_') || key === 'coral_5' || key === 'moss' || key === 'cactus') return 0.65;
   if (key === 'berries' || key === 'seeds' || key === 'tallgrass' || key === 'drygrass' || key === 'reed' || key === 'seagrass' || key === 'kelp' || key.endsWith('_leaves') || key.endsWith('_sapling')) return 0.35;
   return 0;

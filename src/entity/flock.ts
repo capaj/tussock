@@ -32,7 +32,7 @@ const RANGE: Record<Guild, { r: number; first: [number, number]; later: [number,
 const GUILDS = Object.keys(RANGE) as Guild[];
 const SOIL = new Set([B.TURF, B.SNOWTURF, B.DIRT, B.SAND, B.REDSAND, B.PATH, B.LITTER, B.MOSS, B.GRAVEL, B.SNOW, B.TILLED, B.OCHRE, B.REDROCK, B.SANDSTONE, B.CLAY, B.STONE]);
 /** What birds come for. */
-const GRAIN = new Set(['seeds', 'wheat', 'berries', 'bread', 'crumbs']);
+const GRAIN = new Set([...B.SEEDS, 'wheat', 'berries', 'bread', 'cookie', 'crumbs']);
 
 /** One of the small creatures that live around people without belonging to anybody. */
 export class Flier {
@@ -464,7 +464,7 @@ export class Flock {
   /** Fields and brambles beside flowers bear sooner where bumblebees are at work. */
   private pollinate(s: Spot) {
     const g = this.game, r = g.rng, x = Math.floor(s.x) + r.int(-4, 4), z = Math.floor(s.z) + r.int(-4, 4);
-    for (let y = Math.floor(s.y) + 1; y > s.y - 3; y--) { const v = g.get(x, y, z), id = v & 255, n = v >> 8; if ((id === B.WHEAT && n < 7) || (id === B.BERRYBUSH && n < 3)) { g.world.set(x, y, z, B.voxel(id, n + 1)); g.fx.sparkle(x + 0.5, y + 0.5, z + 0.5, 4, [0.95, 0.75, 0.2]); return; } }
+    for (let y = Math.floor(s.y) + 1; y > s.y - 3; y--) { const v = g.get(x, y, z), next = B.pollinated(v); if (next !== null) { g.world.set(x, y, z, next); g.fx.sparkle(x + 0.5, y + 0.5, z + 0.5, 4, [0.95, 0.75, 0.2]); return; } }
   }
   /** Ducklings swim after their mother in a row. */
   private trail(f: Flier, s: Spot) {
@@ -483,7 +483,7 @@ export class Flock {
     const far = g.distance(s.x, s.z);
     if (far > (small ? 60 : k.guild === 'large' ? 250 : 112)) { f.gone = true; return; }
     if (f.leaving || f.alarm >= 0) return;
-    const p = g.nearest(s), b = p.body, pace = Math.hypot(b.x - b.px, b.z - b.pz), limit = k.shy * (p.sneaking ? 0.42 : pace > 0.24 ? 1.25 : pace > 0.02 ? 1 : 0.72) * (k.seeds && holds(p, (key) => key === 'seeds') ? 0.6 : 1);
+    const p = g.nearest(s), b = p.body, pace = Math.hypot(b.x - b.px, b.z - b.pz), limit = k.shy * (p.sneaking ? 0.42 : pace > 0.24 ? 1.25 : pace > 0.02 ? 1 : 0.72) * (k.seeds && holds(p, (key) => B.SEEDS.includes(key)) ? 0.6 : 1);
     if (!s.air) {
       if (Math.hypot(b.x - s.x, b.y + 0.9 - s.y, b.z - s.z) < limit + (small ? 0 : 0.6)) { f.alarm = now + r.int(0, 2); if (!small) for (const q of this.list) if (q.band === f.band && q !== f && q.alarm < 0 && !q.dead && Math.hypot(q.x - f.x, q.z - f.z) < 14) q.alarm = now + r.int(1, 9); } else if (f.on && f.plan.act !== Act.Feed && !(f.plan.act === Act.Bloom ? bloomOf(g.get(...f.on)) >= 0 : g.get(...f.on))) f.alarm = now;
     } else if (f.then && !f.then.dive && !small && Math.hypot(b.x - f.then.x, b.y + 0.9 - f.then.y, b.z - f.then.z) < limit && f.plan.t0 + f.plan.span - now > 5) f.alarm = now;

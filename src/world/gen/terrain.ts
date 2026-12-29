@@ -52,6 +52,8 @@ const CONTINENT = [[-0.75, 26], [-0.42, 44], [-0.27, 58], [-0.19, 66], [0.05, 70
  * Pure function of (seed, x, z). Near chunks, distant terrain and tree placement all read the
  * same columns, so the horizon always matches what is there when you arrive.
  */
+/** What a chunk is called in `Terrain.without`. */
+export const landKey = (cx: number, cz: number): string => `w${cx}:${cz}`;
 export class Terrain {
   readonly seed: number;
   readonly kind: WorldKind;
@@ -63,6 +65,8 @@ export class Terrain {
   readonly detail: Noise;
   /** Ruins that are not there in this world, because people had already built where they would be, see ruins.ts. */
   without: ReadonlySet<string> = new Set();
+  /** Had somebody built or dug in this chunk before the land had wild pumpkins, melons and cocoa? Then it goes on without them. */
+  lived(x: number, z: number): boolean { return this.without.size > 0 && this.without.has(landKey(x >> 5, z >> 5)); }
   refuse(keys: readonly string[] = []) { if (keys.length !== this.without.size || keys.some((k) => !this.without.has(k))) this.without = new Set(keys); }
 
   constructor(seed: number, kind: boolean | WorldKind = false) {

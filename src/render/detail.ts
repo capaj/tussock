@@ -5,7 +5,7 @@ import type { DetailSet } from '../world/mesher.ts';
 import type { FrameInfo, Layer } from './engine.ts';
 import { shader } from './gfx.ts';
 import { G } from './globals.ts';
-import { buildPlants, buildSea, plantGeometry } from './plants.ts';
+import { buildPlants, cropKind, cropShape, buildSea, plantGeometry } from './plants.ts';
 import type { CascadeView } from './shadows.ts';
 import { SHADOW_VP, SURFACE } from './terrain.ts';
 import { boxInAny, type Tile } from './worldview.ts';
@@ -112,10 +112,10 @@ void main() {
 }`;
 
 const PLANT_VS = CELL + /* glsl */ `
-in vec4 aPos; in vec4 aNrm; in vec4 aCol; uniform int uPlant; // 1 wheat, 2 bramble, 3 reed, 4 cactus spines, 5 in a pot, 6 seagrass/coral, 7 kelp
+in vec4 aPos; in vec4 aNrm; in vec4 aCol; uniform int uPlant; // 1 wheat, 2 bramble, 3 reed, 4 cactus spines, 5 in a pot, 6 seagrass/coral, 7 kelp, 8 another crop, 9 one that looks to one side
 void main() {
   uint id = aCell.x & (uPlant == 3 || uPlant == 7 ? 0xfffffu : 0x0fffffffu); vec4 r = hash4(hashU(uvec3(id, 77u, 5u))); int part = int(aCol.a + 0.5), st = int((aCell.z >> 8) & 255u); float bend = aPos.w; vec3 q = aPos.xyz, c = sq3(aCol.rgb / 255.0);
-  vec3 O = cellBase(aCell.x) + vec3(0.5, (uPlant == 1 ? -0.065 : uPlant == 5 ? 0.30 : -0.01) - float(aCell.x >> 28) / 16.0, 0.5); float dist = distance(O, uCam), fade = sat((uDetail.z - dist) / (uDetail.z * 0.2)) * clearing(O, 0.9); if (fade < 0.02) { hide(); return; }
+  vec3 O = cellBase(aCell.x) + vec3(0.5, (uPlant == 1 || uPlant > 7 ? -0.065 : uPlant == 5 ? 0.30 : -0.01) - float(aCell.x >> 28) / 16.0, 0.5); float dist = distance(O, uCam), fade = sat((uDetail.z - dist) / (uDetail.z * 0.2)) * clearing(O, 0.9); if (fade < 0.02) { hide(); return; }
   float clim = float(aCell.w >> 24) / 255.0; vec2 wp = O.xz + uOrigin.xz;
   if (uPlant == 1) { float g = float(st + 1) / 8.0; if (part == 2 && g < 0.6) { hide(); return; } q.y *= mix(0.2, 1.0, g); bend *= g; float ripe = smoothstep(0.62, 1.0, g); if (part == 4) c *= mix(vec3(0.10, 0.26, 0.035), vec3(0.72, 0.50, 0.17), ripe); if (part == 2) c = mix(c * vec3(0.38, 0.75, 0.3), c, ripe); }
   if (uPlant == 2) { if (part == 3 && st < 2) { hide(); return; } if (part == 3 && st == 2) c = vec3(0.25, 0.22, 0.05); q *= mix(0.42, 1.0, float(st) / 3.0); }
@@ -132,6 +132,7 @@ void main() {
   }
   if (part == 1) c = c * c * turfTint(clim, turfPatch(wp)) * 2.05;
   float yaw = r.x * 6.2831853, s = (uPlant == 6 ? 0.86 + 0.28 * r.y : uPlant == 1 || uPlant > 2 ? 1.0 : 0.85 + 0.32 * r.y) * fade, cy = cos(yaw), sy = sin(yaw); if (uPlant == 1 || uPlant == 4) { cy = 1.0; sy = 0.0; }
+  if (uPlant > 7) { yaw = uPlant == 8 ? floor(r.x * 4.0) * 1.5707963 : float((st & 56) == 56 ? st >> 6 : st & 3) * -1.5707963; cy = cos(yaw); sy = sin(yaw); } // rows stay rows
   vec2 xz = vec2(cy * q.x - sy * q.z, sy * q.x + cy * q.z) * s; vec3 n = vec3(cy * aNrm.x - sy * aNrm.z, aNrm.y, sy * aNrm.x + cy * aNrm.z);
   if (uPlant == 0 || uPlant == 6) O.xz += (r.zw - 0.5) * 0.22; else if (uPlant == 7) O.xz += (r.zw - 0.5) * 0.16;
   vec3 p = O + vec3(xz.x, q.y * s, xz.y); vec2 D;
@@ -322,7 +323,7 @@ const POTS = B.POTTED.map((k) => (!k || k === 'cactus' ? null : `pot:${k.startsW
 /** Remembers an answer for each kind and state of a block: they are asked for with every plant in every picture. */
 const once = (f: (id: number, st: number) => string | null) => { const known: (string | null | undefined)[] = []; return (c: number) => { const k = c & 0xffff, was = known[k]; return was === undefined ? (known[k] = f(k & 255, k >> 8)) : was; }; };
 const plantKey = once((id, st) =>
-  id === B.POT ? POTS[st] ?? null : id === B.TALLGRASS ? 'tallgrass' : id === B.FERN ? 'fern' : id === B.DRYGRASS ? 'drygrass' : id === B.REED ? 'reed' : id === B.CACTUS ? 'spines' : id === B.WHEAT ? 'wheat' : id === B.MUSHROOM ? 'mushroom' : id === B.BERRYBUSH ? 'bramble' : id === B.FLOWER ? `flower${Math.min(B.FLOWERS.length - 1, st)}` : id === B.SAPLING ? `sapling${Math.min(4, st)}` : null);
+  id === B.POT ? POTS[st] ?? null : id === B.TALLGRASS ? 'tallgrass' : id === B.FERN ? 'fern' : id === B.DRYGRASS ? 'drygrass' : id === B.REED ? 'reed' : id === B.CACTUS ? 'spines' : id === B.WHEAT ? cropShape(B.voxel(id, st)) : id === B.MUSHROOM ? 'mushroom' : id === B.BERRYBUSH ? 'bramble' : id === B.FLOWER ? `flower${Math.min(B.FLOWERS.length - 1, st)}` : id === B.SAPLING ? `sapling${Math.min(4, st)}` : null);
 const seaKey = once((id, st) =>
   id === B.SEAGRASS ? `seagrass${Math.min(2, st)}` : id === B.KELP ? 'kelp' : id === B.CORAL ? `coral${Math.min(5, st)}` : null);
 
@@ -428,7 +429,7 @@ export class Vegetation implements Layer {
     this.shadowPlants = [new Map(), new Map()];
     if (worn || this.fringe > 0) this.coarse ??= buildPlants(true);
     for (const [key, model] of [...this.models, ...POTS.filter((k) => k !== null).map((k) => [k, this.models.get(k.slice(4))!] as const)]) {
-      const kind = key.startsWith('pot:') ? 5 : key === 'wheat' ? 1 : key === 'bramble' ? 2 : key === 'reed' ? 3 : key === 'spines' ? 4 : 0;
+      const kind = key.startsWith('pot:') ? 5 : cropKind(key) ? cropKind(key) : key === 'bramble' ? 2 : key === 'reed' ? 3 : key === 'spines' ? 4 : 0;
       const m = make('plants', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, false), s = make('plant shadow', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, true);
       m.uniforms.uPlant!.value = s.uniforms.uPlant!.value = kind;
       const less = this.coarse?.get(key.slice(key.startsWith('pot:') ? 4 : 0));

@@ -1,6 +1,6 @@
 import { Rng, hash3, smoothstep } from '../../core/math.ts';
 import { TreeKind, habitat, landscape, type TreeKindId } from './biomes.ts';
-import { surface } from './ground.ts';
+import { JUNGLE, surface } from './ground.ts';
 import { ruinsIn } from './ruins.ts';
 import { homesteadAt } from './structures.ts';
 import { Biome, SEA, newColumn, type Column, type Terrain } from './terrain.ts';
@@ -283,6 +283,21 @@ export function nestOn(t: Terrain, s: TreeSite, shape: TreeShape): NestSite | nu
   if ((h & 0xffff) / 65535 > share * (0.4 + 1.6 * smoothstep(0, 0.55, t.detail.n2(s.x / 38 - 60, s.z / 38 + 12)))) return null;
   const y = Math.max(2, Math.min(3, shape.trunk - 2)), u = shape.trunk ? y / shape.trunk : 0, f = (h >>> 16) & 3;
   return { x: s.x + Math.round(shape.leanX * u * u) + [0, 1, 0, -1][f]!, y: s.y + y, z: s.z + Math.round(shape.leanZ * u * u) + [1, 0, -1, 0][f]!, f, honey: (h >>> 18) % 4 };
+}
+
+/** Something that hangs on a trunk. */
+export interface PodSite { x: number; y: number; z: number; v: number }
+/** Cocoa on every fourth of the jungle's great trees, low enough on the trunk to be picked. */
+export function podsOn(t: Terrain, s: TreeSite, shape: TreeShape, out: PodSite[]) {
+  if (s.kind !== TreeKind.Kapok || !JUNGLE.has(s.biome) || hash3(s.x, 93, s.z, t.seed) & 3) return;
+  for (let y = 3; y < 6; y++) {
+    const u = y / shape.trunk, x = s.x + Math.round(shape.leanX * u * u), z = s.z + Math.round(shape.leanZ * u * u);
+    if (t.lived(x, z)) continue; // the trunk may have been felled long ago
+    for (let f = 0; f < 4; f++) {
+      const h = hash3(x + f * 7, 94 + y, z, t.seed), px = x + [0, 1, 0, -1][f]!, pz = z + [1, 0, -1, 0][f]!;
+      if ((h & 0xff) < 80 && !t.lived(px, pz)) out.push({ x: px, y: s.y + y, z: pz, v: B.crop('cocoa', (h >>> 8) % 3, f) });
+    }
+  }
 }
 
 /** The crown most likely to be visible when single trees are too far away to resolve. */

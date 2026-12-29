@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng, clamp, lerp, smoothstep } from '../core/math.ts';
-import { CACTUS_RIBS, FLOWERS } from '../world/blocks.ts';
+import { CACTUS_RIBS, FLOWERS, bears, cropOf } from '../world/blocks.ts';
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -204,6 +204,117 @@ function wheat(m: Model, r: Rng) {
     }
   }
 }
+
+/** Nine places in three rows, none of them quite where it should be. */
+const rows = (r: Rng): [number, number][] => Array.from({ length: 9 }, (_, i) => [((i % 3) - 1) * 0.31 + (r.next() - 0.5) * 0.07, (Math.floor(i / 3) - 1) * 0.31 + (r.next() - 0.5) * 0.07]);
+/** Feathery tops, and in the end the orange shoulders of the roots below them. */
+function carrots(m: Model, r: Rng, stage: number) {
+  const high = [0.12, 0.22, 0.35, 0.47][stage]!, fronds = [3, 4, 6, 7][stage]!;
+  for (const [x, z] of rows(r)) {
+    const k = 0.85 + r.next() * 0.3;
+    m.part = Part.Fixed;
+    if (stage === 3) m.lathe([x, 0, z], [[0.030, -0.02, [0.62, 0.17, 0.012]], [0.036, 0.022, [0.74, 0.215, 0.018]], [0.030, 0.045, [0.70, 0.22, 0.03]], [0.012, 0.052, [0.22, 0.20, 0.04]]], 8, 0);
+    for (let f = 0; f < fronds; f++) {
+      const a = (f / fronds) * 6.283 + r.next() * 0.7, h = high * k * (0.72 + r.next() * 0.35), l = h * (0.22 + r.next() * 0.35), d: V3 = [Math.cos(a), 0, Math.sin(a)], side: V3 = [-d[2], 0, d[0]], path = arc(x, z, h, d[0] * l, d[2] * l, 3, 0.12), v = 0.8 + r.next() * 0.45;
+      m.ribbon(path, (t) => 0.0052 * (1 - t * 0.6), side, (t) => mixc([0.10 * v, 0.17 * v, 0.035], [0.12 * v, 0.27 * v, 0.04], t));
+      const pairs = stage ? 4 : 2;
+      for (let q = 0; q < pairs; q++) { const t = 0.42 + (q / pairs) * 0.55, p: V3 = [x + d[0] * l * t * t, h * (t - 0.12 * t * t), z + d[2] * l * t * t], w = h * 0.26 * (1.25 - t * 0.7); for (const s of [-1, 1]) m.leaf(p, [side[0] * s + d[0] * 0.7, 0.55, side[2] * s + d[2] * 0.7], [0, 1, 0], w, w * 0.2, [0.045 * v, 0.125 * v, 0.016], [0.10 * v, 0.26 * v, 0.03], p[1], 0.3); }
+    }
+  }
+}
+/** Bushes with broad leaves, which bloom before one digs them up. */
+function potatoes(m: Model, r: Rng, stage: number) {
+  const high = [0.11, 0.22, 0.38, 0.52][stage]!, stems = [3, 4, 5, 6][stage]!;
+  for (const [x, z] of [[-0.25, -0.25], [0.25, -0.24], [-0.24, 0.26], [0.26, 0.24], [0.0, 0.0]] as const) for (let f = 0; f < stems; f++) {
+    const a = (f / stems) * 6.283 + r.next() * 0.9, h = high * (0.75 + r.next() * 0.35), l = h * (0.25 + r.next() * 0.4), d: V3 = [Math.cos(a), 0, Math.sin(a)], side: V3 = [-d[2], 0, d[0]], v = 0.78 + r.next() * 0.45;
+    m.part = Part.Fixed;
+    m.ribbon(arc(x, z, h, d[0] * l, d[2] * l, 3, 0.05), (t) => 0.0075 * (1 - t * 0.5), side, (t) => mixc([0.10, 0.12, 0.05], [0.09 * v, 0.19 * v, 0.04], t));
+    const n = [2, 4, 6, 7][stage]!, wide = 0.036 + high * 0.052;
+    for (let q = 0; q < n; q++) { const t = n > 1 ? 0.35 + (q / (n - 1)) * 0.65 : 1, p: V3 = [x + d[0] * l * t * t, h * (t - 0.05 * t * t), z + d[2] * l * t * t], b = q === n - 1 ? a : a + (q % 2 ? 1.25 : -1.25) + (r.next() - 0.5) * 0.5; m.leaf(p, [Math.cos(b), 0.28 - r.next() * 0.35, Math.sin(b)], [0, 1, 0], wide * 2.3, wide, [0.030 * v, 0.085 * v, 0.014], [0.065 * v, 0.165 * v, 0.024], p[1], 0.35, 0.5); }
+    if (stage === 3 && f % 3 === 0) { const c: V3 = [x + d[0] * l, h * 0.97, z + d[2] * l]; for (let q = 0; q < 5; q++) { const b = q * 1.2566 + a; m.leaf(c, [Math.cos(b), 0.55, Math.sin(b)], [0, 1, 0], 0.036, 0.016, [0.80, 0.74, 0.80], [0.62, 0.50, 0.72], c[1], -0.2, 0.6); } m.ball(add(c, [0, 0.014, 0]), 0.0075, [0.85, 0.52, 0.04], c[1]); }
+  }
+  m.part = Part.Fixed;
+  if (stage === 3) for (let k = 0; k < 4; k++) { const [x, z] = spread(r, 0.4), s = 0.03 + r.next() * 0.014; m.lathe([x, 0, z], [[s * 0.9, -0.01, [0.33, 0.21, 0.09]], [s, 0.012, [0.42, 0.28, 0.13]], [s * 0.7, 0.03, [0.45, 0.31, 0.15]], [0.001, 0.036, [0.45, 0.31, 0.15]]], 7, 0); }
+}
+/** Dark leaves on red stalks, and in the end round red shoulders below them. */
+function beetroots(m: Model, r: Rng, stage: number) {
+  const high = [0.11, 0.20, 0.32, 0.43][stage]!, leaves = [3, 4, 5, 6][stage]!;
+  for (const [x, z] of rows(r)) {
+    m.part = Part.Berry;
+    if (stage > 1) { const s = stage === 3 ? 0.062 : 0.032; m.lathe([x, 0, z], [[s * 0.9, -0.02, [0.20, 0.012, 0.045]], [s, s * 0.25, [0.27, 0.018, 0.062]], [s * 0.72, s * 0.72, [0.25, 0.02, 0.055]], [s * 0.2, s * 0.95, [0.20, 0.04, 0.05]]], 9, 0); }
+    m.part = Part.Fixed;
+    for (let f = 0; f < leaves; f++) {
+      const a = (f / leaves) * 6.283 + r.next() * 0.6, h = high * (0.75 + r.next() * 0.35), l = h * (0.3 + r.next() * 0.4), d: V3 = [Math.cos(a), 0, Math.sin(a)], side: V3 = [-d[2], 0, d[0]], v = 0.8 + r.next() * 0.4, half: V3 = [x + d[0] * l * 0.34, h * 0.5, z + d[2] * l * 0.34];
+      m.ribbon([[x, 0, z], [x + d[0] * l * 0.1, h * 0.26, z + d[2] * l * 0.1], half, [x + d[0] * l * 0.8, h * 0.85, z + d[2] * l * 0.8]], (t) => 0.0085 * (1 - t * 0.65), side, (t) => mixc([0.36, 0.012, 0.075], [0.42, 0.03, 0.09], t));
+      m.leaf(half, [d[0] * 0.75, 1, d[2] * 0.75], [-d[0], 0.75, -d[2]], h * 0.68, h * 0.17, [0.075 * v, 0.055 * v, 0.022], [0.040 * v, 0.135 * v, 0.022], half[1] + 0.08, 0.3, 0.55);
+    }
+  }
+}
+/** Stalks with bulbs on them, which crowd the sand once they are grown. */
+function wart(m: Model, r: Rng, stage: number) {
+  const n = [6, 9, 12][stage]!, high = [0.13, 0.28, 0.46][stage]!, fat = [0.030, 0.048, 0.068][stage]!;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4, q = Math.sqrt((i + 0.5) / n) * 0.40, x = Math.cos(a) * q + (r.next() - 0.5) * 0.05, z = Math.sin(a) * q + (r.next() - 0.5) * 0.05, h = high * (0.62 + r.next() * 0.5), w = fat * (0.8 + r.next() * 0.4), v = 0.75 + r.next() * 0.5, lean: V3 = [Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05];
+    const red: RGB = [0.30 * v, 0.010, 0.012], dark: RGB = [0.13 * v, 0.006, 0.010];
+    m.part = Part.Fixed;
+    m.tube([[x, 0, z], add([x, h * 0.5, z], lean, 0.4), add([x, h, z], lean)], (t) => w * (0.42 - 0.12 * t), 5, () => [0.10, 0.022, 0.016], () => 0);
+    m.part = Part.Berry;
+    for (let b = 0; b < (stage ? stage + 1 : 1); b++) { const y = h - b * w * 1.45, s = w * (1 - b * 0.16), u = b ? a + b * 2.1 : 0, c: V3 = add([x + (b ? Math.cos(u) * w * 0.6 : 0), y, z + (b ? Math.sin(u) * w * 0.6 : 0)], lean, y / h); m.lathe(c, [[s * 0.4, -s * 0.75, dark], [s, -s * 0.1, red], [s * 0.74, s * 0.58, red], [0.001, s * 0.86, [0.42 * v, 0.03, 0.02]]], 6, 0); }
+  }
+  m.part = Part.Fixed;
+}
+/** A leaf like a hand with five fingers, as gourds have. */
+function vineLeaf(m: Model, c: V3, yaw: number, size: number, v: number, dry: number) {
+  const lo = mixc([0.035 * v, 0.095 * v, 0.018], [0.20 * v, 0.15 * v, 0.03], dry), hi = mixc([0.075 * v, 0.185 * v, 0.03], [0.34 * v, 0.25 * v, 0.06], dry);
+  for (const s of [-1.35, -0.7, 0, 0.7, 1.35]) m.leaf(c, [Math.cos(yaw + s), 0.18 - Math.abs(s) * 0.12, Math.sin(yaw + s)], [0, 1, 0], size * (1 - Math.abs(s) * 0.2), size * 0.30, lo, hi, c[1] * 0.6, 0.18, 0.5);
+}
+/** The stem of a pumpkin or a melon: it climbs, and turns yellow when it is about to bear. */
+function stem(m: Model, r: Rng, stage: number) {
+  const h = [0.14, 0.32, 0.54, 0.74][stage]!, dry = [0, 0.05, 0.25, 0.7][stage]!, at = (t: number): V3 => [Math.sin(t * 5.2) * 0.05 * t, h * t, Math.cos(t * 4.4) * 0.05 * t - 0.05 * t];
+  const lo = mixc([0.07, 0.14, 0.03], [0.24, 0.19, 0.05], dry), hi = mixc([0.12, 0.26, 0.05], [0.42, 0.33, 0.09], dry);
+  m.tube([0, 0.2, 0.4, 0.6, 0.8, 1].map(at), (t) => (0.013 + stage * 0.0035) * (1.15 - t * 0.75), 6, (t) => mixc(lo, hi, t));
+  const n = [2, 3, 5, 6][stage]!;
+  for (let k = 0; k < n; k++) { const t = 0.32 + (k / n) * 0.68, p = at(t), a = k * 2.4 + 0.5, l = 0.07 + stage * 0.022, e: V3 = [p[0] + Math.cos(a) * l, p[1] + l * 0.55, p[2] + Math.sin(a) * l]; m.tube([p, add(p, [Math.cos(a) * l * 0.5, l * 0.42, Math.sin(a) * l * 0.5]), e], () => 0.0055, 4, () => lo); vineLeaf(m, e, a, 0.075 + stage * 0.024, 0.85 + r.next() * 0.35, dry * 0.8); }
+}
+/** The same once it has borne: it lies towards the fruit, on its +z side. */
+function runner(m: Model, r: Rng) {
+  const path: V3[] = [[0, 0, -0.06], [0.03, 0.15, -0.05], [0.05, 0.27, 0.06], [0.02, 0.31, 0.22], [-0.02, 0.29, 0.38], [0, 0.27, 0.53]];
+  m.tube(path, (t) => 0.024 * (1.1 - t * 0.35), 6, (t) => mixc([0.24, 0.19, 0.05], [0.36, 0.30, 0.09], t), (p) => p[1] * 0.25);
+  for (let k = 0; k < 6; k++) { const p = path[1 + (k % 4)]!, a = k * 2.05 + 0.3, l = 0.09 + r.next() * 0.05, e: V3 = [p[0] + Math.cos(a) * l, p[1] + l * 0.5, p[2] + Math.sin(a) * l * 0.8]; m.tube([p, add(p, [Math.cos(a) * l * 0.5, l * 0.4, Math.sin(a) * l * 0.4]), e], () => 0.0055, 4, () => [0.22, 0.19, 0.05], (q) => q[1] * 0.25); vineLeaf(m, e, a, 0.12 + r.next() * 0.03, 0.85 + r.next() * 0.35, 0.35 + r.next() * 0.4); }
+  // a tendril that has found nothing to hold on to
+  m.tube(Array.from({ length: 9 }, (_, i): V3 => { const t = i / 8, a = t * 11; return [0.06 + Math.cos(a) * 0.035 * (1 - t * 0.4) + t * 0.10, 0.25 + t * 0.08 + Math.sin(a) * 0.02, 0.05 + Math.sin(a) * 0.035]; }), (t) => 0.004 * (1 - t * 0.6), 3, () => [0.30, 0.28, 0.09], (q) => q[1] * 0.25);
+}
+/** A pod with ribs on a short stalk, on the side of a trunk that stands towards -z. */
+function cocoa(m: Model, _r: Rng, stage: number) {
+  const s = [0.062, 0.098, 0.135][stage]!, long = [0.21, 0.32, 0.45][stage]!, top = 0.80, z = -0.47 + s, [dark, skin] = ([[[0.055, 0.115, 0.025], [0.125, 0.225, 0.045]], [[0.17, 0.115, 0.03], [0.36, 0.25, 0.06]], [[0.24, 0.065, 0.015], [0.52, 0.165, 0.03]]] as const)[stage]! as readonly [RGB, RGB];
+  m.part = Part.Fixed;
+  m.tube([[0, top + 0.05, -0.51], [0, top + 0.055, z * 0.75 - 0.13], [0, top - 0.015, z]], () => 0.016, 6, () => [0.15, 0.10, 0.04], () => 0);
+  // ribs as petals of a star: the skin is drawn in where two of them meet
+  const n = 10, prof = [[0.12, 0], [0.62, 0.06], [0.95, 0.22], [1, 0.42], [0.86, 0.64], [0.52, 0.84], [0.16, 0.97], [0.01, 1]] as const;
+  let prev: number[] = [];
+  m.part = Part.Berry;
+  prof.forEach(([w, t], i) => {
+    const ring: number[] = [], b = prof[Math.min(prof.length - 1, i + 1)]!, a = prof[Math.max(0, i - 1)]!, fall = Math.atan2((b[0] - a[0]) * s, (b[1] - a[1]) * long);
+    for (let k = 0; k <= n * 2; k++) { const q = (k / (n * 2)) * 6.2832, out = k & 1 ? 0.86 : 1, x = Math.cos(q), y = Math.sin(q); ring.push(m.vert([x * w * s * out, top - t * long, z + y * w * s * out], norm([x * Math.cos(fall), Math.sin(fall), y * Math.cos(fall)]), k & 1 ? dark : skin, 0)); }
+    if (i) for (let k = 0; k < n * 2; k++) { m.tri(prev[k]!, prev[k + 1]!, ring[k + 1]!); m.tri(prev[k]!, ring[k + 1]!, ring[k]!); }
+    prev = ring;
+  });
+  m.part = Part.Fixed;
+}
+/** What of all this stands for a crop: the name of its shape by how far it has grown. */
+export function cropShape(v: number): string {
+  const what = cropOf(v)!, age = (v >> 8) & 7;
+  switch (what) {
+    case 'wheat': return 'wheat';
+    case 'carrots': case 'potatoes': return `${what}${age > 6 ? 3 : age > 3 ? 2 : age >> 1}`;
+    case 'beetroots': return `beetroots${Math.min(3, age)}`;
+    case 'nether_wart': return `wart${age > 2 ? 2 : age ? 1 : 0}`;
+    case 'cocoa': return `cocoa${Math.min(2, age)}`;
+    default: return bears(v) < 0 ? `stem${age >> 1}` : 'runner';
+  }
+}
+/** Which way the shader treats it: 1 wheat, 9 what looks to one side, 8 anything else on a field. */
+export const cropKind = (key: string): number => (key === 'wheat' ? 1 : key === 'runner' || key.startsWith('cocoa') ? 9 : /^(carrots|potatoes|beetroots|wart|stem)\d$/.test(key) ? 8 : 0);
 
 function mushroom(m: Model, r: Rng) {
   for (let i = 0; i < 5; i++) {
@@ -496,6 +607,9 @@ export function buildPlants(coarse = false): Map<string, PlantMesh> {
   make('reed', reed);
   make('spines', spines);
   make('wheat', wheat);
+  for (let k = 0; k < 4; k++) { make(`carrots${k}`, (m, r) => carrots(m, r, k)); make(`potatoes${k}`, (m, r) => potatoes(m, r, k)); make(`beetroots${k}`, (m, r) => beetroots(m, r, k)); make(`stem${k}`, (m, r) => stem(m, r, k)); }
+  for (let k = 0; k < 3; k++) { make(`wart${k}`, (m, r) => wart(m, r, k)); make(`cocoa${k}`, (m, r) => cocoa(m, r, k)); }
+  make('runner', runner);
   make('mushroom', mushroom);
   make('bramble', bramble);
   for (let k = 0; k < FLOWERS.length; k++) make(`flower${k}`, (m, r) => flower(m, r, k));

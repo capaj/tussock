@@ -57,14 +57,16 @@ for (const vessel of ['potion', 'flask'] as const) for (const effect of EFFECTS)
 }
 export const brewName = (b: Brew) => `${b.vessel === 'potion' ? 'Potion' : 'Flask'} of ${b.grade === 'long' ? 'Long ' : ''}${EFFECT[b.effect].name}${b.grade === 'strong' ? ' II' : ''}`;
 
+/** What turns water into that base. */
+export const PLAIN: readonly string[] = ['nether_wart', 'mushroom'];
 /** What stirred into a plain base gives which effect. */
-export const ESSENCE: Record<string, EffectKey> = { blaze_powder: 'might', berries: 'swift', resin: 'leap', bone: 'might', apple: 'mend', aurorite: 'renew', cactus: 'fireproof', raw_trout: 'gills', raw_char: 'gills', flower_2: 'owl', flower_5: 'drift', spore_dust: 'venom', spider_eye: 'venom', magma_cream: 'fireproof', ember_rod: 'might', tear: 'renew', kite_membrane: 'drift', pufferfish: 'gills' };
+export const ESSENCE: Record<string, EffectKey> = { blaze_powder: 'might', berries: 'swift', resin: 'leap', bone: 'might', apple: 'mend', aurorite: 'renew', cactus: 'fireproof', raw_trout: 'gills', raw_char: 'gills', flower_2: 'owl', golden_carrot: 'owl', glistering_melon: 'mend', flower_5: 'drift', spore_dust: 'venom', spider_eye: 'venom', magma_cream: 'fireproof', ember_rod: 'might', tear: 'renew', kite_membrane: 'drift', pufferfish: 'gills' };
 /** What bitter paste turns things into. */
 const SOUR: Partial<Record<EffectKey, EffectKey>> = { swift: 'slow', leap: 'slow', mend: 'harm', venom: 'harm', might: 'weak', renew: 'venom' };
 
 /** What becomes of a vial when something is brewed into it, or null when nothing does. */
 export function brewed(vial: string, by: string): string | null {
-  if (vial === 'water_vial') return by === 'mushroom' ? 'potion_base' : by === 'bitter_paste' ? 'potion_weak' : null;
+  if (vial === 'water_vial') return PLAIN.includes(by) ? 'potion_base' : by === 'bitter_paste' ? 'potion_weak' : null;
   if (vial === 'potion_base') return ESSENCE[by] ? `potion_${ESSENCE[by]}` : null;
   const b = BREWS.get(vial);
   if (!b) return null;
@@ -76,7 +78,7 @@ export function brewed(vial: string, by: string): string | null {
   return turned ? to(b.vessel, turned, b.grade) ?? to(b.vessel, turned, '') : null;
 }
 export const VIALS = (key: string) => key === 'water_vial' || key === 'potion_base' || BREWS.has(key);
-export const STIRS = new Set([...Object.keys(ESSENCE), 'mushroom', 'bitter_paste', 'thrum_dust', 'crystal_shard', 'glowstone_dust']);
+export const STIRS = new Set([...Object.keys(ESSENCE), ...PLAIN, 'bitter_paste', 'thrum_dust', 'crystal_shard', 'glowstone_dust']);
 /** Ticks one brew takes, and how many brews a piece of coal lasts. */
 export const BREW_TICKS = 400, PER_COAL = 12;
 export const lasting = (ticks: number) => `${Math.floor(ticks / 1200)}:${String(Math.floor(ticks / 20) % 60).padStart(2, '0')}`;

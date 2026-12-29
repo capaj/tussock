@@ -46,7 +46,7 @@ const EGG: [number, number] = [6000, 12000];
 /** Ticks for which a horse stands on its hind legs. */
 const REAR = 26;
 /** What a horse and others as proud take from a hand: how much it heals, and how much it makes them trust people. */
-const TREATS: Record<string, [number, number]> = { wheat: [2, 8], apple: [4, 15], aurora_apple: [12, 45] };
+const TREATS: Record<string, [number, number]> = { wheat: [2, 8], apple: [4, 15], carrot: [4, 15], golden_carrot: [5, 25], aurora_apple: [12, 45] };
 /** What one of them is born with: how fast and how high it is, or how strong. */
 const gifted = (kind: MobKey, r: Rng): [number, number] => {
   const { loads, undead } = SPECIES[kind], two = () => Math.round((r.next() + r.next()) * 127);
@@ -63,7 +63,7 @@ const SOFT = new Set([B.TURF, B.DIRT, B.LITTER, B.MOSS]);
 const RARE = new Set(['copper_ingot', 'gold_ingot', 'nautilus_shell', 'harpoon', 'soot_skull', 'glowcrystal']);
 /** Plants that give the collar of a wolf another colour, and the colour it starts with. */
 const RUSSET = 2;
-const TINTS: Record<string, string> = { flower_0: 'russet', flower_1: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', flower_6: 'indigo', fern: 'moss', coal: 'charcoal', charcoal: 'charcoal' };
+const TINTS: Record<string, string> = { flower_0: 'russet', beetroot: 'russet', flower_1: 'indigo', flower_2: 'white', flower_3: 'ochre', flower_4: 'rose', flower_5: 'rose', flower_6: 'indigo', fern: 'moss', coal: 'charcoal', charcoal: 'charcoal' };
 const tint = (key: string) => { const k = TINTS[key]; return k ? B.DYES.findIndex((d) => d[0] === k) : -1; };
 
 export interface MobSave {

@@ -34,6 +34,8 @@ const KEPT = new Uint8Array(256);
 for (const id of [...B.HOMES, B.BARS, ...NOTED]) KEPT[id] = 1;
 const SOIL = new Set([B.TURF, B.DIRT, B.SNOWTURF, B.LITTER, B.MOSS, B.TILLED]);
 const SAND = new Set([B.SAND, B.REDSAND]);
+/** What a stem bears once it is grown. */
+const FRUIT: Partial<Record<B.Crop, number>> = { pumpkin_stem: B.PUMPKIN, melon_stem: B.MELON };
 
 export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][]; packed?: [string, Slot[]][]; stones?: StoneSave; gates?: GateSave }
 /** Everything one can look into. Those on wheels go by their number instead of a place. */
@@ -182,7 +184,7 @@ export class Sim {
     const g = this.game, id = v & 255, s = v >> 8, below = g.get(x, y - 1, z), bid = below & 255;
     if (PIECE[id]) return stands(g.get, x, y, z, v, false, (a, b) => g.world.loaded(a, b));
     const wall = (d: number) => { const [dx, dy, dz] = SIDES[d]!, m = g.get(x + dx, y + dy, z + dz), n = m & 255; return B.OPAQUE[n] === 1 || n === B.GLASS || n === B.BLAST_KEG || n === B.RESIN_BLOCK || B.caged(m) >= 0; };
-    const top = B.OPAQUE[bid] || B.caged(below) >= 0 || B.FENCES.has(bid) || B.WALLS.has(bid) || bid === B.GLASS || B.STAIRS.includes(bid) || B.SLABS.includes(bid) || bid === B.WORKBENCH || B.KILNS.has(bid) || bid === B.RUNE_TABLE || bid === B.ANVIL || bid === B.HOPPER || bid === B.RESIN_BLOCK || bid === B.BLAST_KEG || ((bid === B.PISTON || bid === B.STICKY_PISTON) && (below >> 8) !== 10) || (bid === B.PISTON_HEAD && ((below >> 8) & 7) === 2);
+    const top = B.OPAQUE[bid] || B.caged(below) >= 0 || B.FENCES.has(bid) || B.WALLS.has(bid) || bid === B.GLASS || B.STAIRS.includes(bid) || B.SLABS.includes(bid) || bid === B.WORKBENCH || B.KILNS.has(bid) || bid === B.RUNE_TABLE || bid === B.ANVIL || bid === B.HOPPER || bid === B.RESIN_BLOCK || bid === B.BLAST_KEG || bid === B.GOURD || ((bid === B.PISTON || bid === B.STICKY_PISTON) && (below >> 8) !== 10) || (bid === B.PISTON_HEAD && ((below >> 8) & 7) === 2);
     const low = bid === B.WORKBENCH && B.stationOf(below) === 'stonecutter'; // half a block high: only what comes down onto its table may stand on it
     const board = bid === B.CRATE || (!!PIECE[bid] && B.SOLID[bid] === 1); // small things settle on whatever is there
     if (id === B.WAYSTONE) return (g.get(x, s & 8 ? y - 1 : y + 1, z) & 255) === id; // far too heavy to need anything below
@@ -204,7 +206,11 @@ export class Sim {
       case B.PISTON: case B.STICKY_PISTON: { if (!(s & 8) || this.circuits.moves.has(pos(x, y, z))) return true; const [dx, dy, dz] = SIDES[s & 7]!, n = g.get(x + dx, y + dy, z + dz), nid = n & 255; return nid === B.MOVING || (nid === B.PISTON_HEAD && ((n >> 8) & 7) === (s & 7)); }
       case B.PISTON_HEAD: { const [dx, dy, dz] = SIDES[s & 7]!, n = g.get(x - dx, y - dy, z - dz), nid = n & 255; return (nid === B.PISTON || nid === B.STICKY_PISTON) && ((n >> 8) & 15) === ((s & 7) | 8); }
       case B.BED: { const [fx, fz] = FACING[s & 3]!, k = s & 4 ? -1 : 1; return (g.get(x + fx * k, y, z + fz * k) & 255) === B.BED; }
-      case B.WHEAT: return bid === B.TILLED;
+      case B.WHEAT: switch (B.cropOf(v)) {
+        case 'cocoa': { const [fx, fz] = FACING[s >> 6]!; return !g.world.loaded(x - fx, z - fz) || B.TREE_TRUNKS.has(g.get(x - fx, y, z - fz) & 255); }
+        case 'nether_wart': return below === B.SOUL_SAND; // not on soul soil
+        default: return bid === B.TILLED;
+      }
       case B.REED: return bid === B.REED || ((SOIL.has(bid) || SAND.has(bid) || bid === B.CLAY || bid === B.GRAVEL) && (g.get(x, y, z) & 255) === B.REED);
       case B.CACTUS: return bid === B.CACTUS || SAND.has(bid);
       case B.MUSHROOM: return B.OPAQUE[bid] === 1;
@@ -240,7 +246,11 @@ export class Sim {
     else if (id === B.MAGMA) { if (!this.quench(x, y, z, v)) this.schedule(x, y, z, realmOf(x) === NETHER ? 7 : 20); }
     else if (b.falls) this.schedule(x, y, z, 2);
     else if (id === B.COMPOSTER) { if (v >> 8 === 7) this.schedule(x, y, z, 20); }
-    else if ((id === B.TILLED || id === B.PATH) && B.OPAQUE[g.get(x, y + 1, z) & 255]) g.world.set(x, y, z, B.DIRT);
+    else if ((id === B.TILLED || id === B.PATH) && (B.OPAQUE[g.get(x, y + 1, z) & 255] || (g.get(x, y + 1, z) & 255) === B.GOURD)) g.world.set(x, y, z, B.DIRT);
+    else if (B.bears(v) >= 0 && this.supported(x, y, z, v)) { // the fruit has been taken, or has got a face: the stem stands up again
+      const [fx, fz] = FACING[B.bears(v)]!;
+      if (g.world.loaded(x + fx, z + fz) && g.get(x + fx, y, z + fz) !== FRUIT[B.cropOf(v)!]) g.world.set(x, y, z, B.crop(B.cropOf(v)!, 7));
+    }
     else if ((b.kind === 'plant' || b.kind === 'model') && !this.supported(x, y, z, v)) g.breakBlock(x, y, z, { drops: true, quiet: B.HALVED.has(id) || id === B.PISTON_HEAD });
   }
 
@@ -359,9 +369,9 @@ export class Sim {
         }
         return;
       }
-      case B.WHEAT: if (s < 7 && this.lit(x, y, z) >= 9 && r.chance(this.moist(x, y - 1, z) ? 0.3 : 0.1)) w.set(x, y, z, B.voxel(id, s + 1)); return;
+      case B.WHEAT: this.thrive(x, y, z, v, r); return;
       case B.BERRYBUSH: if (s < 3 && r.chance(0.2)) w.set(x, y, z, B.voxel(id, s + 1)); return;
-      case B.TILLED: if (!this.moist(x, y, z) && B.KIND[g.get(x, y + 1, z) & 255] !== 3 && r.chance(0.35)) w.set(x, y, z, B.DIRT); return;
+      case B.TILLED: if ((g.get(x, y + 1, z) & 255) === B.GOURD || (!this.moist(x, y, z) && B.KIND[g.get(x, y + 1, z) & 255] !== 3 && r.chance(0.35))) w.set(x, y, z, B.DIRT); return;
       case B.SAPLING: if (this.lit(x, y, z) >= 9 && r.chance(0.14)) this.sprout(x, y, z, s, r); return;
       case B.REED: if (g.get(x, y + 1, z) === 0 && r.chance(0.1)) { let h = 1; while ((g.get(x, y - h, z) & 255) === B.REED) h++; if (h < 3) { w.set(x, y + 1, z, B.voxel(B.REED, 1)); w.set(x, y, z, B.voxel(B.REED, (s & 2) | 0)); } } return;
       case B.KELP:
@@ -378,6 +388,19 @@ export class Sim {
       case B.ICE: if (this.game.world.lightAt(x, y + 1, z).block > 11) w.set(x, y, z, B.WATER); return;
       case B.SNOW_LAYER: if (this.game.world.lightAt(x, y, z).block > 11) w.set(x, y, z, B.AIR); return;
     }
+  }
+  /** A crop gets its moment. What stands on tilled soil wants light and grows three times as fast near water; wart and cocoa ask for neither. */
+  private thrive(x: number, y: number, z: number, v: number, r: Rng) {
+    const w = this.game.world, what = B.cropOf(v)!, next = B.ripens(v);
+    if (what === 'nether_wart' || what === 'cocoa') { if (next !== null && r.chance(what === 'cocoa' ? 0.2 : 0.1)) w.set(x, y, z, next); return; }
+    const fruit = next === null && B.bears(v) < 0 ? FRUIT[what] : undefined;
+    if ((next === null && !fruit) || this.lit(x, y, z) < 9 || !r.chance(this.moist(x, y - 1, z) ? 0.3 : 0.1)) return;
+    if (next !== null) { if (what !== 'beetroots' || r.chance(2 / 3)) w.set(x, y, z, next); return; }
+    // a stem looks for room on one of its sides
+    const f = r.int(0, 3), [fx, fz] = FACING[f]!, a = x + fx, c = z + fz;
+    if (!w.loaded(a, c) || this.game.get(a, y, c) !== 0 || !SOIL.has(this.game.get(a, y - 1, c) & 255)) return;
+    w.set(a, y, c, fruit!);
+    w.set(x, y, z, B.bearing(v, f));
   }
   /** Water within four blocks keeps soil dark and crops quick, and so does rain. */
   moist(x: number, y: number, z: number): boolean {
@@ -403,8 +426,8 @@ export class Sim {
   }
   /** Would bone meal do anything here? */
   hungry(x: number, y: number, z: number): boolean {
-    const g = this.game, v = g.get(x, y, z), id = v & 255, s = v >> 8;
-    return (id === B.WHEAT && s < 7) || (id === B.BERRYBUSH && s < 3) || id === B.SAPLING || (id === B.TURF && !g.get(x, y + 1, z))
+    const g = this.game, v = g.get(x, y, z), id = v & 255;
+    return (B.ripens(v) !== null && B.cropOf(v) !== 'nether_wart') || id === B.SAPLING || (id === B.TURF && !g.get(x, y + 1, z))
       || (id === B.KELP && this.kelpTip(x, y, z) >= 0)
       || (B.OPAQUE[id] === 1 && !B.IS_LEAF[id] && g.get(x, y + 1, z) === B.WATER);
   }
@@ -412,8 +435,10 @@ export class Sim {
   nourish(x: number, y: number, z: number): boolean {
     const g = this.game, r = g.rng, v = g.get(x, y, z), id = v & 255, s = v >> 8;
     if (!this.hungry(x, y, z)) return false;
-    if (id === B.WHEAT) g.world.set(x, y, z, B.voxel(id, Math.min(7, s + r.int(2, 5))));
-    else if (id === B.BERRYBUSH) g.world.set(x, y, z, B.voxel(id, s + 1));
+    if (id === B.WHEAT || id === B.BERRYBUSH) {
+      const what = B.cropOf(v), n = what === 'beetroots' ? (r.chance(0.75) ? 1 : 0) : !what || what === 'cocoa' ? 1 : r.int(2, 5);
+      if (n) g.world.set(x, y, z, B.ripens(v, n)!);
+    }
     else if (id === B.SAPLING) { if (r.chance(0.45)) this.sprout(x, y, z, s, r); }
     else if (id === B.KELP) {
       const top = this.kelpTip(x, y, z);
@@ -505,6 +530,8 @@ export class Sim {
     // bees and hens among them
     for (const [key, a, b, p] of [['honeycomb', 1, 4, 0.35], ['honey', 1, 2, 0.2], ['egg', 1, 6, 0.4], ['feather', 1, 7, 0.4]] as const) if (r.chance(p)) { const at = r.int(0, 26); slots[at] ??= { key, n: r.int(a, b) }; }
     if (r.chance(0.4)) { const at = r.int(0, 26); slots[at] ??= { key: 'lapis', n: r.int(2, 9) }; }
+    // and what they grew
+    for (const [key, a, b, p] of [['carrot', 1, 5, 0.4], ['potato', 1, 5, 0.4], ['beetroot_seeds', 1, 4, 0.35], ['pumpkin_seeds', 1, 3, 0.3], ['melon_seeds', 1, 3, 0.2]] as const) if (r.chance(p)) { const at = r.int(0, 26); slots[at] ??= { key, n: r.int(a, b) }; }
     return slots;
   }
   /** Placing a crate starts it empty, and a head may bring something to life. */
@@ -513,7 +540,7 @@ export class Sim {
     const v = this.game.get(x, y, z), room = B.roomOf(v);
     if (room && !upper(v)) this.crates.set(pos(x, y, z), Array(room).fill(null));
     if (B.HEARTHS.has(id)) this.kilns.set(pos(x, y, z), this.fresh(id));
-    if (id === B.LANTERN || id === B.POT) this.game.mobs.crown(x, y, z);
+    if (id === B.LANTERN || id === B.POT || B.faced(v)) this.game.mobs.crown(x, y, z);
   }
   private fresh(id: number): KilnState { return id === B.STILL ? { slots: Array<Slot>(5).fill(null), burn: 0, burnMax: PER_COAL, cook: 0, id } : id === B.KILN || !B.KILNS.has(id) ? newKiln() : { ...newKiln(), id }; }
   kiln(x: number, y: number, z: number): KilnState {

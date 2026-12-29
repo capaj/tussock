@@ -3,13 +3,13 @@ import * as B from '../blocks.ts';
 import { NETHER, realmOf } from '../realms.ts';
 import { habitat, landscape } from './biomes.ts';
 import { first, hollow, second } from './caves.ts';
-import { surface, subsoil, understory } from './ground.ts';
+import { surface, subsoil, understory, gourdAt } from './ground.ts';
 import { generateEnd } from './end.ts';
 import { generateHelixChunk } from './helix/district.ts';
 import { generateNether } from './nether.ts';
-import { placeRuins } from './ruins.ts';
+import { placeRuins, ruinsIn } from './ruins.ts';
 import { Biome, FLAT_Y, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
-import { TREE_CELL, TREE_REACH, TreeKind, growTree, nestOn, newSite, treeShape, treeSite, type NestSite } from './trees.ts';
+import { TREE_CELL, TREE_REACH, TreeKind, growTree, nestOn, newSite, podsOn, treeShape, treeSite, type NestSite, type PodSite } from './trees.ts';
 import { placeHomestead } from './structures.ts';
 
 export const CS = 32;
@@ -176,7 +176,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
   placeHomestead(t, cx, cz, blocks);
 
   // trees may lean in from neighbouring chunks, so look past the border
-  const site = newSite(), nests: NestSite[] = [];
+  const site = newSite(), nests: NestSite[] = [], pods: PodSite[] = [];
   const lo = (v: number) => Math.floor((v - TREE_REACH) / TREE_CELL), hi = (v: number) => Math.floor((v + CS + TREE_REACH) / TREE_CELL);
   for (let j = lo(Z0); j <= hi(Z0); j++) for (let i = lo(X0); i <= hi(X0); i++) {
     if (!treeSite(t, i, j, site).ok) continue;
@@ -187,6 +187,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     }
     const shape = treeShape(site.kind, site.seed, site.big), nest = nestOn(t, site, shape);
     if (nest) nests.push(nest);
+    podsOn(t, site, shape, pods);
     growTree(shape, site.seed, (x, y, z) => {
       const px = ox + x, pz = oz + z, py = oy + y;
       return px < 0 || pz < 0 || px >= CS || pz >= CS || py >= WORLD_H ? 0 : blocks[cidx(px, py, pz)]!;
@@ -208,6 +209,7 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     if (at >= 0) blocks[at] = B.withHoney(B.voxel(B.BEE_NEST, q.f), q.honey);
     if (front >= 0) blocks[front] = B.AIR; // no twigs before the door
   }
+  for (const { x, y, z, v } of pods) if (x >= X0 && z >= Z0 && x < X0 + CS && z < Z0 + CS && !blocks[cidx(x - X0, y, z - Z0)] && !ruinsIn(t, x - 1, z - 1, x + 1, z + 1, 'portal').some((q) => y >= q.y0 && y <= q.y1)) blocks[cidx(x - X0, y, z - Z0)] = v;
   maxY = Math.max(maxY, placeRuins(t, cx, cz, blocks));
   for (let i = 0; i < CS2; i++) for (let y = WORLD_H - 1; y > maxY; y--) if (blocks[(i << 8) | y]) { maxY = y; break; }
   return { blocks, biomes, climate, maxY };
@@ -240,7 +242,7 @@ function veins(r: Rng, list: typeof VEINS, put: (at: number, ore: number) => voi
 const SEABED = new Set([B.SAND, B.REDSAND, B.GRAVEL, B.CLAY, B.DIRT, B.TURF, B.STONE, B.SLATE, B.MOSS]);
 
 function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biomes: Uint8Array, temp: Float32Array, bed: Float32Array) {
-  const n = t.detail;
+  const n = t.detail, lived = t.lived(X0, Z0);
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const wx = X0 + x, wz = Z0 + z, base = cidx(x, 0, z), h = hash3(wx, 5, wz, t.seed);
     const p = (h & 0xffff) / 65535, q = ((h >>> 16) & 0xffff) / 65535;
@@ -260,7 +262,9 @@ function decorate(t: Terrain, X0: number, Z0: number, blocks: Uint16Array, biome
     }
     if (blocks[base + y + 1] !== B.AIR) { decorateCaves(blocks, base, y - 6, h); continue; }
     const put = (v: number) => { blocks[base + y + 1] = v; };
-    if (biome > Biome.End) {
+    const gourd = y >= SEA && !lived ? gourdAt(biome, ground, wx, wz, t.seed) : 0;
+    if (gourd) put(gourd);
+    else if (biome > Biome.End) {
       const drift = n.n2(wx / 23 + 3, wz / 23 - 8) + 0.5 * n.n2(wx / 7, wz / 7);
       const plant = understory(biome, ground, under, drift, p, q);
       if (plant) put(plant);

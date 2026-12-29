@@ -337,7 +337,7 @@ export function neglect(s: Homestead, get: Get): Plan {
     }
     if (id === thatch && r.chance(0.13)) to(B.voxel(boards, v >> 8));
     if (id === B.LANTERN) to(B.AIR);
-    if (id === B.WHEAT && x > s.w) to(r.chance(0.6) ? B.AIR : B.voxel(B.WHEAT, r.int(0, 3)));
+    if (id === B.WHEAT && x > s.w) to(r.chance(0.6) ? B.AIR : (v & ~0x700) | (r.int(0, 3) << 8));
     if (id === B.FENCE && x > s.w && r.chance(0.25)) to(B.AIR);
   }
   return { sets, lays: [], shows: [], free: free.sort((a, b) => Math.abs(a[0] - s.x - (s.w >> 1)) - Math.abs(b[0] - s.x - (s.w >> 1))) };

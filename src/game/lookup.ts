@@ -79,15 +79,19 @@ function baked(key: string): Way {
 
 const PICKS = ['', 'any pick', 'a stone pick or a better one', 'an iron pick or a better one', 'a diamond or netherite pick'];
 /** What grows on fields and has no shape as an item: what one sees of it, and when. */
-const CROPS: Partial<Record<number, [key: string, state: number, says: string]>> = { [B.WHEAT]: ['seeds', 7, 'Sow it on tilled soil near water, and cut it when it is golden'], [B.BERRYBUSH]: ['berries', 3, 'Plant one on turf and wait until it is full'] };
+const SOIL = 'Put it into tilled soil near water, and ';
+const CROPS: readonly (readonly [key: string, voxel: number, says: string])[] = [
+  ['seeds', B.crop('wheat', 7), 'Sow it on tilled soil near water, and cut it when it is golden'], ['carrot', B.crop('carrots', 7), `${SOIL}pull them when their tops show`], ['potato', B.crop('potatoes', 7), `${SOIL}dig when the leaves are high`],
+  ['beetroot_seeds', B.crop('beetroots', 3), 'Sow it on tilled soil near water, and pull them when their tops show'], ['nether_wart', B.crop('nether_wart', 3), 'Plant it on soul sand and wait until it is dark red and full'],
+  ['cocoa_beans', B.crop('cocoa', 2), 'Use it on the side of a trunk, and wait until the pod is orange'], ['berries', B.voxel(B.BERRYBUSH, 3), 'Plant one on turf and wait until it is full'], ['melon', B.MELON, 'Any tool will do, and an axe is the quickest'],
+];
 /** What is left of a block that does not come away as it is. */
 function dug(): Way[] {
   const all: Way[] = [];
-  for (const b of B.BLOCKS) {
-    const d = ITEMS.get(b.key), own = d?.voxel !== undefined && (d.voxel & 255) === b.id, crop = CROPS[b.id];
-    if ((!own && !crop) || PIECE[b.id]) continue;
-    const key = crop?.[0] ?? b.key, sums = new Map<string, { least: number; most: number; odds: number }>();
-    for (const [k, n, odds = 1] of b.drops(crop?.[1] ?? d!.voxel! >> 8)) { const s = sums.get(k) ?? { least: 0, most: 0, odds: 0 }; s.most += n; if (odds >= 1) s.least += n; s.odds = Math.max(s.odds, odds); sums.set(k, s); }
+  const ways: [b: B.BlockDef, voxel: number, crop?: (typeof CROPS)[number]][] = [...B.BLOCKS.flatMap((b) => { const v = ITEMS.get(b.key)?.voxel; return v !== undefined && (v & 255) === b.id && !PIECE[b.id] ? [[b, v] as [B.BlockDef, number]] : []; }), ...CROPS.map((c): [B.BlockDef, number, typeof c] => [B.BLOCKS[c[1] & 255]!, c[1], c])];
+  for (const [b, voxel, crop] of ways) {
+    const d = ITEMS.get(b.key), key = crop?.[0] ?? b.key, sums = new Map<string, { least: number; most: number; odds: number }>();
+    for (const [k, n, odds = 1] of b.drops(voxel >> 8)) { const s = sums.get(k) ?? { least: 0, most: 0, odds: 0 }; s.most += n; if (odds >= 1) s.least += n; s.odds = Math.max(s.odds, odds); sums.set(k, s); }
     const gives = [...sums].filter(([k]) => crop || k !== key).map(([k, s]): Gain => ({ key: k, n: s.most, ...(s.odds < 1 ? { odds: `${Math.round(s.odds * 100)} %` } : s.least < s.most ? { odds: `${s.least} to ${s.most}` } : {}) }));
     if (gives.length) all.push(plain('dig', [need(key)], gives, crop?.[2] ?? [b.tool === 'blade' ? 'Takes any blade' : b.tier ? `Takes ${PICKS[b.tier]}` : '', d!.hint ?? ''].filter(Boolean).join('. '), b.tool === 'blade' ? ['wood_blade'] : b.tier ? [['', 'wood_pick', 'stone_pick', 'iron_pick', 'aurorite_pick'][b.tier]!] : []));
   }
@@ -123,6 +127,8 @@ const KNACKS: [takes: string[], gives: Gain[], says: string][] = [
   ...Object.entries(SCOOPED).map(([key, kind]): [string[], Gain[], string] => [['water_bucket', `egg_${kind}`], [{ key, n: 1 }], 'Use it on one that swims by']),
   [['egg_hen'], [{ key: 'egg', n: 1 }], 'Hens lay one every few minutes'], [['egg_turtle'], [{ key: 'scute', n: 1 }], 'A young one leaves it behind when it grows up'], [['egg_armadillo'], [{ key: 'plate', n: 1 }], 'One that is grown up drops a plate every few minutes'],
   [['egg_goat'], [{ key: 'goat_horn', n: 1 }], 'Get one to ram a tree or a rock instead of you'], [['book', 'lapis'], [{ key: 'rune_book', n: 1 }], 'Lay both on an enchanting table and choose. It costs experience'],
+  [['shears', 'pumpkin'], [{ key: 'carved_pumpkin', n: 1 }, { key: 'pumpkin_seeds', n: 4 }], 'Use them on a pumpkin that stands somewhere. The face looks to the side you cut'],
+  [['pumpkin_seeds'], [{ key: 'pumpkin', n: 1 }], 'Sow them on tilled soil and leave room beside the stem. It bears again whenever you take the pumpkin'], [['melon_seeds'], [{ key: 'melon', n: 1 }], 'Sow them on tilled soil and leave room beside the stem. It bears again whenever you take the melon'],
   [['rod'], CATCH.map(([key, w]) => ({ key, n: 1, odds: `${w / fish < 0.02 ? (100 * w / fish).toFixed(1) : Math.round(100 * w / fish)} %` })), 'Cast it into water and pull when the float goes under'],
 ];
 /** Where one does them, if not just anywhere. */

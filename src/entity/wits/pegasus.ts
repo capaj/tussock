@@ -13,7 +13,7 @@ import { Flyer, type Being, type Spot } from '../wit.ts';
 const LURE = 'sky_apple';
 const TRUST = [20, 35] as const;
 /** What does a tame one good, and how much of its health that brings back. */
-const HEALS: Record<string, number> = { wheat: 2, apple: 4, aurora_apple: 12, [LURE]: 40 };
+const HEALS: Record<string, number> = { wheat: 2, apple: 4, carrot: 4, golden_carrot: 5, aurora_apple: 12, [LURE]: 40 };
 /** Metres from which on a wild one minds somebody, half as many if they sneak, and from which on it notices what it cannot resist. */
 const WARY = 9, KEEN = 24;
 /** Ticks for which it forgets to be shy after it got some of that. */

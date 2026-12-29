@@ -335,7 +335,7 @@ export class Things {
       moveBy(g.get, m, m.vx, m.vy, m.vz);
       m.vx *= 0.98; m.vz *= 0.98;
       if (!m.onGround && m.y > -10) return true;
-      const x = Math.floor(m.x), y = Math.floor(m.y + 0.01), z = Math.floor(m.z), at = g.get(x, y, z);
+      const x = Math.floor(m.x), y = Math.floor(m.y + 0.07), z = Math.floor(m.z), at = g.get(x, y, z); // tilled soil, paths and pumpkins are a little lower than a block
       if (m.y <= -10) return false;
       if (g.sim.passable(at)) { if (at && B.KIND[at & 255] !== 4) g.breakBlock(x, y, z, { drops: true, quiet: true }); g.world.set(x, y, z, f.v); } else g.dropBlock(x, y, z, f.v);
       if ((f.v & 255) === B.ANVIL) this.crush(f, m); else g.audio.step(B.BLOCKS[f.v & 255]!.sound, m.x, m.y, m.z, 0.6);

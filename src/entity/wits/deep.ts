@@ -138,7 +138,7 @@ export const BARTER: readonly (readonly [weight: number, key: string, least: num
 ];
 const GOLD = 'gold_ingot', sett = (q: Mob) => q.kind === 'brock' || q.kind === 'brock_guard';
 /** They cannot take their eyes off any of this. An ingot they pay for, and everything else they keep. */
-const DEAR = new Set(['raw_gold', 'aurora_apple', 'enchanted_apple', 'clock', 'gilded_blackstone', 'nether_gold_ore']);
+const DEAR = new Set(['raw_gold', 'aurora_apple', 'enchanted_apple', 'golden_carrot', 'glistering_melon', 'clock', 'gilded_blackstone', 'nether_gold_ore']);
 const dear = (key: string) => key === GOLD || DEAR.has(key) || (key.startsWith('gold_') && key !== 'gold_nugget');
 /** Leaves people in peace who wear something made of gold, and swaps things for it. */
 class Brock extends Hunter {

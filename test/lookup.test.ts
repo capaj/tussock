@@ -78,7 +78,7 @@ describe('the search field', () => {
     expect(found('#planks')).toEqual(members('#planks'));
     expect(found('@gear blade').sort()).toEqual(['aurorite_blade', 'copper_blade', 'gold_blade', 'iron_blade', 'netherite_blade', 'stone_blade', 'wood_blade']);
     expect(found('blade -iron')).toEqual(found('blade').filter((k) => k !== 'iron_blade'));
-    expect(found('cake | stew').sort()).toEqual(['cake', 'stew']);
+    expect(found('cake | stew').sort()).toEqual(['cake', 'hare_stew', 'stew']);
     expect([found('"iron ingot"'), found('"iron ing')]).toEqual([['iron_ingot'], ['iron_ingot']]); // not finished yet
   });
   it('does not empty the list while somebody is still typing a sign', () => {

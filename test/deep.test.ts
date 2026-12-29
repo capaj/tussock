@@ -108,6 +108,16 @@ describe('the badger folk', () => {
     expect(held).toBe(2);
     expect(g.things.drops.some((d) => d.s.key === 'gold_ingot')).toBe(false);
   });
+  it('take golden carrots and glistering melons as well', () => {
+    for (const key of ['golden_carrot', 'glistering_melon']) {
+      const { g, p, m } = scene('brock', 5);
+      p.gear = ['gold_hood', null, null, null];
+      p.body.put(0.5, Y, 6.5);
+      g.things.drop(2.5, Y + 0.5, 0.5, { key, n: 1 }, [0, 0, 0]);
+      g.live(500);
+      expect([m.wit!.freight, g.things.drops.length]).toEqual([{ key, n: 1 }, 0]);
+    }
+  });
   it('keep other things made of gold, the way they are, until somebody wins them back', () => {
     const { g, p, m } = scene('brock', 5);
     p.gear = ['gold_hood', null, null, null];

@@ -612,6 +612,48 @@ special.cobweb = () => THREADS.map(([a0, b0, a1, b1], i) => {
   return box([x - l, y - t, 8 - t], [x + l, y + t, 8 + t], tone('plaster', 0.78, 0.8, 0.82), [0, 0, Math.atan2(b1 - b0, a1 - a0)]);
 });
 special.paintbrush = () => brushModel().flatMap((q) => looseParts(q));
+/** Leant over to one side, about the middle of its slot. */
+const leant = (l: readonly ItemBox[], a: number): ItemBox[] => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return l.map((b) => ({ ...b, frame: moved(([x, y, z]) => [8 + (x - 8) * c - (y - 8) * s, 8 + (x - 8) * s + (y - 8) * c, z], b.frame) }));
+};
+/** A round thing out of two boxes to a step, from the bottom to the top. */
+const turnedUp = (steps: readonly (readonly [r: number, y0: number, y1: number])[], look: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => steps.flatMap(([r, y0, y1]) => [box([8 - r, y0, 8 - r], [8 + r, y1, 8 + r], look), box([8 - r, y0 + 0.06, 8 - r], [8 + r, y1 - 0.06, 8 + r], look, [0, 0.785, 0])]);
+const carrot = (skin: Partial<ItemBox> & Pick<ItemBox, 'tex'>, line: Partial<ItemBox> & Pick<ItemBox, 'tex'>, top: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => leant([
+  ...turnedUp([[0.45, -0.6, 1.6], [0.85, 1.2, 3.6], [1.3, 3.2, 6], [1.7, 5.6, 8.6], [2, 8.2, 10.6], [1.55, 10.4, 11.4]], skin),
+  ...[[3, 0.92], [5.2, 1.38], [7.4, 1.78], [9.3, 2.08]].map(([y, r], i) => box([8 - r! * (i & 1 ? 0.1 : 0.9), y!, 8 + r! - 0.4], [8 + r! * (i & 1 ? 0.9 : 0.2), y! + 0.35, 8 + r! + 0.05], line)),
+  ...[-0.5, -0.17, 0.2, 0.52].map((a, i) => box([7.55 - a * 5.2, 11, 7.5 + (i & 1) * 0.6], [8.35 - a * 5.2, 15.4 - Math.abs(a) * 2.4, 8.2 + (i & 1) * 0.6], top, [0, 0, a])), ...[-0.62, -0.24, 0.3, 0.66].map((a, i) => box([7 - a * 7.4, 13.4 - Math.abs(a) * 2.2, 7.3 + (i & 1) * 0.6], [8.9 - a * 7.4, 15.8 - Math.abs(a) * 3, 8.1 + (i & 1) * 0.6], { ...top, scale: 3 }, [0, 0, a])),
+], -0.62);
+const tuber = (skin: V3, eye: V3, cut?: V3): ItemBox[] => { const s = { ...tone('clay', ...skin), scale: 3 }, e = tone('clay', ...eye); return leant([
+  box([3.4, 4.8, 5], [12.8, 10.8, 11], s), box([4.4, 3.9, 5.6], [11.6, 11.6, 10.4], s), box([2.5, 5.8, 6], [13.6, 9.9, 10], s), box([4.6, 5, 4.4], [11.8, 10.5, 11.6], s),
+  ...(cut ? [box([4.4, 6.9, 11.2], [11.8, 8.9, 12], { ...tone('plaster', ...cut), scale: 3 }), box([5, 6.4, 11.1], [6.4, 9.5, 11.95], tone('plaster', ...cut)), box([9.4, 6.4, 11.1], [10.9, 9.5, 11.95], tone('plaster', ...cut))] : [[5.4, 8.8], [9.2, 9.2], [7.4, 6.2], [10.6, 6.4], [4.9, 6.4]].map(([x, y]) => box([x!, y!, 11.3], [x! + 0.9, y! + 0.45, 11.72], e, [0, 0, 0.3]))),
+], 0.42); };
+/** A quarter of a disc of melon: skin below, the pips in rows. */
+const slice = (skin: Partial<ItemBox> & Pick<ItemBox, 'tex'>, rim: Partial<ItemBox> & Pick<ItemBox, 'tex'>, flesh: Partial<ItemBox> & Pick<ItemBox, 'tex'>, pip: Partial<ItemBox> & Pick<ItemBox, 'tex'>): ItemBox[] => {
+  const out: ItemBox[] = [], R = 7.7, at = (y: number, r: number) => Math.sqrt(Math.max(0, r * r - (12 - y) ** 2));
+  for (let i = 0; i < 9; i++) {
+    const y0 = 4.3 + i * 0.86, y1 = y0 + 0.88, m = (y0 + y1) / 2, a = at(m, R), b = at(m, R - 0.8), c = at(m, R - 1.5);
+    if (c) out.push(box([8 - c, y0, 6.4], [8 + c, y1, 9.6], flesh));
+    for (const s of [-1, 1]) { const from = (u: number, v: number): [number, number] => (s < 0 ? [8 - v, 8 - u] : [8 + u, 8 + v]), [r0, r1] = from(c, b), [k0, k1] = from(b, a); if (b > c) out.push(box([r0, y0, 6.35], [r1, y1, 9.65], rim)); out.push(box([k0, y0, 6.2], [k1, y1, 9.8], skin)); }
+  }
+  return [...out, ...[[5, 10.2], [8, 10.6], [11, 10.2], [6.4, 8.2], [9.6, 8.2], [8, 6.6]].map(([x, y]) => box([x! - 0.35, y! - 0.6, 6.25], [x! + 0.35, y! + 0.6, 9.75], pip))].map((b) => b);
+};
+const pips = (r: number, g: number, b: number, wide: number, long: number): ItemBox[] => [[4.6, 4.4, 7], [8.8, 3.6, 7.6], [11.4, 6.6, 7], [6.6, 7.6, 8], [9.8, 9.8, 7.4], [4.4, 10.4, 7.2]].map(([x, y, z], i) => box([x! - wide / 2, y! - long / 2 + 1, z!], [x! + wide / 2, y! + long / 2 + 1, z! + 1], tone('plaster', r, g, b), [0, 0, 0.5 + i * 1.9]));
+Object.assign(special, {
+  carrot: () => carrot({ ...tone('plaster', 0.82, 0.24, 0.022), scale: 3 }, tone('plaster', 0.6, 0.14, 0.012), leafy(0.07, 0.22, 0.02)),
+  golden_carrot: () => carrot(gold, { ...gold, color: [2.1, 1.2, 0.3] as V3 }, leafy(0.2, 0.3, 0.03)),
+  potato: () => tuber([0.52, 0.33, 0.13], [0.26, 0.15, 0.06]), baked_potato: () => tuber([0.42, 0.2, 0.06], [0.2, 0.09, 0.03], [0.9, 0.72, 0.32]), poisonous_potato: () => tuber([0.4, 0.42, 0.12], [0.14, 0.2, 0.03]),
+  beetroot: () => { const r = { ...tone('plaster', 0.36, 0.022, 0.06), scale: 3 }, stalk = tone('plaster', 0.42, 0.03, 0.09); return leant([...turnedUp([[0.4, 0, 2], [1.2, 1.7, 3.3], [2.9, 3, 5], [3.9, 4.6, 8.4], [3, 8.2, 9.6]], r), ...[-0.42, 0.02, 0.46].map((a) => box([7.6 - a * 4.4, 9.2, 7.6], [8.4 - a * 4.4, 13, 8.4], stalk, [0, 0, a])), ...[-0.5, 0.02, 0.54].map((a, i) => box([6.6 - a * 8.4, 11.8 - Math.abs(a), 7.4 + (i & 1) * 0.3], [9.4 - a * 8.4, 16 - Math.abs(a) * 2, 8.4 + (i & 1) * 0.3], { ...leafy(0.075, 0.2, 0.03), scale: 3 }, [0, 0, a]))], -0.3); },
+  beetroot_seeds: () => pips(0.34, 0.2, 0.09, 1.7, 1.9), pumpkin_seeds: () => pips(0.8, 0.7, 0.44, 1.8, 3.2), melon_seeds: () => pips(0.05, 0.03, 0.02, 1.5, 2.7),
+  beetroot_soup: () => [...special.bowl!(), box([4.4, 5.4, 4.4], [11.6, 8, 11.6], tone('plaster', 0.42, 0.02, 0.05)), box([5.4, 7.8, 6], [7.4, 8.8, 8], tone('plaster', 0.3, 0.015, 0.05)), box([8.6, 7.8, 8.2], [10.4, 8.7, 10], tone('plaster', 0.3, 0.015, 0.05)), box([8, 7.8, 5.2], [10, 8.5, 6.8], tone('plaster', 0.86, 0.8, 0.74))],
+  hare_stew: () => [...special.bowl!(), box([4.4, 5.4, 4.4], [11.6, 8, 11.6], tone('clay', 0.36, 0.15, 0.045)), box([5, 7.8, 5.2], [7.6, 9.6, 7.8], tone('leather', 0.36, 0.15, 0.05), [0, 0.4, 0]), box([8.6, 7.8, 8.2], [10.6, 9.1, 10.2], tone('plaster', 0.8, 0.62, 0.28)), box([8.4, 7.8, 5], [10.6, 9, 6.6], tone('plaster', 0.82, 0.24, 0.022), [0, 0.3, 0]), box([5.4, 7.8, 9], [6.8, 8.8, 10.6], tone('plaster', 0.82, 0.24, 0.022)), box([7.4, 7.8, 7.4], [8.4, 8.6, 8.4], leafy())],
+  melon_slice: () => slice(tone('leather', 0.05, 0.16, 0.025), tone('plaster', 0.6, 0.74, 0.34), { ...tone('plaster', 0.78, 0.07, 0.05), scale: 3 }, tone('plaster', 0.03, 0.015, 0.012)),
+  glistering_melon: () => slice(gold, { ...gold, color: [3.9, 3.1, 1.5] as V3 }, { ...tone('plaster', 0.86, 0.2, 0.05), scale: 3, glow: 1 }, { ...gold, glow: 2 }),
+  pumpkin_pie: () => { const crust = tone('clay', 0.6, 0.33, 0.12), rim = tone('clay', 0.68, 0.42, 0.17); return [box([2.8, 4, 2.8], [13.2, 6.6, 13.2], crust), box([4, 6.4, 4], [12, 7.7, 12], { ...tone('plaster', 0.68, 0.24, 0.035), scale: 3 }), ...[2.3, 4.5, 6.7, 8.9, 11.1].flatMap((q, i) => [box([q, 6.2, 2.2], [q + 2.3, 8 + (i & 1) * 0.35, 4], rim), box([q, 6.2, 12], [q + 2.3, 8 + (i & 1) * 0.35, 13.8], rim), box([2.2, 6.2, q], [4, 8 + (i & 1) * 0.35, q + 2.3], rim), box([12, 6.2, q], [13.8, 8 + (i & 1) * 0.35, q + 2.3], rim)]), box([6.4, 7.6, 6.4], [9.6, 8.7, 9.6], tone('plaster', 0.9, 0.86, 0.78), [0, 0.4, 0]), box([7.1, 8.6, 7.1], [8.9, 9.7, 8.9], tone('plaster', 0.92, 0.88, 0.8), [0, 0.9, 0])]; },
+  cookie: () => { const c = { ...tone('clay', 0.62, 0.36, 0.14), scale: 3 }, chip = tone('plaster', 0.12, 0.045, 0.018); return [...[0, 1, 2, 3].map((i) => box([2.8, 5.85, 7 + i * 0.03], [13.2, 10.15, 9 - i * 0.03], c, [0, 0, 0.2 + i * 0.7854])), ...[[5.4, 9.8], [9.4, 10.6], [10.6, 7], [7.6, 7.4], [5, 5.8], [8.6, 4.2]].map(([x, y], i) => box([x! - 0.8, y! - 0.7, 6.6], [x! + 0.8, y! + 0.7, 9.4], chip, [0, 0, i * 0.7]))]; },
+  nether_wart: () => { const w = { ...tone('leather', 0.42, 0.014, 0.018), scale: 3 }, dark = tone('leather', 0.2, 0.01, 0.014); return [box([7.2, 1.4, 7.2], [8.8, 8, 8.8], dark), box([5.4, 2, 7.4], [6.6, 6.6, 8.6], dark, [0, 0, 0.35]), box([9.6, 2, 7.2], [10.8, 5.8, 8.4], dark, [0, 0, -0.4]), ...[[8, 10, 2.9], [4.4, 7.2, 2.2], [11.8, 6.8, 2.1], [6.4, 12.2, 1.5], [10.2, 11.4, 1.5]].flatMap(([x, y, r]) => [box([x! - r!, y! - r! * 0.8, 8 - r!], [x! + r!, y! + r! * 0.8, 8 + r!], w), box([x! - r! * 0.75, y! - r!, 8 - r! * 0.75], [x! + r! * 0.75, y! + r!, 8 + r! * 0.75], w, [0, 0.5, 0])])]; },
+  cocoa_beans: () => { const c = { ...tone('leather', 0.24, 0.085, 0.03), scale: 3 }, seam = tone('leather', 0.42, 0.2, 0.09), bean = (x: number, y: number, a: number): ItemBox[] => mini(leant([box([5.4, 4, 6], [10.6, 12, 10], c), box([6, 2.8, 6.4], [10, 13.2, 9.6], c), box([4.8, 5.4, 6.6], [11.2, 10.6, 9.4], c), box([7.6, 4, 9.8], [8.4, 12, 10.3], seam)], a), 0.62, [8 + x - 8 * 0.62, 8 + y - 8 * 0.62, 8 - 8 * 0.62]); return [...bean(-3.6, 1.6, 0.5), ...bean(3.4, 2.6, -0.45), ...bean(0.4, -3.4, 1.3)]; },
+});
 function build(key: string): ItemModel {
   const make = special[key], d = ITEMS.get(key);
   if (key.startsWith('flower_')) { const i = Number(key.slice(7)); return { boxes: i >= 5 ? spike(FLOWER[i]!) : blossom(FLOWER[i]!, i === 2 ? [0.85, 0.55, 0.05] : i === 0 ? [0.03, 0.02, 0.03] : [0.7, 0.55, 0.2]), pose: 'plant' }; }

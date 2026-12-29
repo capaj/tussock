@@ -82,6 +82,7 @@ function solidShape(v: number): Box[] {
   if (id === B.WHETSTONE) return [turn(px(1.6, 0, 3, 14.4, 15.8, 13), s & 3)];
   if (id === B.STILL) return [px(1, 0, 1, 15, 2, 15), px(4.6, 2, 4.6, 11.4, 15, 11.4)];
   if (id === B.CACTUS) return [px(2, 0, 2, 14, 16, 14)];
+  if (id === B.GOURD) return [px(0, 0, 0, 16, s === 1 ? 16 : 15, 16)];
   if (id === B.END_FRAME) return s & 4 ? [px(0, 0, 0, 16, 13, 16), px(4, 13, 4, 12, 16, 12)] : [px(0, 0, 0, 16, 13, 16)];
   if (id === B.DRAGON_EGG) return [px(1, 0, 1, 15, 16, 15)];
   if (id === B.CHORUS_PLANT) return [s & 1 ? px(1, 1, 1, 15, 15, 15) : px(3, 0, 3, 13, 16, 13)];
@@ -157,7 +158,13 @@ function pickShape(v: number): Box[] {
     case B.FLOWER: return [px(4, 0, 4, 12, 11, 12)];
     case B.MUSHROOM: return [px(4, 0, 4, 12, 7, 12)];
     case B.SAPLING: return [px(2, 0, 2, 14, 13, 14)];
-    case B.WHEAT: return [px(0, 0, 0, 16, 3 + s * 1.7, 16)];
+    case B.WHEAT: {
+      const what = B.cropOf(v), [age, of] = B.growth(v), k = age / of;
+      // [how high it is when sown, and when it is ripe]
+      const [low, high] = ({ wheat: [3, 14.9], carrots: [2.5, 9.5], potatoes: [2.5, 10.5], beetroots: [2.5, 9], nether_wart: [5, 14], pumpkin_stem: [2, 13], melon_stem: [2, 13], cocoa: [0, 0] } as const)[what!];
+      if (what === 'cocoa') { const w = 2 + age, y0 = 7 - age * 2; return [turn(px(8 - w, y0, 0, 8 + w, 12, 1 + w * 2), s >> 6)]; }
+      return [high === 13 ? px(5, 0, 5, 11, low + (high - low) * k, 11) : px(0, 0, 0, 16, low + (high - low) * k, 16)];
+    }
     case B.BERRYBUSH: return [px(1, 0, 1, 15, 6 + (s & 3) * 3, 15)];
     case B.REED: return [px(2, 0, 2, 14, 16, 14)];
     case B.SEAGRASS: return [px(2, 0, 2, 14, 13, 14)];

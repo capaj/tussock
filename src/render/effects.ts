@@ -139,6 +139,7 @@ function crumbs(v: number): ItemBox[][] {
 }
 const morsels = new Map<ItemBox, ItemBox[]>();
 const crumbOf = (b: ItemBox): ItemBox[] => { let c = morsels.get(b); if (!c) morsels.set(b, (c = [{ from: [-8, -8, -8], to: [8, 8, 8], tex: b.tex, color: b.color, scale: 0.09 }])); return c; };
+const RIPE_WHEAT = B.crop('wheat', 7);
 const hue = (v: number): [number, number, number] => { const m = MATERIALS[B.faceTex(v, 3)]!.mean, t = B.guiseOf(v) ? TINT[B.cubeTint(v, 3)]! : [1, 1, 1]; return [m[0]! * t[0]!, m[1]! * t[1]!, m[2]! * t[2]!]; };
 const mtx = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), ps = new THREE.Vector3(), sc = new THREE.Vector3();
 
@@ -219,7 +220,7 @@ export class Effects implements Layer {
   private leafy(v: number) { const id = v & 255; return B.KIND[id] === 3 || B.IS_LEAF[id] === 1; }
   /** Leaves and grass shed flakes instead of crumbs. */
   private flakes(v: number, x: number, y: number, z: number, n: number, spread: number) {
-    const id = v & 255, r = this.rng, c = id === B.BLOSSOM_LEAVES ? [0.86, 0.45, 0.55] : id === B.MAPLE_LEAVES ? [0.7, 0.17, 0.02] : id === B.PINE_LEAVES ? [0.03, 0.09, 0.02] : id === B.WHEAT || id === B.DRYGRASS ? [0.5, 0.36, 0.1] : [0.1, 0.2, 0.025];
+    const id = v & 255, r = this.rng, c = id === B.BLOSSOM_LEAVES ? [0.86, 0.45, 0.55] : id === B.MAPLE_LEAVES ? [0.7, 0.17, 0.02] : id === B.PINE_LEAVES ? [0.03, 0.09, 0.02] : id === B.DRYGRASS || v === RIPE_WHEAT ? [0.5, 0.36, 0.1] : B.cropOf(v) === 'nether_wart' ? [0.3, 0.012, 0.014] : B.cropOf(v) === 'cocoa' ? [0.36, 0.15, 0.035] : [0.1, 0.2, 0.025];
     for (let i = 0; i < n; i++) { const k = r.range(0.7, 1.35); this.bit(Sprite.Petal, x + r.range(-spread, spread), y + r.range(-spread, spread), z + r.range(-spread, spread), { vx: r.range(-1.1, 1.1), vy: r.range(0, 1.8), vz: r.range(-1.1, 1.1), grav: 4, drag: 0.12, size: r.range(0.025, 0.055), life: r.range(0.7, 1.7), r: c[0]! * k, g: c[1]! * k, b: c[2]! * k, collide: true }); }
   }
 

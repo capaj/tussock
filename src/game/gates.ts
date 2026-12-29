@@ -4,8 +4,8 @@ import * as B from '../world/blocks.ts';
 import { gateway, island, platform, type Put } from '../world/gen/end.ts';
 import { props } from '../world/gen/mines.ts';
 import { ruinsIn, type RuinKind } from '../world/gen/ruins.ts';
-import { WORLD_H } from '../world/gen/terrain.ts';
-import { END, HUB, NETHER, OUTER, PLATFORM, ROOF, across, realmOf, type Realm } from '../world/realms.ts';
+import { WORLD_H, landKey } from '../world/gen/terrain.ts';
+import { END, HUB, NETHER, OUTER, OVERWORLD, PLATFORM, ROOF, across, realmOf, type Realm } from '../world/realms.ts';
 import { chunkKey } from '../world/world.ts';
 import { Fight, type FightSave } from './endfight.ts';
 import { beside } from './landing.ts';
@@ -76,7 +76,7 @@ interface Cell { id: number; x: number; y: number; z: number }
 interface Way { x: number; y: number; z: number; yaw: number; realm: Realm; home?: boolean }
 /** Animals that come along, and by which numbers one knows them again on the other side. */
 interface Company { p: Person; with: readonly Mob[]; x: number; z: number; until: number; laid: ReadonlySet<number> | null }
-export interface GateSave { /** Which gateway leads to which other one. */ ways: [number, number][]; /** Ruins this world does without, because people had built there before there were any. */ without: string[]; /** Knows of the bastions and of the cities in the End. */ towns?: true; pyramids?: true; /** And of old mines and dungeons. */ mines?: true; /** And of villages. */ villages?: true; fight?: FightSave }
+export interface GateSave { /** Which gateway leads to which other one. */ ways: [number, number][]; /** Ruins this world does without, because people had built there before there were any. */ without: string[]; /** Knows of the bastions and of the cities in the End. */ towns?: true; pyramids?: true; /** And of old mines and dungeons. */ mines?: true; /** And of villages. */ villages?: true; /** And of what grows wild since then. `without` also names the parts of the land that do without it. */ crops?: true; fight?: FightSave }
 
 /** What has been added to the worlds since there are ruins, all at a time. */
 const LATER = { towns: ['bastion', 'spire'], pyramids: ['pyramid'], mines: ['mine', 'dungeon'], villages: ['village'] } as const satisfies Record<string, readonly RuinKind[]>;
@@ -455,19 +455,30 @@ export class Gates {
 
   // ------------------------------------------------------------ keeping
 
-  save(): GateSave { return { ways: [...this.ways], without: [...(this.game.world.terrain?.without ?? [])], towns: true, pyramids: true, mines: true, villages: true, fight: this.fight.save() }; }
+  save(): GateSave { return { ways: [...this.ways], without: [...(this.game.world.terrain?.without ?? [])], towns: true, pyramids: true, mines: true, villages: true, crops: true, fight: this.fight.save() }; }
   /** Skip newly introduced structures wherever people had already built or dug. */
   restore(s: GateSave | undefined) {
     const { terrain } = this.game.world;
-    if (!s) { terrain?.refuse(this.spoilt()); return; }
+    if (!s) { terrain?.refuse([...this.spoilt(), ...this.tended()]); return; }
     for (const [a, b] of s.ways ?? []) if (Number.isFinite(a) && Number.isFinite(b)) this.ways.set(a, b);
     const without = (s.without ?? []).filter((k) => typeof k === 'string');
     if (!s.towns) without.push(...this.spoilt('towns'));
     if (!s.pyramids) without.push(...this.spoilt('pyramids'));
     if (!s.mines) without.push(...this.spoilt('mines'));
     if (!s.villages) without.push(...this.spoilt('villages'));
+    if (!s.crops) without.push(...this.tended());
     terrain?.refuse(without);
     this.fight.restore(s.fight);
+  }
+  /** Where nothing new may grow, because somebody has built, dug or felled something there: the air in a room is not saved with its floor. */
+  private tended(): string[] {
+    const { terrain, edits } = this.game.world, out: string[] = [];
+    if (!terrain || !edits || terrain.kind !== 'normal') return out;
+    for (const [k, m] of edits) {
+      const cx = Math.floor(k / 65536) - 32768, cz = (k % 65536) - 32768;
+      if (realmOf(cx * 32) === OVERWORLD && [...m.values()].some((v) => !grown(v))) out.push(landKey(cx, cz));
+    }
+    return out;
   }
   private spoilt(kind: keyof typeof LATER | null = null): string[] {
     const towns = kind === 'towns', kinds: readonly RuinKind[] | null = kind && LATER[kind];

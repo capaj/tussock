@@ -214,8 +214,13 @@ const at = (key: string) => B.BY_KEY.get(key)!.id;
 interface Kit {
   /** What everything stands on, and stairs of it. */ base: number; step: number;
   walls: readonly number[]; post: number; plank: number; roofs: readonly (readonly [full: number, slab: number, stairs: number])[]; flat: boolean;
-  fence: number; gate: number; door: number; path: number; /** What grows there. */ soil: number; finish: number; hearth: number; hoard: Hoard;
+  fence: number; gate: number; door: number; path: number; /** What grows there by itself. */ soil: number; finish: number; hearth: number; hoard: Hoard;
 }
+/** What people grow there, each with the share of the fields that have it or one of those before it. */
+const FIELDS: Record<Style, readonly (readonly [B.Crop, number])[]> = {
+  plains: [['wheat', 0.45], ['carrots', 0.7], ['potatoes', 0.88], ['beetroots', 1]], desert: [['wheat', 0.55], ['beetroots', 0.78], ['melon_stem', 1]], savanna: [['wheat', 0.7], ['melon_stem', 1]],
+  taiga: [['wheat', 0.4], ['pumpkin_stem', 0.7], ['potatoes', 1]], snowy: [['potatoes', 0.6], ['wheat', 0.8], ['carrots', 1]],
+};
 const roof = (i: number, full: number) => [full, B.SLABS[i]!, B.STAIRS[i]!] as const;
 const KITS: Record<Style, Kit> = {
   plains: { base: B.RUBBLE, step: B.STAIRS[3]!, walls: [B.PLASTER, B.PLASTER, B.BRICK], post: B.OAK_LOG, plank: B.OAK_PLANKS, roofs: [roof(6, B.THATCH), roof(4, B.ROOF_TILE), roof(1, B.PINE_PLANKS)], flat: false, fence: B.FENCE, gate: B.GATE, door: B.DOOR, path: B.PATH, soil: B.TURF, finish: 0, hearth: 0, hoard: 'home_plains' },
@@ -514,7 +519,7 @@ const PLANS: Record<What, Plan> = {
     w.chest(3, 0, 5, 3, 'lodge'); w.put(-3, 0, 1, B.THATCH);
     light(w, k, l.half, 3, 2);
   },
-  farm(w, k, l) {
+  farm(w, k, l, v) {
     const { half, deep, seed } = l;
     w.box(-half, 0, 0, half, 3, deep - 1, B.AIR);
     w.box(-half, -1, 0, half, -1, deep - 1, (a, _i, b) => {
@@ -522,7 +527,16 @@ const PLANS: Record<What, Plan> = {
       return side || b === 0 || b === deep - 1 ? (k.flat ? B.SANDSTONE : lying(w, k.post, side)) : a ? B.TILLED : B.WATER;
     });
     w.box(-half, -2, 0, half, -2, deep - 1, (a, _i, b) => (Math.abs(a) < half && b && b < deep - 1 ? B.DIRT : LEAVE));
-    w.box(-half + 1, 0, 1, half - 1, 0, deep - 2, (a, _i, b) => (a ? B.voxel(B.WHEAT, 3 + (hash3(a, seed, b) % 5)) : LEAVE));
+    // each side of the ditch has its own crop
+    for (const s of [-1, 1]) {
+      const roll = rand3(seed & 0xffff, s, 71, 5), what = FIELDS[v.style].find(([, upTo]) => roll < upTo)![0], stem = what === 'pumpkin_stem' || what === 'melon_stem';
+      for (let i = 1; i < half; i++) for (let b = 1; b < deep - 1; b++) {
+        const a = s * i, h = hash3(a, seed, b), young = h % 5;
+        if (!stem) w.put(a, 0, b, B.crop(what, what === 'beetroots' ? (h >> 4) & 3 : 3 + young));
+        else if (i === 2) w.put(a, 0, b, young ? B.crop(what, 3 + young) : B.bearing(B.crop(what), w.face(s > 0 ? 1 : 3))); // the stems stand in the middle row, and here and there one has borne something
+        else if (i === 3 && !(hash3(s * 2, seed, b) % 5)) w.put(a, 0, b, what === 'pumpkin_stem' ? B.PUMPKIN : B.MELON); // the soil stays tilled below it: somebody may have sown something there before there were any
+      }
+    }
     w.put(half, 0, 0, B.voxel(B.COMPOSTER, seed % 6));
     w.put(-half, 0, deep - 1, k.fence); w.put(-half, 1, deep - 1, k.fence); w.put(-half, 2, deep - 1, B.LANTERN);
     if (seed & 1) { w.put(half, 0, deep - 1, B.THATCH); w.put(half, 0, deep - 2, B.THATCH); w.put(half, 1, deep - 1, B.THATCH); }

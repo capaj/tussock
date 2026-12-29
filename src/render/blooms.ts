@@ -4,7 +4,7 @@ import { clamp, hash3, smoothstep } from '../core/math.ts';
 import type { Get } from '../game/physics.ts';
 import * as B from '../world/blocks.ts';
 import { G } from './globals.ts';
-import { HEADS, Part, type PlantMesh } from './plants.ts';
+import { HEADS, Part, cropKind, cropShape, type PlantMesh } from './plants.ts';
 
 /** The wind at a place, as the plants feel it. Coordinates count from the origin of the picture. */
 export function windAt(x: number, z: number): [x: number, z: number] {
@@ -60,10 +60,10 @@ export function headOf(x: number, y: number, z: number, kind: number, potted: bo
  * could touch, as PLANT_VS does, reusing the vertices between triangles and frames. */
 const vertices: THREE.Vector3[] = [];
 export function plantFaces(mesh: PlantMesh, origin: THREE.Vector3, get: Get, x: number, y: number, z: number, val: number, visit: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => void) {
-  const id = val & 255, st = val >> 8, wheat = id === B.WHEAT, bush = id === B.BERRYBUSH, kelp = id === B.KELP, stack = kelp || id === B.REED, sea = !!B.UNDERWATER[id];
-  const r = seed(x, stack ? 0 : y, z), yaw = wheat ? 0 : r[0] * 6.2831853, c = Math.cos(yaw), n = Math.sin(yaw);
-  const size = stack || wheat ? 1 : sea ? 0.86 + r[1] * 0.28 : 0.85 + r[1] * 0.32;
-  const cx = x + 0.5 - origin.x, cz = z + 0.5 - origin.z, base = y - (wheat ? 0.065 : 0.01), scatter = kelp ? 0.16 : stack || wheat || bush ? 0 : 0.22;
+  const id = val & 255, st = val >> 8, how = id === B.WHEAT ? cropKind(cropShape(val)) : 0, wheat = how === 1, bush = id === B.BERRYBUSH, kelp = id === B.KELP, stack = kelp || id === B.REED, sea = !!B.UNDERWATER[id];
+  const r = seed(x, stack ? 0 : y, z), yaw = wheat ? 0 : how === 8 ? Math.floor(r[0] * 4) * 1.5707963 : how === 9 ? ((st & 56) === 56 ? st >> 6 : st & 3) * -1.5707963 : r[0] * 6.2831853, c = Math.cos(yaw), n = Math.sin(yaw);
+  const size = stack || how ? 1 : sea ? 0.86 + r[1] * 0.28 : 0.85 + r[1] * 0.32;
+  const cx = x + 0.5 - origin.x, cz = z + 0.5 - origin.z, base = y - (how ? 0.065 : 0.01), scatter = kelp ? 0.16 : stack || how || bush ? 0 : 0.22;
   const top = stack && (get(x, y + 1, z) & 255) !== id, time = G.uTime.value, wx = cx + G.uOrigin.value.x, wz = cz + G.uOrigin.value.z;
   let below = 0;
   if (kelp) while (below < 15 && (get(x, y - 1 - below, z) & 255) === id) below++;

@@ -4,7 +4,7 @@ import { SHOWN, pyrotechnics, repainted, telling } from '../game/fireworks.ts';
 import { HOTBAR, SHELLS, boxed as shelled, count, mark, portion, room, same, stow, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
 import { UPGRADES, smith, ITEMS, RECIPES, bakeTime, bakes, craft, fits, item, leftover, sample, sturdy, type ItemDef, type Recipe, type Tab } from '../game/items.ts';
 import { newSeed } from '../game/player.ts';
-import { BREW_TICKS, EFFECT, ESSENCE, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
+import { BREW_TICKS, EFFECT, ESSENCE, PLAIN, STIRS, VIALS, brewed, lasting } from '../game/potions.ts';
 import { FEE, LIMIT, NAME, RUNE, RUNES, TOMES, edge, engraved, freed, grind, hammer, offers, open, patched, read, runeName, shelves, titled, type Offer, type Work } from '../game/runes.ts';
 import { BOXES, HEAT, STIR, type BoxKind } from '../game/sim.ts';
 import { SHELVES, WARES } from '../game/joiner.ts';
@@ -326,7 +326,7 @@ export class Window implements Sheet {
     const s = () => this.kiln!.slots, at = (i: number, key: string) => { const el = this.cell(s, i, 'place'); el.append(ghost(key)); return el; };
     this.flame = h('div', 'flame', svg('0 0 24 24', FLAME), svg('0 0 24 24', FLAME, 'fill'));
     this.arrow = h('div', 'arrow down', svg('0 0 32 24', ARROW), svg('0 0 32 24', ARROW, 'fill'));
-    return h('div', 'station', h('div', 'make brew', h('div', 'heat', at(HEAT, 'coal'), this.flame), h('div', 'cook', at(STIR, 'mushroom'), this.arrow, h('div', 'vials', at(0, 'water_vial'), at(1, 'water_vial'), at(2, 'water_vial')))), this.line);
+    return h('div', 'station', h('div', 'make brew', h('div', 'heat', at(HEAT, 'coal'), this.flame), h('div', 'cook', at(STIR, 'nether_wart'), this.arrow, h('div', 'vials', at(0, 'water_vial'), at(1, 'water_vial'), at(2, 'water_vial')))), this.line);
   }
   /** Whom the player trades with. */
   private get other(): Mob | null { return this.game.mobs.list.find((q) => q.id === this.at![0] && !q.dead) ?? null; }
@@ -369,7 +369,7 @@ export class Window implements Sheet {
   /** What stirred into what gives which potion. */
   private lore(): HTMLElement {
     const list = h('div', 'stirs'), row = (key: string, what: string) => { const el = h('div', '', icon(key), h('span', '', what)); el.title = nameOf(key); this.stirs.push([key, el]); list.append(el); };
-    row('mushroom', 'Plain brew, from water');
+    for (const key of PLAIN) row(key, 'Plain brew, from water');
     for (const [key, e] of Object.entries(ESSENCE)) if (key !== 'raw_char') row(key, EFFECT[e].name);
     row('bitter_paste', 'Turns good into bad');
     row('thrum_dust', 'Lasts longer');

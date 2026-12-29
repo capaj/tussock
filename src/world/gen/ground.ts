@@ -1,4 +1,5 @@
 import * as B from '../blocks.ts';
+import { hash3 } from '../../core/math.ts';
 import { Biome as L, arid, snowy } from './biomes.ts';
 
 /** The same ground for a close-up, a distant hill and a tree choosing where to root.
@@ -47,6 +48,23 @@ export function subsoil(top: number, depth: number, rock: number): number {
     case B.GRAVEL: case B.CLAY: return depth < 3 ? top : rock;
     default: return depth < 4 ? B.DIRT : rock;
   }
+}
+
+/** Where melons grow wild, and cocoa on the trees. */
+export const JUNGLE: ReadonlySet<number> = new Set([L.Rainforest, L.FungalJungle, L.RockyRainforest, L.Tropics, L.JadeCliffs]);
+/** How deep somebody stands in a patch of something rare: 0 outside, 1 in the middle. At most one lies in each square of the map, and never across its edge. */
+function patch(x: number, z: number, seed: number, salt: number, size: number, chance: number, r: number): number {
+  const i = Math.floor(x / size), j = Math.floor(z / size), h = hash3(i, salt, j, seed);
+  if ((h & 0xfff) / 4096 >= chance) return 0;
+  const free = size - 2 * r, d = Math.hypot(x - i * size - r - ((h >>> 12) & 0x3ff) / 1024 * free, z - j * size - r - (h >>> 22) / 1024 * free) / r;
+  return d < 1 ? 1 - d : 0;
+}
+const SOILS = new Set([B.TURF, B.SNOWTURF, B.LITTER, B.MOSS]);
+/** A pumpkin or a melon that lies about there, or 0. */
+export function gourdAt(b: number, ground: number, x: number, z: number, seed: number): number {
+  if (!SOILS.has(ground)) return 0;
+  const melon = JUNGLE.has(b), deep = melon ? patch(x, z, seed, 61, 40, 0.6, 6) : patch(x, z, seed, 62, 96, 0.17, 7);
+  return deep && (hash3(x, 63, z, seed) & 0xffff) / 65536 < 0.03 + 0.13 * deep ? (melon ? B.MELON : B.PUMPKIN) : 0;
 }
 
 const flower = (kind: number) => B.voxel(B.FLOWER, kind);

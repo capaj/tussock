@@ -141,8 +141,8 @@ export class Bee {
     const { m, g } = this, b = m.body, x = Math.floor(b.x), z = Math.floor(b.z);
     if (this.gifts >= GIFTS) return;
     for (let y = Math.floor(b.y); y > b.y - 4; y--) {
-      const v = g.get(x, y, z), id = v & 255, s = v >> 8;
-      if ((id === B.WHEAT && s < 7) || (id === B.BERRYBUSH && s < 3)) { g.world.set(x, y, z, B.voxel(id, s + 1)); g.fx.sparkle(x + 0.5, y + 0.5, z + 0.5, 8, [1.5, 1.1, 0.3]); this.gifts++; return; }
+      const v = g.get(x, y, z), id = v & 255, next = B.pollinated(v);
+      if (next !== null) { g.world.set(x, y, z, next); g.fx.sparkle(x + 0.5, y + 0.5, z + 0.5, 8, [1.5, 1.1, 0.3]); this.gifts++; return; }
       if (B.SOLID[id]) return;
     }
   }

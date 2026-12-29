@@ -17,7 +17,7 @@ export interface Species {
   /** Is out to harm people. */
   hostile: boolean;
   /** What lures it and makes it breed. */
-  likes: string[];
+  likes: readonly string[];
   drops: (m: Mob, r: Rng) => [string, number][];
   /** Is at home in the air. */
   flies?: boolean;
@@ -96,19 +96,19 @@ const NONE: string[] = [];
 const FIRST = {
   drumlin: { name: 'Drumlin', egg: [0xe8e0cf, 0x4b3a30], w: 0.9, h: 1.25, hp: 8, walk: 1.2, run: 3.6, hostile: false, likes: ['wheat'], grazes: true, drops: (m, r) => [['raw_mutton', n(r, 1, 2)], ...(m.sheared ? [] : [[`wool_${B.DYES[m.dye]![0]}`, 1] as [string, number]])] },
   shagbrow: { name: 'Shagbrow', egg: [0x7a4a26, 0x2e1a0e], w: 1.2, h: 1.5, hp: 16, walk: 1.0, run: 4.4, hostile: false, likes: ['wheat'], gives: 0.5, milk: true, grazes: true, drops: (_m, r) => [['raw_beef', n(r, 1, 3)], ['hide', n(r, 0, 2)], ['bone', n(r, 0, 1)]] },
-  lopkin: { name: 'Lopkin', egg: [0xb08d63, 0xf0e6d2], w: 0.45, h: 0.55, hp: 4, walk: 1.6, run: 4.6, hostile: false, likes: ['berries', 'flower_3'], drops: (_m, r) => [['raw_hare', 1], ['hide', n(r, 0, 1)]] },
+  lopkin: { name: 'Lopkin', egg: [0xb08d63, 0xf0e6d2], w: 0.45, h: 0.55, hp: 4, walk: 1.6, run: 4.6, hostile: false, likes: ['carrot', 'golden_carrot', 'berries', 'flower_3'], drops: (_m, r) => [['raw_hare', 1], ['hide', n(r, 0, 1)]] },
   cindertail: { name: 'Cindertail', also: 'fox', egg: [0xc2571d, 0x2a1c16], coats: (r, biome) => (biome === Biome.Snowfield || biome === Biome.Alpine || (biome === Biome.Taiga && r.chance(0.25)) ? 1 : 0), w: 0.6, h: 0.75, hp: 10, walk: 1.5, run: 5.2, hostile: false, likes: ['berries'], drops: (_m, r) => [['hide', n(r, 0, 1)]] },
   cragling: { name: 'Cragling', egg: [0x7d7a74, 0x3f5a2c], w: 1.05, h: 1.9, hp: 24, walk: 1.2, run: 2.3, hostile: true, likes: [], gives: 0.5, drops: (_m, r) => [['rubble', n(r, 1, 3)], ['flint', n(r, 0, 2)], [r.chance(0.12) ? 'raw_iron' : 'raw_copper', r.chance(0.35) ? 1 : 0]] },
   wolf: { name: 'Wolf', egg: [0x8d8a86, 0x3a3632], w: 0.6, h: 0.85, hp: 8, walk: 1.5, run: 5.6, hostile: false, likes: MEAT, tack: 'wolf_coat', drops: (m, r) => (m.owner === null ? [['bone', n(r, 0, 2)], ['hide', n(r, 0, 1)]] : []) },
-  pig: { name: 'Pig', egg: [0xe29a8e, 0xa3564b], w: 0.85, h: 0.9, hp: 10, walk: 1.1, run: 3.9, hostile: false, likes: ['apple', 'berries', 'mushroom'], mount: 'any', back: [0.87, 0.02], top: 4.4, drops: (_m, r) => [['raw_pork', n(r, 1, 3)], ['bone', n(r, 0, 1)]] },
-  horse: { name: 'Horse', egg: [0x8a5427, 0x24160d], w: 1.2, h: 1.6, hp: 22, walk: 1.4, run: 7.2, hostile: false, likes: ['apple', 'aurora_apple'], equine: true, proud: true, grazes: true, mount: 'own', back: [1.485, -0.02], drops: (_m, r) => [['hide', n(r, 0, 2)]] },
+  pig: { name: 'Pig', egg: [0xe29a8e, 0xa3564b], w: 0.85, h: 0.9, hp: 10, walk: 1.1, run: 3.9, hostile: false, likes: ['carrot', 'potato', 'beetroot', 'apple', 'berries', 'mushroom'], mount: 'any', back: [0.87, 0.02], top: 4.4, drops: (_m, r) => [['raw_pork', n(r, 1, 3)], ['bone', n(r, 0, 1)]] },
+  horse: { name: 'Horse', egg: [0x8a5427, 0x24160d], w: 1.2, h: 1.6, hp: 22, walk: 1.4, run: 7.2, hostile: false, likes: ['apple', 'aurora_apple', 'golden_carrot'], equine: true, proud: true, grazes: true, mount: 'own', back: [1.485, -0.02], drops: (_m, r) => [['hide', n(r, 0, 2)]] },
   puffcap: { name: 'Puffcap', egg: [0xb3301f, 0xf2e8d6], w: 0.7, h: 1.2, hp: 18, walk: 1.3, run: 4.2, hostile: false, likes: [], drops: (_m, r) => [['spore_dust', n(r, 0, 2)], ['mushroom', n(r, 0, 1)]] },
-  hen: { name: 'Hen', egg: [0xd98f4a, 0xb3201a], w: 0.42, h: 0.72, hp: 4, walk: 1.0, run: 4.0, hostile: false, likes: ['seeds'], light: true, drops: (_m, r) => [['raw_poultry', 1], ['feather', n(r, 0, 2)]] },
+  hen: { name: 'Hen', egg: [0xd98f4a, 0xb3201a], w: 0.42, h: 0.72, hp: 4, walk: 1.0, run: 4.0, hostile: false, likes: B.SEEDS, light: true, drops: (_m, r) => [['raw_poultry', 1], ['feather', n(r, 0, 2)]] },
   bee: { name: 'Bee', egg: [0xf0b429, 0x2a1d10], w: 0.42, h: 0.4, hp: 6, walk: 2.3, run: 4.6, hostile: false, bug: true, flies: true, likes: B.FLOWERS.map((_, i) => `flower_${i}`), drops: () => [] },
 } satisfies Record<string, Species>;
 
 const BONES = (_m: Mob, r: Rng): [string, number][] => [['bone', n(r, 0, 2)], ['arrow', n(r, 0, 2)]];
-const ROT = (_m: Mob, r: Rng): [string, number][] => [['rotten_meat', n(r, 0, 2)], rare(r, 'raw_iron', 0.02)];
+const ROT = (_m: Mob, r: Rng): [string, number][] => [['rotten_meat', n(r, 0, 2)], rare(r, 'raw_iron', 0.02), rare(r, 'carrot', 0.02), rare(r, 'potato', 0.02)];
 const WEB = (_m: Mob, r: Rng): [string, number][] => [['twine', n(r, 0, 2)], rare(r, 'spider_eye', 0.33)];
 /** A third of each size, more or less. */
 const thirds = (r: Rng) => { const k = r.next(); return k < 0.3 ? 0 : k < 0.7 ? 1 : 2; };
@@ -153,7 +153,7 @@ const DEEP = {
   dust_devil: { name: 'Dust Devil', also: 'breeze', egg: [0xd8b06a, 0x3fdcc8], w: 0.6, h: 1.77, hp: 30, walk: 2, run: 4, hostile: true, likes: NONE, light: true, xp: 10, drops: (_m, r) => [['gust', n(r, 1, 3)]] },
 } satisfies Record<string, Species>;
 
-const FISH = ['raw_trout', 'raw_char'], TREATS = ['apple', 'aurora_apple'], HIDE = (_m: Mob, r: Rng): [string, number][] => [['hide', n(r, 0, 2)]];
+const FISH = ['raw_trout', 'raw_char'], TREATS = ['apple', 'aurora_apple', 'golden_carrot'], HIDE = (_m: Mob, r: Rng): [string, number][] => [['hide', n(r, 0, 2)]];
 const cold = (biome: number) => biome === Biome.Taiga || biome === Biome.Snowfield || biome === Biome.Alpine, dry = (biome: number) => biome === Biome.Dunes || biome === Biome.Canyon;
 /** More of those that live on the land by day, and three that should not be alive any more. */
 const LAND = {
@@ -166,14 +166,14 @@ const LAND = {
   pack_llama: { name: 'Pack Llama', also: 'trader llama', egg: [0xe6dcc6, 0x1f5c86], w: 0.9, h: 1.87, hp: 22, walk: 1.2, run: 4.8, hostile: false, likes: ['wheat'], proud: true, loads: 'strong', grazes: true, back: [1.30, -0.04], coats: (r) => r.int(0, 3), drops: HIDE },
   donkey: { name: 'Donkey', egg: [0x80695a, 0xe0d6c8], w: 1.1, h: 1.4, scale: 0.86, hp: 22, walk: 1.3, run: 5.6, hostile: false, likes: TREATS, equine: true, proud: true, loads: 15, grazes: true, mount: 'own', back: [1.277, -0.02], coats: (r) => (r.chance(0.7) ? 0 : 1), drops: HIDE },
   mule: { name: 'Mule', egg: [0x4a2c1a, 0xa8764a], w: 1.15, h: 1.5, scale: 0.94, hp: 22, walk: 1.3, run: 5.8, hostile: false, likes: TREATS, equine: true, proud: true, barren: true, loads: 15, grazes: true, mount: 'own', back: [1.396, -0.02], drops: HIDE },
-  pegasus: { name: 'Pegasus', also: 'winged horse', egg: [0xf2efe8, 0xc9a24a], w: 1.2, h: 1.6, hp: 40, walk: 1.4, run: 7.2, hostile: false, likes: ['apple', 'aurora_apple', 'wheat', 'sky_apple'], bait: [['sky_apple'], 1], equine: true, winged: true, light: true, barren: true, grazes: true, mount: 'own', back: [1.485, -0.02], drops: (_m, r) => [['feather', n(r, 2, 5)]] },
+  pegasus: { name: 'Pegasus', also: 'winged horse', egg: [0xf2efe8, 0xc9a24a], w: 1.2, h: 1.6, hp: 40, walk: 1.4, run: 7.2, hostile: false, likes: ['apple', 'aurora_apple', 'carrot', 'golden_carrot', 'wheat', 'sky_apple'], bait: [['sky_apple'], 1], equine: true, winged: true, light: true, barren: true, grazes: true, mount: 'own', back: [1.485, -0.02], drops: (_m, r) => [['feather', n(r, 2, 5)]] },
   bone_horse: { name: 'Bone Horse', also: 'skeleton horse', egg: [0xd6d0bd, 0x5fd0f0], w: 1.2, h: 1.6, hp: 15, walk: 1.4, run: 7.2, hostile: false, likes: NONE, undead: true, sinks: true, equine: true, mount: 'any', back: [1.485, -0.02], drops: (_m, r) => [['bone', n(r, 0, 2)]] },
   grave_horse: { name: 'Grave Horse', also: 'zombie horse', egg: [0x5a7348, 0x7a2c22], w: 1.2, h: 1.6, hp: 25, walk: 1.4, run: 6.4, hostile: false, likes: NONE, undead: true, sinks: true, equine: true, mount: 'any', back: [1.485, -0.02], drops: (_m, r) => [['rotten_meat', n(r, 0, 2)]] },
   camel: { name: 'Camel', egg: [0xd8a45c, 0x7a4a24], w: 1.5, h: 2.35, hp: 32, walk: 1.5, run: 4.2, hostile: false, likes: ['cactus'], gives: 0.5, small: 0.45, mount: 'any', back: [1.905, -0.01], top: 5.2, drops: () => [] },
   grave_camel: { name: 'Grave Camel', also: 'camel husk zombie', egg: [0x8f7f5e, 0x4a2a20], w: 1.5, h: 2.35, hp: 32, walk: 1.5, run: 4.2, hostile: false, likes: NONE, gives: 0.5, undead: true, sinks: true, mount: 'any', back: [1.905, -0.01], top: 5.2, drops: (_m, r) => [['rotten_meat', n(r, 2, 3)]] },
   armadillo: { name: 'Armadillo', egg: [0x9a6048, 0xe0b090], w: 0.6, h: 0.5, scale: 1.15, hp: 12, walk: 1.0, run: 2.2, hostile: false, likes: ['spider_eye'], small: 0.6, drops: () => [] },
   mossback: { name: 'Mossback', also: 'sniffer', egg: [0x9c5c34, 0x4a7a22], w: 1.7, h: 1.7, hp: 14, walk: 0.9, run: 1.8, hostile: false, likes: ['fern', 'moss'], gives: 0.3, small: 0.4, drops: (_m, r) => [['moss', n(r, 1, 2)]] },
-  parrot: { name: 'Parrot', also: 'bird', egg: [0xd8241a, 0x2a56c8], w: 0.4, h: 0.55, hp: 6, walk: 1.0, run: 5.2, hostile: false, flies: true, likes: NONE, bait: [['seeds'], 1 / 10], coats: (r) => r.int(0, 4), drops: (_m, r) => [['feather', n(r, 1, 2)]] },
+  parrot: { name: 'Parrot', also: 'bird', egg: [0xd8241a, 0x2a56c8], w: 0.4, h: 0.55, hp: 6, walk: 1.0, run: 5.2, hostile: false, flies: true, likes: NONE, bait: [B.SEEDS, 1 / 10], coats: (r) => r.int(0, 4), drops: (_m, r) => [['feather', n(r, 1, 2)]] },
   bat: { name: 'Bat', egg: [0x4a2e20, 0x1c1210], w: 0.4, h: 0.5, hp: 6, walk: 3.4, run: 5.0, hostile: false, flies: true, passing: true, xp: 0, likes: NONE, drops: () => [] },
   sporebrow: { name: 'Sporebrow', also: 'mooshroom mushroom cow', egg: [0xa8241a, 0xeadcc4], w: 1.2, h: 1.5, hp: 16, walk: 1.0, run: 4.4, hostile: false, likes: ['wheat'], gives: 0.5, milk: true, stew: true, coats: (r) => (r.chance(0.06) ? 1 : 0), drops: (_m, r) => [['raw_beef', n(r, 1, 3)], ['hide', n(r, 0, 2)]] },
   frog: { name: 'Frog', also: 'toad', egg: [0xc07a2a, 0x5a8a24], w: 0.5, h: 0.42, scale: 1.3, hp: 10, walk: 1.6, run: 3.2, hostile: false, likes: ['resin'], light: true, coats: (_r, biome) => (cold(biome) ? 2 : dry(biome) ? 1 : 0), drops: () => [] },

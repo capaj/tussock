@@ -121,12 +121,13 @@ class Snowman extends Hunter {
     this.hurl({ kind: 'snowball', damage: 0, push: 0.45 }, foe, 1.35, { up: 0.72, out: 0.45, spread: 0.02 });
     g.audio.play('throw', b.x, b.y + 1.4, b.z, 0.5);
   }
-  override accepts(key: string): Deed | null { const { sheared } = this.m; return key === 'shears' && !sheared ? 'shear' : key === 'pot' && sheared ? 'give' : null; }
-  override given(what: Deed, _s: Stack | null, who: Person): boolean {
+  override accepts(key: string): Deed | null { const { sheared } = this.m; return key === 'shears' && !sheared ? 'shear' : (key === 'pot' || key === 'carved_pumpkin') && sheared ? 'give' : null; }
+  override given(what: Deed, s: Stack | null, who: Person): boolean {
     const { m, g } = this, b = m.body;
     if (what !== 'shear' && what !== 'give') return false;
     m.sheared = what === 'shear';
-    if (m.sheared) { g.things.drop(b.x, b.y + 1.8, b.z, { key: 'pot', n: 1 }); g.audio.play('shear', b.x, b.y + 1.7, b.z, 0.8); who.pay('wear'); } else g.audio.place('stone', b.x, b.y + 1.7, b.z);
+    if (!m.sheared) m.coat = s?.key === 'carved_pumpkin' ? 1 : 0; // its coat says what it has on its head
+    if (m.sheared) { g.things.drop(b.x, b.y + 1.8, b.z, { key: m.coat ? 'carved_pumpkin' : 'pot', n: 1 }); g.audio.play('shear', b.x, b.y + 1.7, b.z, 0.8); who.pay('wear'); } else g.audio.place('stone', b.x, b.y + 1.7, b.z);
     return true;
   }
 }
@@ -365,15 +366,15 @@ export class Pixie extends Flyer {
 
 /**
  * Somebody has put a head on top of something. A lantern on four blocks of iron in the shape of a T, a pot on two blocks of snow or on one
- * of copper: that comes alive, and takes the place of the blocks it was made of.
+ * of copper, and a pumpkin with a face on any of them: that comes alive, and takes the place of the blocks it was made of.
  */
 export function raise(g: Stage, x: number, y: number, z: number): Mob | null {
-  const at = (dx: number, dy: number, dz: number) => g.get(x + dx, y + dy, z + dz) & 255, head = at(0, 0, 0);
+  const at = (dx: number, dy: number, dz: number) => g.get(x + dx, y + dy, z + dz) & 255, head = at(0, 0, 0), face = B.faced(g.get(x, y, z));
   let kind: MobKey | null = null, parts: Spot[] = [];
-  if (head === B.LANTERN && at(0, -1, 0) === B.IRON_BLOCK && at(0, -2, 0) === B.IRON_BLOCK) {
+  if ((head === B.LANTERN || face) && at(0, -1, 0) === B.IRON_BLOCK && at(0, -2, 0) === B.IRON_BLOCK) {
     const arms = ([[1, 0], [0, 1]] as const).find(([dx, dz]) => at(dx, -1, dz) === B.IRON_BLOCK && at(-dx, -1, -dz) === B.IRON_BLOCK);
     if (arms) { kind = 'iron_golem'; parts = [[0, -1, 0], [0, -2, 0], [arms[0], -1, arms[1]], [-arms[0], -1, -arms[1]]]; }
-  } else if (head === B.POT) {
+  } else if (head === B.POT || face) {
     if (at(0, -1, 0) === B.COPPER_BLOCK) { kind = 'porter'; parts = [[0, -1, 0]]; } else if (at(0, -1, 0) === B.SNOW && at(0, -2, 0) === B.SNOW) { kind = 'snowman'; parts = [[0, -1, 0], [0, -2, 0]]; }
   }
   if (!kind) return null;
@@ -384,6 +385,7 @@ export function raise(g: Stage, x: number, y: number, z: number): Mob | null {
   const m = g.mobs.add(kind, x + 0.5, base, z + 0.5), p = g.nearest(m.body);
   m.yaw = m.yawPrev = Math.atan2(p.body.x - m.body.x, p.body.z - m.body.z);
   if (m.wit) m.wit.stays = true;
+  if (kind === 'snowman' && face) m.coat = 1;
   if (m.wit instanceof IronGolem) m.wit.made = true;
   g.fx.sparkle(x + 0.5, base + h * 0.6, z + 0.5, 24, kind === 'snowman' ? [1.2, 1.5, 1.8] : [2.0, 1.2, 0.5]);
   g.audio.play(kind === 'snowman' ? 'cured' : 'anvil', x + 0.5, base + h * 0.6, z + 0.5, 0.7);

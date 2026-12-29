@@ -522,7 +522,7 @@ export class Realm extends Stage {
       const to = m[5], before = m[6];
       if (near && voxelOk(to) && voxelOk(before) && (this.creative || B.caged(to) < 0)) {
         if (!loaded) { if ((done = !wind || ((this.world.known(x, y, z) ?? before) & 255) === (before & 255)) && this.world.apply(x, y, z, to)) this.sets.set(pos(x, y, z), [x, y, z]); }
-        else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255, g); }
+        else if ((v & 255) === (before & 255)) { done = true; this.world.set(x, y, z, to); if (B.RUGS.has(v & 255) && covers(to) && this.world.cover(x, y, z, UNDER, v)) this.shout(['laid', x, y, z, UNDER, v], g); if ((to & 255) !== (v & 255)) this.sim.placed(x, y, z, to & 255, g); else if (B.faced(to) && !B.faced(v)) this.mobs.crown(x, y, z); }
       }
     }
     this.hush = false;
