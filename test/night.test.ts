@@ -69,6 +69,20 @@ describe('skeletons', () => {
       expect([how, p.hurts.length, g.heard.filter((h) => h === 'bow').length]).toEqual([how, 0, 0]);
     }
   });
+  it('hit people through grass and flowers, and arrows that miss end up in the ground under them', () => {
+    const { g, p, m } = scene('skeleton', 30);
+    p.body.put(0.5, Y, 0.5);
+    for (let x = 2; x < 8; x++) { g.put(x, Y - 1, 0, B.TURF); g.put(x, Y, 0, x % 2 ? B.TALLGRASS : B.FLOWER); }
+    for (const kind of ['arrow', 'bolt', 'harpoon', 'snowball', 'stone'] as const) {
+      const had = p.hurts.length + p.shoves;
+      g.things.shoot({ kind, x: 8.9, y: Y + 0.75, z: 0.5, vx: -1.5, vy: 0, vz: 0, by: m, damage: 2, keep: false });
+      g.live(12);
+      expect(p.hurts.length + p.shoves, kind).toBe(had + 1);
+    }
+    const down = g.things.shoot({ kind: 'arrow', x: 4.5, y: Y + 1.9, z: 0.5, vx: 0, vy: -1, vz: 0, by: m, damage: 2, keep: true });
+    g.live(90);
+    expect([down.stuck, Math.abs(down.y - Y) < 0.1, g.get(4, Y, 0) & 255, g.get(5, Y, 0)]).toEqual([true, true, B.FLOWER, B.TALLGRASS]);
+  });
   it('one with soot on its bones comes close, and its blade withers', () => {
     const { g, p } = scene('sootbones', 12);
     g.live(300, stay(p));
@@ -121,7 +135,7 @@ describe('the dead', () => {
     expect(grown).toBeLessThan(500);
   });
   it('some from the snow throw ice, some from the sea a harpoon', () => {
-    for (const [kind, thrown, cause, harm] of [['draugr', 'iceball', 'a ball of ice', 3], ['tidewalker', 'harpoon', 'a harpoon', 7]] as const) {
+    for (const [kind, thrown, cause, harm] of [['draugr', 'iceball', 'a ball of ice', 3], ['tidewalker', 'harpoon', 'a harpoon', 8]] as const) {
       const { g, p, m } = scene(kind, 9, 1), kinds = new Set<string>();
       let from = 0;
       for (let i = 0; i < 400 && p.hurts.length < 2; i++) { stay(p)(); g.live(1); for (const s of g.things.shots) if (s.by === m) { kinds.add(s.kind); from = Math.max(from, apart(p, m)); } }
@@ -400,15 +414,62 @@ describe('jellies', () => {
 });
 
 describe('a witch', () => {
-  it('throws her flasks from a distance and does not come close', () => {
-    const { g, p, m } = scene('witch', 10), thrown = new Set<string>();
-    let least = Infinity;
-    g.live(1600, (i) => { stay(p)(); if (i > 60) least = Math.min(least, apart(p, m)); for (const s of g.things.shots) if (s.by === m) thrown.add(s.item!); });
-    expect(least).toBeGreaterThan(2);
-    expect(thrown.size).toBeGreaterThan(1);
-    expect(thrown.has('flask_harm')).toBe(true);
-    expect([...thrown].every((k) => ITEMS.has(k))).toBe(true);
-    expect(p.doses.length).toBeGreaterThan(5);
+  /** What she throws, one after the other, at somebody `far` away who lives like this. */
+  const flasks = (far: number, n: number, set: (p: Dummy) => void = () => {}) => {
+    const { g, p, m } = scene('witch', far), out: string[] = [], when: number[] = [], seen = new Set<number>();
+    set(p);
+    for (let i = 0; i < n * 60 + 90 && out.length < n; i++) { g.live(1, stay(p)); for (const s of g.things.shots) if (s.by === m && !seen.has(s.id)) { seen.add(s.id); out.push(s.item!); when.push(i); } }
+    return { g, p, m, out, when };
+  };
+  const ill = (...e: string[]) => (p: Dummy) => { for (const k of e) p.brews.add(k); };
+  it('throws a flask every three seconds from ten metres away, and the first one takes her as long', () => {
+    const { p, m, out, when } = flasks(15, 5);
+    expect(out).toHaveLength(5);
+    expect(when[0]).toBeGreaterThan(55);
+    for (let i = 1; i < 5; i++) expect(Math.abs(when[i]! - when[i - 1]! - 60)).toBeLessThan(3);
+    expect(apart(p, m)).toBeGreaterThan(9);
+    expect(apart(p, m)).toBeLessThan(10.1);
+    expect(p.doses.length).toBeGreaterThan(1);
+  });
+  it('picks each flask for a reason', () => {
+    expect(new Set(flasks(9, 4).out)).toEqual(new Set(['flask_slow']));
+    expect(new Set(flasks(9, 4, ill('slow')).out)).toEqual(new Set(['flask_venom']));
+    expect(new Set(flasks(6, 4).out)).toEqual(new Set(['flask_venom']));
+    expect(new Set(flasks(6, 4, ill('venom')).out)).toEqual(new Set(['flask_harm']));
+    expect(new Set(flasks(6, 4, (p) => { p.health = 7; }).out)).toEqual(new Set(['flask_harm']));
+    const close = flasks(2.5, 40, ill('venom')).out, weak = close.filter((k) => k === 'flask_weak').length;
+    expect(new Set(close)).toEqual(new Set(['flask_weak', 'flask_harm']));
+    expect(weak).toBeGreaterThan(2);
+    expect(weak).toBeLessThan(20);
+    expect(new Set(flasks(2.5, 10, ill('venom', 'weak')).out)).toEqual(new Set(['flask_harm']));
+  });
+  it('does not run from those who come close', () => {
+    const { g, p, m } = scene('witch', 3), x = m.body.x;
+    g.live(300, stay(p));
+    expect(Math.abs(m.body.x - x)).toBeLessThan(0.5);
+  });
+  it('takes her time over a potion, stands still for it and throws nothing', () => {
+    const { g, p, m } = scene('witch', 10);
+    g.live(120, stay(p));
+    m.hp = 10;
+    for (let i = 0; i < 300 && !m.held; i++) g.live(1, stay(p));
+    expect([m.held, m.hp]).toEqual(['potion_mend', 10]);
+    const { x, z } = m.body, shots = new Set(g.things.shots.map((s) => s.id));
+    let ticks = 0;
+    for (; m.held && ticks < 100; ticks++) { g.live(1, stay(p)); expect(g.things.shots.every((s) => shots.has(s.id))).toBe(true); }
+    expect([ticks, m.hp, g.things.drops]).toEqual([32, 14, []]);
+    expect(Math.hypot(m.body.x - x, m.body.z - z)).toBeLessThan(0.2);
+  });
+  it('hurries after those who are far away', () => {
+    const { g, p, m } = scene('witch', 15);
+    for (let i = 0; i < 120 && !m.has('swift'); i++) g.live(1, stay(p));
+    expect(m.has('swift')).toBe(1);
+  });
+  it('nobody inherits the potion in her hand', () => {
+    const { g, m } = scene('witch', 10);
+    m.held = 'potion_mend';
+    m.hurt(500, null, null, 0);
+    expect(g.things.drops.some((d) => d.s.key === 'potion_mend')).toBe(false);
   });
   it('drinks something when she burns or bleeds, and shrugs off most magic', () => {
     const { g, p, m } = scene('witch', 10);

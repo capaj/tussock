@@ -41,6 +41,7 @@ describe('fire and stone that live', () => {
     for (let i = 0; i < 80 && Math.hypot(ball.x - p.body.x, ball.y - p.eyeY, ball.z - p.body.z) > 3; i++) g.live(1);
     const to = [m.body.x - ball.x, m.body.y + m.body.h / 2 - ball.y, m.body.z - ball.z], d = Math.hypot(...to as [number, number, number]);
     expect(g.things.bat(ball, p, [to[0]! / d, to[1]! / d, to[2]! / d])).toBe(true);
+    expect(g.things.bat(ball, p, [0, 1, 0])).toBe(false); // it is theirs now
     m.body.vx = m.body.vy = m.body.vz = 0;
     for (let i = 0; i < 120 && !m.dead; i++) { m.body.vx = m.body.vy = m.body.vz = 0; const b = m.body, l = Math.hypot(b.x - ball.x, b.y + 2 - ball.y, b.z - ball.z) || 1, v = Math.hypot(ball.vx, ball.vy, ball.vz); ball.vx = ((b.x - ball.x) / l) * v; ball.vy = ((b.y + 2 - ball.y) / l) * v; ball.vz = ((b.z - ball.z) / l) * v; g.live(1); }
     expect(m.dead).toBe(true);

@@ -12,8 +12,12 @@ import { Merchant, Settler, gang } from './wits/folk.ts';
 const GRUDGE = 120000, THANKS = 24000;
 /** How close to a homestead one of those has to come for the band to follow, and how far its people are looked for. */
 const NEAR = 40, YARD = 44;
-/** Who comes, wave after wave. */
-const WAVES: readonly (readonly MobKey[])[] = [['bandit', 'bandit', 'bandit', 'bandit'], ['bandit', 'bandit', 'bandit', 'marauder', 'marauder'], ['bandit', 'bandit', 'marauder', 'marauder', 'warlock']];
+/** Who comes, wave after wave. Three witches come right before the last wave, as in the original. */
+const WAVES: readonly (readonly MobKey[])[] = [['bandit', 'bandit', 'bandit', 'bandit'], ['bandit', 'bandit', 'bandit', 'marauder', 'marauder'], ['bandit', 'bandit', 'bandit', 'bandit', 'marauder', 'witch', 'witch', 'witch'], ['bandit', 'bandit', 'marauder', 'marauder', 'warlock']];
+/** How often one more of them comes along with the last. */
+const STRAGGLER = 0.5;
+/** Ticks the band has for all of that. */
+const TIME = 4800 * WAVES.length;
 /** From this day on the last wave brings a beast. */
 const OXEN = 12;
 const LAIR = new Set<number>([B.TURF, B.DIRT, B.LITTER, B.MOSS, B.SNOWTURF, B.SAND, B.REDSAND, B.GRAVEL, B.PATH, B.SNOW, B.STONE]);
@@ -59,7 +63,7 @@ export class Raids {
 
   start(home: Spot) {
     const { g } = this;
-    this.raid = { home, wave: 0, pause: 200, left: 14400, band: [], beaten: 0, alone: 0 };
+    this.raid = { home, wave: 0, pause: 200, left: TIME, band: [], beaten: 0, alone: 0 };
     g.audio.play('hornLow', home[0], home[1] + 8, home[2], 1);
     this.tell(home, 'A horn! The band has followed you, and it is after the people who live here. Drive it off');
   }
@@ -78,10 +82,10 @@ export class Raids {
   }
   /** Lets the next of them come out of the dark, or from behind the hill. */
   private wave(a: Raid): boolean {
-    const { g, m } = this, r = g.rng, late = a.wave === WAVES.length - 1 && g.days >= OXEN, at = this.clearing(a.home[0], a.home[1], a.home[2], 26, 40);
+    const { g, m } = this, r = g.rng, last = a.wave === WAVES.length - 1, late = last && g.days >= OXEN, at = this.clearing(a.home[0], a.home[1], a.home[2], 26, 40);
     if (!at) return false;
     const join = (q: Mob) => { if (q.wit instanceof Raider) { q.wit.goal = a.home; q.wit.raids = true; } a.band.push(q); };
-    for (const kind of WAVES[a.wave]!) { const s = this.clearing(at[0], at[1], at[2], 0, 4, SPECIES[kind].w, SPECIES[kind].h, 0); if (s) join(m.add(kind, s[0] + 0.5, s[1], s[2] + 0.5, false, kind === 'bandit' && !a.band.length ? CAPTAIN : undefined)); }
+    for (const kind of [...WAVES[a.wave]!, ...(last && r.chance(STRAGGLER) ? ['witch' as const] : [])]) { const s = this.clearing(at[0], at[1], at[2], 0, 4, SPECIES[kind].w, SPECIES[kind].h, 0); if (s) join(m.add(kind, s[0] + 0.5, s[1], s[2] + 0.5, false, kind === 'bandit' && !a.band.length ? CAPTAIN : undefined)); }
     const s = late ? this.clearing(at[0], at[1], at[2], 0, 6, 2, 3.4, 0) : null;
     if (s) { const ox = m.add('war_ox', s[0] + 0.5, s[1], s[2] + 0.5), q = m.add('bandit', s[0] + 0.5, s[1], s[2] + 0.5); q.climb(ox); join(ox); join(q); }
     if (!a.band.length) return false;

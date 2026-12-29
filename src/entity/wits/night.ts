@@ -1,7 +1,7 @@
 import { angleDelta, clamp } from '../../core/math.ts';
 import { free, sense, travel } from '../../game/physics.ts';
 import type { Dose } from '../../game/potions.ts';
-import type { Harm, Person, Stage } from '../../game/stage.ts';
+import type { Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { realmOf } from '../../world/realms.ts';
 import type { Deed, Mob } from '../mobs.ts';
@@ -124,8 +124,9 @@ class Bones extends Hunter {
   override land() {
     const { m, g } = this, b = m.body, { foe } = m;
     if (!foe) return;
-    this.hurl({ kind: 'arrow', damage: 2, dose: TIPS[m.kind], push: 0.35, ...(m.burning ? { fire: 100 } : {}) }, foe, 1.6, { up: 0.74, out: 0.5, spread: 0.045 });
-    g.audio.play('bow', b.x, b.y + 1.4, b.z, 0.7);
+    const dose = TIPS[m.kind];
+    this.hurl({ kind: 'arrow', damage: 2, push: 0.35, ...(dose ? { dose, item: `flask_${dose.effect}` } : {}), ...(m.burning ? { fire: 100 } : {}) }, foe, 1.6, { up: 0.74, out: 0.5, spread: 0.045 });
+    g.audio.play('bow', b.x, b.y + 1.4, b.z, 1);
   }
   /** Moss and mushrooms can be shorn off the ones from the marsh, once. */
   override accepts(key: string): Deed | null { return this.m.kind === 'mirebones' && key === 'shears' && !this.m.sheared ? 'shear' : null; }
@@ -232,7 +233,7 @@ class Tide extends Rotten {
     const { m, g } = this, b = m.body, f = foe.body, d = this.dist(foe);
     if (m.coat === 1 && this.clearly && d > 3.5 && d < 18) { // with a harpoon
       m.watch(f.x, f.y + f.h * 0.8, f.z);
-      if (!m.cooldown && !m.strike) { m.begin(20); m.cooldown = 56; }
+      if (!m.cooldown && !m.strike) { m.begin(20); m.cooldown = 40; }
       m.face(f.x, f.z, 0.3);
       if (d < 11) { m.halt(); if (b.wet > 0.6 && f.y > b.y + 1) b.vy += 0.024; return 0; }
     }
@@ -251,7 +252,7 @@ class Tide extends Rotten {
     const { m, g } = this, { foe } = m, b = m.body;
     if (!foe) return;
     if (m.coat !== 1 || this.dist(foe) < 3) { this.bite(foe, 3); return; }
-    this.hurl({ kind: 'harpoon', damage: 7 }, foe, 1.6, { up: 0.95, spread: 0.03 });
+    this.hurl({ kind: 'harpoon', damage: 8 }, foe, 1.6, { up: 0.95, spread: 0.03 });
     g.audio.play('throw', b.x, b.y + 1.6, b.z, 0.8);
   }
 }
@@ -460,50 +461,6 @@ class Brimstone extends Jelly {
 /** Whole blocks, so that they can be seen inside. */
 const SWALLOWS = (key: string) => { const b = B.BLOCKS.find((q) => q?.key === key); return key.startsWith('wool_') || (!!b && b.kind === 'cube' && B.SOLID[b.id] === 1); };
 
-// ------------------------------------------------------------------ witches
-
-/** Throws flasks from a safe distance and drinks something herself when she needs it. */
-class Witch extends Hunter {
-  override at = 0.55;
-  /** What she threw last, and until when it works. */
-  private slowed = 0;
-  private poisoned = 0;
-  private sips = 0;
-  override live(): number {
-    const { m, g } = this, b = m.body, r = g.rng;
-    if (this.sips) this.sips--;
-    if (!this.sips && !m.strike && (m.fire > 0 || m.hp < m.full * 0.5) && r.chance(0.05)) { // a drink from her own shelf
-      const cold = m.fire > 0 && !m.has('fireproof');
-      this.sips = 120;
-      m.cooldown = Math.max(m.cooldown, 32);
-      m.dose({ effect: cold ? 'fireproof' : 'mend', level: 1, ticks: cold ? 1200 : 0 }, 1, null);
-      g.audio.play('drink', b.x, b.y + 1.6, b.z, 0.7);
-      g.fx.sparkle(b.x, b.y + 1.7, b.z, 6, cold ? [1.6, 0.8, 0.2] : [1.6, 0.3, 0.4]);
-    }
-    return super.live();
-  }
-  protected override after(foe: Being): number {
-    const { m } = this, f = foe.body, d = this.dist(foe);
-    m.watch(f.x, f.y + f.h * 0.8, f.z);
-    if (this.clearly && d < 12 && !m.cooldown && !m.strike) { m.begin(22); m.cooldown = 64; }
-    if (m.strike > 0) { m.halt(); m.face(f.x, f.z, 0.3); return 0; }
-    if (this.clearly && d < 4) { if (!m.walking) m.wander(9, { x: f.x, z: f.z }); return m.spec.run; }
-    if (this.clearly && d < 9) { m.halt(); m.face(f.x, f.z, 0.2); return 0; }
-    this.follow(f.x, f.y, f.z);
-    return m.spec.run;
-  }
-  override land() {
-    const { m, g } = this, { foe } = m, b = m.body, now = g.tick;
-    if (!foe) return;
-    const d = this.dist(foe), dead = isMob(foe) && foe.spec.undead;
-    let brew = 'harm';
-    if (d > 7 && now > this.slowed) { brew = 'slow'; this.slowed = now + 900; } else if (now > this.poisoned && !dead) { brew = 'venom'; this.poisoned = now + 500; } else if (d < 3 && g.rng.chance(0.25)) brew = 'weak';
-    this.hurl({ kind: 'flask', damage: 0, item: `flask_${dead && brew === 'harm' ? 'mend' : brew}` }, foe, 0.75, { up: 0.9, spread: 0.02, aim: 0.2 });
-    g.audio.play('throw', b.x, b.y + 1.6, b.z, 0.7);
-  }
-  override ward(harm: number, _by: Being | null, kind?: Harm) { return kind === 'magic' ? harm * 0.15 : harm; }
-}
-
 // ------------------------------------------------------------------ a tall stranger
 
 /** Minds its own business until somebody looks it in the face. */
@@ -559,5 +516,5 @@ class Lankin extends Wit {
 
 export const NIGHT_WITS = {
   skeleton: Bones, rimebones: Bones, mirebones: Bones, dustbones: Bones, sootbones: Soot, zombie: Rotten, mummy: Rotten, moonstruck: Rotten, draugr: Frozen, tidewalker: Tide,
-  spider: Spider, cave_spider: Spider, silverfish: Crawler, glimmermite: Crawler, nightkite: Kite, slime: Jelly, magma_slime: Jelly, brimstone: Brimstone, witch: Witch, lankin: Lankin,
+  spider: Spider, cave_spider: Spider, silverfish: Crawler, glimmermite: Crawler, nightkite: Kite, slime: Jelly, magma_slime: Jelly, brimstone: Brimstone, lankin: Lankin,
 };

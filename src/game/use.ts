@@ -92,6 +92,8 @@ export class Use {
   /** Ticks until the arm can throw again, and until there is breath for the horn. */
   private heave = 0;
   private blown = 0;
+  /** The button went down for a throw. Only then does it go on for as long as it stays down: whoever opens a door, feeds an animal, builds or eats does not throw anything after that. */
+  private hurls = false;
   /** Ticks spent eating or drawing the bow, 0 = neither. */
   eating = 0;
   drawing = 0;
@@ -300,6 +302,7 @@ export class Use {
     } else if (this.digHeld && !this.busy && !this.told) this.dig(this.hit);
     else if (!this.chipped) this.stop();
     // right button
+    if (this.usePressed || !this.useHeld) this.hurls = false;
     if (this.useHeld || this.usePressed) {
       if (this.eating) busy(() => this.chew());
       else if (this.calling) busy(() => this.call());
@@ -357,10 +360,10 @@ export class Use {
   /** One collision, one action. A new aim on the following tick cannot change what was hit. */
   lash(target: Impact) { this.impact ??= { target, held: this.game.player.inv.main }; }
   restArm() { this.impact = null; if (this.chipped) this.stop(); }
-  /** Sends a ball of fire that is about to arrive back to where it came from. */
+  /** Sends a ball of fire or a gust that is about to arrive back to where it came from. */
   private swat(): boolean {
     const g = this.game, p = g.player, { x, y, z, d } = this.line, r = 0.75;
-    const a = g.things.shots.find((q) => (q.kind === 'fireball' || q.kind === 'orb') && q.by !== null && rayBox(x, y, z, d[0], d[1], d[2], q.x - r, q.y - r, q.z - r, q.x + r, q.y + r, q.z + r) < 5);
+    const a = g.things.shots.find((q) => g.things.strikes(q, p) && rayBox(x, y, z, d[0], d[1], d[2], q.x - r, q.y - r, q.z - r, q.x + r, q.y + r, q.z + r) < 5);
     return !!a && g.things.bat(a, p, d);
   }
 
@@ -502,7 +505,7 @@ export class Use {
     if (held.key === 'vial' && this.dip()) { this.wave(); return true; }
     if (held.key === 'rocket') { if (p.gliding ? fresh || !p.boosts.length : fresh && h) { this.light(held, h); this.wave(); return true; } return false; }
     if (held.key === 'ender_eye' && h && (h.v & 255) === B.END_FRAME) { if (fresh && !((h.v >> 8) & 4)) this.stare(h); return true; }
-    if (lobbed(held.key)) { if (fresh) this.lob(held); return true; }
+    if (lobbed(held.key)) { this.hurls ||= fresh; if (this.hurls && (fresh || !LOBS[held.key]?.keep)) this.lob(held); return true; }
     if (hatches(held.key)) { if (fresh && this.release(held)) this.wave(); return true; }
     if (held.key === 'goat_horn') { if (fresh) this.toot(); return true; }
     if (held.key === 'rod') { if (fresh) { const l = this.line, caught = this.cast.pull(l, l.d); this.wave(); if (caught) this.wear(caught); } return true; }
@@ -532,22 +535,14 @@ export class Use {
     if (B.FENCES.has(id)) { const post = new Post(x, y, z); return fresh ? g.hitch(post) : g.player.holding === 'rope' || g.tethers.of(post) !== null; }
     if (!fresh) return chosen !== null || TOUCHY.has(id);
     if (chosen !== null) {
-      if (chosen !== h.v) { g.world.set(x, y, z, chosen); g.audio.play((chosen >> 8) & 8 || (id !== B.LEVER && id !== B.STONE_BUTTON && id !== B.WOOD_BUTTON) ? 'switchOn' : 'switchOff', x + 0.5, y + 0.5, z + 0.5, 0.5); }
+      if (chosen !== h.v) g.swing(x, y, z, chosen);
       return true;
     }
     if (B.LOCKED.has(id)) return false;
-    if (B.HATCHES.has(id) || B.GATES.has(id)) {
+    if (B.hinged(id)) {
       // a gate swings away from whoever opens it
       const look = g.player.look(), to = heading(look[0], look[2]), f = B.GATES.has(id) && !(s & 4) && ((to - s) & 3) === 2 ? s ^ 2 : s;
-      g.world.set(x, y, z, B.voxel(id, f ^ 4));
-      g.audio.play(s & 4 ? 'doorShut' : 'doorOpen', x + 0.5, y + 0.5, z + 0.5, 0.7);
-      return true;
-    }
-    if (B.DOORS.has(id)) {
-      const other = s & 8 ? y - 1 : y + 1, o = g.get(x, other, z);
-      g.world.set(x, y, z, B.voxel(id, s ^ 4));
-      if ((o & 255) === id) g.world.set(x, other, z, B.voxel(id, (o >> 8) ^ 4));
-      g.audio.play(s & 4 ? 'doorShut' : 'doorOpen', x + 0.5, y + 0.5, z + 0.5, 0.8);
+      g.swing(x, y, z, B.voxel(id, f ^ 4));
       return true;
     }
     switch (id) {
@@ -694,16 +689,18 @@ export class Use {
     this.exchange('water_vial');
     return true;
   }
+  /** How far the player has just moved, or whatever carries them: what they throw or shoot has that speed as well, exactly as in the original, and whoever falls does not overtake it. */
+  private get motion(): [number, number, number] { const p = this.game.player, m = this.game.rides.of(p)?.m ?? p.body; return [m.x - m.px, m.onGround ? 0 : m.y - m.py, m.z - m.pz]; }
   /** Throws a flask, a pearl or whatever else is made for it. */
   private lob(s: Stack) {
     if (this.heave) return;
-    const g = this.game, p = g.player, from = this.line, { d } = from, r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge');
+    const g = this.game, p = g.player, from = this.line, { d } = from, r = g.rng, [v, wait] = THROWS[s.key] ?? [0.78, 4], up = v < 1 ? 0.2 : 0, j = 0.008, { uses } = item(s.key).tool ?? {}, worn = (s.wear ?? 0) + (r.next() * (rune(s, 'last') + 1) < 1 ? 1 : 0), surge = rune(s, 'surge'), [ox, oy, oz] = this.motion;
     this.heave = wait;
     if (s.key === 'ender_eye' && realmOf(p.body.x)) { g.ui.say('It lies in your hand and does not stir. Only in the Overworld does it know where to go'); return; }
     if (uses && !p.creative && (s.wear ?? 0) + 1 >= uses) { g.ui.say(`Your ${item(s.key).name.toLowerCase()} is too worn to be thrown`); return; }
     if (surge) { this.surge(surge, d); return; }
     this.wave();
-    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: from.x + d[0] * 0.3, y: from.y - (g.wearer ? 0 : 0.1), z: from.z + d[2] * 0.3, vx: d[0] * v + p.body.vx + r.range(-j, j), vy: d[1] * v + up + r.range(-j, j), vz: d[2] * v + p.body.vz + r.range(-j, j), by: p });
+    g.things.shoot({ ...thrown(uses ? { ...s, wear: worn } : s, !p.creative), x: from.x + d[0] * 0.3, y: from.y - (g.wearer ? 0 : 0.1), z: from.z + d[2] * 0.3, vx: d[0] * v + ox + r.range(-j, j), vy: d[1] * v + up + oy + r.range(-j, j), vz: d[2] * v + oz + r.range(-j, j), by: p });
     g.audio.play('throw', p.body.x, p.eyeY, p.body.z, LOBS[s.key]?.keep ? 0.9 : 0.6);
     if (!p.creative) p.inv.spend();
   }
@@ -933,8 +930,8 @@ export class Use {
     if (!p.creative && !s) return;
     const keep = !p.creative && (s?.key === 'spectral_arrow' || !rune(bow, 'endless'));
     if (keep && from && s && --s.n <= 0) from.list[from.i] = null;
-    const w = g.wearer, d = w?.way ?? p.look(), at = w?.from ?? { x: p.body.x, y: p.eyeY - 0.1, z: p.body.z }, v = 3 * f, r = g.rng, j = 0.0075 * 1.5;
-    g.things.shoot({ ...arrow(s?.key), x: at.x + d[0] * 0.2, y: at.y, z: at.z + d[2] * 0.2, vx: d[0] * v + r.range(-j, j) + p.body.vx, vy: d[1] * v + r.range(-j, j), vz: d[2] * v + r.range(-j, j) + p.body.vz, by: p, damage: (f >= 1 ? 2 + r.next() : 2) + (force ? 0.5 + 0.5 * force : 0), keep, push: 0.4 + 0.6 * rune(bow, 'buffet'), ...(rune(bow, 'flame') ? { fire: 100 } : {}) });
+    const w = g.wearer, d = w?.way ?? p.look(), at = w?.from ?? { x: p.body.x, y: p.eyeY - 0.1, z: p.body.z }, v = 3 * f, r = g.rng, j = 0.0075 * 1.5, [ox, oy, oz] = this.motion;
+    g.things.shoot({ ...arrow(s?.key), x: at.x + d[0] * 0.2, y: at.y, z: at.z + d[2] * 0.2, vx: d[0] * v + r.range(-j, j) + ox, vy: d[1] * v + r.range(-j, j) + oy, vz: d[2] * v + r.range(-j, j) + oz, by: p, damage: (f >= 1 ? 2 + r.next() : 2) + (force ? 0.5 + 0.5 * force : 0), keep, push: 0.4 + 0.6 * rune(bow, 'buffet'), ...(rune(bow, 'flame') ? { fire: 100 } : {}) });
     g.audio.play('bow', p.body.x, p.eyeY, p.body.z, 0.4 + 0.6 * f);
     this.wear(1);
   }

@@ -11,6 +11,7 @@ import { LAND_WITS } from './wits/land.ts';
 import { NIGHT_WITS } from './wits/night.ts';
 import { Pegasus } from './wits/pegasus.ts';
 import { WATER_WITS } from './wits/water.ts';
+import { Witch } from './wits/witch.ts';
 
 /** Who thinks in which way. Those that are not in here lead the life of any animal. */
-export const WITS: Partial<Record<MobKey, new (m: Mob, g: Stage) => Wit>> = { ...NIGHT_WITS, ...DEEP_WITS, ...LAND_WITS, ...WATER_WITS, ...GOLEM_WITS, ...BANDIT_WITS, ...GIANT_WITS, settler: Settler, pedlar: Pedlar, pegasus: Pegasus };
+export const WITS: Partial<Record<MobKey, new (m: Mob, g: Stage) => Wit>> = { ...NIGHT_WITS, ...DEEP_WITS, ...LAND_WITS, ...WATER_WITS, ...GOLEM_WITS, ...BANDIT_WITS, ...GIANT_WITS, settler: Settler, pedlar: Pedlar, pegasus: Pegasus, witch: Witch };

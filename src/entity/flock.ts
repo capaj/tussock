@@ -530,7 +530,7 @@ export class Flock {
       if (f.dead || tiny(f.wild)) continue;
       const t0 = clamp((f.x - ox) * dx + (f.y - oy) * dy + (f.z - oz) * dz, 0, len);
       if (Math.abs(ox + dx * t0 - f.x) + Math.abs(oy + dy * t0 - f.y) + Math.abs(oz + dz * t0 - f.z) > 5) continue;
-      const s = f.at(this.game.tick, T), r = 0.16 + 0.11 * f.wild.scale * (f.wild.guild === 'song' && f.wild.far < 100 ? 0.6 : 2), k = rayBox(ox, oy, oz, dx, dy, dz, s.x - r, s.y - 0.1, s.z - r, s.x + r, s.y + r * 1.5, s.z + r);
+      const s = f.at(this.now(1), T), r = 0.16 + 0.11 * f.wild.scale * (f.wild.guild === 'song' && f.wild.far < 100 ? 0.6 : 2), k = rayBox(ox, oy, oz, dx, dy, dz, s.x - r, s.y - 0.1, s.z - r, s.x + r, s.y + r * 1.5, s.z + r);
       if (k <= len && k < (best?.t ?? Infinity)) best = { f, t: k };
     }
     return best;

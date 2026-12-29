@@ -4,7 +4,7 @@ import * as B from '../../world/blocks.ts';
 import type { Mob } from '../mobs.ts';
 import { called } from '../species.ts';
 import { Flyer, isMob, type Being, type Spot, type Wit } from '../wit.ts';
-import { gang } from './folk.ts';
+import { ally, gang } from './folk.ts';
 import { Hunter, folk } from './night.ts';
 
 /** The coat of those who lead a band and carry its flag. */
@@ -47,6 +47,7 @@ export abstract class Raider extends Hunter {
   }
   /** They never harm each other. */
   override ward(harm: number, by: Being | null, _kind?: Harm): number { return by && isMob(by) && gang(by) ? 0 : harm; }
+  override struck(by: Being): boolean { return (isMob(by) && ally(by)) || super.struck(by); }
   override fell(by: Being | null) { const { m, g } = this; if (m.kind === 'bandit' && m.coat === CAPTAIN && by && !isMob(by) && !this.raids) g.mobs.raids.mark(by); }
 }
 
@@ -192,7 +193,7 @@ export class Imp extends Flyer {
   }
   override land() { const { foe } = this.m; if (foe) this.bite(foe, 9, { push: 0.15, reach: 1.1 }); }
   override ward(harm: number, by: Being | null): number { return by && isMob(by) && gang(by) ? 0 : harm; }
-  override struck(by: Being): boolean { const { m } = this; if (this.fair(by)) { m.foe = by; m.anger = 400; } return true; }
+  override struck(by: Being): boolean { const { m } = this; if (this.fair(by) && !(isMob(by) && ally(by))) { m.foe = by; m.anger = 400; } return true; }
   override save(): Record<string, number> | null { return this.fades === null ? null : { fades: this.fades }; }
   override resume(s: Record<string, number>) { if (s.fades !== undefined) this.fades = s.fades; }
 }

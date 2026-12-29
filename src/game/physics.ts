@@ -302,6 +302,8 @@ export function current(get: Get, x: number, y: number, z: number, v: number): [
 
 // ------------------------------------------------------------------ moving bodies
 
+/** For how many ticks after a gust footing does not count yet, as in the original: nobody has it on a ladder that they are blown past, or in the last hop before it that others still see. */
+const AIRED = 40;
 /** A box shaped body. Positions in blocks (feet, centred), velocities in blocks per tick of 1/20 s. */
 export class Mover {
   x = 0; y = 0; z = 0;
@@ -319,10 +321,20 @@ export class Mover {
   fallen = 0;
   /** Set for the tick in which it hit the ground: how far it fell. */
   landed = 0;
+  /** At this height a gust took hold of it: until it has footing again, nothing it falls above that can hurt it. Infinity = every fall counts. */
+  lofted = Infinity;
+  /** Ticks until footing counts again. */
+  private aired = 0;
   /** Draws in its sides when it comes to an open door, however stout it is, until there is room for all of it again. */
   supple = false;
   constructor(w: number, h: number) { this.w = w; this.h = h; }
-  put(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = this.fallen = 0; }
+  put(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = this.fallen = 0; this.lofted = Infinity; }
+  /** A gust takes hold of it. */
+  loft() { this.lofted = this.y; this.aired = AIRED; }
+  /** Once a tick, after its fall has been reckoned: has it footing now, on the ground, in water or wherever else? */
+  rests(footing: boolean) { if (this.aired) this.aired--; else if (footing) this.lofted = Infinity; }
+  /** How much of the fall that has just ended can hurt. */
+  get jolt() { return Math.min(this.landed, this.lofted - this.y); }
   /** Stays where it is for this tick, and so does its picture. */
   stay() { this.px = this.x; this.py = this.y; this.pz = this.z; }
 }

@@ -624,6 +624,8 @@ for (const [k, name, tex, cap] of [['birch', 'Birch', 'birch_planks', 'oak_plank
   DOORS.add(def(`${k}_door`, `${name} Door`, { ...o, hardness: 3, drops: (s) => (s & 8 ? [] : [[`${k}_door`, 1]]), model: woodDoor(cap, tex) }));
   HATCHES.add(def(`${k}_trapdoor`, `${name} Trapdoor`, { ...o, hardness: 3, drops: [[`${k}_trapdoor`, 1]], model: hatch(cap, tex, 0) }));
 }
+/** Does it open and shut? */
+export const hinged = (id: number) => DOORS.has(id) || HATCHES.has(id) || GATES.has(id);
 /** A door or a gate that stands open. No creature has to stay outside because of one of those. */
 export const ajar = (v: number) => ((v >> 8) & 4) !== 0 && (DOORS.has(v & 255) || GATES.has(v & 255));
 

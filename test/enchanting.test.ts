@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/math.ts';
+import { Act, rest, spot } from '../src/entity/flight.ts';
+import { Flier } from '../src/entity/flock.ts';
 import { SPECIES, type MobKey } from '../src/entity/species.ts';
-import { thrown } from '../src/entity/things.ts';
+import { arrow, thrown } from '../src/entity/things.ts';
 import type { Stack } from '../src/game/inventory.ts';
 import { ITEMS, RECIPES, TAGS, WINGS, item } from '../src/game/items.ts';
 import { SURGE } from '../src/game/player.ts';
@@ -133,6 +135,15 @@ describe('a harpoon', () => {
     expect(w.things.shots).toMatchObject([{ kind: 'harpoon', stuck: true }]);
     expect(w.player.inv.held).toBeNull();
   });
+  it('falls to the ground if the wall it is in goes, no matter how long it has been in there', () => {
+    const w = toss(thing(HARPOON, { impale: 1 }), (g) => { for (let y = Y; y < Y + 6; y++) for (let x = -2; x <= 3; x++) g.put(x, y, -14, B.STONE); });
+    w.act(700);
+    expect(w.things.shots[0]!.y).toBeGreaterThan(Y + 0.5);
+    for (let y = Y; y < Y + 6; y++) for (let x = -2; x <= 3; x++) w.put(x, y, -14, 0);
+    w.act(100);
+    expect(w.things.shots).toMatchObject([{ kind: 'harpoon', stuck: true }]);
+    expect(w.things.shots[0]!.y).toBeLessThan(Y + 0.1);
+  });
   it('circles around somebody whose bags are full, until there is room', () => {
     const w = toss(thing(HARPOON, { loyal: 3 }), (g) => { for (let y = Y; y < Y + 6; y++) g.put(0, y, -10, B.STONE); }), { inv, body: b } = w.player;
     inv.slots.fill({ key: 'dirt', n: 64 }); inv.slots = inv.slots.map((s) => ({ ...s! }));
@@ -151,6 +162,35 @@ describe('a harpoon', () => {
     w.run(3);
     expect(w.things.shots).toEqual([]);
     expect(w.things.drops.map((d) => d.s)).toMatchObject([{ key: HARPOON, lore: 'loyal1' }]);
+  });
+  it('that hits a bird drops to the ground along with it, keeping its enchantments, and with Loyalty comes back', () => {
+    const bird = (g: Play, y = Y + 4) => { const f = new Flier(1, 'crow', 0, 0.5, { x: 0.5, z: -7, lead: null, young: false }, rest(Act.Perch, 0, 600, 0.5, y, -7, 0)); g.flock.list = [f]; return f; };
+    const aim = (g: Play, y = Y + 4) => g.aim(0.5, y + 0.45, -7);
+    const plain = new Play(); plain.hands(thing(HARPOON, { impale: 2 }, { wear: 7 }), null); plain.act(6);
+    const f = bird(plain); aim(plain); plain.act(1, { use: true });
+    plain.act(60);
+    const landed = f.at(plain.tick, spot()), drop = plain.things.drops.find((d) => d.s.key === HARPOON);
+    expect([f.dead, plain.things.shots.length]).toEqual([true, 0]);
+    expect(drop?.s).toMatchObject({ key: HARPOON, n: 1, lore: 'impale2', wear: 8 });
+    expect(Math.hypot(drop!.m.x - landed.x, drop!.m.z - landed.z)).toBeLessThan(2);
+    expect(drop!.m.y).toBeLessThan(Y + 0.2);
+    // with Loyalty it still comes back to the hand, or drops with the bird if its owner is dead
+    const loyal = new Play(); loyal.hands(thing(HARPOON, { loyal: 3 }), null); loyal.act(6);
+    const f2 = bird(loyal); aim(loyal); loyal.act(1, { use: true });
+    for (let i = 0; i < 120 && !loyal.player.inv.held; i++) loyal.act(1);
+    expect([f2.dead, loyal.player.inv.held?.lore, loyal.things.drops]).toEqual([true, 'loyal3', []]);
+    const fallen = new Play(); fallen.hands(thing(HARPOON, { loyal: 2 }), null); fallen.act(6);
+    const f3 = bird(fallen); aim(fallen); fallen.act(1, { use: true }); fallen.player.dead = true;
+    fallen.run(60);
+    expect([f3.dead, fallen.things.shots, fallen.things.drops.map((d) => d.s)]).toEqual([true, [], [expect.objectContaining({ key: HARPOON, lore: 'loyal2' })]]);
+    // creative harpoons and arrows are still not dropped
+    const free = new Play(); free.player.mode = 'creative'; free.hands(thing(HARPOON), null); free.act(6);
+    const f4 = bird(free); aim(free); free.act(1, { use: true }); free.act(60);
+    expect([f4.dead, free.things.drops]).toEqual([true, []]);
+    const shot = new Play(); const f5 = bird(shot, Y + 1.6);
+    shot.things.shoot({ ...arrow(), x: 0.5, y: Y + 1.95, z: 0.5, vx: 0, vy: 0, vz: -2, by: shot.player, damage: 2, keep: true });
+    shot.run(30);
+    expect([f5.dead, shot.things.shots, shot.things.drops]).toEqual([true, [], []]);
   });
   it('stays in the hand if it would not come back in one piece', () => {
     const w = toss(thing(HARPOON, {}, { wear: uses(HARPOON) - 1 }));

@@ -4,7 +4,7 @@ import { ITEMS, RECIPES, bakes, bakeTime, craft, fits, mended, rots } from '../s
 import { isRide, type Ride } from '../src/entity/rides.ts';
 import { along, shapeOf } from '../src/game/rails.ts';
 import * as B from '../src/world/blocks.ts';
-import { Workshop } from './workshop.ts';
+import { Play, Workshop } from './workshop.ts';
 
 const Y = 11;
 const flick = (w: Workshop, x: number, y: number, z: number) => w.put(x, y, z, w.id(x, y, z), Circuits.flip(w.get(x, y, z))! >> 8);
@@ -36,6 +36,20 @@ describe('doors, hatches and gates of all woods', () => {
       expect(w.state(1, Y, z) & 4, B.BLOCKS[d]!.key).toBe(0);
     }
     expect(z++).toBe(0);
+  });
+  it('open to a hand unless they are of iron, and no gate swings towards whoever opens it', () => {
+    for (const d of [...B.DOORS, ...B.GATES, ...B.HATCHES]) {
+      const key = B.BLOCKS[d]!.key, ways = [-1, 1].map((side) => {
+        const g = new Play();
+        g.put(0, Y, 0, d); if (B.DOORS.has(d)) g.put(0, Y + 1, 0, d, 8);
+        g.player.body.put(0.5, Y, 0.5 + side * 2);
+        g.aim(0.5, Y + (B.HATCHES.has(d) ? 0.1 : 0.8), 0.5);
+        g.act(1, { use: true });
+        if (B.DOORS.has(d)) expect([key, g.state(0, Y + 1, 0)]).toEqual([key, g.state(0, Y, 0) | 8]);
+        return g.state(0, Y, 0);
+      });
+      expect([key, ways]).toEqual([key, B.LOCKED.has(d) ? [0, 0] : B.GATES.has(d) ? [4, 6] : [4, 4]]);
+    }
   });
 });
 

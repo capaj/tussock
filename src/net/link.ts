@@ -4,18 +4,19 @@ import { Ride, Steed } from '../entity/rides.ts';
 import { Post, type Knot } from '../entity/tethers.ts';
 import type { Game } from '../game/game.ts';
 import type { HelixEventOp } from '../game/helix_events.ts';
-import { bundle, clean, same, type KilnState, type Slot } from '../game/inventory.ts';
+import { bundle, clean, same, used, type KilnState, type Slot, type Stack } from '../game/inventory.ts';
+import { item } from '../game/items.ts';
 import { LYING } from '../game/physics.ts';
 import type { Player } from '../game/player.ts';
 import { runic } from '../game/runes.ts';
 import { BOXES, pos, type BoxKind } from '../game/sim.ts';
-import type { Breaking } from '../game/stage.ts';
+import type { Breaking, Fx, Noises } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from './echo.ts';
 import { built, lineTo, me } from './join.ts';
 import { Peers, type Peer } from './peers.ts';
 import { Reserve } from './reserve.ts';
-import { AUDIO, DIALECT, EDITS, Eye, FLOCK, FX, Pen, SNAPSHOT, STATE, getEdits, getFlock, getSnapshot, howOf, putPerson, type FromClient, type FromServer, type PersonState, type Shift, type Snapshot, type Welcome } from './wire.ts';
+import { AUDIO, DIALECT, EDITS, Eye, FLOCK, FX, Pen, SNAPSHOT, STATE, getEdits, getFlock, getSnapshot, howOf, putPerson, signs, type FromClient, type FromServer, type PersonState, type Shift, type Snapshot, type Welcome } from './wire.ts';
 
 /** Why somebody did not get in: nobody answered, the page is not the right version, or the server would not have them. */
 export class Refusal extends Error {
@@ -51,8 +52,10 @@ export class Link {
   private box: { slots: Slot[]; shadow: Slot[]; seq: number; opened: () => void; at: [number, number, number]; kind: BoxKind; ready: boolean } | null = null;
   private kept = '';
   private heard = 0;
-  /** Something went out of the satchel; the server has to know what is left before anything else happens. */
+  /** Something went out of the satchel or into it; the server has to know what is left before anything else happens. */
   private owing = false;
+  /** What still has to go back as soon as they have some of it again. `fresh`: they have only just heard of it. */
+  private debts: (Stack & { fresh?: true })[] = [];
   private readonly pen = new Pen();
   sleepers: [number, number] = [0, 1];
   /** How long everybody's line takes there and back, in ms, -1 = not known yet. */
@@ -96,6 +99,8 @@ export class Link {
 
   get id() { return this.welcome.id; }
   get player(): Player | null { return this.game?.player ?? null; }
+  /** Seen and heard by the player alone. */
+  get raw(): { fx: Fx; audio: Noises } { const g = this.game!; return { fx: g.engine.fx, audio: g.sound }; }
   /** What the player looks like here. */
   get look(): Look { return this.peers.looks.get(this.id)!; }
   /** The player has changed their looks. */
@@ -107,7 +112,7 @@ export class Link {
   pardon(name: string) { if (this.owner) this.send(['pardon', name]); }
   helixEvent(op: HelixEventOp, arg?: string) { this.send(arg === undefined ? ['helixEvent', op] : ['helixEvent', op, arg]); }
 
-  send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'rocket' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
+  send(m: FromClient) { if (m[0] === 'drop' || m[0] === 'shoot' || m[0] === 'lob' || m[0] === 'rocket' || m[0] === 'set' || m[0] === 'shift' || m[0] === 'lay' || m[0] === 'show' || m[0] === 'take' || m[0] === 'pluck') this.owing = true; if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private drop(reason: string) { if (this.lost !== null) return; this.lost = reason; this.onLost(reason); }
   /** Says goodbye and hands over the belongings. */
   close() { this.keep(true); this.lost ??= ''; this.ws.close(1000); }
@@ -158,16 +163,22 @@ export class Link {
       case 'fx': if (m[1] in FX) { (raw.fx as unknown as Record<string, (...a: unknown[]) => void>)[m[1]]!(...m.slice(2)); if (m[1] === 'blast') g.shake(m[2] as number, m[4] as number); } break;
       case 'audio': if (m[1] in AUDIO) (g.sound as unknown as Record<string, (...a: unknown[]) => void>)[m[1]]!(...m.slice(2)); break;
       case 'give': {
-        const s = bundle(m[1], m[2], m[3], m[5]), left = m[4] ? p.grab(s) : p.inv.add(s);
+        const s = bundle(m[1], m[2], m[3], m[5]), left = this.gets(s, m[4]);
         if (left) g.toss({ ...s, n: left });
         this.owing = true;
         break;
       }
-      case 'owe': g.ui.owe(bundle(m[1], m[2], m[3], m[4])); break;
+      case 'owe': this.owe(bundle(m[1], m[2], m[3], m[4])); break;
+      case 'took': { const over = (g.things as EchoThings).took(m[1], m[2], m[3]); if (over) this.owe(over); break; }
+      case 'lies': (g.things as EchoThings).lies(m[1], m[2], m[3]); break;
       case 'hurt': p.hurt(m[1], m[2], m[3]); break;
       case 'learn': p.learn(m[1]); this.owing = true; break;
       case 'dose': p.dose({ effect: m[1], level: m[2], ticks: m[3] }, m[4], m[5]); break;
-      case 'shove': p.shove(m[1], m[2], m[3]); break;
+      case 'shove': {
+        const on = m[4] ? g.steered(p) : null; // a gust carries off what they steer, and that moves nowhere but here
+        if (on instanceof Ride) g.rides.shove(on, m[1], m[2], m[3]); else if (on) { const { body: b } = on; b.vx += m[1]; b.vy += m[2]; b.vz += m[3]; b.loft(); } else p.shove(m[1], m[2], m[3], m[4]);
+        break;
+      }
       case 'box': this.fill(m); break;
       case 'slide': g.things.slide(m[1], m[2], m[3], m[4], m[5]); break;
       case 'sign': g.sim.signs.set(pos(m[1], m[2], m[3]), m[4]); break;
@@ -193,6 +204,26 @@ export class Link {
     }
   }
 
+  /** Something has to go back. Of whatever comes in stacks it does so at once: as long as they have more of it, nothing that they have thrown to somebody comes flying back. */
+  private owe(s: Stack) { const n = item(s.key).stack > 1 ? this.game!.ui.owe(s) : s.n; if (n > 0) this.debts.push({ ...s, n, fresh: true }); }
+  /** By now everything they have thrown away is on its way back. For the rest they pay with what they still have, if need be out of the crate that was open when they heard of it, or with what they wear. What is nowhere they owe, however long it takes until they have some again: otherwise it would be in the world twice. */
+  private settle() {
+    for (const { fresh, ...s } of this.debts.splice(0)) {
+      const n = this.game!.ui.owe(s, fresh && this.box?.slots);
+      if (n > 0) this.debts.push({ ...s, n });
+    }
+  }
+  /** How many of those they owe. */
+  owed(s: Stack): number { return this.debts.reduce((n, d) => n + (used(s, d) ? d.n : 0), 0); }
+  /** They get something. What they owe of it goes on at once, needs no room and is not shown as theirs. Returns how much does not fit. */
+  gets(s: Stack, shown = true): number {
+    const p = this.game!.player;
+    let { n } = s;
+    for (const d of this.debts) if (used(s, d)) { const k = Math.min(d.n, n); d.n -= k; n -= k; }
+    this.debts = this.debts.filter((d) => d.n > 0);
+    return n && (shown ? p.grab({ ...s, n }) : p.inv.add({ ...s, n }));
+  }
+
   // ------------------------------------------------------------ twenty times a second
 
   /** Before anything happens in a tick. `held`: the last picture took so long that more may have come than this page has heard. */
@@ -203,7 +234,7 @@ export class Link {
       this.peers.follow(s.people, this.id);
       const who = (id: number) => (id === this.id ? g.player : this.peers.all.get(id) ?? null);
       (g.mobs as EchoMobs).follow(s.mobs, who, (id) => this.peers.names.get(id) ?? null);
-      (g.things as EchoThings).follow(s.drops, s.falling, s.shots, s.orbs, who);
+      (g.things as EchoThings).follow(s.drops, s.falling, s.shots, s.orbs, who, s.tick);
       (g.rides as EchoRides).hear(s.rides, who);
       (g.tethers as EchoTethers).follow(s.tethers, who);
       (g.flock as EchoFlock).follow(s.tick);
@@ -212,6 +243,7 @@ export class Link {
     }
     g.mobs.tick();
     g.things.tick();
+    this.settle();
   }
   /** Reports what the player has done in this tick, as soon as it is over: each moment that waits here makes them later on everybody else's screen. */
   tell() {
@@ -225,7 +257,7 @@ export class Link {
     return {
       id: this.id, x: b.x, y: b.y - (steed?.sag ?? 0), z: b.z, vy: b.vy, yaw: p.yaw, pitch: p.pitch, walked: p.walked % 65536, pace: p.pace, eye: p.eye,
       swing: u.swing, draw: u.guarding ? 1 : u.drawing ? Math.min(1, u.drawing / 20) : -1, eat: u.eating ? u.eating / 32 : u.calling ? 0 : -1, health: p.health, item: p.inv.main?.key ?? null, aside: p.inv.off?.key ?? null, gear: p.inv.armor.map((s) => s?.key ?? null),
-      glowing: !!p.has('glowing'), sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0, gliding: p.gliding, boosting: p.gliding && p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0,
+      ...signs(p), sneaking: p.sneaking, flying: p.flying, grounded: steed ? steed.body.onGround : b.onGround, climbing: b.ladder && !b.onGround, swimming: b.wet > 0.7 && !b.onGround && !p.flying, dead: p.dead, asleep: g.asleep > 0, hurt: p.hurtTime > 0, sprinting: p.sprinting, burning: p.burning > 0 && !p.creative, runed: runic(p.inv.main), runedLeft: runic(p.inv.off), swingsLeft: u.swingsLeft, usesLeft: u.left, sits: !!p.seat, pets: u.petting > 0, gliding: p.gliding, boosting: p.gliding && p.boosts.length > 0, prone: !p.gliding && !p.surging && b.h === LYING, surging: p.surging > 0,
       ride: p.ride?.id ?? 0, turn: p.ride?.yaw ?? 0, push: p.steer?.forward ?? 0, side: p.steer?.strafe ?? 0,
       raft: p.raft?.m.id ?? 0, rx: p.raft ? b.x - p.raft.x : 0, rz: p.raft ? b.z - p.raft.z : 0,
     };
@@ -245,7 +277,10 @@ export class Link {
 
   /** A block was changed here; the server has to follow. */
   changed(x: number, y: number, z: number, v: number, before: number) { this.mine.set(pos(x, y, z), ++this.seq); this.send(['set', this.seq, x, y, z, v, before]); }
-  broke(x: number, y: number, z: number, id: number, o: Breaking) { this.mine.set(pos(x, y, z), ++this.seq); this.send(['break', this.seq, x, y, z, id, howOf(o)]); }
+  /** The player has broken what was there. `dice`: what comes out of it is rolled with these. Returns the number of the deed. */
+  broke(x: number, y: number, z: number, v: number, o: Breaking, dice?: number): number { const no = this.deed(); this.mine.set(pos(x, y, z), no); const m: FromClient = ['break', no, x, y, z, v, howOf(o)]; if (dice !== undefined) m[7] = dice; this.send(m); return no; }
+  /** Everything the player does gets a number. */
+  deed(): number { return ++this.seq; }
   hit(who: Mob | Peer, amount: number, push: number, { fire = 0, spoils = 0, slow = 0 }: Extra) {
     const mob = 'kind' in who;
     this.send(['hit', mob ? 'mob' : 'person', who.id, amount, push, fire, spoils, slow]);

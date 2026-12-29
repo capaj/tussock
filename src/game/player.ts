@@ -142,8 +142,10 @@ export class Player implements Person {
   get gear() { return this.inv.armor.map((s) => s?.key ?? null); }
   pay(how: 'one' | 'wear') { if (how === 'wear') this.inv.wear(); else this.inv.spend(); }
   hear(text: string) { this.game.ui.say(text); }
-  grab(s: Stack): number { const left = this.inv.add(s); if (left < s.n) this.game.picked(s.key, s.n - left); return left; }
-  shove(vx: number, vy: number, vz: number) { const b = this.body; b.vx += vx; b.vy += vy; b.vz += vz; }
+  grab(s: Stack): number { const left = this.inv.add(s); if (left < s.n) this.gains(s.key, s.n - left); return left; }
+  /** Is shown that something goes into the satchel. */
+  gains(key: string, n: number) { this.game.picked(key, n); }
+  shove(vx: number, vy: number, vz: number, soft = false) { const b = this.body; b.vx += vx; b.vy += vy; b.vz += vz; if (soft) b.loft(); }
   whisk(x: number, y: number, z: number) { if (this.dead) return; const g = this.game, b = this.body; this.gliding = false; this.surging = 0; if (this.ride) { g.rides.alight(this); this.ride = null; } b.put(x, y, z); b.vx = b.vy = b.vz = 0; b.fallen = 0; g.audio.play('blink', x, y + 1, z, 0.8); g.cut?.(); }
   /** Level of an effect, 0 = none. */
   has(e: EffectKey): number { return this.effects.get(e)?.level ?? 0; }
@@ -196,7 +198,7 @@ export class Player implements Person {
     } else {
       const wet = b.wet > 0.4 || b.hot > 0.4;
       if ((input.jump || (input.hop && !input.sneak && this.ledge(wx, wz))) && b.onGround && !wet && !this.jumpWait) {
-        b.vy = (0.42 + 0.1 * this.has('leap')) * (0.85 + 0.15 * scale);
+        b.vy = Math.max(b.vy, (0.42 + 0.1 * this.has('leap')) * (0.85 + 0.15 * scale)); // whoever is thrown up right now does not get lower by jumping
         this.jumpWait = 10;
         if (this.sprinting) { b.vx -= sin * 0.2; b.vz -= cos * 0.2; }
         this.tire(this.sprinting ? 0.2 : 0.05);
@@ -226,6 +228,7 @@ export class Player implements Person {
     if (this.sprinting && b.onGround) this.tire(moved * 0.1);
     if (b.wet > 0.4) this.tire(moved * 0.01);
     if (b.landed > 0.6 && !this.flying) this.land(b.landed);
+    b.rests(this.gliding || this.flying || b.onGround || b.ladder || b.wet > 0);
     if (b.y < -24) this.hurt(4, 'the void', { through: true, kind: 'bare' });
     this.elements();
     this.needs();
@@ -295,7 +298,7 @@ export class Player implements Person {
       this.ride = on;
       this.steer = null;
       this.stands = this.charge = this.gather = 0;
-      if (was) { b.put(...g.rides.beside(was, b.w, 1.8)); b.h = 1.8; this.safe = Math.max(this.safe, 4); }
+      if (was) { const up = Math.min(b.lofted, was.m.lofted); b.put(...g.rides.beside(was, b.w, 1.8)); b.lofted = up; b.h = 1.8; this.safe = Math.max(this.safe, 4); }
       if (on) { this.flying = this.sprinting = this.sneaking = false; g.ui.say(on instanceof Steed && this.soars(on) ? `Press ${g.use.names.jump} to take off. It flies where you look, and ${g.use.names.sneak} brings it down again` : `Press ${g.use.names.sneak} to get ${on instanceof Steed ? 'off' : 'out'}`); }
     }
     if (!on) return false;
@@ -307,6 +310,7 @@ export class Player implements Person {
     this.sprinting = this.sneaking = false;
     b.px = b.x; b.py = b.y; b.pz = b.z;
     b.h = 1.8;
+    b.rests(on.m.onGround || on.m.wet > 0); // where the server moves the animal, a gust takes hold only of whoever sits on it here
     this.eye += (this.ducked(on.m) - this.eye) * 0.5;
     this.pace *= 0.6;
     this.elements();
@@ -423,8 +427,8 @@ export class Player implements Person {
     const b = this.body, g = this.game, v = this.footing();
     const x = Math.floor(b.x), y = Math.floor(b.y - 0.2), z = Math.floor(b.z);
     if (v) { g.audio.step(B.BLOCKS[v & 255]!.sound, b.x, b.y, b.z, Math.min(0.9, 0.3 + fell * 0.1)); if (fell > 1.5) g.fx.dust(b.x, b.y, b.z, v, Math.min(24, Math.round(fell * 4))); }
-    if ((g.get(x, y, z) & 255) === B.TILLED && fell > 0.7 && g.rng.chance(fell - 0.5)) g.world.set(x, y, z, B.DIRT);
-    const soft = B.BEDS.has(v & 255) ? 0.5 : B.IS_LEAF[v & 255] || (v & 255) === B.THATCH ? 0.4 : 1, harm = Math.ceil((fell - 3 - this.has('leap')) * soft);
+    if ((g.get(x, y, z) & 255) === B.TILLED && fell > 0.7 && g.rng.chance(fell - 0.5)) { g.world.set(x, y, z, B.DIRT); b.y = Math.max(b.y, y + 1); } // dirt is a little higher, and nobody sinks into it
+    const soft = B.BEDS.has(v & 255) ? 0.5 : B.IS_LEAF[v & 255] || (v & 255) === B.THATCH ? 0.4 : 1, harm = Math.ceil((b.jolt - 3 - this.has('leap')) * soft);
     if (harm > 0) { this.hurt(harm, 'a long fall', { through: true, kind: 'fall' }); g.audio.play('thud', b.x, b.y, b.z, 0.8); }
   }
 

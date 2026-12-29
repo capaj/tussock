@@ -1,4 +1,4 @@
-import { ammunition, arrow } from '../entity/things.ts';
+import { ammunition, arrow, thrown } from '../entity/things.ts';
 import * as B from '../world/blocks.ts';
 import { packed, rocketOf } from './fireworks.ts';
 import { stow, type Slot, type Stack } from './inventory.ts';
@@ -149,6 +149,13 @@ export class Machines {
         const j = () => r.range(-0.03, 0.03), k = 0.8;
         spend();
         g.things.shoot({ kind: 'flask', item: s.key, x: x + 0.5 + dx * 0.7, y: y + 0.5 + dy * 0.7, z: z + 0.5 + dz * 0.7, vx: dx * k + j(), vy: dy * k + 0.1 + j(), vz: dz * k + j(), by: null, damage: 0, keep: false });
+        g.audio.play('throw', fx + 0.5, fy + 0.5, fz + 0.5, 0.7);
+        return;
+      }
+      if (s.key === 'gust') {
+        const j = () => (r.next() - r.next()) * 0.115;
+        spend();
+        g.things.shoot({ ...thrown(one, false), x: x + 0.5 + dx, y: y + 0.5 + dy, z: z + 0.5 + dz, vx: dx + j(), vy: dy + j(), vz: dz + j(), by: null });
         g.audio.play('throw', fx + 0.5, fy + 0.5, fz + 0.5, 0.7);
         return;
       }

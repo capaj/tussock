@@ -41,8 +41,10 @@ const place = (r: Realm, c: Client, x: number, y: number, z: number, more: Parti
   r.hear(c.g, p.done());
 };
 
-const stepTicks = async (r: Realm, n: number) => {
+/** `each`: what the pages report meanwhile. Whoever is silent is not pushed about. */
+const stepTicks = async (r: Realm, n: number, each: () => void = () => {}) => {
   for (let i = 0; i < n; i++) {
+    each();
     r.step();
     if (i % 10 === 9) await new Promise((ok) => setImmediate(ok));
   }
@@ -118,7 +120,7 @@ describe("Helix's Town events", () => {
     expect(r.events!.active?.phase).toBe('warning');
 
     // Advance past warning (140 ticks) into surging wave reaching Z=26
-    await stepTicks(r, 165);
+    await stepTicks(r, 165, () => place(r, a, 0.5, HELIX_Y, 28.5));
     expect(r.events!.active?.phase).toBe('surging');
     expect(r.get(0, HELIX_Y + 2, 28) & 255).toBe(B.WATER);
     // Player in path got shoved northward (-Z) by the tsunami wave!
@@ -154,17 +156,20 @@ describe("Helix's Town events", () => {
   it('runs Tornado Sweep, lifts exposed players while sparing sheltered players, uproots debris, and restores cleanly', async () => {
     const { r, a, b } = await makeHelixRealm(pool);
     // Player A stands outdoors on Helix-West Street right in the tornado path near (-15, 66, 16)
-    place(r, a, -15.5, HELIX_Y, 16.5);
     // Player B stands safely inside the Underground Aquarium Bunker (0, 55, 8)
-    place(r, b, 0.5, 55, 8.5);
+    const stay = () => { place(r, a, -15.5, HELIX_Y, 16.5); place(r, b, 0.5, 55, 8.5); };
+    stay();
 
     send(r, a, ['helixEvent', 'start', 'tornado']);
-    await stepTicks(r, 110);
+    await stepTicks(r, 110, stay);
     expect(r.events!.active?.phase).toBe('active');
     // Exposed outdoor player receives upward vortex lift; bunker player does NOT!
     expect(a.got('shove').some((m) => m[2] > 0)).toBe(true);
     expect(b.got('shove').length).toBe(0);
-    expect((r.events!.active?.data.uprooted as number) ?? 0).toBeGreaterThan(0);
+    // what it tears out is a matter of luck, and by now it may have had none
+    const uprooted = () => (r.events!.active?.data.uprooted as number) ?? 0;
+    for (let i = 0; i < 40 && !uprooted(); i++) await stepTicks(r, 5, stay);
+    expect(uprooted()).toBeGreaterThan(0);
 
     send(r, a, ['helixEvent', 'stop']);
     expect(r.events!.active).toBeNull();

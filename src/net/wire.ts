@@ -19,7 +19,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['27', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['31', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -35,6 +35,12 @@ export type Shift = [slot: number, key: string, wear: number, n: number, lore?: 
 /** How a block was broken, in one number: for nothing, for its drops, or by hand in one piece or with some bounty. */
 export const howOf = ({ drops, skill: s }: Breaking) => (!drops ? 0 : !s ? 1 : s.gentle ? 2 : 3 + (s.bounty ?? 0));
 export const breaking = (how: number): Breaking => ({ drops: how > 0, ...(how > 1 ? { skill: how === 2 ? { gentle: true } : { bounty: how - 3 } } : {}) });
+/** What somebody's own computer calls the i-th thing that a deed of theirs has brought about, until the server has given it a number. */
+export const tagOf = (no: number, i: number) => -(no * TAGS + i);
+/** One deed never brings more than this. */
+export const TAGS = 32;
+/** Something to throw the same dice with on both sides. */
+export const DICE = 4294967295;
 type Triple = [number, number, number];
 type Item = [key: string, n: number, wear: number, lore?: string];
 
@@ -42,11 +48,12 @@ export type FromClient =
   | ['hello', { dialect: string; name: string; password: string; /** Tells this browser from others, so that it can take its own place again at once. */ me: string; /** How new the page is, 0 = straight from the sources. */ built?: number; /** What they look like, see look.ts, and when they chose that, 0 = never. */ look: number[]; since: number; /** Whoever has it owns this public server. */ key?: string }]
   | ['here'] // the world is on screen
   | ['look', look: number[], since: number]
-  | ['break', seq: number, x: number, y: number, z: number, id: number, how: number]
+  | ['break', seq: number, x: number, y: number, z: number, /** What was there, state and all. */ v: number, how: number, /** What comes out of it is on their screen already, rolled with these. */ dice?: number]
   | ['set', seq: number, x: number, y: number, z: number, v: number, before: number]
-  | ['drop', s: Item, at: Triple, push: Triple | null, wait: number]
-  | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number, spectral?: boolean]
-  | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string]
+  /** With a number of their own, whatever they drop or throw is on their screen already. `lies` is the answer. */
+  | ['drop', s: Item, at: Triple, push: Triple | null, wait: number, no?: number, dice?: number]
+  | ['shoot', at: Triple, v: Triple, damage: number, keep: boolean, fire: number, push: number, spectral?: boolean, no?: number]
+  | ['lob', at: Triple, v: Triple, key: string, wear: number, lore: string, no?: number]
   | ['rocket', at: Triple, /** What is in it, see fireworks.ts. */ fire: string]
   | ['salute', /** Where the rocket has burnt out that pulled them along, and how fast they were. */ at: Triple, v: Triple, fire: string]
   | ['hatch', /** An egg or a bucket. */ key: string, at: Triple, /** One more than the number of its colour, 0 = any. */ coat: number, young: boolean]
@@ -56,8 +63,8 @@ export type FromClient =
   | ['trade', /** With whom. */ id: number, /** Which of their offers, and how many times. */ i: number, n: number]
   | ['hitch', to: 'mob' | 'ride' | 'post', /** Number of the animal or boat, or where the post stands. */ x: number, y: number, z: number, key: string, /** A rope of theirs went into it. */ paid: boolean]
   | ['feed', x: number, y: number, z: number]
-  | ['take', id: number, n: number]
-  | ['pluck', id: number]
+  | ['take', id: number, n: number, /** They have it already, because nobody else was around. The server only says whether that is true. */ done?: boolean]
+  | ['pluck', id: number, done?: boolean]
   | ['ender', x: number, y: number, z: number]
   | ['open', kind: BoxKind, x: number, y: number, z: number]
   | ['ride', id: number]
@@ -94,12 +101,16 @@ export type FromServer =
   | ['no', reason: string, /** The page is not the right one; the server has one that is. */ what?: 'version']
   | ['sets', ack: number, number[]]
   | ['give', key: string, n: number, wear: number, found: boolean, lore?: string]
+  /** Of what they picked up without asking, this many were really there. From this tick on the reports leave them out. */
+  | ['took', id: number, n: number, tick: number]
+  /** What the things are called that a deed of theirs has brought about, in the same order; none if it came to nothing. The reports after this tick know of them. */
+  | ['lies', no: number, ids: number[], tick: number]
   | ['note', text: string]
   | ['owe', key: string, n: number, wear: number, lore?: string]
   | ['hurt', amount: number, cause: string, how: Blow]
   | ['learn', n: number]
   | ['dose', effect: EffectKey, level: number, ticks: number, share: number, by: string]
-  | ['shove', number, number, number]
+  | ['shove', number, number, number, /** What they fall from there does them no harm. */ soft?: boolean]
   | ['box', ack: number, slots: Slot[], burn: number, burnMax: number, cook: number]
   | ['fx' | 'audio', name: string, ...unknown[]]
   | ['slide', x: number, y: number, z: number, v: number, d: number]
@@ -181,7 +192,7 @@ export class Eye {
 
 /** What everybody may know about a person. */
 export interface PersonState {
-  glowing?: boolean;
+  glowing?: boolean; /** What a witch goes by. */ slowed?: boolean; poisoned?: boolean; weakened?: boolean;
   id: number; x: number; y: number; z: number; vy: number; yaw: number; pitch: number; walked: number; pace: number; eye: number;
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
   sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are enchantments on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
@@ -192,7 +203,13 @@ export interface PersonState {
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging', 'glowing'] as const;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging', 'glowing', 'slowed', 'poisoned', 'weakened'] as const;
+/** The brews that others get to know of, and what those are called above. */
+const SIGNS = { glowing: 'glowing', slow: 'slowed', venom: 'poisoned', weak: 'weakened' } as const;
+/** How strong a brew is in somebody, as far as others can tell. */
+export const shows = (s: PersonState | null, e: EffectKey): number => (s && e in SIGNS && s[SIGNS[e as keyof typeof SIGNS]] ? 1 : 0);
+/** What others get to know of the brews in somebody. */
+export const signs = (who: { has(e: EffectKey): number }): Pick<PersonState, 'glowing' | 'slowed' | 'poisoned' | 'weakened'> => Object.fromEntries(Object.entries(SIGNS).map(([e, k]) => [k, !!who.has(e as EffectKey)]));
 export const PERSON = 58;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);
@@ -270,10 +287,10 @@ export const FALL = 18;
 export function putFall(p: Pen, s: FallState) { p.need(FALL); p.u32(s.id); p.place(s.x, s.y, s.z); p.u16(s.v); }
 export function getFall(e: Eye): FallState { const id = e.u32(), [x, y, z] = e.place(); return { id, x, y, z, v: e.u16() }; }
 
-export interface ShotState { id: number; kind: Missile; item?: string; fire?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; seed: number; stuck: boolean; keep: boolean; /** On its way back to whoever threw it, and it has enchantments on it. */ home?: boolean; gleam?: boolean }
-export const SHOT = 29;
-export function putShot(p: Pen, s: ShotState) { p.need(SHOT); p.u32(s.id); p.u8(MISSILES.indexOf(s.kind)); p.u8((s.stuck ? 2 : 0) | (s.keep ? 4 : 0) | (s.fire ? 8 : 0) | (s.home ? 16 : 0) | (s.gleam ? 32 : 0)); p.place(s.x, s.y, s.z); p.i16(s.vx * 4096); p.i16(s.vy * 4096); p.i16(s.vz * 4096); p.u16(Math.min(65535, s.age)); p.u8(Math.floor(s.seed * 255)); p.item(s.item ?? null); }
-export function getShot(e: Eye): ShotState { const id = e.u32(), kind = MISSILES[e.u8()] ?? 'stone', f = e.u8(), [x, y, z] = e.place(); const s: ShotState = { id, kind, stuck: (f & 2) !== 0, keep: (f & 4) !== 0, x, y, z, vx: e.i16() / 4096, vy: e.i16() / 4096, vz: e.i16() / 4096, age: e.u16(), seed: e.u8() / 255 }, item = e.item(); if (item) s.item = item; if (f & 8) s.fire = 1; if (f & 16) s.home = true; if (f & 32) s.gleam = true; return s; }
+export interface ShotState { id: number; kind: Missile; item?: string; fire?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; seed: number; stuck: boolean; keep: boolean; /** On its way back to whoever threw it, and it has enchantments on it. */ home?: boolean; gleam?: boolean; /** Whom it goes back to. */ to?: number; /** A creature has sent it. */ wild?: boolean }
+export const SHOT = 30;
+export function putShot(p: Pen, s: ShotState) { p.need(SHOT); p.u32(s.id); p.u8(MISSILES.indexOf(s.kind)); p.u8((s.stuck ? 2 : 0) | (s.keep ? 4 : 0) | (s.fire ? 8 : 0) | (s.home ? 16 : 0) | (s.gleam ? 32 : 0) | (s.wild ? 64 : 0)); p.place(s.x, s.y, s.z); p.i16(s.vx * 4096); p.i16(s.vy * 4096); p.i16(s.vz * 4096); p.u16(Math.min(65535, s.age)); p.u8(Math.floor(s.seed * 255)); p.item(s.item ?? null); p.u8(s.to ?? 0); }
+export function getShot(e: Eye): ShotState { const id = e.u32(), kind = MISSILES[e.u8()] ?? 'stone', f = e.u8(), [x, y, z] = e.place(); const s: ShotState = { id, kind, stuck: (f & 2) !== 0, keep: (f & 4) !== 0, x, y, z, vx: e.i16() / 4096, vy: e.i16() / 4096, vz: e.i16() / 4096, age: e.u16(), seed: e.u8() / 255 }, item = e.item(), to = e.u8(); if (item) s.item = item; if (f & 8) s.fire = 1; if (f & 16) s.home = true; if (f & 32) s.gleam = true; if (f & 64) s.wild = true; if (to) s.to = to; return s; }
 
 export interface RideState { id: number; kind: RideKind; x: number; y: number; z: number; yaw: number; pitch: number; shake: number; lit: boolean; /** Who sits where, 0 = nobody. */ riders: [number, number]; row: [number, number] }
 export const RIDE = 27;

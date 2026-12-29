@@ -322,6 +322,15 @@ export class Effects implements Layer {
     for (let i = 0; i < 2 * this.amount; i++) { const k = r.next(); this.bit(Sprite.Ember, x - vx * k, y - vy * k, z - vz * k, { vx: -vx * 5 + some(1.2), vy: -vy * 5 + some(1.2), vz: -vz * 5 + some(1.2), grav: 2.2, drag: 0.12, size: r.range(0.018, 0.04), life: r.range(0.25, 0.7), glow: 10, r: 1, g: 0.52, b: 0.16 }); }
     if (r.chance(0.6 * this.amount)) this.bit(Sprite.Puff, x - vx * r.next(), y - vy * r.next(), z - vz * r.next(), { vx: some(0.4), vy: 0.12, vz: some(0.4), drag: 0.3, size: 0.09, grow: 0.42, life: r.range(1, 2), a: 0.22, r: 0.62, g: 0.61, b: 0.6 });
   }
+  /** What an arrow leaves behind on its way from one place to the next: a thin streak in the air, or drops of what it is dipped in. */
+  streak(x: number, y: number, z: number, X: number, Y: number, Z: number, c?: readonly [number, number, number]) {
+    const r = this.rng, n = Math.ceil(3 * Math.max(0.5, this.amount));
+    for (let i = 0; i < n; i++) {
+      const k = (i + r.next()) / n, at = [x + (X - x) * k, y + (Y - y) * k, z + (Z - z) * k] as const;
+      if (c) this.bit(Sprite.Ember, ...at, { vx: r.range(-0.3, 0.3), vy: r.range(-0.1, 0.4), vz: r.range(-0.3, 0.3), grav: 0.5, drag: 0.3, size: r.range(0.02, 0.045), life: r.range(0.4, 0.9), glow: 4, r: c[0], g: c[1], b: c[2] });
+      else this.bit(Sprite.Puff, ...at, { size: 0.03, grow: 0.06, life: r.range(0.25, 0.45), a: 0.3, r: 0.95, g: 0.95, b: 0.92 });
+    }
+  }
   /** The light of fireworks on what is around them, after all other lights that move have been put up. */
   shine(eye: { x: number; y: number; z: number }) { this.bursts.shine(eye); }
   /** A single petal or leaf lets go of its tree. */

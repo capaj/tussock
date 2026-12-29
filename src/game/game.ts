@@ -8,7 +8,7 @@ import { Grimoire } from '../entity/grimoire.ts';
 import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
 import { Aviary } from '../entity/aviary.ts';
-import type { DropSave } from '../entity/things.ts';
+import { tint, type DropSave } from '../entity/things.ts';
 import { Mobs, costs, filled, type Extra, type Mob } from '../entity/mobs.ts';
 import { SPECIES } from '../entity/species.ts';
 import { lightOn } from '../entity/body.ts';
@@ -19,7 +19,7 @@ import type { Sound } from '../audio/audio.ts';
 import { EchoFlock, EchoMobs, EchoRides, EchoTethers, EchoThings } from '../net/echo.ts';
 import type { Link } from '../net/link.ts';
 import type { Peer } from '../net/peers.ts';
-import type { Welcome } from '../net/wire.ts';
+import { DICE, breaking, howOf, type Welcome } from '../net/wire.ts';
 import type { Ui } from '../ui/ui.ts';
 import type { Engine, FrameInfo } from '../render/engine.ts';
 import type { Effects } from '../render/effects.ts';
@@ -445,7 +445,11 @@ export class Game extends Stage {
     this.rides.tick();
     this.rides.hum((name, x, y, z, vol) => this.sound.play(name, x, y, z, vol));
     this.wetness();
-    for (const s of this.things.shots) if (s.fire && !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40) this.engine.fx.embers(s.x, s.y, s.z, 2); else if (s.kind === 'rocket') this.engine.fx.wake(s.x, s.y, s.z, s.vx, s.vy, s.vz);
+    for (const s of this.things.shots) {
+      const near = !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40;
+      if (s.kind === 'rocket') this.engine.fx.wake(s.x, s.y, s.z, s.vx, s.vy, s.vz);
+      if (near && s.fire) this.engine.fx.embers(s.x, s.y, s.z, 2); else if (near && (s.kind === 'arrow' || s.kind === 'bolt')) this.engine.fx.streak(s.px, s.py, s.pz, s.x, s.y, s.z, tint(s));
+    }
     if (p.gliding) for (const _ of p.boosts) this.pulled(p.body, p.yaw);
     if (p.surging) this.engine.fx.whirl(p.body.x, p.body.y + 0.35, p.body.z, p.body.x - p.body.px, p.body.y - p.body.py, p.body.z - p.body.pz);
     if (link) for (const q of link.peers.all.values()) {
@@ -752,7 +756,10 @@ export class Game extends Stage {
     this.world.apply(x, y, z, this.remains(x, y, z, id, o.drops && !o.skill?.gentle));
     this.crumble(x, y, z, v, o.quiet);
     this.engine.touchShadows();
-    this.link.broke(x, y, z, id, o);
+    // what comes out of it is there at once. A crystal goes off instead, the egg leaps away, and where everybody has everything nothing comes out
+    if (!o.drops || this.creative || id === B.END_CRYSTAL || id === B.DRAGON_EGG) { this.link.broke(x, y, z, v, o); return; }
+    const dice = this.rng.int(0, DICE - 1);
+    (this.things as EchoThings).reap(this.link.broke(x, y, z, v, o, dice), dice, (luck) => this.dropBlock(x, y, z, v, breaking(howOf(o)).skill, luck));
   }
   /** Somebody whose doings are reckoned here, or elsewhere, takes a blow from the player. */
   strike(who: Mob | Peer, amount: number, push: number, more: Extra = {}): boolean {

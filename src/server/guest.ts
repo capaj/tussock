@@ -1,6 +1,6 @@
 import { clamp } from '../core/math.ts';
 import { ITEMS, item } from '../game/items.ts';
-import { bundle, sound, type Slot } from '../game/inventory.ts';
+import { Inventory, bundle, sound, type Slot, type Stack } from '../game/inventory.ts';
 import { LYING, Mover } from '../game/physics.ts';
 import type { PlayerSave } from '../game/player.ts';
 import { isEffect, type Dose, type EffectKey } from '../game/potions.ts';
@@ -10,7 +10,8 @@ import type { Blow, Person, Steer } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { stranger, type Look } from '../entity/look.ts';
 import type { Mob } from '../entity/mobs.ts';
-import type { FromClient, FromServer, PersonState } from '../net/wire.ts';
+import { lasts } from '../entity/things.ts';
+import { shows, tagOf, type FromClient, type FromServer, type PersonState } from '../net/wire.ts';
 
 /** The wire to one player's computer. */
 export interface Line { send(data: string | Uint8Array): void; close(reason: string): void; /** Bytes not yet delivered. */ readonly backlog: number;
@@ -19,6 +20,13 @@ export interface Line { send(data: string | Uint8Array): void; close(reason: str
 
 /** How many reports of somebody may wait for their turn, and for how many ticks one of them has to be left over all the time until it is dropped. With two or three of them that goes faster. */
 const WAITING = 3, SPARE = 100;
+/** After how many ticks without a report nobody reckons with them any more. */
+const SILENT = 20;
+
+/** How many of the things that came from somebody are remembered as theirs. */
+const MARKS = 256;
+/** For how many ticks a gust flies at most, how long after that its thrower may still say what it has done, how far from its way that can be, and how many of them count at a time. */
+const FLIES = lasts({ kind: 'gust' }), LATE = 100, WAY = 4, GUSTS = 30;
 
 /** Somebody who joined. Their own computer moves the body and keeps the belongings; this is what the world sees of them. */
 export class Guest implements Person {
@@ -42,6 +50,10 @@ export class Guest implements Person {
   readonly later: { m: FromClient; since: number }[] = [];
   /** The crate or kiln they are looking into. */
   view: { kind: BoxKind; x: number; y: number; z: number; seq: number; shown: string } | null = null;
+  /** What they dropped, threw or dug out lately, by the numbers their own computer gave it. */
+  readonly marks = new Map<number, number>();
+  /** The gusts they have thrown lately: where from, which way, and until when what their own computer says about them counts. */
+  private gusts: { at: readonly [number, number, number]; v: readonly [number, number, number]; until: number }[] = [];
   /** The birds and insects they know of, and which of their plans they heard last. */
   readonly birds = new Map<number, number>();
   /** Ticks in bed. */
@@ -59,6 +71,8 @@ export class Guest implements Person {
   private counted = false;
   /** How much was left over in all the ticks since there was nothing. */
   private spare = 0;
+  /** Ticks since their computer last said something about them. */
+  private quiet = 0;
   /** When they last went to see somebody, and where that takes them, until their computer reports them there. */
   went = -1e9;
   goal: { x: number; y: number; z: number; yaw: number; flying: boolean } | null = null;
@@ -80,7 +94,19 @@ export class Guest implements Person {
   get aside() { return this.state?.aside ?? null; }
   get gaze(): [number, number, number] { const { yaw = 0, pitch = 0 } = this.state ?? {}, c = Math.cos(pitch); return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c]; }
   get gear() { return this.state?.gear ?? []; }
+  get health() { return this.state?.health ?? 20; }
+  has(e: EffectKey) { return shows(this.state, e); }
   get steer(): Steer | null { const s = this.state; return s && s.ride ? { forward: s.push, strafe: s.side, yaw: s.yaw } : null; }
+
+  /** Is their computer still with them? */
+  get lively() { return this.quiet < SILENT; }
+  /** How many of these they have room for, by what their computer last said. */
+  room(s: Stack): number {
+    const { belongings: b } = this, inv = new Inventory();
+    if (!b) return 0;
+    inv.slots = b.slots; inv.off = b.off ?? null; inv.selected = b.selected;
+    return s.n - inv.wouldLeave(s);
+  }
 
   get ping() { const { ping } = this.line; return ping < 0 ? -1 : Math.max(1, Math.round(ping)); }
 
@@ -93,16 +119,39 @@ export class Guest implements Person {
   learn(n: number) { if (this.here && !this.dead) this.tell(['learn', n]); }
   hear(text: string) { this.tell(['note', text]); }
   dose(d: Dose, share: number, by: string) { if (this.here && !this.dead) this.tell(['dose', d.effect, d.level, d.ticks, share, by]); }
-  shove(vx: number, vy: number, vz: number) { this.tell(['shove', vx, vy, vz]); }
+  /** Out of sight a page stands still, and every push would wait there until they come back. */
+  shove(vx: number, vy: number, vz: number, soft = false) { if (this.lively) this.tell(soft ? ['shove', vx, vy, vz, true] : ['shove', vx, vy, vz]); }
   /** Nobody waits for them there: they are simply somewhere else. */
   whisk(x: number, y: number, z: number) { const s = this.state; this.along = null; this.goal = { x, y, z, yaw: s?.yaw ?? 0, flying: this.flying }; this.tell(['whisk', x, y, z, s?.yaw ?? 0, this.flying, '']); }
   /** Their computer has already done so. */
   pay() {}
+  /** This is what a deed of theirs has brought about, and what it is called here. */
+  lies(no: number, ids: number[], tick: number) {
+    const { marks } = this;
+    ids.forEach((id, i) => marks.set(tagOf(no, i), id));
+    for (const k of marks.keys()) if (marks.size > MARKS) marks.delete(k); else break;
+    this.tell(['lies', no, ids, tick]);
+  }
+  /** Did that come from them, and was on their screen before anybody else's? */
+  threw(id: number): boolean { for (const k of this.marks.values()) if (k === id) return true; return false; }
 
+  /** They throw a gust. Can that be, or have they thrown more of them lately than anybody can? */
+  gust(at: readonly [number, number, number], v: readonly [number, number, number], now: number): boolean {
+    this.gusts = this.gusts.filter((q) => q.until > now);
+    return this.gusts.length < GUSTS && this.gusts.push({ at, v, until: now + FLIES + LATE }) > 0;
+  }
+  /** Can one of them have burst close to that block? */
+  blew(x: number, y: number, z: number, now: number): boolean {
+    return this.gusts.some(({ at: [a, b, c], v: [vx, vy, vz], until }) => {
+      const dx = x + 0.5 - a, dy = y + 0.5 - b, dz = z + 0.5 - c, t = clamp((dx * vx + dy * vy + dz * vz) / (vx * vx + vy * vy + vz * vz || 1), 0, FLIES);
+      return until > now && Math.hypot(dx - vx * t, dy - vy * t, dz - vz * t) < WAY;
+    });
+  }
   /** Their computer reports. */
   moved(s: PersonState) {
     if (![s.x, s.y, s.z, s.walked, s.turn].every(Number.isFinite)) return;
     s.id = this.id;
+    this.quiet = 0;
     const { ahead } = this, last = ahead[ahead.length - 1] ?? this.state;
     if (!last || Math.hypot(s.x - last.x, s.y - last.y, s.z - last.z) > 8) { ahead.length = 0; this.count(s); return; } // here for the first time, or suddenly somewhere else
     if (!this.counted && !ahead.length) { this.count(s); return; }
@@ -112,6 +161,7 @@ export class Guest implements Person {
   /** Once a tick, before anything happens. */
   next() {
     const { ahead, state: at } = this;
+    this.quiet++;
     while (ahead.length > 2 && at && at.x === ahead[0]!.x && at.y === ahead[0]!.y && at.z === ahead[0]!.z) ahead.shift(); // nobody sees somebody catch up who stands still
     if (!this.counted && ahead.length) this.count(ahead.shift()!);
     this.counted = false;

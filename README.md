@@ -290,11 +290,11 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Skeletons | Shoot from a distance and run from wolves, which cannot leave a bone alone. In the snow their arrows slow you down, in the marsh they poison. By the magma there are tall black ones with blades, and now and then one leaves its skull behind |
+| Skeletons | Shoot an arrow every three seconds, through grass and flowers too, and run from wolves, which cannot leave a bone alone. In the snow their arrows slow you down, in the marsh they poison. By the magma there are tall black ones with blades, and now and then one leaves its skull behind |
 | Zombies | The drowned come out of the water, those from the snow throw ice, and mummies wait in the dunes and make you hungry. Settlers whom they bite are moonstruck, until a flask of weakness and an aurora apple or the light of the sun gives them their own mind back |
 | Spiders | Leap at you and climb walls. In bright daylight they leave you alone. Small venomous ones live in the caves, and fit through a hole of one block |
 | Slimes | Fall apart into smaller ones. The brimstone jelly is harmless: give it a block and knock it about like a ball |
-| Witch | Throws flasks, and drinks one herself when she needs it |
+| Witch | Stops ten blocks away and throws a flask every three seconds: slowness if you are far off, poison if you are healthy, now and then weakness if you stand next to her, and harm otherwise. When she is hurt, burns or falls behind she takes a potion instead, and does not throw anything until the bottle is empty |
 | Nightkites | Come for those who have not slept for three nights |
 | Lankin | Tall, thin and peaceful, as long as you do not look it in the face |
 | Gnarl | Birch woods. Moves only at night and while nobody is looking, and nothing hurts it. Fell the tree it belongs to |
@@ -322,7 +322,7 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |
-| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in three waves, with a warlock and later on a war ox. Help the settlers, and they ask for less for a day and give you presents |
+| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in four waves, with a warlock and later on a war ox. The third wave brings three witches, who throw healing flasks at the others and only turn on you when you hurt them or nobody else is left. Help the settlers, and they ask for less for a day and give you presents |
 
 **Two giants**
 
@@ -343,7 +343,7 @@ In peaceful worlds everything that hunts people stays away, and the dragons leav
 | Bones | Left behind by skeletons, wolves, shagbrows and pigs, found in the crates of homesteads and on the hook of a fishing rod |
 | Horse | Lives in open country. Click on it with apples: each one makes it trust you more, and after seven at the most, usually two or three, it is yours. Aurora apples work faster, wheat more slowly. Or climb on with an empty hand and let it throw you off until it stops doing so. Under a saddle it goes where you look, at a walk, trot, canter or gallop, and at most 7 to 13 m/s depending on the animal. It wades through shallow water and swims through deep. Hold Space and let go to leap, 1 to 5 blocks high. Its hearts take the place of the food bar while you ride |
 | Pegasus | A white horse with wings, and hardly anybody has ever seen one. On average it takes eight sunny days in meadows, among blossoms or in the High Fells until one comes down out of the sky, and a good deal longer elsewhere. It grazes there for three days and then flies on. It takes to the air as soon as somebody comes within nine metres, half as far if they sneak. Only a sky apple brings it to you and wins it over: one to four of them, mostly one or two. Apples, wheat and climbing on do not help. Under a saddle it goes like a horse, and it flies. Space takes off, and so does looking up at a gallop. In the air ahead means where you look, up and down as well, at 11 to 16 m/s. It stays where it is when you let go of the keys. Point it at the ground, or hold Shift, and it lands softly. Nobody gets off in mid-air, and neither of you is ever hurt by a fall |
-| Sky apple | An aurora apple with two kite membranes, a bottled gust and four feathers at the workbench. Nightkites leave the membranes behind, and dust devils the gusts. In peaceful worlds a cat brings a membrane now and then, and some pedlars sell gusts. Whoever eats one falls softly for a minute |
+| Sky apple | An aurora apple with two kite membranes, a wind charge and four feathers at the workbench. Nightkites leave the membranes behind, and dust devils the wind charges. In peaceful worlds a cat brings a membrane now and then, and some pedlars sell wind charges. Whoever eats one falls softly for a minute |
 | Pig | Needs no taming, only a saddle. A good deal slower than a horse |
 | Saddle | Two bars of iron and three hides at the workbench, or found in homesteads. Shears take it off again. It also fits pegasuses, donkeys, mules, camels, ember herons and nautiluses |
 | Rope | Twine and resin make two. Right click leads an animal or tows a boat, a second click on a fence ties it there. Fences can be tied to each other as well. A rope pulls from 5.5 m and snaps at 11 m |
@@ -399,6 +399,7 @@ Elytra carry you exactly the way they do in the game that made this genre famous
 | Rocket | Paper and one to three gunpowder make three. The more gunpowder, the longer it flies. Up to seven stars go in as well. Set one off from the ground, out of a dispenser, or in your hand while you glide |
 | Star | Gunpowder and up to eight dyes: flowers, fern, glow ink, coal, lapis lazuli. An ember rod makes the ball large, a gold nugget turns it into a star, a soot skull into a skull and a feather into a fountain. A crystal shard makes it twinkle, a diamond gives it trails. Mixed with a dye once more, a star fades to that colour |
 | TNT | Five gunpowder and four sand. A firesteel, a signal, a burning arrow or another blast lights it, and after four seconds it goes off. Everything it breaks lies there to be picked up. Under water it breaks nothing. No creature ever sets it off |
+| Wind charge | Dust devils leave them behind, and some pedlars sell them. Throw one at your feet, and it carries you six blocks up, or nine if you jump at the same moment. Coming down again does not hurt, unless you land lower than you started. Whoever else is close is thrown back, and a horse leaps along with its rider. Boats, carts and lit TNT are blown away as well. Doors, hatches and gates swing unless they are of iron or a signal holds them, levers and buttons switch, and candles go out, all of that also behind a thin wall. Hold the button, and you throw one after the other. Dispensers shoot them too, and the gust of a dust devil can be struck back |
 
 ### Enchanting and potions
 

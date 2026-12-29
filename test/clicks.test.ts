@@ -3,6 +3,7 @@ import { Rng } from '../src/core/math.ts';
 import type { Game } from '../src/game/game.ts';
 import { mark, type Slot, type Stack } from '../src/game/inventory.ts';
 import { RECIPES, fits, item } from '../src/game/items.ts';
+import { Ui } from '../src/ui/ui.ts';
 import { Window, type Kind } from '../src/ui/windows.ts';
 import * as B from '../src/world/blocks.ts';
 import { openPage, page, type El } from './page.ts';
@@ -80,6 +81,13 @@ describe('quicker clicks', () => {
     now += 1000; q.down(q.mine(12)); q.over(q.mine(14), { buttons: 0 }); // let go somewhere outside of the page
     q.over(q.mine(14));
     expect([kept(q.own, 9, 14), q.carry!.n]).toEqual([['stick 64', 'stick 3'], 20]);
+  });
+  it('give back what somebody else was quicker to take, out of the hand first and then out of the satchel', () => {
+    const q = new Hands('crate', { 9: one('coal', 3), 10: one('coal', 4) }), owe = (n: number) => Ui.prototype.owe.call({ game: q.w, window: q.win } as unknown as Ui, one('coal', n));
+    q.click(q.mine(9));
+    expect([owe(2), q.carry, kept(q.own, 10)]).toEqual([0, one('coal'), ['coal 4']]);
+    expect([owe(3), q.carry, kept(q.own, 10)]).toEqual([0, null, ['coal 2']]);
+    expect([owe(3), q.carry, kept(q.own, 10)]).toEqual([1, null, [null]]);
   });
   it('send across whatever they come over with Shift held', () => {
     const q = new Hands('crate', { 0: one('stick', 5), 1: one('coal', 6), 2: one('bone', 7), 3: one('stick', 8) });
