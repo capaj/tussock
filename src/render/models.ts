@@ -84,6 +84,11 @@ export function bowBoxes(draw: number): ItemBox[] {
   return out;
 }
 export const arrowBoxes = (): ItemBox[] => [box([7.55, 0, 7.55], [8.45, 14, 8.45], pale), box([7.1, 13.6, 7.3], [8.9, 15.4, 8.7], { tex: mat('slate'), scale: 3 }), box([7.5, 15, 7.6], [8.5, 16.6, 8.4], { tex: mat('slate'), scale: 3 }), box([6.8, 0.6, 7.9], [9.2, 3.4, 8.1], tone('plaster', 0.62, 0.14, 0.06)), box([7.9, 0.6, 6.8], [8.1, 3.4, 9.2], tone('plaster', 0.72, 0.66, 0.52))];
+/** An arrow in flight has a stouter shaft and broad pale vanes, or nobody would see it come from the front. `on`: the colour of what its head is dipped in. */
+export const flightBoxes = (on?: V3): ItemBox[] => {
+  const vane = tone('plaster', 0.92, 0.90, 0.82), head = on ? tone('plaster', ...(on.map((k) => Math.min(1, k * 1.8)) as V3)) : tone('plaster', 0.34, 0.35, 0.38);
+  return [box([7.4, 0, 7.4], [8.6, 14, 8.6], pale), box([7.1, 13.4, 7.1], [8.9, 15.4, 8.9], head), box([7.5, 15, 7.5], [8.5, 16.8, 8.5], head), box([5.2, 0.3, 7.8], [10.8, 4.4, 8.2], vane), box([7.8, 0.3, 5.2], [8.2, 4.4, 10.8], vane)];
+};
 
 const FLOWER: V3[] = [[0.72, 0.05, 0.02], [0.09, 0.17, 0.75], [0.85, 0.85, 0.8], [0.9, 0.62, 0.03], [0.34, 0.12, 0.58], [0.75, 0.16, 0.45], [0.38, 0.12, 0.72]];
 const leafy = (r = 0.09, g = 0.2, b = 0.025) => tone('moss', r, g, b);

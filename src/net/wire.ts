@@ -19,7 +19,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['30', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['31', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -192,7 +192,7 @@ export class Eye {
 
 /** What everybody may know about a person. */
 export interface PersonState {
-  glowing?: boolean;
+  glowing?: boolean; /** What a witch goes by. */ slowed?: boolean; poisoned?: boolean; weakened?: boolean;
   id: number; x: number; y: number; z: number; vy: number; yaw: number; pitch: number; walked: number; pace: number; eye: number;
   swing: number; draw: number; eat: number; health: number; item: string | null; /** In the left hand. */ aside: string | null; gear: (string | null)[];
   sneaking: boolean; flying: boolean; grounded: boolean; climbing: boolean; swimming: boolean; dead: boolean; asleep: boolean; hurt: boolean; sprinting: boolean; burning: boolean; /** There are enchantments on what they hold, in the right hand and in the left. */ runed: boolean; runedLeft: boolean;
@@ -203,7 +203,13 @@ export interface PersonState {
   /** The creature on whose back they stand, 0 = none, and how far from the middle of it. */
   raft: number; rx: number; rz: number;
 }
-const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging', 'glowing'] as const;
+const FLAGS = ['sneaking', 'flying', 'grounded', 'climbing', 'swimming', 'dead', 'asleep', 'hurt', 'sprinting', 'burning', 'runed', 'runedLeft', 'swingsLeft', 'usesLeft', 'pets', 'sits', 'gliding', 'boosting', 'prone', 'surging', 'glowing', 'slowed', 'poisoned', 'weakened'] as const;
+/** The brews that others get to know of, and what those are called above. */
+const SIGNS = { glowing: 'glowing', slow: 'slowed', venom: 'poisoned', weak: 'weakened' } as const;
+/** How strong a brew is in somebody, as far as others can tell. */
+export const shows = (s: PersonState | null, e: EffectKey): number => (s && e in SIGNS && s[SIGNS[e as keyof typeof SIGNS]] ? 1 : 0);
+/** What others get to know of the brews in somebody. */
+export const signs = (who: { has(e: EffectKey): number }): Pick<PersonState, 'glowing' | 'slowed' | 'poisoned' | 'weakened'> => Object.fromEntries(Object.entries(SIGNS).map(([e, k]) => [k, !!who.has(e as EffectKey)]));
 export const PERSON = 58;
 export function putPerson(p: Pen, s: PersonState) {
   p.need(PERSON);

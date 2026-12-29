@@ -290,11 +290,11 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Skeletons | Shoot from a distance and run from wolves, which cannot leave a bone alone. In the snow their arrows slow you down, in the marsh they poison. By the magma there are tall black ones with blades, and now and then one leaves its skull behind |
+| Skeletons | Shoot an arrow every three seconds, through grass and flowers too, and run from wolves, which cannot leave a bone alone. In the snow their arrows slow you down, in the marsh they poison. By the magma there are tall black ones with blades, and now and then one leaves its skull behind |
 | Zombies | The drowned come out of the water, those from the snow throw ice, and mummies wait in the dunes and make you hungry. Settlers whom they bite are moonstruck, until a flask of weakness and an aurora apple or the light of the sun gives them their own mind back |
 | Spiders | Leap at you and climb walls. In bright daylight they leave you alone. Small venomous ones live in the caves, and fit through a hole of one block |
 | Slimes | Fall apart into smaller ones. The brimstone jelly is harmless: give it a block and knock it about like a ball |
-| Witch | Throws flasks, and drinks one herself when she needs it |
+| Witch | Stops ten blocks away and throws a flask every three seconds: slowness if you are far off, poison if you are healthy, now and then weakness if you stand next to her, and harm otherwise. When she is hurt, burns or falls behind she takes a potion instead, and does not throw anything until the bottle is empty |
 | Nightkites | Come for those who have not slept for three nights |
 | Lankin | Tall, thin and peaceful, as long as you do not look it in the face |
 | Gnarl | Birch woods. Moves only at night and while nobody is looking, and nothing hurts it. Fell the tree it belongs to |

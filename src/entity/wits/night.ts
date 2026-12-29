@@ -1,6 +1,6 @@
 import { angleDelta, clamp } from '../../core/math.ts';
 import { free, sense, travel } from '../../game/physics.ts';
-import type { Dose } from '../../game/potions.ts';
+import { BREWS, EFFECT, type Dose, type EffectKey } from '../../game/potions.ts';
 import type { Harm, Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { realmOf } from '../../world/realms.ts';
@@ -124,8 +124,9 @@ class Bones extends Hunter {
   override land() {
     const { m, g } = this, b = m.body, { foe } = m;
     if (!foe) return;
-    this.hurl({ kind: 'arrow', damage: 2, dose: TIPS[m.kind], push: 0.35, ...(m.burning ? { fire: 100 } : {}) }, foe, 1.6, { up: 0.74, out: 0.5, spread: 0.045 });
-    g.audio.play('bow', b.x, b.y + 1.4, b.z, 0.7);
+    const dose = TIPS[m.kind];
+    this.hurl({ kind: 'arrow', damage: 2, push: 0.35, ...(dose ? { dose, item: `flask_${dose.effect}` } : {}), ...(m.burning ? { fire: 100 } : {}) }, foe, 1.6, { up: 0.74, out: 0.5, spread: 0.045 });
+    g.audio.play('bow', b.x, b.y + 1.4, b.z, 1);
   }
   /** Moss and mushrooms can be shorn off the ones from the marsh, once. */
   override accepts(key: string): Deed | null { return this.m.kind === 'mirebones' && key === 'shears' && !this.m.sheared ? 'shear' : null; }
@@ -232,7 +233,7 @@ class Tide extends Rotten {
     const { m, g } = this, b = m.body, f = foe.body, d = this.dist(foe);
     if (m.coat === 1 && this.clearly && d > 3.5 && d < 18) { // with a harpoon
       m.watch(f.x, f.y + f.h * 0.8, f.z);
-      if (!m.cooldown && !m.strike) { m.begin(20); m.cooldown = 56; }
+      if (!m.cooldown && !m.strike) { m.begin(20); m.cooldown = 40; }
       m.face(f.x, f.z, 0.3);
       if (d < 11) { m.halt(); if (b.wet > 0.6 && f.y > b.y + 1) b.vy += 0.024; return 0; }
     }
@@ -251,7 +252,7 @@ class Tide extends Rotten {
     const { m, g } = this, { foe } = m, b = m.body;
     if (!foe) return;
     if (m.coat !== 1 || this.dist(foe) < 3) { this.bite(foe, 3); return; }
-    this.hurl({ kind: 'harpoon', damage: 7 }, foe, 1.6, { up: 0.95, spread: 0.03 });
+    this.hurl({ kind: 'harpoon', damage: 8 }, foe, 1.6, { up: 0.95, spread: 0.03 });
     g.audio.play('throw', b.x, b.y + 1.6, b.z, 0.8);
   }
 }
@@ -462,44 +463,68 @@ const SWALLOWS = (key: string) => { const b = B.BLOCKS.find((q) => q?.key === ke
 
 // ------------------------------------------------------------------ witches
 
-/** Throws flasks from a safe distance and drinks something herself when she needs it. */
+/** How far she throws, how many ticks lie between two flasks, how many of those pass between lifting her arm and letting go, and how long a potion lasts her. */
+const THROWS = 10, EVERY = 60, LIFTS = 12, SWIGS = 32;
+/** Follows people until she is ten metres away, throws a flask every three seconds, and drinks something herself when she needs it. What she picks and how she throws it is as in the original. */
 class Witch extends Hunter {
+  protected override sight = 16;
   override at = 0.55;
-  /** What she threw last, and until when it works. */
-  private slowed = 0;
-  private poisoned = 0;
+  override readonly props = true; // nobody inherits the potion she is just drinking
+  /** Ticks until the bottle is empty. */
   private sips = 0;
+  /** She has somebody in view already. */
+  private busy = false;
   override live(): number {
-    const { m, g } = this, b = m.body, r = g.rng;
-    if (this.sips) this.sips--;
-    if (!this.sips && !m.strike && (m.fire > 0 || m.hp < m.full * 0.5) && r.chance(0.05)) { // a drink from her own shelf
-      const cold = m.fire > 0 && !m.has('fireproof');
-      this.sips = 120;
-      m.cooldown = Math.max(m.cooldown, 32);
-      m.dose({ effect: cold ? 'fireproof' : 'mend', level: 1, ticks: cold ? 1200 : 0 }, 1, null);
-      g.audio.play('drink', b.x, b.y + 1.6, b.z, 0.7);
-      g.fx.sparkle(b.x, b.y + 1.7, b.z, 6, cold ? [1.6, 0.8, 0.2] : [1.6, 0.3, 0.4]);
-    }
-    return super.live();
+    const { m } = this;
+    if (this.sips) { if (!--this.sips) this.emptied(); } else { m.held = null; if (!m.strike) this.thirst(); }
+    m.graze += ((this.sips ? 1 : 0) - m.graze) * 0.3;
+    const pace = super.live();
+    if (!m.foe) this.busy = false;
+    if (!this.sips) return pace;
+    m.halt(); // she stands still for it
+    return 0;
+  }
+  /** Every tick she may feel like something from her own shelf. */
+  private thirst() {
+    const { m, g } = this, b = m.body, r = g.rng, { foe } = m, lacks = (e: EffectKey, odds: number, now: boolean) => now && !m.has(e) && r.chance(odds);
+    const what: EffectKey | null = lacks('gills', 0.15, b.wet > b.h * 0.83) ? 'gills' : lacks('fireproof', 0.15, m.fire > 0 || b.hot > 0) ? 'fireproof' : lacks('mend', 0.05, m.hp < m.full) ? 'mend' : lacks('swift', 0.5, !!foe && this.dist(foe) > 11) ? 'swift' : null;
+    if (!what) return;
+    m.held = `potion_${what}`;
+    this.sips = SWIGS;
+    g.audio.play('drink', b.x, b.y + 1.6, b.z, 0.9);
+  }
+  private emptied() {
+    const { m, g } = this, b = m.body, brew = BREWS.get(m.held ?? '');
+    m.held = null;
+    if (!brew) return;
+    const [red, green, blue] = EFFECT[brew.effect].color;
+    m.dose(brew.dose, 1, null);
+    g.fx.sparkle(b.x, b.y + 1.5, b.z, 8, [red * 1.6, green * 1.6, blue * 1.6]);
   }
   protected override after(foe: Being): number {
-    const { m } = this, f = foe.body, d = this.dist(foe);
+    const { m } = this, f = foe.body, near = this.clearly && this.dist(foe) <= THROWS;
     m.watch(f.x, f.y + f.h * 0.8, f.z);
-    if (this.clearly && d < 12 && !m.cooldown && !m.strike) { m.begin(22); m.cooldown = 64; }
-    if (m.strike > 0) { m.halt(); m.face(f.x, f.z, 0.3); return 0; }
-    if (this.clearly && d < 4) { if (!m.walking) m.wander(9, { x: f.x, z: f.z }); return m.spec.run; }
-    if (this.clearly && d < 9) { m.halt(); m.face(f.x, f.z, 0.2); return 0; }
+    if (!this.busy) { this.busy = true; m.cooldown = Math.max(m.cooldown, EVERY - LIFTS); } // the first one takes her three seconds as well
+    if (near && !m.cooldown && !m.strike) { if (!this.sips) m.begin(22); if (!this.sips || this.sips > LIFTS) m.cooldown = EVERY; } // whoever drinks misses a throw
+    if (near || m.strike > 0) { m.halt(); m.face(f.x, f.z, 0.3); return 0; }
     this.follow(f.x, f.y, f.z);
     return m.spec.run;
   }
+  /** Slowness for those far away, poison for the healthy, now and then weakness for those close by, and harm for all others. */
+  private pick(foe: Being, far: number): EffectKey {
+    const dead = isMob(foe) && foe.spec.undead;
+    if (far >= 8 && !foe.has('slow')) return 'slow';
+    if ((isMob(foe) ? foe.hp : foe.health) >= 8 && !foe.has('venom') && !dead) return 'venom';
+    if (far <= 3 && !foe.has('weak') && this.g.rng.chance(0.25)) return 'weak';
+    return dead ? 'mend' : 'harm'; // what heals others harms the dead
+  }
   override land() {
-    const { m, g } = this, { foe } = m, b = m.body, now = g.tick;
+    const { m, g } = this, { foe } = m, b = m.body, r = g.rng;
     if (!foe) return;
-    const d = this.dist(foe), dead = isMob(foe) && foe.spec.undead;
-    let brew = 'harm';
-    if (d > 7 && now > this.slowed) { brew = 'slow'; this.slowed = now + 900; } else if (now > this.poisoned && !dead) { brew = 'venom'; this.poisoned = now + 500; } else if (d < 3 && g.rng.chance(0.25)) brew = 'weak';
-    this.hurl({ kind: 'flask', damage: 0, item: `flask_${dead && brew === 'harm' ? 'mend' : brew}` }, foe, 0.75, { up: 0.9, spread: 0.02, aim: 0.2 });
-    g.audio.play('throw', b.x, b.y + 1.6, b.z, 0.7);
+    // a little too high and never quite where she means it to go
+    const f = foe.body, dx = f.x + f.vx - b.x, dz = f.z + f.vz - b.z, far = Math.hypot(dx, dz), dy = (isMob(foe) ? f.y + f.h * 0.85 : foe.eyeY) - 1.1 - b.y + far * 0.2, l = Math.hypot(dx, dy, dz) || 1, go = (d: number) => (d / l + (r.next() - r.next()) * 0.138) * 0.75;
+    g.things.shoot({ kind: 'flask', damage: 0, item: `flask_${this.pick(foe, far)}`, x: b.x + Math.sin(m.yaw) * 0.4, y: b.y + 1.52, z: b.z + Math.cos(m.yaw) * 0.4, vx: go(dx), vy: go(dy), vz: go(dz), by: m, keep: false });
+    g.audio.play('throw', b.x, b.y + 1.6, b.z, 1);
   }
   override ward(harm: number, _by: Being | null, kind?: Harm) { return kind === 'magic' ? harm * 0.15 : harm; }
 }

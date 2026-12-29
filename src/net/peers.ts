@@ -14,7 +14,8 @@ import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
 import { G, LAMPS } from '../render/globals.ts';
 import type { World } from '../world/world.ts';
-import type { PersonState } from './wire.ts';
+import type { EffectKey } from '../game/potions.ts';
+import { shows, type PersonState } from './wire.ts';
 
 const FAR = 130;
 
@@ -44,6 +45,8 @@ export class Peer implements Person {
   get aside() { return this.now.aside; }
   get gaze(): [number, number, number] { const { yaw, pitch } = this.now, c = Math.cos(pitch); return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c]; }
   get gear() { return this.now.gear; }
+  get health() { return this.now.health; }
+  has(e: EffectKey) { return shows(this.now, e); }
   /** What they hold that lights the way, and whether the left hand does. */
   get lamp(): { key: string; left: boolean } | null { const { item, aside } = this.now; return item && item in GLOW ? { key: item, left: false } : aside && aside in GLOW ? { key: aside, left: true } : null; }
   get creative() { return false; }

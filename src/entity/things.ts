@@ -4,7 +4,7 @@ import { bang, burns, unpacked } from '../game/fireworks.ts';
 import { sound, type Stack } from '../game/inventory.ts';
 import type { Fx, Harm, Noises, Person, Stage } from '../game/stage.ts';
 import { item } from '../game/items.ts';
-import { BREWS, EFFECT, type Brew, type Dose } from '../game/potions.ts';
+import { BREWS, EFFECT, type Brew, type Dose, type EffectKey } from '../game/potions.ts';
 import { edge, rune, runic } from '../game/runes.ts';
 import { RAIN } from '../game/weather.ts';
 import { Mover, free, moveBy, rayBox, raycast, sense, solids, type Get, type Hit } from '../game/physics.ts';
@@ -17,7 +17,7 @@ import type { BoxRenderer } from '../render/boxes.ts';
 import type { FrameInfo } from '../render/engine.ts';
 import type { FurRenderer, PartLight } from '../render/fur.ts';
 import { COVER, shrink } from '../render/hand.ts';
-import { itemModel, tone, voxelBoxes, type ItemBox } from '../render/models.ts';
+import { flightBoxes, itemModel, tone, voxelBoxes, type ItemBox } from '../render/models.ts';
 import { lightOn } from './body.ts';
 import { Mob } from './mobs.ts';
 import { FALLS, type Missile } from './missiles.ts';
@@ -35,7 +35,7 @@ export interface Orb { id: number; m: Mover; n: number; age: number }
 const HITS: Record<Missile, [cause: string, kind: Harm, sound: string]> = { stone: ['a thrown stone', 'arrow', 'rockHit'], arrow: ['an arrow', 'arrow', 'arrowHit'], flask: ['a flask', 'magic', 'smash'], bolt: ['a crossbow bolt', 'arrow', 'arrowHit'], harpoon: ['a harpoon', 'arrow', 'arrowHit'], ember: ['a burning ember', 'fire', 'hiss'], fireball: ['a fireball', 'fire', 'hiss'], snowball: ['a snowball', 'arrow', 'snowHit'], iceball: ['a ball of ice', 'arrow', 'snowHit'], spit: ['spittle', 'arrow', 'spat'], gust: ['a gust of wind', 'arrow', 'gust'], pearl: ['a pearl', 'arrow', 'smash'], skull: ['a skull', 'magic', 'rockHit'], orb: ['a drifting orb', 'magic', 'smash'], breath: ['the breath of a dragon', 'magic', 'hiss'], rocket: ['a firework rocket', 'blast', 'rockHit'], eye: ['an eye of ender', 'magic', 'smash'] };
 /** Those that stay where they hit. */
 const STICKS = new Set<Missile>(['arrow', 'bolt', 'harpoon']);
-export interface Shot { id: number; kind: Missile; /** What one gets for pulling it out again. */ back?: Stack; /** There are enchantments on it. */ gleam?: boolean; /** How eagerly it comes back to whoever threw it, 1..3, and whether it is on its way. */ loyal?: number; home?: boolean; /** Which flask. */ item?: string; /** What it does besides hurting. */ dose?: Dose; /** Whom it turns after. */ after?: Mob | Person; /** How big a blast it goes off with; that never harms the ground. */ blast?: number; /** Ticks it sets somebody alight for. */ fire?: number; /** How hard it throws somebody back. */ push?: number; /** What is in a rocket, the tick of its life after which it goes off, and whether it goes straight ahead because something aimed it. */ fill?: string; fuse?: number; aimed?: boolean; /** Something at its side holds it back, and it has got away from whoever lit it. */ held?: boolean; off?: boolean; x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Mob | Person | null; damage: number; age: number; stuck: boolean; keep: boolean; seed: number }
+export interface Shot { id: number; kind: Missile; /** What one gets for pulling it out again. */ back?: Stack; /** There are enchantments on it. */ gleam?: boolean; /** How eagerly it comes back to whoever threw it, 1..3, and whether it is on its way. */ loyal?: number; home?: boolean; /** Which flask, or the one whose contents are on an arrow. */ item?: string; /** What it does besides hurting. */ dose?: Dose; /** Whom it turns after. */ after?: Mob | Person; /** How big a blast it goes off with; that never harms the ground. */ blast?: number; /** Ticks it sets somebody alight for. */ fire?: number; /** How hard it throws somebody back. */ push?: number; /** What is in a rocket, the tick of its life after which it goes off, and whether it goes straight ahead because something aimed it. */ fill?: string; fuse?: number; aimed?: boolean; /** Something at its side holds it back, and it has got away from whoever lit it. */ held?: boolean; off?: boolean; x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Mob | Person | null; damage: number; age: number; stuck: boolean; keep: boolean; seed: number }
 
 const LIFE = 6000, SLIDE = 2, LINGER = 8;
 /** For how many ticks something flies into the pocket of whoever picks it up. */
@@ -45,8 +45,8 @@ const SWELLS = 10;
 /** Experience comes in grains of these sizes, and how far somebody draws them in. */
 const GRAINS = [73, 37, 17, 7, 3, 1], PULL = 8;
 const GRAIN: ItemBox[] = [0, 0.785].map((a) => ({ from: [5, 5, 5], to: [11, 11, 11], ...tone('plaster', 0.62, 0.72, 0.12), glow: 5, rot: [a, a * 1.3, a] }));
-/** Shots that fly point first, and how big the others look. */
-const SLIM = new Set<Missile>(['arrow', 'bolt', 'harpoon', 'rocket']), SIZE: Partial<Record<Missile, number>> = { ember: 0.3, fireball: 0.75, snowball: 0.22, iceball: 0.3, spit: 0.16, gust: 0.5, pearl: 0.3, skull: 0.6, orb: 0.34, breath: 0.7, eye: 0.3 };
+/** Shots that fly point first with their size, and how big the others look. */
+const SLIM = new Map<Missile, number>([['arrow', 0.85], ['bolt', 0.85], ['harpoon', 0.62], ['rocket', 0.62]]), SIZE: Partial<Record<Missile, number>> = { ember: 0.3, fireball: 0.75, snowball: 0.22, iceball: 0.3, spit: 0.16, gust: 0.5, pearl: 0.3, skull: 0.6, orb: 0.34, breath: 0.7, eye: 0.3 };
 const glows = (c: [number, number, number], k: number, n = 2): ItemBox[] => Array.from({ length: n }, (_, i) => ({ from: [3.5 - i, 3.5 - i, 3.5 - i], to: [12.5 + i, 12.5 + i, 12.5 + i], ...tone('plaster', ...c), glow: k, rot: [i * 0.785, i * 0.6, i * 0.785] }));
 const cube = (tex: string, k = 1): ItemBox[] => [{ from: [3, 3, 3], to: [13, 13, 13], ...tone(tex, k, k, k) }, { from: [2, 5, 5], to: [14, 11, 11], ...tone(tex, k, k, k) }, { from: [5, 2, 5], to: [11, 14, 11], ...tone(tex, k, k, k) }, { from: [5, 5, 2], to: [11, 11, 14], ...tone(tex, k, k, k) }];
 const LOOK: Partial<Record<Missile, ItemBox[]>> = {
@@ -54,7 +54,12 @@ const LOOK: Partial<Record<Missile, ItemBox[]>> = {
   gust: [0, 0.6, 1.2].map((r) => ({ from: [1, 6 + r * 1.5, 1], to: [15, 7.2 + r * 1.5, 15], ...tone('ice', 0.75, 0.85, 0.95), rot: [0, r * 2, 0] })),
   skull: [{ from: [3, 4, 3], to: [13, 13, 13], ...tone('plaster', 0.07, 0.065, 0.065) }, { from: [4.4, 2.2, 6], to: [11.6, 4.4, 12.6], ...tone('plaster', 0.06, 0.055, 0.055) }, ...[4.6, 9.2].map((x): ItemBox => ({ from: [x, 7.2, 12.6], to: [x + 2.2, 9.8, 13.3], ...tone('plaster', 0.4, 0.75, 1), glow: 5 }))],
 };
-const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.item === 'spectral_arrow' ? a.item : a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind === 'bolt' ? 'arrow' : a.kind).boxes);
+/** Arrows and bolts by what is on them. */
+const SHAFTS = new Map<string | undefined, ItemBox[]>();
+const shaft = (on?: string): ItemBox[] => { let b = SHAFTS.get(on); if (!b) SHAFTS.set(on, (b = flightBoxes(tint({ item: on })))); return b; };
+/** The colour of what an arrow is dipped in, if anything. */
+export const tint = ({ item: on }: { item?: string }): [number, number, number] | undefined => { const c = on === 'spectral_arrow' ? EFFECT.glowing.color : EFFECT[BREWS.get(on ?? '')?.effect as EffectKey]?.color; return c && [...c]; };
+const look = (a: { kind: Missile; item?: string }): ItemBox[] => LOOK[a.kind] ?? (a.kind === 'arrow' || a.kind === 'bolt' ? shaft(a.item) : a.kind === 'stone' ? boxesOf(B.RUBBLE) : itemModel(a.kind === 'flask' ? a.item ?? 'water_vial' : a.kind === 'pearl' ? 'flicker_pearl' : a.kind === 'eye' ? 'ender_eye' : a.kind).boxes);
 /** Those that can be struck in flight. */
 export const BATS: ReadonlySet<Missile> = new Set<Missile>(['fireball', 'orb', 'gust']);
 /** Those that go to pieces wherever they hit. */
@@ -76,8 +81,8 @@ const BURST = 4;
 export const lasts = (a: { kind: Missile }) => (a.kind === 'gust' ? 60 : a.kind === 'ember' ? 100 : 400);
 /** How far off a wall a gust bursts. */
 const OFF = 0.25;
-/** The world as a gust meets it: it goes through grass and flowers, and through End Crystals. */
-const airy = (get: Get): Get => { const hard = solids(get); return (x, y, z) => { const v = hard(x, y, z); return (v & 255) === B.END_CRYSTAL ? 0 : v; }; };
+/** The world as a shot meets it: it goes through grass, flowers, torches and open gates, and a gust through End Crystals as well. */
+const open = (a: { kind: Missile }, get: Get): Get => { const hard = solids(get); return a.kind === 'gust' ? (x, y, z) => { const v = hard(x, y, z); return (v & 255) === B.END_CRYSTAL ? 0 : v; } : hard; };
 const mtx = new THREE.Matrix4(), t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
 const light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 /** Feels its way for whichever rocket moves just now. */
@@ -391,7 +396,7 @@ export class Things {
   protected stops(q: Mob | Person): boolean { return !q.dead; }
   /** What is in the way of a shot in this tick: a wall, somebody, a bird, or for a gust a boat, a cart or a block that falls. Everything else flies past those. */
   protected ahead(a: Shot, len: number): { d: [number, number, number]; hit: Hit | null; who: Mob | Person | null; what: Ride | Falling | null; best: number; bird: ReturnType<Stage['flock']['struck']> } {
-    const g = this.game, gust = a.kind === 'gust', d = unit(a), hit = raycast(gust ? airy(g.get) : g.get, a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len;
+    const g = this.game, gust = a.kind === 'gust', d = unit(a), hit = raycast(open(a, g.get), a.x, a.y, a.z, ...d, len), reach = hit ? hit.t : len;
     // whoever is in the way first
     let best = reach, who = null as Mob | Person | null, what = null as Ride | Falling | null;
     const giant = a.by instanceof Mob && !!a.by.spec.boss; // it never gets in the way of what it spits
@@ -429,7 +434,7 @@ export class Things {
       if (a.stuck) {
         if (a.loyal && a.age >= STAYS && this.turnsBack(a)) return true;
         if (a.keep && g.people.some((who) => who.grab && within(a, who) && !who.grab(picked(a)))) return false;
-        if (a.age % 20 === 0 && !raycast(g.get, a.x - a.vx * 0.2, a.y - a.vy * 0.2, a.z - a.vz * 0.2, ...unit(a), 0.6)) { a.stuck = false; a.age = 0; a.vx = a.vy = a.vz = 0; } // it falls, however long it has been in there
+        if (a.age % 20 === 0 && !raycast(open(a, g.get), a.x - a.vx * 0.2, a.y - a.vy * 0.2, a.z - a.vz * 0.2, ...unit(a), 0.6)) { a.stuck = false; a.age = 0; a.vx = a.vy = a.vz = 0; } // it falls, however long it has been in there
         return a.age < 1200;
       }
       const len = Math.hypot(a.vx, a.vy, a.vz);
@@ -599,8 +604,9 @@ export class Things {
     for (const a of this.shots) {
       const x = a.px + (a.x - a.px) * alpha, y = a.py + (a.y - a.py) * alpha, z = a.pz + (a.z - a.pz) * alpha;
       lit(x, y, z);
-      if (SLIM.has(a.kind)) { dir.set(a.vx, a.vy, a.vz); if (a.home) dir.negate(); /* with its handle first */ if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0); mtx.compose(p.set(x, y, z), q.setFromUnitVectors(UP, dir.normalize()), s.set(0.62, 0.62, 0.62)).multiply(t.makeTranslation(-0.5, a.stuck ? -0.86 : -0.9, -0.5)); }
-      else if (a.kind === 'flask') mtx.compose(p.set(x, y, z), q.setFromEuler(e.set(a.age * 0.34 + alpha * 0.34, a.seed * 6, 0)), s.set(0.42, 0.42, 0.42)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
+      const slim = SLIM.get(a.kind);
+      if (slim) { dir.set(a.vx, a.vy, a.vz); if (a.home) dir.negate(); /* with its handle first */ if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0); mtx.compose(p.set(x, y, z), q.setFromUnitVectors(UP, dir.normalize()), s.set(slim, slim, slim)).multiply(t.makeTranslation(-0.5, a.stuck ? -0.86 : -0.9, -0.5)); }
+      else if (a.kind === 'flask') mtx.compose(p.set(x, y, z), q.setFromEuler(e.set(a.age * 0.34 + alpha * 0.34, a.seed * 6, 0)), s.set(0.55, 0.55, 0.55)).multiply(t.makeTranslation(-0.5, -0.5, -0.5));
       else { const k = SIZE[a.kind] ?? 0.26, turn = a.age + alpha; mtx.compose(p.set(x, y, z), a.kind === 'skull' ? q.setFromEuler(e.set(0, Math.atan2(a.vx, a.vz), 0)) : q.setFromEuler(e.set(turn * 0.3 + a.seed * 6, turn * 0.23, 0)), s.set(k, k, k)).multiply(t.makeTranslation(-0.5, -0.5, -0.5)); }
       boxes.add(mtx, look(a), light, { shadow: a.kind !== 'gust', flash: a.gleam ? -1 : 0, part: boxes.movers.one(a, mtx, 0.5) });
     }

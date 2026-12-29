@@ -11,7 +11,7 @@ import * as B from '../world/blocks.ts';
 import { stranger, type Look } from '../entity/look.ts';
 import type { Mob } from '../entity/mobs.ts';
 import { lasts } from '../entity/things.ts';
-import { tagOf, type FromClient, type FromServer, type PersonState } from '../net/wire.ts';
+import { shows, tagOf, type FromClient, type FromServer, type PersonState } from '../net/wire.ts';
 
 /** The wire to one player's computer. */
 export interface Line { send(data: string | Uint8Array): void; close(reason: string): void; /** Bytes not yet delivered. */ readonly backlog: number;
@@ -94,6 +94,8 @@ export class Guest implements Person {
   get aside() { return this.state?.aside ?? null; }
   get gaze(): [number, number, number] { const { yaw = 0, pitch = 0 } = this.state ?? {}, c = Math.cos(pitch); return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c]; }
   get gear() { return this.state?.gear ?? []; }
+  get health() { return this.state?.health ?? 20; }
+  has(e: EffectKey) { return shows(this.state, e); }
   get steer(): Steer | null { const s = this.state; return s && s.ride ? { forward: s.push, strafe: s.side, yaw: s.yaw } : null; }
 
   /** Is their computer still with them? */

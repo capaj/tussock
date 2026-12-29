@@ -29,10 +29,15 @@ export class Dummy implements Person {
   steer: Steer | null = null;
   gaze: [number, number, number] = [0, 0, -1];
   gear: (string | null)[] = [];
+  health = 20;
+  /** The brews at work in them; nothing puts any there by itself. */
+  readonly brews = new Set<string>();
+  has(e: string) { return this.brews.has(e) ? 1 : 0; }
   hurts: [number, string][] = [];
   get eyeY() { return this.body.y + 1.62; }
   hurt(n: number, cause: string) { this.hurts.push([n, cause]); return true; }
-  shove() {}
+  shoves = 0;
+  shove() { this.shoves++; }
   whisk(x: number, y: number, z: number) { this.body.put(x, y, z); }
   told: string[] = [];
   hear(text: string) { this.told.push(text); }

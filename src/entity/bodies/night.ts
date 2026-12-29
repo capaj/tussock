@@ -12,10 +12,13 @@ interface Bony { bone: V3; eyes: V3; cloth: V3; kind: 'wood' | 'rime' | 'mire' |
 /** A yew bow in the left hand. It points along the arm, and stands upright when that is held out. */
 function bow(k: Kin, wood: V3) {
   const h = k.arms[0]![1], w = (half: V3) => made('oak_bark', half, ...wood, { rough: 0.6 }), { b } = k;
-  b.put(h, 0, -0.350, 0, tan([0.017, 0.020, 0.050], 0.7));
-  for (const s of [1, -1]) b.put(h, 0, -0.366, s * 0.155, w([0.014, 0.016, 0.115]), [s * -0.16, 0, 0]).put(h, 0, -0.312, s * 0.345, w([0.012, 0.013, 0.095]), [s * -0.46, 0, 0]).put(h, 0, -0.262, s * 0.432, w([0.012, 0.010, 0.016]), [s * 0.1, 0, 0]);
-  b.put(h, 0, -0.256, 0, bare([0.0035, 0.0035, 0.425], [0.62, 0.58, 0.46]));
-  b.put(h, 0.018, -0.115, 0.012, bare([0.007, 0.300, 0.007], [0.34, 0.22, 0.10]), undefined, 'nock').put(h, 0.018, -0.440, 0.012, bare([0.016, 0.028, 0.007], [0.10, 0.10, 0.11], { rough: 0.35 }), undefined, 'nock').put(h, 0.018, 0.150, 0.012, coat([0.006, 0.040, 0.014], 0.012, [0.3, 0.3, 0.28], [0.8, 0.78, 0.7], { density: 300 }), undefined, 'nock');
+  b.put(h, 0, -0.350, 0, tan([0.028, 0.030, 0.052], 0.7));
+  for (const s of [1, -1]) b.put(h, 0, -0.366, s * 0.155, w([0.024, 0.023, 0.118]), [s * -0.16, 0, 0]).put(h, 0, -0.312, s * 0.345, w([0.020, 0.019, 0.098]), [s * -0.46, 0, 0]).put(h, 0, -0.262, s * 0.432, w([0.022, 0.018, 0.018]), [s * 0.1, 0, 0]);
+  b.put(h, 0, -0.256, 0, bare([0.0065, 0.0065, 0.425], [0.80, 0.76, 0.64]));
+  // the arrow on the string, as broad as it is in flight
+  const x = 0.034, z = 0.012, vane: V3 = [0.80, 0.78, 0.70];
+  b.put(h, x, -0.115, z, bare([0.014, 0.330, 0.014], [0.46, 0.31, 0.15]), undefined, 'nock').put(h, x, -0.470, z, bare([0.032, 0.040, 0.032], [0.34, 0.35, 0.38], { rough: 0.35 }), undefined, 'nock');
+  for (const half of [[0.070, 0.060, 0.006], [0.006, 0.060, 0.070]] as V3[]) b.put(h, x, 0.145, z, bare(half, vane), undefined, 'nock');
 }
 function skeleton(c: Bony): Body {
   const soot = c.kind === 'soot', K = soot ? 1.18 : 1, k = kin({ hip: 0.86 * K, neck: 1.42 * K, shoulder: [0.225 * K, 0.47 * K], arm: [0.30 * K, 0.30 * K], leg: [0.43 * K, 0.43 * K], stance: 0.095 * K, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
@@ -273,13 +276,13 @@ function witch(): Body {
   const h = k.arms[1]![1];
   b.put(h, 0, -0.330, 0.050, bare([0.042, 0.050, 0.042], [0.30, 0.75, 0.16], { rough: 0.05, glow: 0.5, clear: 0.2 }), undefined, 'mad').put(h, 0, -0.268, 0.050, made('oak_planks', [0.016, 0.018, 0.016], 0.30, 0.20, 0.10), undefined, 'mad');
   for (const [, q] of k.legs) b.put(q, 0, -0.290, 0, cloth([0.050, 0.100, 0.055], 0.16, 0.12, 0.09)).put(q, 0, -0.365, 0.040, tan([0.066, 0.036, 0.108], 0.5)).put(q, 0, -0.350, 0.160, tan([0.034, 0.024, 0.034], 0.5), [-0.5, 0, 0]);
-  return { ...b, pose: (m, set) => {
-    const [s, , busy] = walk(m, k, set, { rate: 4.4, swing: 0.5, bend: 0.6, arms: 0.4, lean: 0.10 }), v = m.strike, wind = Math.sin(m.time * 1.4 + m.seed * 8), up = v > 0 ? (v < 0.55 ? Math.sin((v / 0.55) * 1.57) : 1 - (v - 0.55) * 2.6) : 0;
-    look(m, k, set, wind * 0.03, 0.10);
+  return { ...b, grip: { bone: k.arms[0]![1], at: [0, -0.330, 0.060], size: 0.36 }, pose: (m, set) => {
+    const [s, , busy] = walk(m, k, set, { rate: 4.4, swing: 0.5, bend: 0.6, arms: 0.4, lean: 0.10 }), v = m.strike, sip = m.graze, wind = Math.sin(m.time * 1.4 + m.seed * 8), up = v > 0 ? (v < 0.55 ? Math.sin((v / 0.55) * 1.57) : 1 - (v - 0.55) * 2.6) : 0;
+    look(m, k, set, wind * 0.03, 0.10 - 0.42 * sip);
     set(skirt, -0.06 * busy + 0.02 * wind, s * 0.06 * busy, s * 0.05 * busy, 0, -(k.hip - 0.12) * m.sit);
     set(tip, 0.10 * wind - 0.15 * busy, 0, 0.12 * Math.sin(m.time * 1.1 + m.seed * 3) + s * 0.10 * busy);
     set(jaw, 0.05 + 0.12 * Math.max(0, Math.sin(m.time * 1.9 + m.seed * 5)) + 0.25 * (v > 0 ? 1 : 0), 0, 0);
-    set(k.arms[0]![0], -0.50 - 0.15 * wind, -0.25, 0.10); set(k.arms[0]![1], -1.05, 0, 0);
+    set(k.arms[0]![0], -0.50 - 0.15 * wind * (1 - sip) - 0.62 * sip, -0.25 - 0.62 * sip, 0.10); set(k.arms[0]![1], -1.05 - 0.95 * sip + 0.05 * sip * Math.sin(m.time * 14), 0, 0); // a bottle goes to her mouth
     set(k.arms[1]![0], -0.55 - 0.35 * m.ire - 1.9 * up + 0.2 * wind, 0.15, -0.10); set(k.arms[1]![1], -0.90 + 0.3 * m.ire - 0.4 * Math.max(0, up), 0, 0);
   } };
 }

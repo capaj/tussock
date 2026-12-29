@@ -16,7 +16,7 @@ import { sheetKey } from './furnish.ts';
 import { same, type Stack } from './inventory.ts';
 import { SPECIES } from '../entity/species.ts';
 import { ITEMS, hatches, item } from './items.ts';
-import type { Dose } from './potions.ts';
+import type { Dose, EffectKey } from './potions.ts';
 import { clear, raycast, solids, submergedCell, type Get, type Mover } from './physics.ts';
 import { pos } from './places.ts';
 import type { HelixEvents } from './helix_events.ts';
@@ -58,6 +58,9 @@ export interface Person {
   /** Where they look, as a direction of length one, and the keys of what they wear, from head to toe. */
   readonly gaze: readonly [number, number, number];
   readonly gear: readonly (string | null)[];
+  /** How much life is in them, twenty at most, and how strong such a brew is in them, 0 = not at all. On a server only those count that others get to know of. */
+  readonly health: number;
+  has(e: EffectKey): number;
   hurt(amount: number, cause: string, o?: Blow): boolean;
   /** Is pushed. `soft`: what they fall from there does them no harm, unless it goes further down than they are now. */
   shove(vx: number, vy: number, vz: number, soft?: boolean): void;

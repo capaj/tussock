@@ -8,7 +8,7 @@ import { Grimoire } from '../entity/grimoire.ts';
 import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
 import { Aviary } from '../entity/aviary.ts';
-import type { DropSave } from '../entity/things.ts';
+import { tint, type DropSave } from '../entity/things.ts';
 import { Mobs, costs, filled, type Extra, type Mob } from '../entity/mobs.ts';
 import { SPECIES } from '../entity/species.ts';
 import { lightOn } from '../entity/body.ts';
@@ -445,7 +445,11 @@ export class Game extends Stage {
     this.rides.tick();
     this.rides.hum((name, x, y, z, vol) => this.sound.play(name, x, y, z, vol));
     this.wetness();
-    for (const s of this.things.shots) if (s.fire && !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40) this.engine.fx.embers(s.x, s.y, s.z, 2); else if (s.kind === 'rocket') this.engine.fx.wake(s.x, s.y, s.z, s.vx, s.vy, s.vz);
+    for (const s of this.things.shots) {
+      const near = !s.stuck && Math.hypot(s.x - p.body.x, s.z - p.body.z) < 40;
+      if (s.kind === 'rocket') this.engine.fx.wake(s.x, s.y, s.z, s.vx, s.vy, s.vz);
+      if (near && s.fire) this.engine.fx.embers(s.x, s.y, s.z, 2); else if (near && (s.kind === 'arrow' || s.kind === 'bolt')) this.engine.fx.streak(s.px, s.py, s.pz, s.x, s.y, s.z, tint(s));
+    }
     if (p.gliding) for (const _ of p.boosts) this.pulled(p.body, p.yaw);
     if (p.surging) this.engine.fx.whirl(p.body.x, p.body.y + 0.35, p.body.z, p.body.x - p.body.px, p.body.y - p.body.py, p.body.z - p.body.pz);
     if (link) for (const q of link.peers.all.values()) {

@@ -441,6 +441,11 @@ describe('the server world', () => {
     await steps(r, 4);
     expect(a.last!.people.find((q) => q.id === b.g.id)?.glowing).toBe(true);
   });
+  it('lets a witch know how somebody is and what is at work in them', async () => {
+    stand(r, a, x + 0.5, y, z + 0.5, { health: 7, slowed: true, poisoned: true });
+    await steps(r, 2);
+    expect([a.g.health, a.g.has('slow'), a.g.has('venom'), a.g.has('weak'), a.g.has('swift')]).toEqual([7, 1, 1, 0, 0]);
+  });
   it('shows somebody on wings, and remembers them if they go in the middle of a flight', async () => {
     const slots: PlayerSave['slots'] = Array(36).fill(null), mine = (gliding?: unknown) => ({ x, y, z, yaw: 0, pitch: 0, health: 15, food: 20, saturation: 1, air: 300, slots, armor: [null, { key: 'elytra', n: 1, wear: 9 }, null, null], selected: 0, flying: false, home: null, ...(gliding !== undefined && { gliding }) }) as PlayerSave;
     expect([tidy(mine(true))!.gliding, tidy(mine('yes'))!.gliding, tidy(mine())!.armor[1]]).toEqual([true, undefined, { key: 'elytra', n: 1, wear: 9 }]);

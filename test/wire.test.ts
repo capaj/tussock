@@ -15,10 +15,10 @@ describe('what goes over the wire', () => {
   });
   it('brings a person across', () => {
     const p = new Pen();
-    putPerson(p, { ...person, glowing: true });
+    putPerson(p, { ...person, glowing: true, poisoned: true });
     const q = getPerson(new Eye(p.done()));
     for (const k of ['x', 'y', 'z', 'vy', 'yaw', 'pitch', 'walked', 'pace', 'eye', 'swing', 'draw', 'eat', 'ride', 'turn', 'push', 'side', 'raft', 'rx', 'rz'] as const) expect(q[k]).toBeCloseTo(person[k], 1);
-    expect(q).toMatchObject({ id: 7, glowing: true, health: 13, item: 'iron_blade', aside: 'torch', runedLeft: true, swingsLeft: true, usesLeft: false, pets: true, sits: true, gliding: true, boosting: false, prone: true, surging: true, gear: person.gear, flying: true, climbing: true, asleep: true, sprinting: true, sneaking: false, dead: false });
+    expect(q).toMatchObject({ id: 7, glowing: true, slowed: false, poisoned: true, weakened: false, health: 13, item: 'iron_blade', aside: 'torch', runedLeft: true, swingsLeft: true, usesLeft: false, pets: true, sits: true, gliding: true, boosting: false, prone: true, surging: true, gear: person.gear, flying: true, climbing: true, asleep: true, sprinting: true, sneaking: false, dead: false });
   });
   it('brings a full report across', () => {
     const p = new Pen();
