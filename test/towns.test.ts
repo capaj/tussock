@@ -10,6 +10,7 @@ import { free } from '../src/game/physics.ts';
 import { pos } from '../src/game/places.ts';
 import { inscribed, read } from '../src/game/runes.ts';
 import * as B from '../src/world/blocks.ts';
+import { cageFor } from '../src/world/caged.ts';
 import { ID } from '../src/world/furniture.ts';
 import { BASTIONS, type Keep } from '../src/world/gen/bastions.ts';
 import { cidx } from '../src/world/gen/generate.ts';
@@ -89,9 +90,11 @@ describe('bastions in the Nether', () => {
     settle(w, q);
     expect(w.mobs.list.length).toBeGreaterThan(5);
   });
-  it('have magma slimes around the hoard as long as its fire is there', () => {
-    const w = world(), q = bastion('hoard'), [fire] = marked(q, 'slime'), p = w.person(fire!.x + 2.5, fire!.y, fire!.z + 0.5), come = () => { let most = 0; for (let i = 0; i < 1000; i++) { w.tick += 4; w.mobs.comers.tick(p); most = Math.max(most, w.mobs.list.filter((m) => m.kind === 'magma_slime').length); } return most; };
-    expect(id(fire!.x, fire!.y, fire!.z)).toBe(B.CAMPFIRE);
+  it('have magma slimes around the hoard as long as its spawner is there', () => {
+    const w = world(), q = bastion('hoard'), [fire] = marked(q, 'slime'), come = () => { let most = 0; w.run(3000, () => { most = Math.max(most, w.mobs.list.filter((m) => m.kind === 'magma_slime').length); }); return most; };
+    w.person(fire!.x + 2.5, fire!.y, fire!.z + 0.5);
+    expect(w.get(fire!.x, fire!.y, fire!.z)).toBe(cageFor('magma_slime'));
+    w.sim.arrive(land.chunk(fire!.x >> 5, fire!.z >> 5));
     expect(come()).toBeGreaterThan(1);
     w.mobs.list.length = 0;
     w.world.set(fire!.x, fire!.y, fire!.z, B.AIR);

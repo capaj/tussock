@@ -185,6 +185,7 @@ export class Player implements Person {
     const wx = -sin * f + cos * s, wz = -cos * f - sin * s;
     const x0 = b.x, z0 = b.z;
     let drift: readonly [number, number] = [0, 0];
+    b.nimble = this.flying;
     if (this.flying) {
       b.px = b.x; b.py = b.y; b.pz = b.z;
       sense(g.get, b, 0);

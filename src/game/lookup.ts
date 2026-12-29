@@ -89,7 +89,7 @@ function dug(): Way[] {
     const key = crop?.[0] ?? b.key, sums = new Map<string, { least: number; most: number; odds: number }>();
     for (const [k, n, odds = 1] of b.drops(crop?.[1] ?? d!.voxel! >> 8)) { const s = sums.get(k) ?? { least: 0, most: 0, odds: 0 }; s.most += n; if (odds >= 1) s.least += n; s.odds = Math.max(s.odds, odds); sums.set(k, s); }
     const gives = [...sums].filter(([k]) => crop || k !== key).map(([k, s]): Gain => ({ key: k, n: s.most, ...(s.odds < 1 ? { odds: `${Math.round(s.odds * 100)} %` } : s.least < s.most ? { odds: `${s.least} to ${s.most}` } : {}) }));
-    if (gives.length) all.push(plain('dig', [need(key)], gives, crop?.[2] ?? [b.tier ? `Takes ${PICKS[b.tier]}` : '', d!.hint ?? ''].filter(Boolean).join('. '), b.tier ? [['', 'wood_pick', 'stone_pick', 'iron_pick', 'aurorite_pick'][b.tier]!] : []));
+    if (gives.length) all.push(plain('dig', [need(key)], gives, crop?.[2] ?? [b.tool === 'blade' ? 'Takes any blade' : b.tier ? `Takes ${PICKS[b.tier]}` : '', d!.hint ?? ''].filter(Boolean).join('. '), b.tool === 'blade' ? ['wood_blade'] : b.tier ? [['', 'wood_pick', 'stone_pick', 'iron_pick', 'aurorite_pick'][b.tier]!] : []));
   }
   return all;
 }

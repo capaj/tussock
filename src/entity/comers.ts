@@ -113,7 +113,6 @@ export class Comers {
     this.omen(p);
     this.wails(p);
     this.hush(p);
-    this.out.nests(p);
   }
 
   pick(who: Weights): MobKey { let roll = this.g.rng.next() * who.reduce((s, w) => s + w[1], 0); for (const [key, w] of who) { roll -= w; if (roll <= 0) return key; } return who[0]![0]; }

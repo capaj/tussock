@@ -361,6 +361,8 @@ export class EchoRides extends Rides {
 
   hear(all: readonly RideState[], who: (id: number) => Person | null) { this.news = all; this.who = who; }
 
+  override arrive() {}
+  override leave() {}
   override launch(key: string, x: number, y: number, z: number, yaw: number) { this.link.send(['launch', key, x, y, z, yaw]); return null; }
   override mount(r: Ride | Steed, who: Person): boolean {
     if (r instanceof Steed) {

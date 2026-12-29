@@ -1,7 +1,9 @@
 import { Rng, hash3, rand3 } from '../../core/math.ts';
 import * as B from '../blocks.ts';
+import { cageFor } from '../caged.ts';
 import { ID as PIECE } from '../furniture.ts';
 import { bastionAt, buildBastion } from './bastions.ts';
+import { DUNGEONS, MINES, buildDungeon, buildMine, dungeonAt, mineAt, type Taken } from './mines.ts';
 import { PYRAMIDS, buildPyramid, pyramidAt } from './pyramids.ts';
 import { SPIRES, SPRAWL, buildSpire, spireAt } from './spires.ts';
 import { END, HUB, LAVA, NETHER, OVERWORLD, realmOf, type Realm } from '../realms.ts';
@@ -9,10 +11,12 @@ import { homesteadAt } from './structures.ts';
 import { Biome, SEA, WORLD_H, newColumn, type Terrain } from './terrain.ts';
 
 /**
- * What others have left behind in all worlds: desert pyramids, broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
+ * What others have left behind in all worlds: old mines and dungeons, desert pyramids, broken portals, strongholds, fortresses and bastions in the Nether, cities in the deep and cities in the End.
  * Each lies somewhere in its own large square of the map, so that whoever asks about a place has to look at few of them.
  */
-export type RuinKind = 'pyramid' | 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
+export type RuinKind = 'mine' | 'dungeon' | 'pyramid' | 'portal' | 'hold' | 'fort' | 'city' | 'bastion' | 'spire';
+/** Everything between two corners, both included. */
+export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 export interface Ruin {
   kind: RuinKind;
   /** The same in every session, for worlds that have to do without it. */
@@ -24,15 +28,17 @@ export interface Ruin {
   x0: number; y0: number; z0: number; x1: number; y1: number; z1: number;
   /** What the builder wants to remember about it. */
   plan: unknown;
+  /** The parts of one that is spread out so far that most of what lies between its corners is not touched by it. */
+  rooms?: readonly Box[];
 }
 /** What lies in a chest, see game/loot.ts. */
-export type Hoard = 'pyramid' | 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire';
-/** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city. */
-export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew';
+export type Hoard = 'pyramid' | 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire' | 'mine' | 'dungeon';
+/** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city, spawners, carts that have been left behind. */
+export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew' | 'cage' | 'cart';
 export interface Findings { chests: { x: number; y: number; z: number; hoard: Hoard }[]; marks: { what: Mark; x: number; y: number; z: number; f: number }[] }
 
 /** Whoever builds something: into a chunk, or only in thought, to find out where the chests are. */
-export interface Hand { put(x: number, y: number, z: number, v: number): void; get(x: number, y: number, z: number): number; chest(x: number, y: number, z: number, f: number, hoard: Hoard): void; mark(what: Mark, x: number, y: number, z: number, f?: number): void; /** Is anything between these to be built at all? */ near(x0: number, z0: number, x1: number, z1: number): boolean }
+export interface Hand { put(x: number, y: number, z: number, v: number): void; get(x: number, y: number, z: number): number; chest(x: number, y: number, z: number, f: number, hoard: Hoard): void; mark(what: Mark, x: number, y: number, z: number, f?: number): void; /** Is anything between these to be built at all? */ near(x0: number, z0: number, x1: number, z1: number): boolean; /** Only the chests and marks are wanted. */ dry?: boolean }
 
 const DX = [0, 1, 0, -1] as const, DZ = [1, 0, -1, 0] as const;
 const c = newColumn();
@@ -244,7 +250,7 @@ function buildHold(t: Terrain, q: Ruin, o: Hand) {
         // light falls through bars onto it
         for (const a of [1, 13]) for (const b of [8, 10, 12]) { T(a, 3, b, B.voxel(B.LANTERN, 0)); TW(a, 2, b); }
         torch(5, 3, 1, 0); torch(9, 3, 1, 0);
-        { const [X, Z] = around(7, 9, turn), [sx, sz] = around(7, 4, turn); o.mark('gate', x + X, y + 3, z + Z, turn); o.mark('nest', x + sx, y + 2, z + sz); }
+        { const [X, Z] = around(7, 9, turn), [sx, sz] = around(7, 4, turn); o.mark('gate', x + X, y + 3, z + Z, turn); o.put(x + sx, y + 2, z + sz, cageFor('silverfish')); o.mark('nest', x + sx, y + 2, z + sz); }
         break;
       }
     }
@@ -336,7 +342,7 @@ function buildFort(t: Terrain, q: Ruin, o: Hand) {
       const F = turned(m.from);
       for (let b = -2; b <= 5; b++) for (let a = -4; a <= 4; a++) { const [X, Z] = F(a, b); for (let k = 0; k < 3; k++) wall(X, k, Z); for (let k = 3; k < 9; k++) put(X, k, Z, B.AIR); if (Math.abs(a) === 4 || b === 5 || (b === -2 && Math.abs(a) > 1)) put(X, 3, Z, rail); }
       for (let s = 0; s < 3; s++) for (let a = -1; a <= 1; a++) { const [X, Z] = F(a, -5 + s); put(X, s, Z, B.NETHER_STAIRS | (m.from << 8)); for (let k = 0; k < s; k++) wall(X, k, Z); for (let k = s + 1; k < 9; k++) put(X, k, Z, B.AIR); }
-      const [X, Z] = F(0, 2); wall(X, 3, Z); put(X, 4, Z, B.voxel(B.CAMPFIRE, 0)); o.mark('blaze', x + mid + X, y + 4, z + mid + Z);
+      const [X, Z] = F(0, 2); wall(X, 3, Z); put(X, 4, Z, cageFor('kindler')); o.mark('blaze', x + mid + X, y + 4, z + mid + Z);
     }
   }
 }
@@ -429,21 +435,37 @@ const a7 = (s: number, k: number) => s * (12 + k);
 
 // ------------------------------------------------------------------ all of them
 
-const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { pyramid: buildPyramid, portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
+const BUILD: Record<RuinKind, (t: Terrain, q: Ruin, o: Hand) => void> = { mine: buildMine, dungeon: buildDungeon, pyramid: buildPyramid, portal: buildPortal, hold: buildHold, fort: buildFort, city: buildCity, bastion: buildBastion, spire: buildSpire };
 
 /** Whatever touches a part of the map, but for what this world has to do without. */
 export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: number, only?: RuinKind): Ruin[] {
-  const out: Ruin[] = [], realm = realmOf(x0), add = (q: Ruin | null) => { if (q && q.x1 >= x0 && q.x0 <= x1 && q.z1 >= z0 && q.z0 <= z1 && !t.without.has(q.key)) out.push(q); };
+  return touching(t, x0, z0, x1, z1, only ? (k) => k === only : () => true, t.without);
+}
+const NONE: ReadonlySet<string> = new Set();
+/** Where mines and dungeons must not be, because something else is there, or was before this world had to do without it. */
+function takenBy(t: Terrain, x0: number, z0: number, x1: number, z1: number, mines: boolean): Taken {
+  const all: Box[] = touching(t, x0, z0, x1, z1, (k) => k !== 'dungeon' && (mines || k !== 'mine'), NONE).flatMap((q) => q.rooms ?? [q]);
+  // mines in the canyons come up to where people live
+  for (let j = Math.floor((z0 - 24) / 224); j <= Math.floor((z1 + 24) / 224); j++) for (let i = Math.floor((x0 - 24) / 224); i <= Math.floor((x1 + 24) / 224); i++) { const s = homesteadAt(t, i, j); if (s) all.push({ x0: s.x - 3, y0: s.y - 5, z0: s.z - 3, x1: s.x + s.w + 5, y1: s.y + s.tall + s.w, z1: s.z + s.d + 6 }); }
+  return (b) => all.some((q) => q.x1 >= b.x0 && q.x0 <= b.x1 && q.z1 >= b.z0 && q.z0 <= b.z1 && q.y1 >= b.y0 && q.y0 <= b.y1);
+}
+function touching(t: Terrain, x0: number, z0: number, x1: number, z1: number, wanted: (kind: RuinKind) => boolean, without: ReadonlySet<string>): Ruin[] {
+  const out: Ruin[] = [], realm = realmOf(x0), add = (q: Ruin | null) => { if (q && q.x1 >= x0 && q.x0 <= x1 && q.z1 >= z0 && q.z0 <= z1 && !without.has(q.key)) out.push(q); };
   const cells = (size: number, reach: number, at: (i: number, j: number) => Ruin | null) => { const X = HUB[realm]; for (let j = Math.floor((z0 - reach) / size); j <= Math.floor((z1 + reach) / size); j++) for (let i = Math.floor((x0 - X - reach) / size); i <= Math.floor((x1 - X + reach) / size); i++) add(at(i, j)); };
-  if (realm === END) { if (!only || only === 'spire') cells(SPIRES, SPRAWL + 8, (i, j) => { const key = `s${i}:${j}`; return once(`${t.seed}${key}`, () => spireAt(t, i, j, key)); }); return out; }
+  if (realm === END) { if (wanted('spire')) cells(SPIRES, SPRAWL + 8, (i, j) => { const key = `s${i}:${j}`; return once(`${t.seed}${key}`, () => spireAt(t, i, j, key)); }); return out; }
   if (realm === OVERWORLD && (t.flat || t.helix)) return out;
-  if (!only || only === 'portal') cells(PORTALS, 16, (i, j) => portalAt(t, realm, i, j));
+  // these come first, so that nothing else has to make way for them
+  if (realm === OVERWORLD) {
+    if (wanted('mine')) cells(MINES, 0, (i, j) => { const key = `m${i}:${j}`; return once(`${t.seed}${key}`, () => mineAt(t, i, j, key, takenBy(t, i * MINES, j * MINES, (i + 1) * MINES, (j + 1) * MINES, false))); });
+    if (wanted('dungeon')) cells(DUNGEONS, 0, (i, j) => { const key = `r${i}:${j}`; return once(`${t.seed}${key}`, () => dungeonAt(t, i, j, key, takenBy(t, i * DUNGEONS, j * DUNGEONS, (i + 1) * DUNGEONS, (j + 1) * DUNGEONS, true))); });
+  }
+  if (wanted('portal')) cells(PORTALS, 16, (i, j) => portalAt(t, realm, i, j));
   if (realm === NETHER) {
-    if (!only || only === 'fort') cells(FORTS, 80, (i, j) => fortAt(t, i, j));
-    if (!only || only === 'bastion') cells(FORTS, 80, (i, j) => { const key = `b${i}:${j}`; return once(`${t.seed}${key}`, () => bastionAt(t, i, j, FORTS, key)); });
+    if (wanted('fort')) cells(FORTS, 80, (i, j) => fortAt(t, i, j));
+    if (wanted('bastion')) cells(FORTS, 80, (i, j) => { const key = `b${i}:${j}`; return once(`${t.seed}${key}`, () => bastionAt(t, i, j, FORTS, key)); });
     return out;
   }
-  if (!only || only === 'pyramid') cells(PYRAMIDS, 0, (i, j) => {
+  if (wanted('pyramid')) cells(PYRAMIDS, 0, (i, j) => {
     const key = `d${i}:${j}`;
     return once(`${t.seed}${key}`, () => pyramidAt(t, i, j, key, (x, z) => {
       if (peopled(t, x, z, 23)) return true;
@@ -457,8 +479,8 @@ export function ruinsIn(t: Terrain, x0: number, z0: number, x1: number, z1: numb
       return false;
     }));
   });
-  if (!only || only === 'hold') strongholds(t.seed).forEach((s, n) => { if (s.x + 64 >= x0 && s.x - 64 <= x1 && s.z + 64 >= z0 && s.z - 64 <= z1) add(holdAt(t, n)); });
-  if (!only || only === 'city') cells(CITIES, 60, (i, j) => cityAt(t, i, j));
+  if (wanted('hold')) strongholds(t.seed).forEach((s, n) => { if (s.x + 64 >= x0 && s.x - 64 <= x1 && s.z + 64 >= z0 && s.z - 64 <= z1) add(holdAt(t, n)); });
+  if (wanted('city')) cells(CITIES, 60, (i, j) => cityAt(t, i, j));
   return out;
 }
 /** The stronghold that is nearest to a place, for eyes that know the way. */
@@ -477,7 +499,7 @@ export function findings(t: Terrain, q: Ruin): Findings {
   if (!f) {
     f = { chests: [], marks: [] };
     const { chests, marks } = f;
-    BUILD[q.kind](t, q, { put: () => {}, get: () => B.STONE, near: () => true, chest: (x, y, z, _f, hoard) => chests.push({ x, y, z, hoard }), mark: (what, x, y, z, f = 0) => marks.push({ what, x, y, z, f }) });
+    BUILD[q.kind](t, q, { dry: true, put: () => {}, get: () => B.STONE, near: () => true, chest: (x, y, z, _f, hoard) => chests.push({ x, y, z, hoard }), mark: (what, x, y, z, f = 0) => marks.push({ what, x, y, z, f }) });
     if (FOUND.size > 300) FOUND.clear();
     FOUND.set(key, f);
   }

@@ -6,6 +6,7 @@ import { WORLD_H } from '../world/gen/terrain.ts';
 import { growTree, treeShape, type TreeKindId } from '../world/gen/trees.ts';
 import type { Chunk } from '../world/world.ts';
 import { SHELLS, clean, newKiln, portion, stow, type KilnState, type Slot, type Stack } from './inventory.ts';
+import { Cages } from './cages.ts';
 import { Circuits, type CircuitSave } from './circuits.ts';
 import { Hives, type HiveSave } from './hives.ts';
 import { hoardAt, stocked } from './loot.ts';
@@ -68,13 +69,14 @@ export class Sim {
   readonly hives: Hives;
   readonly stones: Waystones;
   readonly gates: Gates;
+  readonly cages: Cages;
   private readonly game: Stage;
   private dirty: number[] = [];
   private readonly due = new Map<number, number[]>();
   private readonly waiting = new Map<number, number>();
   private now = 0;
 
-  constructor(game: Stage) { this.game = game; this.machines = new Machines(game, this); this.circuits = new Circuits(game, this.machines); this.hives = new Hives(game); this.stones = new Waystones(game); this.gates = new Gates(game); }
+  constructor(game: Stage) { this.game = game; this.machines = new Machines(game, this); this.circuits = new Circuits(game, this.machines); this.hives = new Hives(game); this.stones = new Waystones(game); this.gates = new Gates(game); this.cages = new Cages(game); }
 
   // -------------------------------------------------------------- reacting to change
 
@@ -86,6 +88,7 @@ export class Sim {
     this.hives.changed(x, y, z, now, before);
     this.stones.changed(x, y, z, now, before);
     this.gates.changed(x, y, z, now, before);
+    this.cages.changed(x, y, z, now, before);
     if (was !== is || (was === B.MODERN_TALL && (before >> 12) !== (now >> 12))) {
       if (B.roomOf(before) && !upper(before)) { const box = shell(before); if (box) this.pack(x, y, z, box); else this.spillCrate(x, y, z, before); }
     }
@@ -130,7 +133,7 @@ export class Sim {
   }
 
   /** A piece of the world has come up. */
-  arrive(c: Chunk) { this.circuits.arrive(c); this.hives.arrive(c); this.stones.arrive(c); }
+  arrive(c: Chunk) { this.circuits.arrive(c); this.hives.arrive(c, (at) => this.cages.found(at)); this.stones.arrive(c); }
 
   tick() {
     this.now++;
@@ -151,6 +154,7 @@ export class Sim {
     this.hives.tick();
     this.stones.tick();
     this.gates.tick();
+    this.cages.tick();
     this.grow();
     this.cook();
     this.roast();
@@ -161,16 +165,16 @@ export class Sim {
   supported(x: number, y: number, z: number, v: number): boolean {
     const g = this.game, id = v & 255, s = v >> 8, below = g.get(x, y - 1, z), bid = below & 255;
     if (PIECE[id]) return stands(g.get, x, y, z, v, false, (a, b) => g.world.loaded(a, b));
-    const wall = (d: number) => { const [dx, dy, dz] = SIDES[d]!, n = g.get(x + dx, y + dy, z + dz) & 255; return B.OPAQUE[n] === 1 || n === B.GLASS || n === B.BLAST_KEG || n === B.RESIN_BLOCK; };
-    const top = B.OPAQUE[bid] || B.FENCES.has(bid) || B.WALLS.has(bid) || bid === B.GLASS || B.STAIRS.includes(bid) || B.SLABS.includes(bid) || bid === B.WORKBENCH || B.KILNS.has(bid) || bid === B.RUNE_TABLE || bid === B.ANVIL || bid === B.HOPPER || bid === B.RESIN_BLOCK || bid === B.BLAST_KEG || ((bid === B.PISTON || bid === B.STICKY_PISTON) && (below >> 8) !== 10) || (bid === B.PISTON_HEAD && ((below >> 8) & 7) === 2);
+    const wall = (d: number) => { const [dx, dy, dz] = SIDES[d]!, m = g.get(x + dx, y + dy, z + dz), n = m & 255; return B.OPAQUE[n] === 1 || n === B.GLASS || n === B.BLAST_KEG || n === B.RESIN_BLOCK || B.caged(m) >= 0; };
+    const top = B.OPAQUE[bid] || B.caged(below) >= 0 || B.FENCES.has(bid) || B.WALLS.has(bid) || bid === B.GLASS || B.STAIRS.includes(bid) || B.SLABS.includes(bid) || bid === B.WORKBENCH || B.KILNS.has(bid) || bid === B.RUNE_TABLE || bid === B.ANVIL || bid === B.HOPPER || bid === B.RESIN_BLOCK || bid === B.BLAST_KEG || ((bid === B.PISTON || bid === B.STICKY_PISTON) && (below >> 8) !== 10) || (bid === B.PISTON_HEAD && ((below >> 8) & 7) === 2);
     const board = bid === B.CRATE || (!!PIECE[bid] && B.SOLID[bid] === 1); // small things settle on whatever is there
     if (id === B.WAYSTONE) return (g.get(x, s & 8 ? y - 1 : y + 1, z) & 255) === id; // far too heavy to need anything below
     if (B.TALL.has(id)) return s & 8 ? bid === id : B.SOLID[bid] === 1 && (g.get(x, y + 1, z) & 255) === id;
     switch (id) {
       case B.TORCH: {
         if (s === 0) return !!top || board;
-        const [fx, fz] = FACING[(s - 1) & 3]!;
-        return B.OPAQUE[g.get(x - fx, y, z - fz) & 255] === 1 || (g.get(x - fx, y, z - fz) & 255) === B.GLASS;
+        const [fx, fz] = FACING[(s - 1) & 3]!, n = g.get(x - fx, y, z - fz);
+        return B.OPAQUE[n & 255] === 1 || (n & 255) === B.GLASS || B.caged(n) >= 0;
       }
       case B.LADDER: { const [fx, fz] = FACING[s & 3]!; return B.OPAQUE[g.get(x - fx, y, z - fz) & 255] === 1; }
       case B.LANTERN: { const a = g.get(x, y + 1, z) & 255; return s & 1 ? B.SOLID[a] === 1 : B.SOLID[bid] === 1; }
@@ -257,7 +261,7 @@ export class Sim {
     const nid = n & 255, k = B.KIND[nid];
     if (nid === id) return (n >> 8) !== 0;
     if (id === B.WATER && B.UNDERWATER[nid]) return false;
-    return k === 0 || k === 3 || k === 4 || nid === B.TORCH || nid === B.SNOW_LAYER;
+    return k === 0 || k === 3 || k === 4 || nid === B.TORCH || nid === B.SNOW_LAYER || nid === B.COBWEB;
   }
   private pour(x: number, y: number, z: number, id: number, state: number) {
     const g = this.game, n = g.get(x, y, z), nid = n & 255;

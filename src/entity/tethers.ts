@@ -103,7 +103,7 @@ export class Tethers {
     const g = this.game;
     if (e instanceof Post) return g.world.loaded(e.x, e.z) && !isPost(g.get(e.x, e.y, e.z)) ? 'gone' : null;
     if (e instanceof Mob) return e.dead ? 'gone' : g.mobs.list.includes(e) ? null : 'away';
-    if (e instanceof Ride) return g.rides.list.includes(e) ? null : 'gone';
+    if (e instanceof Ride) return g.rides.list.includes(e) ? null : e.away ? 'away' : 'gone';
     return e.dead || !g.people.includes(e) ? 'gone' : null;
   }
   tick() {

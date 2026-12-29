@@ -328,8 +328,8 @@ describe('what others have left behind', () => {
     for (const [x, , z] of frames) { const [dx, dz] = ([[0, 1], [1, 0], [0, -1], [-1, 0]] as const)[(get(x!, frames[0]![1]!, z!) >> 8) & 3]!; const mx = (Math.min(...frames.map((f) => f[0]!)) + Math.max(...frames.map((f) => f[0]!))) / 2, mz = (Math.min(...frames.map((f) => f[2]!)) + Math.max(...frames.map((f) => f[2]!))) / 2; expect(Math.sign(mx - x!) * dx + Math.sign(mz - z!) * dz, `${x} ${z}`).toBeGreaterThan(0); }
   });
   it('fills chests only with what there is', () => {
-    for (const [hoard, { finds }] of Object.entries(STORES)) {
-      for (const f of finds) { expect(ITEMS.has(f.key), `${hoard}: ${f.key}`).toBe(true); expect(itemModel(f.key).boxes.length).toBeGreaterThan(0); }
+    for (const [hoard, store] of Object.entries(STORES)) {
+      for (const f of [store, ...(store.more ?? [])].flatMap((s) => s.finds)) if (f.key) { expect(ITEMS.has(f.key), `${hoard}: ${f.key}`).toBe(true); expect(itemModel(f.key).boxes.length).toBeGreaterThan(0); }
       for (let i = 0; i < 40; i++) expect(stocked(hoard as Hoard, new Rng(i), Array<Slot>(27).fill(null)).filter(Boolean).length).toBeGreaterThan(0);
     }
   });

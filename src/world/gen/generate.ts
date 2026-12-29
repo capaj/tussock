@@ -2,6 +2,7 @@ import { Rng, hash3, smoothstep } from '../../core/math.ts';
 import * as B from '../blocks.ts';
 import { NETHER, realmOf } from '../realms.ts';
 import { habitat, landscape } from './biomes.ts';
+import { first, hollow, second } from './caves.ts';
 import { surface, subsoil, understory } from './ground.ts';
 import { generateEnd } from './end.ts';
 import { generateHelixChunk } from './helix/district.ts';
@@ -83,9 +84,8 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     for (let j = 0; j < topL; j++) {
       const wy = j * 4;
       if (maxCrag > 0.3 && wy > 50) fc[o + j] = 0.75 * n.n3(wx / 21, wy / 13, wz / 21) + 0.45 * n.n3(wx / 9.5 + 40, wy / 8, wz / 9.5);
-      const squash = wy < 20 ? (20 - wy) * 0.004 : 0;
-      f1[o + j] = n.n3(wx / 52 + 7, wy / 27, wz / 52) + squash;
-      f2[o + j] = Math.max(n.n3(wx / 50 - 31, wy / 25 + 9, wz / 50 + 77) * 1, -1);
+      f1[o + j] = first(n, wx, wy, wz);
+      f2[o + j] = second(n, wx, wy, wz);
     }
   }
   const lat = (f: Float32Array, x: number, y: number, z: number) => {
@@ -119,12 +119,9 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
       let solid = y < h;
       if (cr > 0.3 && y > h - cr * 1.3 - 1) solid = y < h + lat(fc, x, y, z) * cr;
       if (solid && y > 3) {
-        // winding tunnels where two fields are both near zero, plus rare wide halls deep down
         const roof = h - y;
         if (roof > (bed[k]! > 0.02 || h < SEA + 2 ? 9 : 1.5) && (!wetland || y < low - 4)) {
-          const a = lat(f1, x, y, z), b = lat(f2, x, y, z);
-          const w = 0.0075 + 0.012 * smoothstep(60, 14, y);
-          if (a * a + b * b < w || (y < 44 && a > 0.56 - smoothstep(30, 10, y) * 0.08)) { solid = false; carved = true; }
+          if (hollow(lat(f1, x, y, z), lat(f2, x, y, z), y)) { solid = false; carved = true; }
         }
       }
       if (!solid) {

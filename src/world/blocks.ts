@@ -2,6 +2,7 @@ import { DEBRIS, ALLOY, SOIL, CARVED, BLACKBRICK, BLACKRUBBLE, BLACKSTONE, CAPS,
 import { MATERIALS } from '../data/materials.ts';
 import * as F from './furniture.ts';
 import * as W from './gatework.ts';
+import * as D from './minework.ts';
 import * as M from './modern.ts';
 import { aimBoxes, box, faces, moved, rotateBoxes, type Link, type ModelBox, type V3 } from './shapes.ts';
 
@@ -547,9 +548,11 @@ export const PANE = def('glass_pane', 'Glass Pane', {
   kind: 'model', tex: 'ice', hardness: 0.3, sound: 'glass', drops: [],
   model: (_s, link) => { const g = { glass: true }, [a, b, c, d] = paneArms(link), all = !a && !b && !c && !d, out = [box([7.2, 0, 7.2], [8.8, 16, 8.8], 'ice', g)]; if (a || all) out.push(box([8.8, 0, 7.2], [16, 16, 8.8], 'ice', g)); if (b || all) out.push(box([0, 0, 7.2], [7.2, 16, 8.8], 'ice', g)); if (c || all) out.push(box([7.2, 0, 8.8], [8.8, 16, 16], 'ice', g)); if (d || all) out.push(box([7.2, 0, 0], [8.8, 16, 7.2], 'ice', g)); return out; },
 });
+/** Bars state: 1 to 3 = a chain along y, x or z. Bit 3 = the cage of a spawner, then the other bits say who comes out of it, see `caged`. */
 export const BARS = def('iron_bars', 'Iron Bars', {
-  kind: 'model', tex: 'metal', hardness: 5, tool: 'pick', tier: 1, sound: 'metal', drops: (s) => [[s ? 'chain' : 'iron_bars', 1]],
+  kind: 'model', tex: 'metal', hardness: 5, tool: 'pick', tier: 1, sound: 'metal', drops: (s) => (s & 8 ? [] : [[s ? 'chain' : 'iron_bars', 1]]),
   model: (s, link) => {
+    if (s & 8) return D.CAGE;
     if (s) return W.chain(s);
     const m = (a: V3, b: V3) => box(a, b, 'metal', { tint: DARK }), [a, b, c, d] = paneArms(link), all = !a && !b && !c && !d, out = [m([7.3, 0, 7.3], [8.7, 16, 8.7])];
     for (const y of [1.2, 13.6]) { if (a || all) out.push(m([8.7, y, 7.6], [16, y + 1.2, 8.4])); if (b || all) out.push(m([0, y, 7.6], [7.3, y + 1.2, 8.4])); if (c || all) out.push(m([7.6, y, 8.7], [8.4, y + 1.2, 16])); if (d || all) out.push(m([7.6, y, 0], [8.4, y + 1.2, 7.3])); }
@@ -929,6 +932,9 @@ export const modernVoxel = (key: string, facing = 0): number => voxel(MODERN, ((
 /** Helper to construct a voxel for a two-block-tall modern interior prop by key, facing, and upper half. */
 export const modernTallVoxel = (key: string, facing = 0, up = false): number => voxel(MODERN_TALL, ((M.MODERN_TALL_BY_KEY.get(key) ?? 0) << 4) | (up ? 8 : 0) | (facing & 3));
 
+/** Threads across a passage. Whoever walks into them hardly gets on any more, except spiders. */
+export const COBWEB = def('cobweb', 'Cobweb', { kind: 'model', solid: false, tex: 'wool', hardness: 4, tool: 'blade', tier: 1, absorb: 1, sound: 'cloth', drops: [['twine', 1]], model: () => D.WEB });
+
 /** Numbers of blocks are few. What some states of a cube are called, look like and shine like, where that is something else altogether. */
 export interface Guise { key: string; name: string; /** Its sides: +x -x +y -y +z -z. */ tex: number[]; tint: number; /** Only its upper side has that tint. */ lid: boolean; glow: number; /** How it breaks, where that is not as with the others of its number. */ dug?: BlockDef }
 const GUISES = new Map<number, Guise>();
@@ -944,6 +950,11 @@ for (let f = 3; f >= 0; f--) {
   guise(WORKBENCH, 12 | f, 'lodestone', 'Lodestone', { tex: 'ashlar', dug: { hardness: 3.5, tool: 'pick', tier: 1, sound: 'stone' } });
 }
 for (let axis = 3; axis >= 1; axis--) guise(BARS, axis, 'chain', 'Iron Chain');
+/** The cage out of which creatures of one kind come, by their number in game/cages.ts. In number 0 there is nobody yet. */
+export const spawner = (who: number): number => voxel(BARS, 8 | (who & 7) | ((who >> 3) << 4));
+/** Whose cage it is, or -1 if it is none. */
+export const caged = (v: number): number => ((v & 255) === BARS && (v >> 8) & 8 ? ((v >> 8) & 7) | ((v >> 12) << 3) : -1);
+for (let who = 127; who >= 0; who--) guise(BARS, spawner(who) >> 8, 'spawner', 'Monster Spawner');
 guise(OBSIDIAN, 1, 'crying_obsidian', 'Crying Obsidian', { glow: W.TEARS });
 guise(NETHERRACK, 1, 'crimson_nylium', 'Crimson Nylium', { tex: ['moss', 'netherrack', 'netherrack'], tint: CRIMSON, lid: true });
 guise(NETHERRACK, 2, 'warped_nylium', 'Warped Nylium', { tex: ['moss', 'netherrack', 'netherrack'], tint: WARPED, lid: true });

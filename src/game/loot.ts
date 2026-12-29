@@ -6,7 +6,7 @@ import { item } from './items.ts';
 import { draw, engraved, inscribed, type RuneKey } from './runes.ts';
 
 /** What may come out of a chest: the thing, how many, and how likely it is beside the others. `rune`: with enchantments on it; `worn`: somebody has used it. */
-interface Find { key: string; n?: readonly [number, number]; w: number; rune?: true | RuneKey; /** What it would have taken at the table for those enchantments. */ grade?: readonly [number, number]; worn?: true }
+interface Find { /** Nothing at all, if it is empty. */ key: string; n?: readonly [number, number]; w: number; rune?: true | RuneKey; /** What it would have taken at the table for those enchantments. */ grade?: readonly [number, number]; worn?: true }
 /** Somebody reaches in so many times, and then into the next heap. */
 interface Store { rolls: readonly [number, number]; finds: readonly Find[]; more?: readonly Store[] }
 const KIT = ['pick', 'axe', 'shovel', 'hoe', 'blade'] as const, ARMS = ['hood', 'coat', 'leggings', 'boots'] as const;
@@ -44,6 +44,19 @@ export const STORES: Record<Hoard, Store> = {
     { key: 'flicker_pearl', n: [1, 2], w: 3 }, { key: 'crystal_shard', n: [1, 15], w: 3 }, { key: 'rune_book', w: 3, rune: 'mend' }, { key: 'aurorite_leggings', w: 2, rune: true }, { key: 'aurorite_hoe', w: 2, rune: true }, { key: 'rope', w: 2 }, { key: 'saddle', w: 2 }, { key: 'aurora_apple', n: [1, 2], w: 1 },
   ] },
   ice: { rolls: [4, 10], finds: [{ key: 'potion_renew', n: [1, 1], w: 1 }, { key: 'aurora_apple', w: 1 }, { key: 'stew', n: [1, 1], w: 2 }, { key: 'roast_beef', n: [1, 4], w: 3 }, { key: 'ice', n: [2, 7], w: 4 }, { key: 'snowball', n: [2, 6], w: 4 }] },
+  // name tags, records and armour for horses do not exist here: whoever would have found some goes away empty-handed, so that everything else is as rare as in the original
+  dungeon: { rolls: [1, 3], finds: [{ key: 'saddle', w: 20 }, { key: 'hide', n: [1, 5], w: 20 }, { key: 'aurora_apple', w: 15 }, { key: 'rune_book', w: 10, rune: true }, { key: 'enchanted_apple', w: 2 }, { key: '', w: 77 }], more: [
+    { rolls: [1, 4], finds: [
+      { key: 'wheat', n: [1, 4], w: 20 }, { key: 'bread', w: 20 }, { key: 'coal', n: [1, 4], w: 15 }, { key: 'thrum_dust', n: [1, 4], w: 15 }, { key: 'iron_ingot', n: [1, 4], w: 10 }, { key: 'bucket', w: 10 }, { key: 'seeds', n: [2, 4], w: 10 }, { key: 'gold_ingot', n: [1, 4], w: 5 },
+    ] },
+    { rolls: [3, 3], finds: [{ key: 'bone', n: [1, 8], w: 10 }, { key: 'spore_dust', n: [1, 8], w: 10 }, { key: 'rotten_meat', n: [1, 8], w: 10 }, { key: 'twine', n: [1, 8], w: 10 }] },
+  ] },
+  mine: { rolls: [1, 1], finds: [{ key: 'aurora_apple', w: 20 }, { key: 'rune_book', w: 10, rune: true }, { key: 'iron_pick', w: 5 }, { key: '', w: 35 }, { key: 'enchanted_apple', w: 1 }], more: [
+    { rolls: [2, 4], finds: [
+      { key: 'berries', n: [3, 6], w: 15 }, { key: 'bread', n: [1, 3], w: 15 }, { key: 'coal', n: [3, 8], w: 10 }, { key: 'iron_ingot', n: [1, 5], w: 10 }, { key: 'seeds', n: [2, 4], w: 10 }, { key: 'lapis', n: [4, 9], w: 5 }, { key: 'thrum_dust', n: [4, 9], w: 5 }, { key: 'gold_ingot', n: [1, 3], w: 5 }, { key: 'aurorite', n: [1, 2], w: 3 },
+    ] },
+    { rolls: [3, 3], finds: [{ key: 'rail', n: [4, 8], w: 20 }, { key: 'torch', n: [1, 16], w: 15 }, { key: 'drive_rail', n: [1, 4], w: 5 }, { key: 'sensor_rail', n: [1, 4], w: 5 }, { key: 'trigger_rail', n: [1, 4], w: 5 }] },
+  ] },
   // what the brocks have hoarded: anywhere in a bastion, at the foot of a bridge, beside the stables, and in the middle of the hall
   bastion: { rolls: [1, 1], finds: [
     { key: 'ancient_debris', w: 8 }, { key: 'netherite_scrap', w: 4 }, { key: 'rune_book', w: 8, rune: 'soul' }, { key: 'iron_boots', w: 8, rune: 'soul' },
@@ -89,7 +102,9 @@ function reach({ rolls: [a, b], finds }: Store, r: Rng, slots: Slot[]) {
   const all = finds.reduce((n, f) => n + f.w, 0);
   for (let i = r.int(a, b); i > 0; i--) {
     let w = r.next() * all;
-    const f = finds.find((q) => (w -= q.w) < 0) ?? finds[0]!, d = item(f.key), uses = d.tool?.uses, at = r.int(0, slots.length - 1);
+    const f = finds.find((q) => (w -= q.w) < 0) ?? finds[0]!;
+    if (!f.key) continue;
+    const d = item(f.key), uses = d.tool?.uses, at = r.int(0, slots.length - 1);
     let s: NonNullable<Slot> = { key: f.key, n: Math.min(d.stack, f.n ? r.int(f.n[0], f.n[1]) : 1) };
     if (f.worn && uses) s = { ...s, wear: Math.floor(uses * r.range(0.1, 0.6)) };
     if (f.rune === 'soul') s = engraved(s, new Map([['soul', r.int(1, 3)]]));

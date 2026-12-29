@@ -82,10 +82,10 @@ export type Fx = Pick<Effects, 'shatter' | 'peck' | 'crumbs' | 'dust' | 'smoke' 
 export type Noises = Pick<Sound, 'play' | 'step' | 'hoof' | 'dig' | 'shatter' | 'place' | 'voice'>;
 
 /** What comes out in one piece under a gentle hand, although it would otherwise fall to bits. */
-const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST]);
+const FRAGILE = new Set([B.PANE, B.BOOKSHELF, B.GLOWCRYSTAL, B.CAMPFIRE, B.SNOW_LAYER, B.BEE_NEST, B.COBWEB]);
 const intact = (b: B.BlockDef, v: number) => { const key = B.keyOf(v); return (key === 'ender_chest' || b.kind === 'cube' || b.kind === 'glass' || FRAGILE.has(b.id)) && ITEMS.has(key) ? key : null; };
 /** Experience in a vein, and those a good hand gets many times as much from. The others give a few pieces more. */
-const VEINS: Record<string, [number, number]> = { coal_ore: [0, 2], thrum_ore: [1, 5], aurorite_ore: [3, 7], lapis_ore: [2, 5], glowcrystal: [0, 1], nether_gold_ore: [0, 1], quartz_ore: [2, 5] };
+const VEINS: Record<string, [number, number]> = { coal_ore: [0, 2], thrum_ore: [1, 5], aurorite_ore: [3, 7], lapis_ore: [2, 5], glowcrystal: [0, 1], nether_gold_ore: [0, 1], quartz_ore: [2, 5], spawner: [15, 43] };
 const RICH = new Set(['coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'nether_gold_ore', 'quartz_ore', 'aurorite_ore', 'lapis_ore']);
 /** What the brocks look upon as theirs. */
 const GUARDED = new Set(['crate', 'ender_chest', 'barrel', 'gold_block', 'gold_ore', 'nether_gold_ore', 'gilded_blackstone', ...B.SHULKER_BOXES]);
@@ -235,7 +235,7 @@ export abstract class Stage {
     if (!o.drops || (this.creative && B.HALVED.has(id))) return;
     for (const key of sheets) this.strew(x + 0.5, y + 0.4, z + 0.5, { key, n: 1 });
     this.dropBlock(x, y, z, v, o.skill, o.luck);
-    const vein = o.skill && !o.skill.gentle ? VEINS[B.keyOf(v)] : undefined;
+    const vein = o.skill && (!o.skill.gentle || B.caged(v) >= 0) ? VEINS[B.keyOf(v)] : undefined;
     if (vein) this.things.shed(x + 0.5, y + 0.4, z + 0.5, this.rng.int(...vein));
   }
   /** Everything a blast has broken so far, while it is at work. */
