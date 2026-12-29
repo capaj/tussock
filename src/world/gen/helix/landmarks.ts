@@ -1,6 +1,6 @@
 import * as B from '../../blocks.ts';
 import {
-  AIR, AQUA_GLOW, ASHLAR, BARS, BIRCH, BLACK,
+  AIR, AQUA_GLOW, ASHLAR, BARS, BIRCH, BIRCH_STAIRS, BLACK,
   BLACK_BRICK, BLACK_CRACKED, BLACKSTONE, BLUE, BOOKSHELF, Canvas, CRATE,
   DARK_SLATE, DIRT, FENCE, furn, GILDED, GLASS, GLASS_BLACK, GLASS_BLUE, GLASS_CYAN,
   GLASS_RED, GLASS_WHITE, GLOWSTONE, GOLD, GREEN, HANG_LANTERN, HEDGE, HELIX_Y,
@@ -385,45 +385,497 @@ function buildIkeaAndToy(c: Canvas) {
 
   // --- IKEA Store (X = -85..-53, Z = -10..+14, facing South onto South Commercial Ave) ---
   if (c.hits(-87, -12, -51, 18)) {
-    // Ground floor crisp white showroom + iconic huge bright-yellow upper wall
+    const Y2 = Y + 6; // 2nd-floor Showroom, Design Gallery & Swedish Bistro standing level (slab at Y + 5 = 71)
+
+    // Ground floor crisp white showroom + iconic huge bright-yellow 2nd floor with royal-blue roof
     c.box(-85, Y - 1, -10, -53, Y + 5, 10, WHITE, ASHLAR, WHITE);
     c.box(-85, Y + 5, -10, -53, Y + 15, 10, YELLOW, WHITE, BLUE);
     // Bold indigo-blue 3D 'IKEA' letters across the bright yellow South facade (Z = 11, f_018!)
     c.text(-80, Y + 8, 11, 1, 0, 'IKEA', BLUE, 1);
-    c.text(-80, Y + 8, 10, 1, 0, 'IKEA', BLUE, 1);
     // Also on the East facade so it is visible from Helix's Villa!
     c.text(-52, Y + 8, -7, 0, 1, 'IKEA', BLUE, 1);
 
-    // Blue-trimmed glass entry doors on South facade
+    // Blue-trimmed glass entry doors + wide street-facing Living Room showcase window on South facade
     c.fill(-74, Y, 10, -64, Y + 3, 10, GLASS_BLUE);
     c.door(-70, Y, 10, 0);
     c.door(-69, Y, 10, 0);
+    c.fill(-83, Y + 1, 10, -76, Y + 3, 10, GLASS);
 
-    // Front plaza: iconic blue water fountain, pink/red flowerbed, and small green shop beside IKEA (f_018!)
+    // Subtle inset white-glass roof skylights flooding the cathedral-height 2nd floor with Nordic daylight
+    for (const sx of [-80, -79, -70, -69, -60, -59]) c.fill(sx, Y + 15, -5, sx, Y + 15, 5, GLASS_WHITE);
+
+    // Front plaza: iconic blue water fountain, pink/red flowerbed, and furnished green café kiosk beside IKEA (f_018!)
     miniFountain(c, -81, Y, 13, ASHLAR);
     c.fill(-63, Y - 1, 12, -54, Y - 1, 15, TURF);
     for (let z = 12; z <= 15; z++) for (let x = -63; x <= -54; x++) {
       c.set(x, Y, z, B.voxel(B.FLOWER, ((x + z) & 1) === 0 ? 5 : 0));
     }
-    // Small bright-green side kiosk with dark pine roof right next to IKEA (seen in f_018!)
+    // Small bright-green side café kiosk with dark pine roof right next to IKEA (seen in f_018!)
     c.box(-61, Y - 1, 4, -52, Y + 4, 11, GREEN, OAK, PINE);
     c.fill(-59, Y + 1, 11, -54, Y + 2, 11, GLASS);
     c.door(-56, Y, 11, 0);
+    // Cozy Café Kiosk interior for the Barista
+    for (let x = -60; x <= -54; x++) c.set(x, Y, 5, furn('counter', { facing: 0, finish: 1, style: 1 }));
+    c.modern(-59, Y + 1, 5, 'coffee_maker', 0);
+    c.set(-57, Y + 1, 5, B.CAKE);
+    c.set(-55, Y + 1, 5, furn('fruit_bowl', { style: 0, colour: 1 }));
+    c.furnTall(-53, Y, 5, 'icebox', { facing: 3, colour: 0 });
+    c.set(-59, Y, 9, furn('round_table', { finish: 1 }));
+    c.set(-59, Y + 1, 9, furn('tea_set', { facing: 0, colour: 6 }));
+    c.set(-59, Y, 8, furn('chair', { facing: 0, finish: 1, colour: 1 }));
+    c.set(-54, Y, 9, furn('round_table', { finish: 1 }));
+    c.set(-54, Y + 1, 9, furn('vase', { colour: 1, more: 1 }));
+    c.set(-54, Y, 8, furn('chair', { facing: 0, finish: 1, colour: 6 }));
+    c.set(-60, Y, 10, furn('houseplant', { style: 4, colour: 0 }));
+    c.set(-56, Y + 3, 7, furn('pendant', { style: 3, colour: 0, on: true }));
 
-    // IKEA Furniture Showroom interior! (showcasing Tussock's real furniture pieces!)
-    c.fill(-82, Y, -7, -75, Y, -2, B.voxel(B.CARPET, 6));
-    c.set(-80, Y, -5, furn('sofa', { facing: 0, colour: 1 }));
-    c.set(-79, Y, -5, furn('sofa', { facing: 0, colour: 1 }));
-    c.set(-79, Y, -3, furn('coffee_table', { finish: 1 }));
-    c.set(-72, Y, -6, furn('table', { finish: 0 }));
-    c.set(-71, Y, -6, furn('table', { finish: 0 }));
-    c.set(-72, Y, -5, furn('chair', { facing: 2, finish: 0 }));
-    c.set(-64, Y, -6, furn('bookcase', { facing: 0, finish: 5 }));
-    c.set(-63, Y, -6, furn('bookcase', { facing: 0, finish: 5 }));
-    c.set(-62, Y, -6, furn('wardrobe', { facing: 0, finish: 5 }));
-    c.bed(-80, Y, 4, 0);
-    c.bed(-77, Y, 4, 0);
-    for (const lx of [-80, -70, -60]) for (const lz of [-5, 4]) c.set(lx, Y + 4, lz, LAMP_ON);
+    // ==================== GROUND FLOOR FLOORING & SHOWROOM PADS (Y - 1 = 65) ====================
+    // Seamless pale showroom screed, warm wood/tile vignettes & iconic IKEA royal-blue guided aisle stripes
+    c.fill(-84, Y - 1, -9, -54, Y - 1, 3, PLASTER);
+    c.fill(-84, Y - 1, 4, -62, Y - 1, 9, PLASTER);
+    c.fill(-84, Y - 1, 1, -73, Y - 1, 9, BIRCH);     // Living Room & Chair Gallery birch pad
+    c.fill(-84, Y - 1, -9, -73, Y - 1, -3, OAK);     // Bedroom Showroom warm oak pad
+    c.fill(-72, Y - 1, -9, -66, Y - 1, -3, BIRCH);   // Dining Hall birch pad
+    c.fill(-65, Y - 1, -9, -59, Y - 1, -3, WHITE);   // Dream Kitchen bright white pad
+    for (let z = -9; z <= -3; z++) for (let x = -58; x <= -54; x++) {
+      c.set(x, Y - 1, z, ((x + z) & 1) === 0 ? WHITE : TEAL_BRIGHT); // Bathroom & Spa tile pad
+    }
+    // Iconic IKEA blue guided walkway lines (keeps entrance, cross-aisle & NPC paths open and crisp)
+    c.fill(-70, Y - 1, 0, -69, Y - 1, 9, BLUE);
+    c.fill(-83, Y - 1, -1, -55, Y - 1, -1, BLUE);
+
+    // ==================== GROUND FLOOR ZONE 1: LIVING ROOM & CHAIR GALLERY (SW: X = -84..-73, Z = 1..9) ====================
+    // 1A. Nordic Indigo Living Room & Media Wall (facing West toward the giant flat-screen entertainment wall!)
+    c.furnTall(-84, Y, 3, 'floor_lamp', { style: 3, colour: 1, on: true });
+    for (const tz of [4, 5, 6]) c.modern(-84, Y, tz, 'tv_cabinet', 1);
+    c.modern(-84, Y + 1, 4, 'game_console', 1);
+    c.modern(-84, Y + 1, 5, 'flat_tv', 1);
+    c.modern(-84, Y + 1, 6, 'flat_tv', 1);
+    c.modernTall(-84, Y, 7, 'speaker_tower', 1);
+    c.set(-84, Y, 8, furn('houseplant', { style: 0, colour: 0 }));
+    for (let py = Y + 2; py <= Y + 3; py++) for (const pz of [4, 5, 6]) {
+      c.set(-84, py, pz, furn('picture', { facing: 1, more: 2 }));
+    }
+    // Indigo sectional sofa + ochre armchair + knitted pouf + glass coffee table + woven Nordic rug
+    for (const sz of [4, 5, 6]) c.set(-79, Y, sz, furn('sofa', { facing: 3, finish: 1, colour: 6 }));
+    c.set(-81, Y, 3, furn('armchair', { facing: 0, finish: 1, colour: 1 }));
+    c.set(-81, Y, 7, furn('pouf', { style: 0, colour: 1 }));
+    c.set(-81, Y, 5, furn('coffee_table', { finish: 1, style: 1 }));
+    c.set(-81, Y, 6, furn('coffee_table', { finish: 1, style: 1 }));
+    c.set(-81, Y + 1, 5, furn('tea_set', { facing: 1, colour: 6 }));
+    c.set(-81, Y + 1, 6, furn('book_stack', { facing: 1, more: 2 }));
+    for (const rz of [4, 5, 6]) {
+      c.set(-82, Y, rz, furn('rug', { facing: 0, style: 1, colour: 6 }));
+      c.set(-80, Y, rz, furn('rug', { facing: 0, style: 1, colour: 6 }));
+    }
+    // Street-facing South Display Window Showcase Ledge (visible from outside on South Commercial Ave!)
+    c.set(-83, Y, 9, furn('rocking_chair', { facing: 2, finish: 0, colour: 0 }));
+    c.set(-81, Y, 9, furn('pouf', { style: 1, colour: 1 }));
+    c.set(-79, Y, 9, furn('armchair', { facing: 2, finish: 4, colour: 5 }));
+    c.set(-78, Y, 9, furn('round_table', { finish: 1 }));
+    c.set(-78, Y + 1, 9, furn('vase', { colour: 6, more: 2 }));
+    c.set(-76, Y, 9, furn('houseplant', { style: 2, colour: 0 }));
+
+    // 1B. Signature IKEA Chair Bar & Bistro Vignette (flanking the main entrance aisle)
+    c.set(-75, Y, 7, furn('armchair', { facing: 1, finish: 1, colour: 1 }));
+    c.set(-75, Y, 6, furn('nightstand', { facing: 1, finish: 0 }));
+    c.set(-75, Y + 1, 6, furn('table_lamp', { style: 1, colour: 6, on: true }));
+    c.set(-75, Y, 5, furn('spindle_chair', { facing: 1, finish: 0 }));
+    c.set(-75, Y, 4, furn('rocking_chair', { facing: 1, finish: 3, colour: 3 }));
+    c.set(-75, Y, 3, furn('pouf', { style: 3, colour: 5 }));
+    c.set(-73, Y, 7, furn('pet_basket', { facing: 1, colour: 1 }));
+    c.set(-73, Y, 5, furn('round_table', { finish: 5 }));
+    c.set(-73, Y + 1, 5, furn('fruit_bowl', { style: 1 }));
+    c.set(-73, Y, 4, furn('chair', { facing: 0, finish: 5, colour: 6 }));
+    c.set(-73, Y, 6, furn('chair', { facing: 2, finish: 5, colour: 6 }));
+    c.set(-73, Y, 2, furn('houseplant', { style: 3, colour: 5 }));
+
+    // ==================== GROUND FLOOR ZONE 2: BEDROOM SHOWROOM (NW: X = -84..-73, Z = -9..-3) ====================
+    // Sleek crisp white showroom divider wall separating Bedrooms from Dining Hall
+    c.fill(-73, Y, -9, -73, Y + 3, -5, WHITE);
+
+    // 2A. Scandinavian Birch & Indigo Master Bed Vignette
+    c.plushBed(-82, Y, -8, 0, 1, 6);
+    c.plushBed(-81, Y, -8, 0, 1, 6);
+    c.set(-83, Y, -9, furn('nightstand', { facing: 0, finish: 1 }));
+    c.set(-83, Y + 1, -9, furn('table_lamp', { style: 1, colour: 0, on: true }));
+    c.set(-80, Y, -9, furn('nightstand', { facing: 0, finish: 1 }));
+    c.set(-80, Y + 1, -9, furn('table_lamp', { style: 1, colour: 0, on: true }));
+    for (let py = Y + 1; py <= Y + 2; py++) for (const px of [-82, -81]) {
+      c.set(px, py, -9, furn('picture', { facing: 0, more: 5 }));
+    }
+    c.set(-82, Y, -6, furn('bench', { facing: 0, finish: 1 }));
+    c.set(-81, Y, -6, furn('bench', { facing: 0, finish: 1 }));
+    for (let rx = -82; rx <= -80; rx++) for (const rz of [-5, -4]) {
+      c.set(rx, Y, rz, furn('rug', { facing: 0, style: 1, colour: 6 }));
+    }
+    c.furnTall(-84, Y, -8, 'wardrobe', { facing: 1, finish: 5, style: 1 });
+    c.furnTall(-84, Y, -7, 'wardrobe', { facing: 1, finish: 5, style: 1 });
+    c.set(-84, Y, -5, furn('drawers', { facing: 1, finish: 1, style: 1 }));
+    c.set(-84, Y + 1, -5, furn('vase', { colour: 5, more: 5 }));
+    c.set(-84, Y + 2, -5, furn('wall_lamp', { facing: 1, style: 0, colour: 0, on: true }));
+    c.furnTall(-84, Y, -3, 'screen', { facing: 1, finish: 1, style: 0 });
+    c.furnTall(-79, Y, -9, 'floor_lamp', { style: 0, colour: 0, on: true });
+
+    // 2B. Sage & Blush Guest Bedroom Vignette
+    c.plushBed(-76, Y, -8, 0, 6, 3);
+    c.plushBed(-75, Y, -8, 0, 6, 3);
+    c.set(-77, Y, -9, furn('nightstand', { facing: 0, finish: 6 }));
+    c.set(-77, Y + 1, -9, furn('candles', { more: 2, colour: 0, on: true }));
+    c.set(-74, Y, -9, furn('nightstand', { facing: 0, finish: 6 }));
+    c.set(-74, Y + 1, -9, furn('table_lamp', { style: 2, colour: 1, on: true }));
+    c.set(-77, Y, -5, furn('drawers', { facing: 1, finish: 5, style: 0 }));
+    c.set(-77, Y + 1, -5, furn('gramophone', { facing: 1, finish: 3, on: true }));
+    c.set(-76, Y, -6, furn('rug', { facing: 0, style: 0, colour: 3 }));
+    c.set(-75, Y, -6, furn('rug', { facing: 0, style: 0, colour: 3 }));
+    c.furnTall(-74, Y, -5, 'wardrobe', { facing: 3, finish: 4, style: 0 });
+
+    // ==================== GROUND FLOOR ZONE 3: GRAND DINING HALL & DREAM KITCHEN (N-Center: X = -72..-59, Z = -9..-3) ====================
+    // 3A. 6-Seat Banquet Dining Table with Tableware, Glass Vitrine Showcases & Grandfather Clock
+    for (let x = -70; x <= -68; x++) for (const z of [-7, -6]) c.set(x, Y, z, furn('table', { finish: 4 }));
+    c.set(-70, Y + 1, -7, furn('plate', { facing: 0, colour: 6 }));
+    c.set(-69, Y + 1, -7, furn('candles', { more: 3, colour: 0, on: true }));
+    c.set(-68, Y + 1, -7, furn('plate', { facing: 0, colour: 6 }));
+    c.set(-70, Y + 1, -6, furn('plate', { facing: 2, colour: 0 }));
+    c.set(-69, Y + 1, -6, furn('fruit_bowl', { style: 0, colour: 0 }));
+    c.set(-68, Y + 1, -6, furn('tea_set', { facing: 2, colour: 1 }));
+    c.set(-70, Y, -8, furn('chair', { facing: 0, finish: 1, colour: 1 }));
+    c.set(-69, Y, -8, furn('spindle_chair', { facing: 0, finish: 1 }));
+    c.set(-68, Y, -8, furn('chair', { facing: 0, finish: 1, colour: 1 }));
+    c.set(-70, Y, -5, furn('chair', { facing: 2, finish: 1, colour: 6 }));
+    c.set(-69, Y, -5, furn('spindle_chair', { facing: 2, finish: 1 }));
+    c.set(-68, Y, -5, furn('chair', { facing: 2, finish: 1, colour: 6 }));
+    // Dining back-wall sideboards, stacked glass display cabinets, glowing aquarium & grandfather clock
+    c.set(-71, Y, -9, furn('showcase', { facing: 0, finish: 0 }));
+    c.set(-71, Y + 1, -9, furn('showcase', { facing: 0, finish: 0 }));
+    c.set(-70, Y, -9, furn('cabinet', { facing: 0, finish: 5, style: 1 }));
+    c.set(-70, Y + 1, -9, furn('vase', { colour: 6, more: 1 }));
+    c.set(-69, Y, -9, furn('cabinet', { facing: 0, finish: 5, style: 1 }));
+    c.set(-69, Y + 1, -9, furn('aquarium', { finish: 0, on: true }));
+    c.furnTall(-68, Y, -9, 'grandfather_clock', { facing: 0, finish: 4 });
+    c.set(-67, Y, -9, furn('showcase', { facing: 0, finish: 0 }));
+    c.set(-67, Y + 1, -9, furn('showcase', { facing: 0, finish: 0 }));
+
+    // 3B. Complete Sage & Marble IKEA Dream Kitchen + White Island Bar
+    c.modernTall(-65, Y, -9, 'modern_fridge', 0); // Pre-stocked IKEA Kitchen Showroom Fridge!
+    c.set(-64, Y, -9, furn('counter', { facing: 0, finish: 6, style: 1, on: true }));
+    c.modern(-64, Y + 1, -9, 'microwave', 0);
+    c.set(-64, Y + 2, -9, furn('wall_cupboard', { facing: 0, finish: 6, style: 1 }));
+    c.set(-63, Y, -9, furn('sink', { facing: 0, finish: 6, style: 1, on: true }));
+    c.set(-63, Y + 2, -9, furn('wall_cupboard', { facing: 0, finish: 6, style: 1 }));
+    c.set(-62, Y, -9, furn('stove', { facing: 0, colour: 0, on: true }));
+    c.set(-62, Y + 2, -9, furn('wall_shelf', { facing: 0, finish: 1 }));
+    c.set(-61, Y, -9, furn('counter', { facing: 0, finish: 6, style: 1 }));
+    c.modern(-61, Y + 1, -9, 'coffee_maker', 0);
+    c.set(-61, Y + 2, -9, furn('wall_cupboard', { facing: 0, finish: 6, style: 0 }));
+    c.furnTall(-60, Y, -9, 'icebox', { facing: 0, colour: 5 });
+    // White kitchen island with stools, cake & tea set
+    for (let x = -64; x <= -61; x++) c.set(x, Y, -6, furn('counter', { facing: 2, finish: 5, style: 0 }));
+    c.set(-64, Y + 1, -6, furn('fruit_bowl', { style: 2 }));
+    c.set(-63, Y + 1, -6, B.CAKE);
+    c.set(-61, Y + 1, -6, furn('tea_set', { facing: 2, colour: 5 }));
+    for (const sx of [-64, -62, -61]) c.set(sx, Y, -5, furn('bar_stool', { style: 2, colour: 6 }));
+
+    // ==================== GROUND FLOOR ZONE 4: BATHROOM & SPA SHOWROOM (NE: X = -58..-54, Z = -9..-3) ====================
+    c.fill(-59, Y, -9, -59, Y + 3, -6, WHITE);
+    c.tub(-55, Y, -8, 0, 5, true);  // Filled teal clawfoot tub
+    c.tub(-57, Y, -8, 0, 0, false); // Crisp white clawfoot tub
+    c.set(-54, Y, -7, furn('washbasin', { facing: 3, colour: 0, on: true }));
+    c.set(-54, Y + 2, -7, furn('wall_lamp', { facing: 3, style: 2, colour: 0, on: true }));
+    c.set(-54, Y + 1, -6, furn('towel_rail', { facing: 3, style: 2, colour: 5 }));
+    c.set(-54, Y, -5, furn('toilet', { facing: 3, finish: 0, colour: 0 }));
+    c.set(-54, Y, -4, furn('washbasin', { facing: 3, colour: 5, on: false }));
+    c.set(-54, Y, -3, furn('houseplant', { style: 5, colour: 0 }));
+    c.set(-57, Y, -5, furn('cabinet', { facing: 1, finish: 5, style: 1 }));
+    c.set(-57, Y + 1, -5, furn('candles', { more: 1, colour: 0, on: true }));
+
+    // ==================== GROUND FLOOR ZONE 5: CHECKOUT, JOINER'S WORKSHOP & GRAND STAIRCASE ====================
+    // L-shaped IKEA Checkout Counter, Catalogs, Flat-Pack Chests & Assembly Workshop (X = -67..-62, Z = 4..9)
+    for (let x = -65; x <= -63; x++) c.set(x, Y, 6, furn('counter', { facing: 2, finish: 5, style: 0 }));
+    for (let z = 7; z <= 8; z++) c.set(-63, Y, z, furn('counter', { facing: 3, finish: 5, style: 0 }));
+    c.modern(-64, Y + 1, 6, 'desktop_pc', 2);
+    c.set(-65, Y + 1, 6, furn('houseplant', { style: 7, colour: 1 }));
+    c.set(-63, Y + 1, 7, furn('book_stack', { facing: 3, more: 3 }));
+    c.set(-65, Y, 8, furn('joiners_bench', { facing: 2 }));
+    c.set(-63, Y, 9, B.voxel(CRATE, 2)); // Pre-stocked IKEA Flat-Pack Furniture Chest!
+    c.set(-62, Y, 9, B.voxel(CRATE, 2));
+    c.set(-67, Y, 9, furn('houseplant', { style: 6, colour: 0 }));
+    c.set(-62, Y + 2, 6, furn('wall_clock', { facing: 3, finish: 1 }));
+
+    // Bookcase & Display Shelf Row along the Green Kiosk North divider wall (X = -60..-54, Z = 3)
+    for (let x = -60; x <= -56; x++) {
+      c.set(x, Y, 3, furn('bookcase', { facing: 2, finish: 1, more: 5 + ((x + 60) & 1) * 2 }));
+      c.set(x, Y + 1, 3, furn('bookcase', { facing: 2, finish: 1, more: 4 + ((x + 60) & 1) * 2 }));
+    }
+    c.set(-55, Y, 3, furn('houseplant', { style: 1, colour: 1 }));
+
+    // East-wall framed gallery & bench between Bathroom and Grand Staircase (X = -54, Z = -2..0)
+    c.set(-54, Y, -2, furn('bench', { facing: 3, finish: 1 }));
+    c.set(-54, Y, -1, furn('bench', { facing: 3, finish: 1 }));
+    c.set(-54, Y, 0, furn('houseplant', { style: 6, colour: 0 }));
+    for (let py = Y + 1; py <= Y + 2; py++) for (const pz of [-2, -1]) {
+      c.set(-54, py, pz, furn('picture', { facing: 3, more: 4 }));
+    }
+
+    // Wide Birch Staircase climbing East from Ground Floor (X = -60, Y) cleanly up to the 2nd Floor Showroom (X = -54, Y2)
+    for (let step = 0; step < 6; step++) {
+      const sx = -60 + step, sy = Y + step;
+      for (const sz of [1, 2]) {
+        if (step >= 1) c.fill(sx, Y, sz, sx, sy - 1, sz, WHITE); // crisp architectural white stair stringer underneath
+        c.set(sx, sy, sz, B.voxel(BIRCH_STAIRS, 1));
+        c.fill(sx, sy + 1, sz, sx, sy + 4, sz, AIR);
+      }
+    }
+
+    // Ground-floor warm architectural lighting (chandeliers, pendants & recessed ceiling lamps)
+    c.set(-69, Y + 4, -6, furn('chandelier', { style: 0, on: true }));
+    c.set(-81, Y + 4, 5, furn('pendant', { style: 1, colour: 0, on: true }));
+    c.set(-81, Y + 4, -7, furn('pendant', { style: 1, colour: 6, on: true }));
+    c.set(-76, Y + 4, -7, furn('pendant', { style: 3, colour: 0, on: true }));
+    c.set(-63, Y + 4, -6, furn('pendant', { style: 0, colour: 1, on: true }));
+    c.set(-61, Y + 4, -6, furn('pendant', { style: 0, colour: 1, on: true }));
+    for (const lx of [-83, -76, -70, -64, -56]) for (const lz of [-8, -1, 7]) {
+      if (lz === 7 && lx > -63) continue; // skip inside green kiosk roof
+      if (lz === -1 && lx >= -60 && lx <= -55) continue;
+      if (c.get(lx, Y + 4, lz) === AIR && c.get(lx, Y + 5, lz) !== AIR) c.set(lx, Y + 4, lz, LAMP_ON);
+    }
+
+    // ==================== 2ND FLOOR (Y2 = Y + 6 = 72..80): DESIGN GALLERY, OFFICE, MUSIC, BISTRO & WAREHOUSE ====================
+    // Flush 2nd-floor showroom pads & IKEA blue promenade inlays on the Y + 5 = 71 floor slab
+    c.fill(-84, Y + 5, -9, -73, Y + 5, -3, OAK);     // Home Office & Library walnut/oak pad
+    c.fill(-84, Y + 5, 1, -72, Y + 5, 9, BIRCH);     // Music, Lighting & Luxury Sofa Gallery birch pad
+    c.fill(-70, Y + 5, -9, -54, Y + 5, -3, BIRCH);   // Upper Bedroom & Wardrobe Gallery birch pad
+    c.fill(-68, Y + 5, 4, -60, Y + 5, 9, OAK);       // Swedish Meatball Bistro warm oak pad
+    c.fill(-59, Y + 5, 4, -54, Y + 5, 9, ASHLAR);    // Self-Serve Warehouse concrete pad
+    c.fill(-83, Y + 5, -1, -55, Y + 5, -1, BLUE);    // Main East-West 2nd-floor promenade stripe
+    c.fill(-71, Y + 5, -8, -71, Y + 5, 8, BLUE);     // Central North-South 2nd-floor aisle stripe
+    // Keep stairwell opening clear & wrap it with sleek blue safety glass railings on 3 sides
+    c.fill(-59, Y + 5, 1, -56, Y + 5, 2, AIR);
+    c.set(-55, Y + 5, 1, B.voxel(BIRCH_STAIRS, 1));
+    c.set(-55, Y + 5, 2, B.voxel(BIRCH_STAIRS, 1));
+    c.fill(-60, Y2, 0, -55, Y2, 0, GLASS_BLUE);
+    c.fill(-60, Y2, 0, -60, Y2, 3, GLASS_BLUE);
+    c.fill(-60, Y2, 3, -55, Y2, 3, GLASS_BLUE);
+
+    // --- U1. Home Office, Gaming & Fireplace Parlor (NW 2F: X = -84..-73, Z = -9..-3) ---
+    // Executive Walnut Study + Floor-to-Ceiling Bookcase Wall
+    for (let x = -84; x <= -80; x++) {
+      c.set(x, Y2, -9, furn('bookcase', { facing: 0, finish: 4, more: 7 }));
+      c.set(x, Y2 + 1, -9, furn('bookcase', { facing: 0, finish: 4, more: 7 }));
+    }
+    c.set(-83, Y2, -7, furn('desk', { facing: 0, finish: 4, colour: 4 }));
+    c.set(-82, Y2, -7, furn('desk', { facing: 0, finish: 4, colour: 4 }));
+    c.set(-83, Y2 + 1, -7, furn('globe', { facing: 0, finish: 4 }));
+    c.set(-82, Y2 + 1, -7, furn('table_lamp', { style: 0, colour: 4, on: true }));
+    c.set(-82, Y2, -6, furn('armchair', { facing: 2, finish: 4, colour: 4 }));
+    c.set(-83, Y2, -8, furn('chair', { facing: 0, finish: 4, colour: 4 }));
+    c.furnTall(-84, Y2, -7, 'grandfather_clock', { facing: 1, finish: 3 });
+
+    // Modern RGB Gaming & Study Desk Row
+    c.furnTall(-79, Y2, -9, 'floor_lamp', { style: 1, colour: 5, on: true });
+    c.set(-78, Y2, -9, furn('desk', { facing: 0, finish: 5, colour: 6 }));
+    c.set(-77, Y2, -9, furn('desk', { facing: 0, finish: 5, colour: 6 }));
+    c.modern(-78, Y2 + 1, -9, 'dual_monitor_pc', 0);
+    c.modern(-77, Y2 + 1, -9, 'desktop_pc', 0);
+    c.modern(-78, Y2, -8, 'gaming_chair', 2);
+    c.modern(-77, Y2, -8, 'gaming_chair', 2);
+    c.set(-75, Y2, -9, furn('desk', { facing: 0, finish: 1, colour: 1 }));
+    c.set(-75, Y2 + 1, -9, furn('table_lamp', { style: 3, colour: 1, on: true }));
+    c.set(-75, Y2, -8, furn('spindle_chair', { facing: 2, finish: 1 }));
+    c.set(-74, Y2, -9, furn('bookcase', { facing: 0, finish: 1, more: 6 }));
+    c.set(-74, Y2 + 1, -9, furn('bookcase', { facing: 0, finish: 1, more: 5 }));
+
+    // Cozy Marble Fireplace Parlor
+    c.set(-84, Y2, -5, furn('fireplace', { facing: 1, style: 2, on: true }));
+    c.set(-84, Y2, -4, furn('fireplace', { facing: 1, style: 2, on: true }));
+    for (let py = Y2 + 1; py <= Y2 + 2; py++) for (const pz of [-5, -4]) {
+      c.set(-84, py, pz, furn('picture', { facing: 1, more: 1 }));
+    }
+    for (let rx = -82; rx <= -80; rx++) for (const rz of [-5, -4]) {
+      if (rx === -81 && rz === -4) continue;
+      c.set(rx, Y2, rz, furn('rug', { facing: 0, style: 0, colour: 2 }));
+    }
+    c.set(-81, Y2, -4, furn('coffee_table', { finish: 4, style: 2 }));
+    c.set(-81, Y2 + 1, -4, furn('candles', { more: 3, colour: 0, on: true }));
+    c.set(-79, Y2, -5, furn('armchair', { facing: 3, finish: 1, colour: 2 }));
+    c.set(-79, Y2, -4, furn('armchair', { facing: 3, finish: 1, colour: 2 }));
+    c.set(-76, Y2, -4, furn('cabinet', { facing: 0, finish: 3, style: 0 }));
+    c.set(-76, Y2 + 1, -4, furn('gramophone', { facing: 0, finish: 3, on: true }));
+
+    // Center 2nd-Floor Designer Lounge Island (fills the atrium promenade cleanly while keeping 2-wide walkways!)
+    for (let x = -68; x <= -63; x++) for (const z of [1, 2]) c.set(x, Y + 5, z, BIRCH);
+    c.set(-68, Y2, 1, furn('houseplant', { style: 2, colour: 0 }));
+    c.set(-67, Y2, 1, furn('armchair', { facing: 1, finish: 1, colour: 6 }));
+    c.set(-67, Y2, 2, furn('armchair', { facing: 1, finish: 1, colour: 1 }));
+    c.set(-65, Y2, 1, furn('round_table', { finish: 5 }));
+    c.set(-65, Y2 + 1, 1, furn('table_lamp', { style: 1, colour: 1, on: true }));
+    c.set(-65, Y2, 2, furn('coffee_table', { finish: 1, style: 1 }));
+    c.set(-65, Y2 + 1, 2, furn('tea_set', { facing: 0, colour: 1 }));
+    c.set(-64, Y2, 1, furn('pouf', { style: 0, colour: 5 }));
+    c.set(-63, Y2, 1, furn('rocking_chair', { facing: 3, finish: 1, colour: 0 }));
+    c.set(-63, Y2, 2, furn('armchair', { facing: 3, finish: 1, colour: 6 }));
+    c.set(-66, Y2, 1, furn('rug', { facing: 0, style: 1, colour: 6 }));
+    c.set(-66, Y2, 2, furn('rug', { facing: 0, style: 1, colour: 6 }));
+
+    // --- U2. Music, Aquarium, Designer Sofas & Lighting Gallery (SW 2F: X = -84..-72, Z = 1..9) ---
+    // 3-Octave Ebony Concert Piano & 2-Octave Birch Upright Piano + 3-Block Glowing Aquarium Credenza
+    for (let x = -83; x <= -81; x++) c.set(x, Y2, 9, furn('piano', { facing: 2, finish: 7 }));
+    c.set(-82, Y2, 8, furn('stool', { finish: 7, colour: 2 }));
+    c.set(-81, Y2, 8, furn('stool', { finish: 7, colour: 2 }));
+    for (const pz of [5, 6]) {
+      c.set(-84, Y2, pz, furn('piano', { facing: 1, finish: 1 }));
+      c.set(-83, Y2, pz, furn('bench', { facing: 1, finish: 1 }));
+    }
+    for (const az of [1, 2, 3]) {
+      c.set(-84, Y2, az, furn('cabinet', { facing: 1, finish: 5, style: 2 }));
+      c.set(-84, Y2 + 1, az, furn('aquarium', { finish: 7, on: true }));
+    }
+    // Designer Rose Velvet & Moss Green Sofa Suites facing each other across marble & oak coffee tables
+    for (let x = -79; x <= -77; x++) {
+      c.set(x, Y2, 7, furn('sofa', { facing: 2, finish: 3, colour: 3 }));
+      c.set(x, Y2, 5, furn('coffee_table', { finish: 7, style: 3 }));
+      c.set(x, Y2, 2, furn('sofa', { facing: 0, finish: 0, colour: 4 }));
+      c.set(x, Y2, 4, furn('coffee_table', { finish: 0, style: 0 }));
+    }
+    c.set(-78, Y2 + 1, 5, furn('vase', { colour: 3, more: 4 }));
+    c.set(-78, Y2 + 1, 4, furn('tea_set', { facing: 0, colour: 4 }));
+    c.set(-80, Y2, 5, furn('pouf', { style: 0, colour: 0 }));
+    c.set(-76, Y2, 5, furn('pouf', { style: 3, colour: 6 }));
+    c.furnTall(-80, Y2, 7, 'floor_lamp', { style: 0, colour: 3, on: true });
+    c.furnTall(-80, Y2, 2, 'floor_lamp', { style: 3, colour: 4, on: true });
+    c.set(-76, Y2, 2, furn('houseplant', { style: 0, colour: 4 }));
+    // IKEA Lighting & Tabletop Lamp Bar (X = -74..-73, Z = 2..8)
+    const lampSpecs: readonly [number, number, number][] = [
+      [2, 0, 1], [4, 1, 6], [6, 2, 3], [8, 3, 0],
+    ];
+    for (const [lz, style, colour] of lampSpecs) {
+      c.set(-74, Y2, lz, furn('round_table', { finish: style === 3 ? 4 : 5 }));
+      c.set(-74, Y2 + 1, lz, furn('table_lamp', { style, colour, on: true }));
+    }
+    c.set(-74, Y2, 3, furn('nightstand', { facing: 1, finish: 1 }));
+    c.set(-74, Y2 + 1, 3, furn('globe', { facing: 1, finish: 1 }));
+    c.set(-74, Y2, 7, furn('nightstand', { facing: 1, finish: 1 }));
+    c.set(-74, Y2 + 1, 7, furn('candles', { more: 3, colour: 1, on: true }));
+
+    // --- U3. Upper Bedroom, Kids Room & Wardrobe/Curtain Market (N-Center & NE 2F: X = -70..-54, Z = -9..-3) ---
+    // Royal Walnut & Teal Double Bed Display
+    c.plushBed(-67, Y2, -8, 0, 4, 5);
+    c.plushBed(-66, Y2, -8, 0, 4, 5);
+    c.set(-68, Y2, -9, furn('nightstand', { facing: 0, finish: 4 }));
+    c.set(-68, Y2 + 1, -9, furn('table_lamp', { style: 0, colour: 5, on: true }));
+    c.set(-65, Y2, -9, furn('nightstand', { facing: 0, finish: 4 }));
+    c.set(-65, Y2 + 1, -9, furn('table_lamp', { style: 0, colour: 5, on: true }));
+    c.set(-67, Y2, -6, furn('bench', { facing: 0, finish: 4 }));
+    c.set(-66, Y2, -6, furn('bench', { facing: 0, finish: 4 }));
+    for (let x = -68; x <= -65; x++) c.set(x, Y2, -5, furn('rug', { facing: 0, style: 1, colour: 1 }));
+    c.furnTall(-69, Y2, -8, 'wardrobe', { facing: 1, finish: 4, style: 1 });
+    c.furnTall(-69, Y2, -7, 'wardrobe', { facing: 1, finish: 4, style: 1 });
+    c.set(-69, Y2, -6, furn('drawers', { facing: 1, finish: 4, style: 3 }));
+    c.set(-69, Y2 + 1, -6, furn('vase', { colour: 1, more: 3 }));
+
+    // Scandinavian Kids Twin Beds & Toy Play Corner
+    c.modernTall(-63, Y2, -9, 'toy_shelf', 0);
+    c.plushBed(-62, Y2, -8, 0, 5, 1); // White & yellow kids bed
+    c.plushBed(-59, Y2, -8, 0, 5, 5); // White & teal kids bed
+    c.set(-61, Y2, -9, furn('nightstand', { facing: 0, finish: 5 }));
+    c.modern(-61, Y2 + 1, -9, 'teddy_bear', 0);
+    c.set(-60, Y2, -9, furn('nightstand', { facing: 0, finish: 5 }));
+    c.modern(-60, Y2 + 1, -9, 'toy_blocks', 0);
+    c.set(-61, Y2, -5, furn('table', { finish: 1 }));
+    c.set(-60, Y2, -5, furn('table', { finish: 1 }));
+    c.modern(-61, Y2 + 1, -5, 'toy_train', 0);
+    c.modern(-60, Y2 + 1, -5, 'toy_racecar', 0);
+    c.set(-62, Y2, -5, furn('stool', { finish: 5, colour: 3 }));
+    c.set(-59, Y2, -5, furn('stool', { finish: 5, colour: 6 }));
+    c.set(-58, Y2, -9, furn('bookcase', { facing: 0, finish: 5, more: 6 }));
+    c.set(-58, Y2 + 1, -9, furn('bookcase', { facing: 0, finish: 5, more: 5 }));
+
+    // Wardrobe Finish Showcase, Screens, Pet Baskets & Curtain Display Wall (NE 2F: X = -57..-54, Z = -9..-3)
+    c.furnTall(-57, Y2, -9, 'wardrobe', { facing: 0, finish: 0, style: 0 });
+    c.furnTall(-56, Y2, -9, 'wardrobe', { facing: 0, finish: 1, style: 1 });
+    c.furnTall(-55, Y2, -9, 'wardrobe', { facing: 0, finish: 3, style: 0 });
+    c.furnTall(-54, Y2, -9, 'wardrobe', { facing: 0, finish: 6, style: 1 });
+    c.furnTall(-54, Y2, -8, 'wardrobe', { facing: 3, finish: 7, style: 1 });
+    for (let z = -7; z <= -4; z++) {
+      c.set(-54, Y2 + 2, z, furn('curtain', { facing: 3, style: 1, colour: z < -5 ? 6 : 1, on: true }));
+      c.set(-54, Y2 + 1, z, furn('curtain', { facing: 3, style: 1, colour: z < -5 ? 6 : 1, on: true }));
+    }
+    c.furnTall(-57, Y2, -5, 'screen', { facing: 0, finish: 5, style: 1 });
+    c.set(-56, Y2, -4, furn('pet_basket', { facing: 2, colour: 3 }));
+    c.set(-55, Y2, -4, furn('pet_basket', { facing: 2, colour: 5 }));
+
+    // --- U4. Swedish Meatball Bistro, Indoor Plant Market & Self-Serve Flat-Pack Warehouse (SE 2F: X = -68..-54, Z = 4..9) ---
+    // IKEA Swedish Bistro Counter & Dining Tables
+    c.modernTall(-68, Y2, 9, 'modern_fridge', 2); // Pre-stocked Swedish Bistro Fridge flush in the counter row!
+    for (let x = -67; x <= -63; x++) {
+      if (x === -65) c.set(x, Y2, 9, furn('stove', { facing: 2, colour: 6, on: true }));
+      else c.set(x, Y2, 9, furn('counter', { facing: 2, finish: 1, style: 1 }));
+    }
+    c.modern(-67, Y2 + 1, 9, 'coffee_maker', 2);
+    c.set(-64, Y2 + 1, 9, B.CAKE);
+    c.set(-63, Y2 + 1, 9, furn('fruit_bowl', { style: 0, colour: 6 }));
+    for (let x = -68; x <= -62; x++) c.set(x, Y2 + 3, 9, furn('fairy_lights', { facing: 2, style: 0, on: true }));
+    for (let py = Y2 + 2; py <= Y2 + 3; py++) for (const px of [-77, -76, -75]) {
+      c.set(px, py, 9, furn('picture', { facing: 2, more: 3 }));
+    }
+    for (let py = Y2 + 2; py <= Y2 + 3; py++) for (const px of [-67, -66]) {
+      c.set(px, py, -9, furn('picture', { facing: 0, more: 6 }));
+    }
+    const bistroTables: readonly [number, number, number, 'tea_set' | 'plate' | 'vase'][] = [
+      [-67, 5, 7, 'tea_set'], [-64, 5, 2, 'plate'], [-66, 7, 2, 'vase'], [-63, 7, 7, 'tea_set'],
+    ];
+    for (const [bx, bz, cloth, deco] of bistroTables) {
+      c.set(bx, Y2, bz, furn('round_table', { finish: 1, more: cloth }));
+      if (deco === 'tea_set') c.set(bx, Y2 + 1, bz, furn('tea_set', { facing: 0, colour: 6 }));
+      else if (deco === 'plate') c.set(bx, Y2 + 1, bz, furn('plate', { facing: 0, colour: 1 }));
+      else c.set(bx, Y2 + 1, bz, furn('vase', { colour: 6, more: 1 }));
+      c.set(bx - 1, Y2, bz, furn('chair', { facing: 1, finish: 1, colour: 6 }));
+      c.set(bx + 1, Y2, bz, furn('spindle_chair', { facing: 3, finish: 1 }));
+    }
+
+    // Lush IKEA Indoor Plant Market (showcasing all 8 potted plant species along X = -61, Z = 4..9!)
+    for (let i = 0; i < 6; i++) {
+      const pz = 4 + i;
+      c.set(-61, Y2, pz, furn('coffee_table', { finish: 1, style: 0 }));
+      c.set(-61, Y2 + 1, pz, furn('houseplant', { style: i, colour: i % 2 === 0 ? 0 : 1 }));
+    }
+    c.set(-60, Y2, 9, furn('houseplant', { style: 6, colour: 5 }));
+    c.set(-60, Y2, 8, furn('houseplant', { style: 7, colour: 0 }));
+
+    // Self-Serve Flat-Pack Furniture Warehouse Racks (SE corner: X = -59..-54, Z = 4..9)
+    for (const rx of [-58, -54]) for (const rz of [5, 9]) c.fill(rx, Y2, rz, rx, Y2 + 4, rz, OAK_LOG);
+    c.fill(-58, Y2 + 2, 5, -54, Y2 + 2, 5, BIRCH);
+    c.fill(-58, Y2 + 2, 9, -54, Y2 + 2, 9, BIRCH);
+    c.fill(-58, Y2 + 4, 5, -54, Y2 + 4, 5, BIRCH);
+    c.fill(-58, Y2 + 4, 9, -54, Y2 + 4, 9, BIRCH);
+    for (const rx of [-57, -56, -55]) {
+      c.set(rx, Y2, 5, B.voxel(CRATE, 0));
+      c.set(rx, Y2 + 3, 5, B.voxel(CRATE, 0));
+      c.set(rx, Y2, 9, B.voxel(CRATE, 2));
+      c.set(rx, Y2 + 3, 9, rx === -56 ? BOOKSHELF : B.voxel(CRATE, 2));
+    }
+    c.set(-55, Y2, 8, B.voxel(CRATE, 2)); // Pre-stocked 2nd-Floor Self-Serve Flat-Pack Furniture Chest!
+    c.set(-57, Y2, 7, furn('joiners_bench', { facing: 1 }));
+    c.set(-55, Y2, 7, WORKBENCH);
+
+    // 2nd Floor Dramatic Suspended Lighting Canopy (chandeliers, pendants & colorful paper lanterns hanging from blue roof!)
+    const hang = (x: number, z: number, key: 'chandelier' | 'pendant' | 'paper_lantern', look: Parameters<typeof furn>[1]) => {
+      const v = furn(key, look);
+      c.set(x, Y + 14, z, v);
+      c.set(x, Y + 13, z, v);
+      c.set(x, Y + 12, z, v);
+    };
+    hang(-78, -6, 'chandelier', { style: 0, on: true });
+    hang(-64, -6, 'chandelier', { style: 2, on: true });
+    hang(-78, 5, 'pendant', { style: 2, colour: 0, on: true });
+    hang(-65, 6, 'pendant', { style: 0, colour: 1, on: true });
+    hang(-74, 3, 'paper_lantern', { style: 0, colour: 1, on: true });
+    hang(-74, 6, 'paper_lantern', { style: 1, colour: 6, on: true });
+    hang(-73, 8, 'paper_lantern', { style: 0, colour: 3, on: true });
+    hang(-56, 7, 'pendant', { style: 0, colour: 6, on: true });
+    for (const lx of [-82, -74, -66, -56]) for (const lz of [-7, -1, 7]) {
+      if (c.get(lx, Y + 14, lz) === AIR) c.set(lx, Y + 14, lz, LAMP_ON);
+    }
   }
 
   // --- Giant TOY Store (X = -111..-89, Z = -9..+14, immediately West of IKEA, f_018!) ---

@@ -41,9 +41,11 @@ export const HELIX_NPCS: readonly HelixNpcSpot[] = [
   { role: 'burger_chef', x: -56, y: HELIX_Y, z: 27, radius: 2, yaw: Math.PI }, // Grill Chef flipping burgers & fries!
   { role: 'neighbor', x: -58, y: HELIX_Y, z: 23, radius: 8, yaw: 0 },          // Hungry customer at the McDonald's front counter
 
-  // --- IKEA Store & Green Side Kiosk ---
-  { role: 'ikea', x: -70, y: HELIX_Y, z: 2, radius: 8, yaw: 0 },           // IKEA Showroom Salesman right inside entrance
-  { role: 'ikea', x: -65, y: HELIX_Y, z: -2, radius: 7, yaw: -1.2 },       // IKEA Furniture Advisor by bookcases & wardrobes
+  // --- IKEA Store (2-Story Furniture Showroom, Swedish Bistro & Green Side Kiosk) ---
+  { role: 'ikea', x: -70, y: HELIX_Y, z: 2, radius: 7, yaw: 0 },           // IKEA Showroom Salesman right inside entrance
+  { role: 'ikea', x: -65, y: HELIX_Y, z: -2, radius: 7, yaw: -1.2 },       // IKEA Furniture Advisor by kitchen & dining hall
+  { role: 'ikea', x: -71, y: HELIX_Y + 6, z: -1, radius: 8, yaw: 0 },      // 2nd-Floor IKEA Design Gallery Salesman!
+  { role: 'barista', x: -62, y: HELIX_Y + 6, z: 6, radius: 4, yaw: -1.57 },// 2nd-Floor IKEA Swedish Bistro Barista!
   { role: 'ikea', x: -73, y: HELIX_Y, z: 13, radius: 7, yaw: 0 },          // IKEA Plaza Greeter by the blue water fountain
   { role: 'barista', x: -56, y: HELIX_Y, z: 8, radius: 3, yaw: 0 },        // Cafe Barista in the green kiosk right beside IKEA
 

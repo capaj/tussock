@@ -200,6 +200,18 @@ const TOY_PRIZES: readonly Entry[] = [
   ['berries', 16], ['aurora_apple', 4], ['saddle', 1],
 ];
 
+/** IKEA Self-Serve Flat-Pack Furniture Chest: real Scandinavian furniture ready to furnish any home. */
+const IKEA_FLATPACK: readonly Entry[] = [
+  ['sofa_birch_indigo', 4], ['armchair_birch_ochre', 4], ['chair_birch_indigo', 8],
+  ['table_birch', 4], ['coffee_table_birch_glass', 4], ['nightstand_birch', 4],
+  ['desk_birch_indigo', 2], ['bookcase_birch', 4], ['wardrobe_birch_mirrored', 2],
+  ['drawers_white_wood', 4], ['counter_white_marble', 6], ['bar_stool_chrome_indigo', 4],
+  ['table_lamp_porcelain_white', 4], ['floor_lamp_chrome_white', 2], ['wall_clock_birch', 2],
+  ['joiners_bench', 1], ['bed', 2], ['carpet_indigo', 16],
+  ['carpet_ochre', 16], ['wool_indigo', 16], ['wool_ochre', 16],
+  ['birch_planks', 32], ['oak_planks', 32], ['penny', 32],
+];
+
 const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
 /** Exact pre-stocked containers in Helix's Town by lower-half world coordinates. */
@@ -246,6 +258,12 @@ const HELIX_STOCK = new Map<string, { id: number; kind?: number; entries: readon
 
   // --- TOY Store Gift & Prize Chest (Y = 66) ---
   [keyOf(-90, 66, 9), { id: B.CRATE, entries: TOY_PRIZES }],
+
+  // --- IKEA Dream Kitchen Fridge, Swedish Bistro Fridge & Flat-Pack Furniture Chests ---
+  [keyOf(-65, 66, -9), { id: B.MODERN_TALL, kind: 0, entries: FRIDGE_FEAST }],
+  [keyOf(-63, 66, 9), { id: B.CRATE, entries: IKEA_FLATPACK }],
+  [keyOf(-68, 72, 9), { id: B.MODERN_TALL, kind: 0, entries: FRIDGE_FEAST }],
+  [keyOf(-55, 72, 8), { id: B.CRATE, entries: IKEA_FLATPACK }],
 ]);
 
 /** Returns pre-stocked 27-slot contents for a known Helix's Town chest, fridge, or pantry container, or null. */

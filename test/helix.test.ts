@@ -690,4 +690,73 @@ describe("Helix's Town world", () => {
     expect(prizeChest!.some((s) => s?.key === 'rocket')).toBe(true);
     pool.dispose();
   });
+
+  it("fills Helix's Town IKEA across two floors and its green café kiosk with diverse furniture, stocked fridges & flat-pack chests", () => {
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    for (let cz = -1; cz <= 1; cz++) for (let cx = -3; cx <= -1; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    const Y = HELIX_Y, Y2 = Y + 6;
+    const at = (x: number, y: number, z: number) => helix.world.get(x, y, z);
+    const pieceKinds = new Set<string>();
+    const modernKinds = new Set<string>();
+    let furnTotal = 0;
+
+    // Every non-air block across both IKEA floors & the green café kiosk must be structurally supported
+    for (let y = Y; y <= Y + 14; y++) {
+      for (let z = -10; z <= 11; z++) {
+        for (let x = -85; x <= -52; x++) {
+          const v = at(x, y, z);
+          if (!v) continue;
+          expect(helix.sim.supported(x, y, z, v), `IKEA supported at (${x},${y},${z}) id=${v & 255}`).toBe(true);
+          const id = v & 255;
+          if (F.PIECE[id]) { pieceKinds.add(F.PIECE[id]!.key); furnTotal++; }
+          else if (id === B.MODERN || id === B.MODERN_TALL) { modernKinds.add(B.keyOf(v)); furnTotal++; }
+        }
+      }
+    }
+
+    // Rich showroom diversity across living rooms, bedrooms, dining, kitchen, bath, office, music, lighting & warehouse
+    expect(furnTotal).toBeGreaterThanOrEqual(220);
+    expect(pieceKinds.size).toBeGreaterThanOrEqual(35);
+    for (const k of [
+      'sofa', 'armchair', 'chair', 'spindle_chair', 'rocking_chair', 'pouf', 'bench', 'bar_stool', 'stool',
+      'table', 'round_table', 'coffee_table', 'desk', 'nightstand', 'joiners_bench',
+      'cabinet', 'drawers', 'wardrobe', 'bookcase', 'showcase', 'wall_cupboard', 'wall_shelf',
+      'counter', 'sink', 'stove', 'icebox', 'tub', 'washbasin', 'toilet', 'towel_rail',
+      'table_lamp', 'floor_lamp', 'wall_lamp', 'pendant', 'chandelier', 'candles', 'paper_lantern', 'fairy_lights',
+      'bed_foot', 'bed_head', 'curtain', 'rug', 'pet_basket',
+      'picture', 'vase', 'houseplant', 'wall_clock', 'grandfather_clock', 'fireplace', 'aquarium', 'gramophone', 'piano', 'screen', 'tea_set', 'book_stack', 'fruit_bowl', 'plate', 'globe',
+    ]) {
+      expect(pieceKinds.has(k), `IKEA should showcase ${k}`).toBe(true);
+    }
+    for (const m of ['flat_tv', 'tv_cabinet', 'modern_fridge', 'desktop_pc', 'dual_monitor_pc', 'gaming_chair', 'coffee_maker', 'microwave']) {
+      expect(modernKinds.has(m), `IKEA should include ${m}`).toBe(true);
+    }
+
+    // Birch staircase climbs cleanly from Ground Floor (X = -60, Y) to 2nd Floor (X = -55, Y + 5)
+    for (let step = 0; step < 6; step++) {
+      expect(B.STAIRS.includes(at(-60 + step, Y + step, 1) & 255), `IKEA stair step ${step}`).toBe(true);
+    }
+    // 2nd Floor Showroom & Bistro highlights
+    expect(at(-82, Y2, 9) & 255).toBe(F.ID.piano);
+    expect(at(-84, Y2, -5) & 255).toBe(F.ID.fireplace);
+    expect(at(-84, Y2 + 1, 2) & 255).toBe(F.ID.aquarium);
+    expect(at(-66, Y2, -8) & 255).toBe(F.ID.bed_foot);
+
+    // Stocked IKEA Showroom Kitchen Fridge, 2nd-Floor Bistro Fridge & Flat-Pack Furniture Chests
+    for (const [fx, fy, fz] of [[-65, Y, -9], [-68, Y2, 9]] as const) {
+      const fridge = helix.sim.box('fridge', [fx, fy, fz]);
+      expect(fridge, `IKEA fridge (${fx},${fy},${fz})`).not.toBeNull();
+      expect(fridge!.filter(Boolean).length).toBeGreaterThanOrEqual(20);
+    }
+    for (const [cx, cy, cz] of [[-63, Y, 9], [-55, Y2, 8]] as const) {
+      const chest = helix.sim.box('crate', [cx, cy, cz]);
+      expect(chest, `IKEA flat-pack chest (${cx},${cy},${cz})`).not.toBeNull();
+      expect(chest!.some((s) => s?.key === 'sofa_birch_indigo')).toBe(true);
+      expect(chest!.some((s) => s?.key === 'joiners_bench')).toBe(true);
+    }
+    pool.dispose();
+  });
 });
