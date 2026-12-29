@@ -29,8 +29,8 @@ export const HELIX_FOOTPRINTS: readonly HelixFootprint[] = [
   // Giant Red Mushroom House
   { x0: -41, y0: HELIX_Y, z0: -18, x1: -23, y1: HELIX_Y + 16, z1: -1, block: B.voxel(B.FUNGUS, 2) },
   // IKEA Store & TOY Store
-  { x0: -85, y0: HELIX_Y, z0: -10, x1: -53, y1: HELIX_Y + 16, z1: 11, block: B.COMB_BLOCK },
-  { x0: -111, y0: HELIX_Y, z0: -9, x1: -89, y1: HELIX_Y + 17, z1: 12, block: B.voxel(B.WOOL, 6) },
+  { x0: -85, y0: HELIX_Y, z0: -10, x1: -53, y1: HELIX_Y + 15, z1: 10, block: B.COMB_BLOCK },
+  { x0: -111, y0: HELIX_Y, z0: -9, x1: -89, y1: HELIX_Y + 16, z1: 12, block: B.voxel(B.WOOL, 6) },
   // Giant Mario Head House
   { x0: -41, y0: HELIX_Y, z0: -46, x1: -25, y1: HELIX_Y + 16, z1: -30, block: B.voxel(B.FUNGUS, 2) },
   // Dark Blackstone Fortress / Castle

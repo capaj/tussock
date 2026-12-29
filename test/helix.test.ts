@@ -142,10 +142,28 @@ describe("Helix's Town world", () => {
 
   it('builds distant LOD with Helix skyline silhouettes and isolates worker terrain cache', () => {
     expect(HELIX_FOOTPRINTS.length).toBeGreaterThanOrEqual(20);
-    const lod = meshLod(new Terrain(7, 'helix'), -128, -128, 8);
+    const helix = new Terrain(7, 'helix');
+    const lod = meshLod(helix, -128, -128, 8);
     expect(lod.solid.quads).toBeGreaterThan(200);
     expect(lod.fluid.quads).toBeGreaterThan(0);
     expect(lod.yMax).toBeGreaterThan(HELIX_Y + 40);
+
+    // Every Helix LOD tile clips building silhouettes strictly to [0, span] so buildings straddling tile seams
+    // (like IKEA at X = -64 and the Skyscraper at X = 64) never overhang neighboring real chunks and Z-fight.
+    for (const [tx, tz] of [[-128, 0], [-64, 0], [-128, -64], [0, -64], [64, -64]] as const) {
+      const span = 64, k = 64, bias = 32 * 128;
+      const tile = meshLod(helix, tx, tz, 2);
+      for (let i = 0; i < tile.solid.quads * 16; i += 4) {
+        const py = tile.solid.pos[i + 1]! / k;
+        if (py < HELIX_Y + 11) continue; // ignore distant meadow tree crowns outside the town plateau
+        const px = (tile.solid.pos[i]! - bias) / k;
+        const pz = (tile.solid.pos[i + 2]! - bias) / k;
+        expect(px, `LOD (${tx},${tz}) x=${px} y=${py}`).toBeGreaterThanOrEqual(0);
+        expect(px, `LOD (${tx},${tz}) x=${px} y=${py}`).toBeLessThanOrEqual(span);
+        expect(pz, `LOD (${tx},${tz}) z=${pz} y=${py}`).toBeGreaterThanOrEqual(0);
+        expect(pz, `LOD (${tx},${tz}) z=${pz} y=${py}`).toBeLessThanOrEqual(span);
+      }
+    }
 
     const gHelix = work({ type: 'gen', id: 1, seed: 7, helix: true, cx: 0, cz: 0 }).r as { maxY: number };
     const gFlat = work({ type: 'gen', id: 2, seed: 7, flat: true, cx: 0, cz: 0 }).r as { maxY: number };

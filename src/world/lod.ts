@@ -184,10 +184,10 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
   const span = size * LOD_CELLS;
   if (t.helix) {
     for (const fp of HELIX_FOOTPRINTS) {
-      const cx = (fp.x0 + fp.x1) * 0.5 - X0, cz = (fp.z0 + fp.z1) * 0.5 - Z0;
-      if (cx < 0 || cz < 0 || cx >= span || cz >= span) continue;
-      const a = Math.max(-span * 0.5, fp.x0 - X0), b = Math.max(-span * 0.5, fp.z0 - Z0);
-      const c2 = Math.min(span * 1.5, fp.x1 + 1 - X0), e = Math.min(span * 1.5, fp.z1 + 1 - Z0);
+      // Clip strictly to [0, span] of each tile so LOD silhouettes never overhang neighboring real chunks and Z-fight.
+      const a = Math.max(0, fp.x0 - X0), b = Math.max(0, fp.z0 - Z0);
+      const c2 = Math.min(span, fp.x1 + 1 - X0), e = Math.min(span, fp.z1 + 1 - Z0);
+      if (a >= c2 || b >= e) continue;
       const layer = B.faceTex(fp.block, 2), sideLayer = B.faceTex(fp.block, 0), tint = B.cubeTint(fp.block);
       rect(2, a, fp.y1, b, c2, fp.y1, e, layer, 1, 1, 128, tint, k);
       for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? c2 : a, fp.y0, d === 4 ? e : b, d === 1 ? a : c2, fp.y1, d === 5 ? b : e, sideLayer, 0.65, 0.92, 128, tint, k);
