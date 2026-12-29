@@ -32,7 +32,7 @@ const cross = (kind: MobKey, build: (g: Workshop) => void, y = Y) => { const { g
 
 /** Everybody who goes on their own feet, and those of them that are taller than a doorway. */
 const WALKERS = (Object.keys(SPECIES) as MobKey[]).filter((k) => !SPECIES[k].flies && !SPECIES[k].swims && k !== 'bee');
-const TALL = WALKERS.filter((k) => SPECIES[k].h > 2), HANDY: readonly string[] = ['settler', 'pedlar'];
+const TALL = WALKERS.filter((k) => SPECIES[k].h > 2), HANDY: readonly string[] = ['settler', 'pedlar', 'citizen'];
 
 describe('an open door', () => {
   it('lets in everybody who is not taller than it, however stout they are', () => {

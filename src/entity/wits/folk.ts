@@ -102,7 +102,7 @@ export abstract class Merchant extends Wit {
     if (up) {
       g.fx.sparkle(b.x, b.y + 1.5, b.z, 16, [0.7, 1.6, 0.4]);
       g.audio.play('cured', b.x, b.y + 1.4, b.z, 0.5);
-      who.hear(`The ${TITLE[this.job].toLowerCase()} has learnt something and is ${RANKS[this.rank] === 'Apprentice' || RANKS[this.rank] === 'Expert' ? 'an' : 'a'} ${RANKS[this.rank]!.toLowerCase()} now`);
+      who.hear(`The ${(this.roleTitle ?? TITLE[this.job]).toLowerCase()} has learnt something and is ${RANKS[this.rank] === 'Apprentice' || RANKS[this.rank] === 'Expert' ? 'an' : 'a'} ${RANKS[this.rank]!.toLowerCase()} now`);
     }
     this.tally();
     return n;
@@ -272,7 +272,7 @@ export abstract class Merchant extends Wit {
     m.sits = m.begs = false;
     m.held = null;
     this.partner = null;
-    if (!isMob(by) && !by.creative) { m.aim = by; this.sulks = SULKS; by.hear(`The ${TITLE[this.job].toLowerCase()} will not talk to you for a while`); }
+    if (!isMob(by) && !by.creative) { m.aim = by; this.sulks = SULKS; by.hear(`The ${(this.roleTitle ?? TITLE[this.job]).toLowerCase()} will not talk to you for a while`); }
     for (const q of g.mobs.list) {
       if (q === m || q.dead || m.near(q.body) > 20) continue;
       if (q.wit instanceof Merchant && q.kind === m.kind) { if (m.near(q.body) < 10) q.scare(f.x, f.z, 60); } else if (q.kind === 'iron_golem') q.wit?.struck(by); // it takes such things personally

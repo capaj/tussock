@@ -20,7 +20,7 @@ export type Spot = [number, number, number];
 export interface Limb { x: number; y: number; z: number; w: number; h: number }
 const NONE: readonly Limb[] = [];
 /** Those that nobody touches while they sit on the ground: whoever gives up there is safe. */
-const MEEK = new Set<string>(['axolotl', 'settler', 'pedlar']);
+const MEEK = new Set<string>(['axolotl', 'settler', 'pedlar', 'citizen']);
 
 /** What goes on in the head of a creature, on top of the life all animals share. */
 export class Wit {
@@ -90,6 +90,8 @@ export class Wit {
   given(_deed: Deed, _s: Stack | null, _who: Person): boolean { return false; }
   /** What it does for a living, and everything it will ever have to offer. On every computer. */
   get job(): Job | null { return null; }
+  /** Optional specific role title shown on trade windows & floating nameplates (e.g. Helix's Town NPCs). */
+  get roleTitle(): string | null { return null; }
   get wares(): readonly Trade[] { return []; }
   /** Somebody takes it up on one of its offers, up to so many times. Returns how often that came about. */
   deal(_i: number, _who: Person, _n = 1): number { return 0; }

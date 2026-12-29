@@ -203,6 +203,7 @@ const WATER = {
 const FOLK = {
   settler: { name: 'Settler', also: 'villager', egg: [0x6a4a2c, 0xcf9a6c], w: 0.6, h: 1.95, hp: 20, walk: 1.2, run: 3.2, hostile: false, likes: ['bread'], proper: true, coats: (r) => r.int(0, 15), drops: () => [] },
   pedlar: { name: 'Pedlar', also: 'wandering trader villager', egg: [0x1f6e78, 0xd8a23a], w: 0.6, h: 1.95, hp: 20, walk: 1.2, run: 3.4, hostile: false, likes: NONE, barren: true, proper: true, coats: (r) => r.int(0, 1), drops: () => [] },
+  citizen: { name: 'Townsfolk', also: 'npc citizen villager police chef ikea', egg: [0x2b6cb0, 0xf6c945], w: 0.6, h: 1.95, hp: 24, walk: 1.25, run: 3.3, hostile: false, likes: NONE, barren: true, proper: true, coats: (r) => r.int(0, 15), drops: () => [] },
   iron_golem: { name: 'Iron Golem', egg: [0xb4b0a8, 0x5a7a30], w: 1.4, h: 2.7, hp: 100, walk: 1.1, run: 2.9, hostile: false, likes: NONE, gives: 0, light: true, sinks: true, drops: (_m, r) => [['iron_ingot', n(r, 3, 5)], ['flower_0', n(r, 0, 2)]] },
   snowman: { name: 'Snowman', also: 'snow golem', egg: [0xf2f6fc, 0xd8722a], w: 0.7, h: 1.9, hp: 4, walk: 1.1, run: 1.9, hostile: false, likes: NONE, light: true, drops: (_m, r) => [['snowball', n(r, 0, 15)]] },
   porter: { name: 'Copper Porter', also: 'copper golem', egg: [0xd0794a, 0x6a9c80], w: 0.5, h: 1.0, hp: 12, walk: 1.0, run: 1.9, hostile: false, likes: NONE, light: true, sinks: true, drops: (_m, r) => [['copper_ingot', n(r, 1, 3)]] },

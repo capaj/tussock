@@ -155,7 +155,8 @@ export class Window implements Sheet {
     cross.setAttribute('aria-label', 'Close');
     cross.append(svg('0 0 24 24', '<path d="M5 5l14 14M19 5L5 19"/>'));
     const job = kind === 'trade' ? this.other?.wit?.job : null;
-    panel.append(h('h2', '', job ? TITLE[job] : TITLES[kind], this.what), cross);
+    const role = kind === 'trade' ? this.other?.wit?.roleTitle : null;
+    panel.append(h('h2', '', role ?? (job ? TITLE[job] : TITLES[kind]), this.what), cross);
 
     if (kind === 'catalog') this.catalog(main);
     else if (kind === 'trade') main.append(this.standing, this.line);

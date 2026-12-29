@@ -14,6 +14,7 @@ import { PIECE } from '../world/furniture.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
+import { populateHelixChunk } from './helix_npcs.ts';
 import { Outland } from './outland.ts';
 import { SPECIES, type MobKey } from './species.ts';
 import { lure } from './wits/land.ts';
@@ -260,6 +261,10 @@ export class Comers {
   settle(c: Chunk, first = true) {
     const g = this.g, r = g.rng, { terrain } = g.world;
     if (!terrain) return;
+    if (terrain.helix) {
+      if (first) populateHelixChunk(c, g, this.m);
+      return;
+    }
     const deep = g.peaceful ? null : this.lair(c.cx, c.cz), bed = deep ? this.floor(...deep, 6) : 0;
     if (deep && bed) { let y = bed + 1; while (y < SEA - 1 && (g.get(deep[0], y, deep[1]) & 255) !== B.WATER) y++; const m = this.m.add('great_angler', deep[0] + 0.5, y, deep[1] + 0.5); m.wit!.stays = true; }
     const s = homesteadAt(terrain, Math.floor(c.cx / 7), Math.floor(c.cz / 7));

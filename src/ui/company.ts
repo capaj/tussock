@@ -1,3 +1,5 @@
+import type { Mob } from '../entity/mobs.ts';
+import { CITIZEN_BADGE, CITIZEN_TITLE } from '../game/citizen_trades.ts';
 import type { Peer, Peers } from '../net/peers.ts';
 import type { Engine } from '../render/engine.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
@@ -85,30 +87,69 @@ export function nearby(host: Host, ask: (f: Found) => void): HTMLElement {
   return list;
 }
 
-/** Names floating above the others. They hide behind hills and fade with distance. */
+/** Names floating above the others (and above Helix's Town NPCs). They hide behind hills and fade with distance. */
 export class Tags {
   readonly el = h('div', 'tags');
   private readonly all = new Map<Peer, { el: HTMLElement; badge: string; clear: boolean; at: number }>();
-  update(peers: Peers, engine: Engine, world: World, now: number, voice: VoiceChat | null = null) {
+  private readonly npcs = new Map<Mob, { el: HTMLElement; coat: number; clear: boolean; at: number }>();
+  update(peers: Peers | null, engine: Engine, world: World, now: number, voice: VoiceChat | null = null, mobs: readonly Mob[] | null = null) {
     const cam = engine.cam, { clientWidth: w, clientHeight: ht } = engine.renderer.domElement, t = 1 / Math.tan((cam.fov * Math.PI) / 360);
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
-    for (const p of peers.all.values()) {
-      let g = this.all.get(p);
-      if (!g) { this.all.set(p, (g = { el: h('div'), badge: '', clear: false, at: -1 })); this.el.append(g.el); }
-      const badge = peers.badge(p.id);
-      if (badge.join() !== g.badge) { g.badge = badge.join(); g.el.replaceChildren(dot(badge), p.name, glyph('voice')); }
-      const x = p.at.x - cam.pos.x, y = p.at.y + (p.body.h < 1 ? 1.15 : p.sneaking ? 1.8 : 2.08) - cam.pos.y, z = p.at.z - cam.pos.z, away = Math.hypot(x, y, z), far = p.sneaking ? 8 : 64;
-      const right = x * cy - z * sy, flat = -x * sy - z * cy, front = flat * cp + y * sp, up = y * cp - flat * sp;
-      if (now - g.at > 0.2) { g.at = now; g.clear = away < far && clear((a, b, c) => world.get(a, b, c), cam.pos.x, cam.pos.y, cam.pos.z, p.at.x, p.at.y + p.body.h - 0.1, p.at.z); }
-      const on = g.clear && front > 0.3 && !p.dead && !p.now.asleep;
-      g.el.hidden = !on;
-      if (!on) continue;
-      if (voice?.on) hears(g.el, voice, p.id); else if (g.el.className) g.el.className = '';
-      const k = Math.min(1, Math.max(0.62, 1.25 - away / 40));
-      g.el.style.opacity = String(Math.min(1, (far - away) / (far * 0.25)));
-      g.el.style.transform = `translate(${((right / front) * t * ht * 0.5 + w / 2).toFixed(1)}px,${((-up / front) * t * ht * 0.5 + ht / 2).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;
+    if (peers) {
+      for (const p of peers.all.values()) {
+        let g = this.all.get(p);
+        if (!g) { this.all.set(p, (g = { el: h('div'), badge: '', clear: false, at: -1 })); this.el.append(g.el); }
+        const badge = peers.badge(p.id);
+        if (badge.join() !== g.badge) { g.badge = badge.join(); g.el.replaceChildren(dot(badge), p.name, glyph('voice')); }
+        const x = p.at.x - cam.pos.x, y = p.at.y + (p.body.h < 1 ? 1.15 : p.sneaking ? 1.8 : 2.08) - cam.pos.y, z = p.at.z - cam.pos.z, away = Math.hypot(x, y, z), far = p.sneaking ? 8 : 64;
+        const right = x * cy - z * sy, flat = -x * sy - z * cy, front = flat * cp + y * sp, up = y * cp - flat * sp;
+        if (now - g.at > 0.2) { g.at = now; g.clear = away < far && clear((a, b, c) => world.get(a, b, c), cam.pos.x, cam.pos.y, cam.pos.z, p.at.x, p.at.y + p.body.h - 0.1, p.at.z); }
+        const on = g.clear && front > 0.3 && !p.dead && !p.now.asleep;
+        g.el.hidden = !on;
+        if (!on) continue;
+        if (voice?.on) hears(g.el, voice, p.id); else if (g.el.className) g.el.className = '';
+        const k = Math.min(1, Math.max(0.62, 1.25 - away / 40));
+        g.el.style.opacity = String(Math.min(1, (far - away) / (far * 0.25)));
+        g.el.style.transform = `translate(${((right / front) * t * ht * 0.5 + w / 2).toFixed(1)}px,${((-up / front) * t * ht * 0.5 + ht / 2).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;
+      }
+      for (const [p, g] of this.all) if (peers.all.get(p.id) !== p) { g.el.remove(); this.all.delete(p); }
+    } else if (this.all.size) {
+      for (const g of this.all.values()) g.el.remove();
+      this.all.clear();
     }
-    for (const [p, g] of this.all) if (peers.all.get(p.id) !== p) { g.el.remove(); this.all.delete(p); }
+
+    // Floating role badges above nearby Helix's Town citizen NPCs (zero cost on Normal & Flat worlds)
+    if (mobs && world.terrain?.helix) {
+      const seen = new Set<Mob>();
+      const far = 22;
+      for (const m of mobs) {
+        if (m.kind !== 'citizen' || m.dead || m.lost) continue;
+        const b = m.body;
+        const x = b.x - cam.pos.x, y = b.y + 2.12 - cam.pos.y, z = b.z - cam.pos.z;
+        const away = Math.hypot(x, y, z);
+        if (away > far) continue;
+        seen.add(m);
+        let g = this.npcs.get(m);
+        if (!g) { this.npcs.set(m, (g = { el: h('div'), coat: -1, clear: false, at: -1 })); this.el.append(g.el); }
+        const coat = m.coat & 15;
+        if (coat !== g.coat) {
+          g.coat = coat;
+          g.el.replaceChildren(dot([CITIZEN_BADGE[coat]!, false]), CITIZEN_TITLE[coat]!);
+        }
+        const right = x * cy - z * sy, flat = -x * sy - z * cy, front = flat * cp + y * sp, up = y * cp - flat * sp;
+        if (now - g.at > 0.22) { g.at = now; g.clear = clear((a, c, d) => world.get(a, c, d), cam.pos.x, cam.pos.y, cam.pos.z, b.x, b.y + b.h - 0.1, b.z); }
+        const on = g.clear && front > 0.4;
+        g.el.hidden = !on;
+        if (!on) continue;
+        const k = Math.min(0.95, Math.max(0.64, 1.15 - away / 24));
+        g.el.style.opacity = String(Math.min(1, (far - away) / (far * 0.3)));
+        g.el.style.transform = `translate(${((right / front) * t * ht * 0.5 + w / 2).toFixed(1)}px,${((-up / front) * t * ht * 0.5 + ht / 2).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;
+      }
+      for (const [m, g] of this.npcs) if (!seen.has(m)) { g.el.remove(); this.npcs.delete(m); }
+    } else if (this.npcs.size) {
+      for (const g of this.npcs.values()) g.el.remove();
+      this.npcs.clear();
+    }
   }
 }
 

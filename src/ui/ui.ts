@@ -409,7 +409,7 @@ export class Ui {
     this.hud.classList.toggle('off', this.bare || this.window?.kind === 'mirror');
     const { link } = this.game, now = performance.now();
     this.tags.el.hidden = this.talk.el.hidden = this.bare;
-    if (link && !this.bare) this.tags.update(link.peers, this.game.engine, this.game.world, now / 1000, this.host.voice);
+    if (!this.bare && (link || this.game.world.terrain?.helix)) this.tags.update(link?.peers ?? null, this.game.engine, this.game.world, now / 1000, this.host.voice, this.game.mobs.list);
     this.mouths.update(this.host.voice, link?.peers, now);
     this.roll?.update(now);
     this.hud.classList.toggle('front', this.game.angle === 2);

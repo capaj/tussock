@@ -254,6 +254,59 @@ const special: Record<string, () => ItemBox[]> = {
   raw_hare: () => chop([0.68, 0.24, 0.2], [0.7, 0.32, 0.27]), roast_hare: () => chop([0.45, 0.2, 0.07], [0.36, 0.15, 0.05]),
   raw_poultry: () => fowl([0.84, 0.46, 0.34], [0.9, 0.58, 0.42]), roast_poultry: () => fowl([0.46, 0.16, 0.035], [0.6, 0.25, 0.06]),
   fried_egg: () => { const w = { ...tone('plaster', 0.88, 0.87, 0.83), scale: 1 }, y = tone('ice', 1.0, 0.42, 0.015); return [box([2.4, 4.4, 6.9], [13.2, 11.4, 8], w), box([4, 3, 6.9], [11.4, 13, 8], w), box([10.4, 3.6, 6.95], [13.8, 7.4, 7.85], w, [0, 0, 0.4]), box([2, 8.4, 6.95], [5.2, 12, 7.85], w, [0, 0, 0.3]), box([5.7, 5.6, 7.9], [10.5, 10.4, 9.2], y), box([6.4, 5, 7.9], [9.8, 11, 9], y), box([6.8, 6.6, 9.1], [9.4, 9.4, 9.8], y), box([6.3, 9.2, 9.1], [7.3, 9.9, 9.4], w)]; },
+  hamburger: () => {
+    const bun = tone('clay', 0.68, 0.38, 0.12), seed = { ...tone('plaster', 0.94, 0.88, 0.70), scale: 1 };
+    const patty = tone('clay', 0.22, 0.08, 0.03), cheese = tone('plaster', 0.96, 0.72, 0.06);
+    const lettuce = tone('moss', 0.20, 0.62, 0.10), tomato = tone('plaster', 0.78, 0.09, 0.05);
+    return [
+      // toasted bottom bun
+      box([3.2, 3.0, 3.2], [12.8, 5.2, 12.8], bun),
+      // juicy seared beef patty
+      box([2.8, 5.2, 2.8], [13.2, 7.2, 13.2], patty),
+      // melted cheddar cheese corner overhang
+      box([2.7, 7.1, 2.7], [13.3, 7.9, 13.3], cheese, [0, 0.18, 0]),
+      // crisp green lettuce & red tomato slices
+      box([2.5, 7.8, 2.5], [13.5, 8.6, 13.5], lettuce, [0, -0.14, 0]),
+      box([3.4, 8.5, 3.4], [12.6, 9.3, 12.6], tomato),
+      // domed sesame-seed top bun
+      box([3.0, 9.2, 3.0], [13.0, 11.4, 13.0], bun),
+      box([4.2, 11.3, 4.2], [11.8, 12.6, 11.8], bun),
+      // golden sesame seeds across the crown
+      ...[[5.4, 6.0], [7.6, 5.4], [9.8, 6.2], [6.4, 8.4], [8.8, 8.6], [7.4, 10.2]].map(([sx, sz]) =>
+        box([sx!, 12.4, sz!], [sx! + 0.9, 12.9, sz! + 0.7], seed)),
+    ];
+  },
+  fries: () => {
+    const red = tone('plaster', 0.78, 0.07, 0.05), gold = tone('plaster', 0.98, 0.78, 0.08), fry = tone('clay', 0.94, 0.68, 0.12);
+    return [
+      // iconic red fast-food fry carton with golden M emblem on front
+      box([4.0, 2.2, 5.6], [12.0, 8.6, 10.4], red),
+      box([3.6, 5.4, 5.4], [12.4, 9.2, 10.6], red),
+      box([6.0, 4.4, 10.3], [7.0, 6.8, 10.8], gold),
+      box([9.0, 4.4, 10.3], [10.0, 6.8, 10.8], gold),
+      box([6.8, 5.6, 10.3], [9.2, 6.8, 10.8], gold),
+      // crispy golden french fries sticking out at lively heights
+      ...[[4.6, 12.8, 6.4, -0.10], [5.8, 14.0, 7.8, -0.04], [7.0, 14.5, 6.6, 0.02], [8.2, 13.8, 8.2, 0.04], [9.4, 14.2, 6.8, 0.06], [10.4, 12.6, 8.0, 0.12], [6.4, 13.2, 9.0, -0.02], [8.8, 13.4, 9.0, 0.05]].map(([x, h, z, tilt]) =>
+        box([x!, 8.0, z!], [x! + 1.0, h!, z! + 1.0], fry, [0, 0, tilt!])),
+    ];
+  },
+  pizza_slice: () => {
+    const crust = tone('clay', 0.66, 0.36, 0.12), cheese = tone('plaster', 0.96, 0.78, 0.14), pep = tone('plaster', 0.72, 0.08, 0.04);
+    return [
+      // thick golden outer crust
+      box([2.2, 5.2, 2.2], [13.8, 7.6, 4.4], crust),
+      // tapered cheesy slice steps forming a clean triangle
+      box([2.8, 5.4, 4.2], [13.2, 6.8, 6.8], cheese),
+      box([4.0, 5.4, 6.8], [12.0, 6.8, 9.4], cheese),
+      box([5.4, 5.4, 9.4], [10.6, 6.8, 11.8], cheese),
+      box([6.8, 5.4, 11.8], [9.2, 6.8, 13.8], cheese),
+      // savory pepperoni rounds on top
+      box([4.2, 6.7, 4.8], [6.6, 7.2, 7.0], pep),
+      box([8.8, 6.7, 5.2], [11.2, 7.2, 7.4], pep),
+      box([6.4, 6.7, 8.0], [8.8, 7.2, 10.2], pep),
+      box([7.2, 6.7, 10.8], [9.0, 7.2, 12.4], pep),
+    ];
+  },
   egg: () => { const s = { ...tone('plaster', 0.86, 0.57, 0.34), scale: 1 }; return [box([5.4, 2.6, 5.4], [10.6, 11.4, 10.6], s), box([4.7, 3.6, 4.7], [11.3, 9.6, 11.3], s), box([4.4, 4.4, 5.6], [11.6, 8.6, 10.4], s), box([5.6, 4.4, 4.4], [10.4, 8.6, 11.6], s), box([6.2, 11.2, 6.2], [9.8, 12.9, 9.8], s), box([6.3, 1.9, 6.3], [9.7, 2.8, 9.7], s)]; },
   feather: () => {
     const vane = { ...tone('plaster', 0.84, 0.82, 0.78), scale: 1 }, tip = { ...tone('plaster', 0.5, 0.46, 0.42), scale: 1 }, quill = tone('plaster', 0.72, 0.6, 0.38), n = 15, bend = (y: number) => 8 + ((y - 9) / 8) ** 2 * 1.1 - 0.4;

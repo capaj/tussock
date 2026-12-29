@@ -50,7 +50,7 @@ const THROWS: Record<string, readonly [speed: number, wait: number]> = { flicker
 /** Ticks until somebody has the breath to blow a horn again. */
 const BREATH = 140;
 /** A wide blow, and a harpoon that drags somebody along, spare whoever belongs to somebody or carries them, and those that are on everybody's side. */
-const FRIENDS = new Set<MobKey>(['settler', 'pedlar', 'iron_golem', 'snowman', 'porter', 'pixie']);
+const FRIENDS = new Set<MobKey>(['settler', 'pedlar', 'citizen', 'iron_golem', 'snowman', 'porter', 'pixie']);
 const spared = (q: Mob | Peer) => q instanceof Mob && (q.owner !== null || !!q.rider || FRIENDS.has(q.kind));
 /** How far a wide blow reaches from whoever strikes it, how far it goes to the sides of the one it is meant for, and above and below them. */
 const SWEEP = 3, ASIDE = 1, ABOVE = 0.25;

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { wishes } from '../src/cloud/api.ts';
 import { start } from '../src/cloud/hills.ts';
 import { HIGH, Thing, WIDE, read } from '../src/cloud/view.ts';
+import { CITIZEN_PROP, CITIZEN_ROLES, CITIZEN_TITLE, citizenTrades } from '../src/game/citizen_trades.ts';
+import { HELIX_NPCS } from '../src/entity/helix_npcs.ts';
+import { Citizen } from '../src/entity/wits/citizen.ts';
 import { ITEMS, RECIPES, item } from '../src/game/items.ts';
 import { WARES } from '../src/game/joiner.ts';
 import { finder, shelved } from '../src/game/lookup.ts';
@@ -309,13 +312,15 @@ describe("Helix's Town world", () => {
     expect(helix.world.get(0, HELIX_Y, 1)).toBe(B.voxel(B.DOOR, 2));
     expect(helix.world.get(-22, HELIX_Y, 8)).toBe(B.voxel(B.DOOR, 1));
 
-    // Every spawned land mob sits solidly on the Helix terrain surface (never floating)
+    // Every spawned land mob sits solidly on solid ground (outdoor herds on surfaceY; indoor citizens on their floor)
     expect(helix.mobs.list.length).toBeGreaterThan(0);
     for (const m of helix.mobs.list) {
       if (m.spec.flies || m.spec.swims) continue;
       const bx = Math.floor(m.body.x), bz = Math.floor(m.body.z);
-      const surfaceY = helix.world.topSolid(bx, bz, false) + 1;
-      expect(m.body.y, `${m.kind} at (${bx},${bz})`).toBeCloseTo(surfaceY, 2);
+      if (m.kind !== 'citizen') {
+        const surfaceY = helix.world.topSolid(bx, bz, false) + 1;
+        expect(m.body.y, `${m.kind} at (${bx},${bz})`).toBeCloseTo(surfaceY, 2);
+      }
       expect(B.SOLID[helix.world.get(bx, Math.floor(m.body.y) - 1, bz) & 255], `${m.kind} standing on solid`).toBe(1);
     }
 
@@ -426,6 +431,69 @@ describe("Helix's Town world", () => {
     flat.world.set(9, 66, 2, B.modernTallVoxel('modern_fridge', 3, false));
     flat.world.set(9, 67, 2, B.modernTallVoxel('modern_fridge', 3, true));
     expect(flat.sim.box('fridge', [9, 66, 2])?.filter(Boolean)).toEqual([]);
+    pool.dispose();
+  });
+
+  it("populates Helix town with role-specific NPCs (Police, McDonald's Chef, IKEA Salesman, Banker, Pizza Chef, etc.) and stays absent on non-Helix worlds", () => {
+    // 1. Validate every role prop, trade item, and enchantment across all 16 citizen roles
+    for (let i = 0; i < CITIZEN_ROLES.length; i++) {
+      const prop = CITIZEN_PROP[i];
+      if (prop) expect(ITEMS.has(prop), `prop ${prop}`).toBe(true);
+      const list = citizenTrades(i, 0.5);
+      expect(list.length, CITIZEN_ROLES[i]).toBeGreaterThanOrEqual(8);
+      for (const t of list) {
+        for (const s of [...t.give, t.get]) {
+          expect(ITEMS.has(s.key), `${CITIZEN_ROLES[i]} item ${s.key}`).toBe(true);
+          for (const [rk] of readLore(s).runes) expect(bears(s.key, rk), `${s.key} bears ${rk}`).toBe(true);
+        }
+      }
+    }
+    // New fast-food items are real edible foods
+    for (const k of ['hamburger', 'fries', 'pizza_slice'] as const) {
+      expect(item(k).food?.hunger, k).toBeGreaterThanOrEqual(6);
+    }
+
+    // 2. Load Helix's Town and verify all 38 citizens spawn grounded across all landmarks
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: false, duel: false, most: 4 });
+    for (let cz = -4; cz <= 3; cz++) for (let cx = -4; cx <= 3; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    const citizens = helix.mobs.list.filter((m) => m.kind === 'citizen');
+    expect(citizens.length).toBe(HELIX_NPCS.length);
+    const roles = new Set(citizens.map((m) => CITIZEN_ROLES[m.coat & 15]!));
+    for (const required of ['police', 'burger_chef', 'ikea', 'pizza_chef', 'banker', 'toy_clerk', 'teacher', 'gym_coach', 'pirate', 'rancher', 'barista', 'gamer', 'lifeguard', 'knight', 'mystic', 'neighbor'] as const) {
+      expect(roles.has(required), `role ${required} spawned`).toBe(true);
+    }
+    for (const m of citizens) {
+      const bx = Math.floor(m.body.x), by = Math.floor(m.body.y), bz = Math.floor(m.body.z);
+      expect(B.SOLID[helix.world.get(bx, by - 1, bz) & 255], `${CITIZEN_TITLE[m.coat & 15]} at (${bx},${by},${bz})`).toBe(1);
+      expect(m.wit).toBeInstanceOf(Citizen);
+    }
+
+    // 3. McDonald's Chef sells fresh Hamburgers & Fries; IKEA Salesman sells furniture; Pizza Chef sells Pizza Slices
+    const chef = citizens.find((m) => CITIZEN_ROLES[m.coat & 15] === 'burger_chef')!;
+    const ikea = citizens.find((m) => CITIZEN_ROLES[m.coat & 15] === 'ikea')!;
+    const pizza = citizens.find((m) => CITIZEN_ROLES[m.coat & 15] === 'pizza_chef')!;
+    const cop = citizens.find((m) => CITIZEN_ROLES[m.coat & 15] === 'police')!;
+    expect(chef.wit!.roleTitle).toBe("McDonald's Chef");
+    expect(chef.wit!.wares.some((t) => t.get.key === 'hamburger')).toBe(true);
+    expect(chef.wit!.wares.some((t) => t.get.key === 'fries')).toBe(true);
+    expect(ikea.wit!.roleTitle).toBe('IKEA Salesman');
+    expect(ikea.wit!.wares.some((t) => t.get.key === 'sofa_birch_indigo')).toBe(true);
+    expect(pizza.wit!.wares.some((t) => t.get.key === 'pizza_slice')).toBe(true);
+    expect(cop.wit!.roleTitle).toBe('Police Officer');
+
+    // 4. Police Officer actively targets a nearby zombie to defend the town
+    const z = helix.mobs.add('zombie', cop.body.x + 2, cop.body.y, cop.body.z + 2);
+    for (let i = 0; i < 25; i++) { helix.tick++; cop.wit!.live(); }
+    expect(cop.foe).toBe(z);
+
+    // 5. Normal & Flat worlds spawn ZERO Helix citizens
+    const flat = new Realm(pool, { name: 'Flat', seed: 7, flat: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    for (let cz = -2; cz <= 2; cz++) for (let cx = -2; cx <= 2; cx++) flat.world.request(cx, cz);
+    while (pool.work()) {}
+    expect(flat.mobs.list.filter((m) => m.kind === 'citizen')).toEqual([]);
     pool.dispose();
   });
 });

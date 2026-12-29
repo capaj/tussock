@@ -11,7 +11,7 @@ import type { Shot } from '../things.ts';
 import { Flyer, Wit, isMob, type Being } from '../wit.ts';
 
 /** People who live in this world and those they made to guard them; the dead have it in for all of them. */
-const FOLK = new Set<string>(['settler', 'pedlar', 'iron_golem']), GOLEM = 'iron_golem' as MobKey;
+const FOLK = new Set<string>(['settler', 'pedlar', 'citizen', 'iron_golem']), GOLEM = 'iron_golem' as MobKey;
 export const folk = (q: Mob) => FOLK.has(q.kind);
 /** Its brightness, as far as creatures that shun the light care. */
 const bright = (g: Stage, b: { x: number; y: number; z: number }) => { const l = g.world.lightAt(Math.floor(b.x), Math.floor(b.y + 0.4), Math.floor(b.z)); return Math.max(l.block, l.sky - g.dim); };

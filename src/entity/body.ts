@@ -15,6 +15,7 @@ import { NIGHT_BODIES, NIGHT_LOOKS } from './bodies/night.ts';
 import { STEED_BODIES, STEED_LOOKS } from './bodies/steeds.ts';
 import { WATER_BODIES, WATER_LOOKS } from './bodies/water.ts';
 import { BANDIT_BODIES, BANDIT_LOOKS } from './bodies/bandits.ts';
+import { CITIZEN_BODIES, CITIZEN_LOOKS } from './bodies/citizen.ts';
 import { FOLK_BODIES, FOLK_LOOKS } from './bodies/folk.ts';
 import { GIANT_BODIES } from './bodies/giants.ts';
 import { GOLEM_BODIES, GOLEM_LOOKS } from './bodies/golems.ts';
@@ -224,10 +225,10 @@ function pig(c: (typeof SWINE)[number]): Body {
   } };
 }
 
-export const BODIES = { drumlin: drumlin(), lopkin: lopkin(), cindertail: cindertail(BRUSHES[0]!), cragling: cragling(), puffcap: puffcap(), wolf: wolf(PELTS[0]!), pig: pig(SWINE[0]!), ...HERD_BODIES, ...CAT_BODIES, ...LITTLE_BODIES, ...STEED_BODIES, ...NIGHT_BODIES, ...DEEP_BODIES, ...WATER_BODIES, ...FOLK_BODIES, ...GOLEM_BODIES, ...BANDIT_BODIES, ...GIANT_BODIES };
+export const BODIES = { drumlin: drumlin(), lopkin: lopkin(), cindertail: cindertail(BRUSHES[0]!), cragling: cragling(), puffcap: puffcap(), wolf: wolf(PELTS[0]!), pig: pig(SWINE[0]!), ...HERD_BODIES, ...CAT_BODIES, ...LITTLE_BODIES, ...STEED_BODIES, ...NIGHT_BODIES, ...DEEP_BODIES, ...WATER_BODIES, ...FOLK_BODIES, ...CITIZEN_BODIES, ...GOLEM_BODIES, ...BANDIT_BODIES, ...GIANT_BODIES };
 export type BodyKey = keyof typeof BODIES;
 /** Those that come in several colours. */
-export const LOOKS: Partial<Record<BodyKey, Body[]>> = { wolf: PELTS.map(wolf), pig: SWINE.map(pig), cindertail: BRUSHES.map(cindertail), ...HERD_LOOKS, ...CAT_LOOKS, ...LITTLE_LOOKS, ...STEED_LOOKS, ...NIGHT_LOOKS, ...DEEP_LOOKS, ...WATER_LOOKS, ...FOLK_LOOKS, ...GOLEM_LOOKS, ...BANDIT_LOOKS };
+export const LOOKS: Partial<Record<BodyKey, Body[]>> = { wolf: PELTS.map(wolf), pig: SWINE.map(pig), cindertail: BRUSHES.map(cindertail), ...HERD_LOOKS, ...CAT_LOOKS, ...LITTLE_LOOKS, ...STEED_LOOKS, ...NIGHT_LOOKS, ...DEEP_LOOKS, ...WATER_LOOKS, ...FOLK_LOOKS, ...CITIZEN_LOOKS, ...GOLEM_LOOKS, ...BANDIT_LOOKS };
 /** How much of its size a creature shows: some are half as big as long as nobody comes too close. */
 export const plump = (kind: string, swell: number) => (kind === 'pufferfish' ? 0.5 + 0.5 * swell : 1);
 /** Where a rope is tied to those that do not say so themselves. */

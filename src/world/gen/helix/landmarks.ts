@@ -199,30 +199,55 @@ function buildIkeaAndToy(c: Canvas) {
   }
 }
 
-// ------------------------------------------------------------------ 11. Burger Stand (BP9_UdxabQc)
+// ------------------------------------------------------------------ 11. McDonald's Burger Restaurant (BP9_UdxabQc)
 
 function buildBurgerStand(c: Canvas) {
   if (!c.hits(-65, 22, -51, 34)) return;
   const Y = HELIX_Y;
-  // Concrete patio pad
+  // Clean concrete patio pad & welcoming red/gold fast-food restaurant facing IKEA
   c.fill(-63, Y - 1, 23, -53, Y - 1, 32, ASHLAR);
-  // Stall counter & rear wall
-  c.box(-62, Y - 1, 25, -54, Y + 4, 31, WHITE, OAK, YELLOW);
-  c.fill(-61, Y + 1, 25, -55, Y + 2, 25, AIR); // open serving window facing IKEA
+  c.box(-62, Y - 1, 25, -54, Y + 4, 31, RED, WHITE, RED);
+  // Wide open serving counter facing South Commercial Ave & IKEA
+  c.fill(-61, Y + 1, 25, -55, Y + 2, 25, AIR);
   c.fill(-61, Y, 25, -55, Y, 25, OAK);
-  // Iconic yellow-and-white striped awning overhang
+  // Side glass window & staff back door on East wall so chefs or players can step inside
+  c.fill(-62, Y + 1, 27, -62, Y + 2, 29, GLASS);
+  c.door(-54, Y, 28, 1);
+  // Iconic red-and-gold striped McDonald's awning overhang
   for (let x = -63; x <= -53; x++) {
-    const stripe = (x & 1) === 0 ? GOLD : WHITE;
+    const stripe = (x & 1) === 0 ? RED : GOLD;
     c.set(x, Y + 4, 24, stripe);
     c.set(x, Y + 3, 23, stripe);
   }
-  // Roof fascia sign board
-  c.fill(-62, Y + 5, 25, -54, Y + 6, 25, RED);
-  c.set(-59, Y + 5, 24, GOLD); c.set(-58, Y + 5, 24, ORANGE); c.set(-57, Y + 5, 24, GOLD);
-  // Grill & stools
-  c.set(-58, Y, 29, furn('stove', { facing: 2, finish: 7 }));
-  c.set(-60, Y, 24, furn('bar_stool', { finish: 0, colour: 2 }));
-  c.set(-56, Y, 24, furn('bar_stool', { finish: 0, colour: 2 }));
+  // Bold red roof billboard with gleaming 5-wide 3D Golden Arches 'M' standing cleanly above the awning!
+  c.fill(-62, Y + 5, 25, -54, Y + 11, 26, RED);
+  const arches: readonly string[] = [
+    '.#.#.',
+    '#####',
+    '#.#.#',
+    '#.#.#',
+    '#.#.#',
+  ];
+  for (let row = 0; row < arches.length; row++) {
+    const line = arches[arches.length - 1 - row]!;
+    for (let col = 0; col < line.length; col++) {
+      if (line[col] !== '#') continue;
+      c.set(-60 + col, Y + 6 + row, 24, GOLD);
+      c.set(-60 + col, Y + 6 + row, 25, GOLD);
+    }
+  }
+  // Kitchen grill, prep counters, coffee/shake dispenser & illuminated menu wall inside
+  c.set(-60, Y, 30, furn('counter', { facing: 2, finish: 5 }));
+  c.modern(-60, Y + 1, 30, 'coffee_maker', 2);
+  c.set(-58, Y, 30, furn('stove', { facing: 2, colour: 0 }));
+  c.set(-56, Y, 30, furn('counter', { facing: 2, finish: 5 }));
+  c.set(-56, Y + 1, 30, B.CAKE);
+  c.set(-61, Y + 2, 30, LAMP_ON);
+  c.set(-55, Y + 2, 30, LAMP_ON);
+  // Front dining bar stools & cozy ceiling lanterns
+  c.set(-60, Y, 24, furn('bar_stool', { finish: 5, colour: 2 }));
+  c.set(-58, Y, 24, furn('bar_stool', { finish: 5, colour: 1 }));
+  c.set(-56, Y, 24, furn('bar_stool', { finish: 5, colour: 2 }));
   c.set(-58, Y + 3, 28, HANG_LANTERN);
 }
 

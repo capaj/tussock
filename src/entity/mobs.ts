@@ -227,7 +227,7 @@ export class Mob {
   /** One of those people who have next to nothing. */
   poor = false;
   /** Which of the looks of its kind it has. */
-  get guise() { return this.poor ? this.coat + SORTS : this.coat; }
+  get guise() { return this.kind === 'settler' && this.poor ? this.coat + SORTS : this.coat; }
   readonly mind: Bee | null = null;
   /** Went into a hive: no longer here, but not dead. */
   lost = false;
@@ -1254,7 +1254,7 @@ export class Mob {
 }
 
 /** Those that lie down or sit down only to sleep. */
-const DOZES = new Set<string>(['settler', 'pedlar']);
+const DOZES = new Set<string>(['settler', 'pedlar', 'citizen']);
 /** Those that bite off what grows there; and the ground on which most herds are at home. */
 const MOWS = new Set<string>(['drumlin', 'shagbrow']), PASTURE = new Set<number>([B.TURF, B.LITTER, B.SNOWTURF, B.REDSAND, B.MOSS]);
 const root = new THREE.Matrix4(), rot = new THREE.Matrix4(), place = new THREE.Matrix4(), vast = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
