@@ -560,8 +560,8 @@ There are two ways: a public server on the internet, or one of your own in the l
 - **Owner:** the browser that created it. It finds the server under *Your servers*, where it can be renamed, locked, silenced, deleted, or used to kick, ban and unban players, and needs no password. *Copy the link for owners* makes another browser an owner as well; without such a link nobody can prove any more that the server is theirs.
 - **In the game** an owner can kick, ban and unban players straight from the player list (Tab), or say `/list`, `/kick name`, `/ban name`, `/pardon name`, `/bans` and `/free name` in the chat.
 - **Names** belong to the browser that came with them first, so nobody can take what somebody else has gathered. After a change of computer, `/free name` lets the next one have it.
-- **Sleep:** a server sleeps while nobody is on it, and wakes up with its world as soon as somebody comes. One that nobody has ever been to is gone after two days. After a month without a visit it leaves the list, but not its address.
-- **Limits:** all servers together are awake for 100 hours a day and 20 at a time, and everybody can create 8 a day, not counting those they delete again. That keeps the bill small; the numbers are in `wrangler.jsonc`.
+- **Sleep:** a server sleeps while nobody is on it, and wakes up with its world as soon as somebody comes. A server nobody has ever visited is deleted after two days. After 14 days without a visit, a played world moves to private R2 storage and returns automatically when a player joins. After 30 days it leaves the public list. Its link still works.
+- **Limits:** all servers together are awake for 100 hours a day and 20 at a time, and everybody can create 8 a day, not counting those they delete again. Creation pauses at 3,000 unarchived servers. Restoring an existing server is still allowed at that limit. The numbers are in `wrangler.jsonc`.
 
 ### Voice chat
 
@@ -661,11 +661,14 @@ As an app the page begins with `?app`, and there is nobody to press a button: it
 
 They run on Cloudflare (`src/cloud`, `wrangler.jsonc`). Each one is a Durable Object: a single thread with 128 MB and a small database of its own, which runs the same world as a server in the local network. Land is therefore raised in small bits between two ticks, kept folded together (`src/world/fold.ts`), and at most 440 pieces of it are awake at a time. The clock there stands still while something is being done, and may fall behind by a second or two. So the ticks go by what the pages report, each of them exactly once in a twentieth of a second (`src/cloud/clockwork.ts`). Another object knows all servers, counts the hours and lets no more of them be awake than the limits allow. The page with the list (`src/site`) and the game lie next to each other on the same site.
 
+Every 15 minutes the Worker checks up to 32 worlds due for archiving, including worlds created before archiving was enabled. It rechecks the last visit and active connections on each server. After a checksum-verified upload, a SQLite transaction replaces the block edits and simulation save with a pointer to the R2 object. Server settings, player name claims and bans stay in SQLite so an unauthorized join cannot trigger a restore. A successful restore schedules deletion of the R2 copy. If the archive is unavailable, the join fails and the next join retries. Deleting a server also removes its archive.
+
 That page draws people with the same boxes, strands and cloth as the game, but has no world to put them in. That way it takes 170 KB to load, and only when somebody opens the choice of looks or has no picture of themselves yet. Behind them is a photograph of the game that moves along with the lens (`src/site/podium.ts`, `tools/stage.mjs`); only they and their shadow are really there.
 
 | Command | |
 |---|---|
 | `npm run cloud` | the whole site on this computer, for trying things out |
+| `npx wrangler r2 bucket create tussock-world-archives` | creates the private R2 Standard bucket once per account before the first deployment. Keep it private and do not set an expiration policy |
 | `npm run deploy` | puts it online; needs `npx wrangler login` once. Whoever is playing goes back in by themselves. New files may take a minute until they are everywhere, and pages wait for them |
 | `npx wrangler secret put KEEPER` | a key that opens every server: with `/s/name#owner=key` whoever looks after the site can rename or delete any of them |
 

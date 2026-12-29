@@ -24,3 +24,10 @@ export interface Kind<T> { idFromName(name: string): { toString(): string }; get
 /** Counts how often somebody comes. */
 export interface Turnstile { limit(o: { key: string }): Promise<{ success: boolean }> }
 export interface Files { fetch(r: Request | string): Promise<Response> }
+
+/** Private R2 storage for inactive worlds. */
+export interface Bucket {
+  put(key: string, bytes: ArrayBuffer, options: { sha256: string }): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  delete(key: string): Promise<void>;
+}

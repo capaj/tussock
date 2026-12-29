@@ -4,10 +4,11 @@ import { Realm, type RealmSave } from '../server/realm.ts';
 import { Solo } from '../server/solo.ts';
 import { worldKind } from '../world/gen/terrain.ts';
 import { LONGEST_WORD, named, type Change, type Crowd, type Entry, type Founded, type Order, type Trouble, type Wish } from './api.ts';
+import { ARCHIVE_AFTER, Archive } from './archive.ts';
 import { Clockwork, type Works } from './clockwork.ts';
 import { start } from './hills.ts';
 import { Keep, type Plan } from './keep.ts';
-import type { Socket, Storage } from './platform.ts';
+import type { Bucket, Socket, Storage } from './platform.ts';
 import { alike, digest, locked, random } from './secrets.ts';
 import { sleepers, thin, without } from './thin.ts';
 import { Wire, tube } from './wire.ts';
@@ -53,6 +54,8 @@ function share() {
  */
 export class House implements Works {
   private readonly keep: Keep;
+  private readonly archives: Archive;
+  private archiving: Promise<boolean> | null = null;
   private readonly town: Town;
   private readonly built: () => Promise<number>;
   private readonly master: string;
@@ -79,7 +82,8 @@ export class House implements Works {
   private troubles = 0;
 
   /** `built`: how new the pages are that are handed out. `master`: a key that opens every house, '' = there is none. */
-  constructor(store: Storage, town: Town, built: () => Promise<number>, master = '', pace: Pace = PACE) {
+  constructor(store: Storage, town: Town, built: () => Promise<number>, bucket: Bucket, master = '', pace: Pace = PACE) {
+    this.archives = new Archive(store, bucket);
     this.keep = new Keep(store); this.town = town; this.built = built; this.master = master; this.pace = pace;
     this.plan = this.keep.plan();
   }
@@ -114,13 +118,28 @@ export class House implements Works {
   }
   /** Takes it away for good, together with its world. */
   async remove(key: string): Promise<Trouble | null> { return !this.plan ? null : !(await this.owns(key)) ? { error: NOT_YOURS } : this.raze(); }
-  /** The same where nobody has ever been in the first days. */
-  async clear() { if (this.plan && !this.plan.seen && !this.wires.size) await this.raze(); }
+  /** The register can be behind. Check the last visit here, including after the R2 upload. */
+  async archive(now = Date.now()): Promise<boolean> {
+    const { plan } = this;
+    if (!plan?.seen) return false;
+    const idle = () => this.plan === plan && plan.seen + ARCHIVE_AFTER <= now && !this.realm && !this.rising && !this.wires.size;
+    if (!idle()) return false;
+    return (this.archiving ??= this.archives.put(plan.id, idle).finally(() => { this.archiving = null; }));
+  }
+  async clear() {
+    if (!this.plan) return;
+    if (!this.plan.seen && !this.wires.size) return this.raze();
+    await this.archiving;
+    await this.archives.cleanup();
+  }
   private async raze(): Promise<null> {
     const { plan } = this;
     this.plan = null;
     this.empty('This server has been taken away by its owner');
     this.rest();
+    await Promise.allSettled([this.archiving, this.rising]);
+    try { if (this.keep.plan()) await this.archives.remove(); }
+    catch (e) { this.plan = plan; throw e; }
     await this.keep.wipe();
     if (plan) await this.town.gone(plan.id);
     return null;
@@ -247,11 +266,22 @@ export class House implements Works {
     const why = await this.town.rise(this.plan!.id), { plan } = this;
     if (why) return why;
     if (!plan) return GONE;
+    try { await this.archives.restore(); }
+    catch (e) {
+      console.error('Cannot restore world', plan.id, e);
+      this.tell(Date.now(), false);
+      return 'The saved world could not be loaded. Please try again in a moment';
+    }
+    if (this.plan !== plan) return GONE;
     const { save, edits } = this.keep.world(), pool = new Solo(), realm = new Realm(pool, plan, plan.spawn), now = Date.now();
     realm.world.patience = 5;
     for (const [k, m] of edits) realm.world.edits.set(k, m);
     if (save) realm.restore(this.fitted(thin(save, realm.world.terrain, (k) => edits.has(k), ASLEEP)));
-    realm.onLeave = () => { this.stir = true; this.soon = Math.min(this.soon, Date.now() + this.pace.soon); };
+    realm.onLeave = () => {
+      plan.seen = Date.now();
+      this.stir = true;
+      this.soon = Math.min(this.soon, plan.seen + this.pace.soon);
+    };
     realm.ruler = {
       barred: () => this.keep.banned(),
       kick: (by, target) => {

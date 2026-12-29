@@ -2,10 +2,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MobSave } from '../src/entity/mobs.ts';
 import { PAGE, addressed, changes, isAddress, named, orders, searched, searching, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
+import { ARCHIVE_AFTER, Archive } from '../src/cloud/archive.ts';
 import { handOut } from '../src/cloud/files.ts';
 import { House, type Pace, type Town } from '../src/cloud/house.ts';
 import { Keep } from '../src/cloud/keep.ts';
-import type { Socket, Storage, Value } from '../src/cloud/platform.ts';
+import type { Bucket, Socket, Storage, Value } from '../src/cloud/platform.ts';
 import { Register } from '../src/cloud/register.ts';
 import { start } from '../src/cloud/hills.ts';
 import { HIGH, Thing, WIDE, read, written } from '../src/cloud/view.ts';
@@ -36,6 +37,18 @@ function storage() {
     deleteAlarm: () => { s.alarm = 0; return Promise.resolve(); },
   };
   return s satisfies Storage;
+}
+
+class TestBucket implements Bucket {
+  objects = new Map<string, ArrayBuffer>();
+  reads = 0;
+  async put(key: string, bytes: ArrayBuffer) { this.objects.set(key, bytes); return { key }; }
+  async get(key: string) {
+    this.reads++;
+    const bytes = this.objects.get(key);
+    return bytes ? { arrayBuffer: async () => bytes } : null;
+  }
+  async delete(key: string) { this.objects.delete(key); }
 }
 
 /** A browser at the other end of the line. */
@@ -101,8 +114,8 @@ describe('a public server', () => {
   /** What the register was told, and what it says to those who want to wake up. */
   const town = () => { const t = { news: [] as [Entry, boolean][], view: '', gone: [] as string[], why: '', tired: '' }; return Object.assign(t, { hall: { found: (e, view) => { t.news.push([e, false]); t.view = view; return Promise.resolve(); }, rise: () => Promise.resolve(t.why), news: (e, up) => { t.news.push([e, up]); return Promise.resolve(up ? t.tired : ''); }, gone: (id) => { t.gone.push(id); return Promise.resolve(); } } satisfies Town }); };
   const found = async (w: Partial<Wish> = {}, pace: Partial<Pace> = {}) => {
-    const s = storage(), t = town(), again = () => { const h = new House(s, t.hall, () => Promise.resolve(5), 'the master key', { ...QUICK, ...pace }); open.push(h); return h; }, h = again(), made = (await h.found('hollow-hill-abc234', { ...WISH, ...w })) as Founded;
-    return { s, t, h, again, ...made };
+    const s = storage(), t = town(), bucket = new TestBucket(), again = () => { const h = new House(s, t.hall, () => Promise.resolve(5), bucket, 'the master key', { ...QUICK, ...pace }); open.push(h); return h; }, h = again(), made = (await h.found('hollow-hill-abc234', { ...WISH, ...w })) as Founded;
+    return { s, t, h, again, bucket, ...made };
   };
   const asleep = (h: House) => names(h) === null;
   afterEach(async () => { for (const h of open.splice(0)) await h.remove('the master key'); });
@@ -120,8 +133,8 @@ describe('a public server', () => {
     expect(await h.found('hollow-hill-abc234', WISH)).toEqual({ error: expect.stringContaining('already') });
   });
 
-  it('lets people in, keeps what they build, own and are called, and still has it after a sleep', async () => {
-    const { t, h, again } = await found();
+  it('keeps builds, inventory and player names through sleep, archival and concurrent joins', async () => {
+    const { t, h, again, s, bucket, key } = await found();
     const a = new Page(h, 'Fern');
     await until(() => a.welcome);
     expect(a.welcome).toMatchObject({ world: 'Hollow Hill', seed: 7, mode: 'survival', peaceful: true, duel: false });
@@ -146,11 +159,68 @@ describe('a public server', () => {
     expect(t.news.at(-1)).toEqual([expect.objectContaining({ players: 0, name: 'Hollow Hill' }), false]);
     expect(t.news.at(-1)![0].seen).toBeGreaterThan(0);
 
-    const c = new Page(again(), 'fern', { me: 'browser of Fern' });
-    await until(() => c.welcome);
+    const keep = new Keep(s), before = keep.world(), due = keep.plan()!.seen + ARCHIVE_AFTER;
+    expect(await h.archive(due - 1)).toBe(false);
+    expect(await h.archive(due)).toBe(true);
+    expect(keep.world()).toEqual({ save: null, edits: new Map() });
+    expect(bucket.objects.size).toBe(1);
+    const back = again();
+    await back.change(key, { name: 'New Hill' });
+    const intruder = new Page(back, 'fern', { me: 'somebody else' });
+    await until(() => intruder.no);
+    expect(bucket.reads).toBe(0);
+    const c = new Page(back, 'fern', { me: 'browser of Fern' }), d = new Page(back, 'Moss');
+    await until(() => c.welcome && d.welcome);
+    expect(c.welcome!.world).toBe('New Hill');
+    expect(bucket.reads).toBe(1);
+    expect(keep.world()).toEqual(before);
+    expect(await back.archive(Date.now() + ARCHIVE_AFTER)).toBe(false);
+    await back.clear();
+    expect(bucket.objects.size).toBe(0);
     expect(c.welcome!.you).toMatchObject({ health: 17, slots: expect.arrayContaining([expect.objectContaining({ key: 'bone', n: 3 })]) });
     expect([...c.edits.values()].some((m) => [...m.values()].includes(B.CRATE))).toBe(true);
   }, 30000);
+
+  it('keeps the local save if a player arrives during upload and removes archives on owner deletion', async () => {
+    const { h, s, bucket, key } = await found(), a = new Page(h, 'Fern');
+    await until(() => a.welcome);
+    a.hang();
+    await until(() => asleep(h));
+    const keep = new Keep(s), before = keep.world(), put = bucket.put.bind(bucket);
+    let joined: Page;
+    bucket.put = async (k, bytes) => { joined = new Page(h, 'Moss'); return put(k, bytes); };
+    expect(await h.archive(Date.now() + ARCHIVE_AFTER)).toBe(false);
+    expect(keep.world()).toEqual(before);
+    await until(() => joined.welcome);
+    joined!.hang();
+    await until(() => asleep(h));
+    await h.clear();
+    expect(bucket.objects.size).toBe(0);
+    bucket.put = put;
+    expect(await h.archive(Date.now() + ARCHIVE_AFTER)).toBe(true);
+    expect(await h.remove(key)).toBeNull();
+    expect(bucket.objects.size).toBe(0);
+    expect(keep.plan()).toBeNull();
+  });
+
+  it('refuses to start a blank world when an archive is missing, then retries on the next join', async () => {
+    const { h, bucket, t } = await found(), a = new Page(h, 'Fern');
+    await until(() => a.welcome);
+    a.hang();
+    await until(() => asleep(h));
+    expect(await h.archive(Date.now() + ARCHIVE_AFTER)).toBe(true);
+    const [[key, bytes]] = [...bucket.objects];
+    bucket.objects.clear();
+    const b = new Page(h, 'Fern');
+    await until(() => b.no);
+    expect(b.no).toContain('could not be loaded');
+    expect(t.news.at(-1)![1]).toBe(false);
+    expect(asleep(h)).toBe(true);
+    bucket.objects.set(key, bytes);
+    const c = new Page(h, 'Fern');
+    await until(() => c.welcome);
+    expect(bucket.reads).toBe(2);
+  });
 
   it('adds up for how long everybody was there, also over a sleep', async () => {
     const { t, h, again } = await found(), played = () => t.news.at(-1)![0].played;
@@ -440,6 +510,33 @@ describe('a public server', () => {
 });
 
 describe('what a public server keeps', () => {
+  it('preserves both tables across transfer errors, corruption and an interrupted restore', async () => {
+    const s = storage(), keep = new Keep(s, 7), bucket = new TestBucket(), archive = new Archive(s, bucket);
+    keep.found({ id: 'a' } as never);
+    keep.save({ save: () => ({ name: 'Grüße 🐺 你好' }), world: { edits: new Map([[4_000_000_000, new Map([[1, 0]])]]), dirtyEdits: new Set([4_000_000_000]) } } as never, keep.plan()!);
+    const before = keep.world(), put = bucket.put.bind(bucket);
+    bucket.put = async () => { throw new Error('offline'); };
+    await expect(archive.put('a', () => true)).rejects.toThrow('offline');
+    expect(keep.world()).toEqual(before);
+    expect(archive.archived).toBe(false);
+    await archive.cleanup();
+    bucket.put = put;
+    await archive.put('a', () => true);
+    await archive.cleanup();
+    const [[key, bytes]] = [...bucket.objects];
+    bucket.objects.set(key, bytes.slice(0, -1));
+    await expect(archive.restore()).rejects.toThrow('Invalid world archive');
+    bucket.objects.set(key, bytes);
+    s.sql.exec("CREATE TRIGGER fail BEFORE INSERT ON rest BEGIN SELECT RAISE(ABORT, 'out of space'); END");
+    await expect(archive.restore()).rejects.toThrow('out of space');
+    expect(archive.archived).toBe(true);
+    expect(keep.world()).toEqual({ save: null, edits: new Map() });
+    s.sql.exec('DROP TRIGGER fail');
+    await archive.restore();
+    expect(keep.world()).toEqual(before);
+    await archive.cleanup();
+    expect(bucket.objects.size).toBe(0);
+  });
   it('leaves no trace of those who only try addresses', () => { const s = storage(); expect(new Keep(s).plan()).toBe(null); expect(s.writes).toBe(0); });
   it('puts a long world back together, wherever it was cut', () => {
     const s = storage(), k = new Keep(s, 7), said = 'Grüße aus dem Tal 🏔️🐺, 你好', realm = (text: string, dirty: number[]) => ({ save: () => ({ name: text }), world: { edits: new Map([[4_000_000_000, new Map([[262143, 65535], [5, 0]])], [9, new Map([[1, 2]])]]), dirtyEdits: new Set(dirty) } }) as never;
@@ -529,6 +626,27 @@ describe('the register of public servers', () => {
     s.sql.exec("CREATE TABLE houses (id TEXT PRIMARY KEY, entry TEXT NOT NULL, listed INTEGER NOT NULL, players INTEGER NOT NULL, last INTEGER NOT NULL, up INTEGER NOT NULL, view TEXT NOT NULL DEFAULT '')");
     s.sql.exec('INSERT INTO houses (id, entry, listed, players, last, up) VALUES (?, ?, 1, 0, ?, 0)', 'old', JSON.stringify(old), NOW);
     for (let i = 0; i < 2; i++) expect(new Register(s, { hours: 3, awake: 2, daily: 2, total: 5 }).list({ sort: 'played' }, NOW).servers).toEqual([{ ...old, played: 0, place: '' }]);
+    expect(new Register(s, { hours: 3, awake: 2, daily: 2, total: 5 }).due(NOW + ARCHIVE_AFTER).ids).toEqual(['old']);
+  });
+  it('archives visited worlds after 14 days, frees creation capacity, and ignores a late completion after a join', async () => {
+    const r = make({ total: 3 }), due = NOW + 14 * 24 * HOUR;
+    r.found(entry('new'), '');
+    r.found(entry('private', { listed: false, seen: NOW }), '');
+    r.found(entry('other', { seen: NOW }), '');
+    expect(r.due(due - 1).ids).toEqual([]);
+    const batch = r.due(due);
+    expect(batch.ids.sort()).toEqual(['other', 'private']);
+    expect(r.due(due + 1).ids).toEqual([]);
+    expect(await r.allow('a', 'test', due)).toContain('no room');
+    r.archived('private', batch.retry);
+    expect(await r.allow('a', 'test', due)).toBe('');
+    expect(r.one('private', due)?.seen).toBe(NOW);
+    expect(r.due(batch.retry).ids).toEqual(['other']);
+    r.rise('private', due);
+    r.news(entry('private', { seen: due }), false, due);
+    r.archived('private', batch.retry);
+    expect(await r.allow('a', 'again', due)).toContain('no room');
+    expect(r.due(due + ARCHIVE_AFTER).ids).toContain('private');
   });
   it('does not believe forever that a server is awake that never said good night', () => {
     const r = make({ awake: 1 });

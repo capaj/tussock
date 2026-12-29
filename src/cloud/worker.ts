@@ -5,13 +5,13 @@ import { openTurso, saveFeedback, type TursoEnv } from './feedback.ts';
 import { handOut } from './files.ts';
 import type { House, Town } from './house.ts';
 import { Keep } from './keep.ts';
-import type { Far, Files, Kind, Turnstile } from './platform.ts';
+import type { Bucket, Far, Files, Kind, Turnstile } from './platform.ts';
 import { Register } from './register.ts';
 
 // The public part of Tussock on Cloudflare: the page with all servers, the game, and the servers themselves. See wrangler.jsonc.
 
 interface Env extends TursoEnv {
-  HOUSES: Kind<HouseObject>; REGISTER: Kind<RegisterObject>; ASSETS: Files;
+  HOUSES: Kind<HouseObject>; REGISTER: Kind<RegisterObject>; ASSETS: Files; ARCHIVES: Bucket;
   /** How often somebody may knock, how often they may found something, and how often they may ask how far away a server is, in a minute. */
   KNOCKS: Turnstile; WISHES: Turnstile; PINGS: Turnstile;
   HOURS_A_DAY: string; AWAKE: string; A_DAY: string; TOTAL: string;
@@ -38,7 +38,7 @@ export class HouseObject extends DurableObject<Env> {
   private placed = false;
   private open(): Promise<House> {
     const { env, ctx } = this, town: Town = { found: (e, view) => register(env).found(e, view), rise: (id) => { this.settle(id); return register(env).rise(id); }, news: (e, awake) => register(env).news(e, awake), gone: (id) => register(env).gone(id) };
-    return (this.house ??= import('./house.ts').then(({ House }) => new House(ctx.storage, town, () => built(env), env.KEEPER)).catch((e: unknown) => { this.house = null; throw e; }));
+    return (this.house ??= import('./house.ts').then(({ House }) => new House(ctx.storage, town, () => built(env), env.ARCHIVES, env.KEEPER)).catch((e: unknown) => { this.house = null; throw e; }));
   }
   async fetch(r: Request): Promise<Response> {
     if (!this.house && !new Keep(this.ctx.storage).plan()) return refused(NONE);
@@ -75,7 +75,8 @@ export class HouseObject extends DurableObject<Env> {
   async rule(key: string, o: Order): Promise<Crowd | Trouble> { return (await this.open()).rule(key, o); }
   async remove(key: string): Promise<Trouble | null> { return (await this.open()).remove(key); }
   async health(key: string) { return (await this.open()).health(key); }
-  /** Two days after it was founded: if nobody has been there it goes again. */
+  async archive() { return (await this.open()).archive(); }
+  /** Clears unvisited servers after two days and removes redundant R2 copies after transfers. */
   async alarm() { await (await this.open()).clear(); }
 }
 
@@ -92,6 +93,8 @@ export class RegisterObject extends DurableObject<Env> {
   one(id: string) { return this.all.one(id); }
   list(s: Partial<Search>, size: number) { return this.all.list(s, Date.now(), size); }
   hours() { return this.all.hours(); }
+  due() { return this.all.due(); }
+  archived(id: string, retry: number) { this.all.archived(id, retry); }
 }
 
 // ------------------------------------------------------------------ who asks for what
@@ -196,6 +199,13 @@ async function invitation(env: Env, url: URL, id: string): Promise<Response> {
 }
 
 export default {
+  async scheduled(_event: unknown, env: Env) {
+    const registry = register(env), { ids, retry } = await registry.due();
+    for (const id of ids) {
+      try { if (await house(env, id).archive()) await registry.archived(id, retry); }
+      catch (e) { console.error('Cannot archive world', id, e); }
+    }
+  },
   async fetch(r: Request, env: Env): Promise<Response> {
     const url = new URL(r.url), [, first, ...rest] = url.pathname.split('/');
     try {
