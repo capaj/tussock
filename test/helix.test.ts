@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { wishes } from '../src/cloud/api.ts';
 import { start } from '../src/cloud/hills.ts';
 import { HIGH, Thing, WIDE, read } from '../src/cloud/view.ts';
-import { ITEMS, RECIPES } from '../src/game/items.ts';
+import { ITEMS, RECIPES, item } from '../src/game/items.ts';
 import { WARES } from '../src/game/joiner.ts';
 import { finder, shelved } from '../src/game/lookup.ts';
 import { rests, solidBoxes } from '../src/game/physics.ts';
+import { bears, read as readLore } from '../src/game/runes.ts';
 import { vista } from '../src/game/spawn.ts';
 import type { FromServer } from '../src/net/wire.ts';
 import { Realm } from '../src/server/realm.ts';
@@ -300,7 +301,7 @@ describe("Helix's Town world", () => {
   it('generates true Helix and Flat chunks in Solo server pool so mobs stand grounded instead of floating', () => {
     const pool = new Solo();
     const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'creative', peaceful: false, duel: false, most: 4 });
-    for (let cz = -2; cz <= 2; cz++) for (let cx = -2; cx <= 2; cx++) helix.world.request(cx, cz);
+    for (let cz = -3; cz <= 3; cz++) for (let cx = -3; cx <= 3; cx++) helix.world.request(cx, cz);
     while (pool.work()) {}
 
     // Server world matches Helix's Town geometry (not normal hills)
@@ -323,6 +324,108 @@ describe("Helix's Town world", () => {
     flat.world.request(0, 0);
     while (pool.work()) {}
     expect(flat.world.topSolid(0, 0, false)).toBe(3);
+    pool.dispose();
+  });
+
+  it('stocks Helix basement chests with diamonds, gold, copper, silver and armor, fills the fridge with food, and supports multiplayer fridge opening', () => {
+    const pool = new Solo();
+    const helix = new Realm(pool, { name: "Helix's Town", seed: 7, helix: true, mode: 'survival', peaceful: true, duel: false, most: 4 });
+    for (let cz = -2; cz <= 1; cz++) for (let cx = -1; cx <= 1; cx++) helix.world.request(cx, cz);
+    while (pool.work()) {}
+
+    // All 13 basement chests (4 foyer + 5 secret side vault + 4 underwater coral chamber) are populated
+    const basementChests: [number, number, number][] = [
+      [-3, 55, 16], [-2, 55, 16], [2, 55, 16], [3, 55, 16],
+      [-7, 55, 13], [-6, 55, 13], [-5, 55, 13], [-7, 55, 16], [-6, 55, 16],
+      [-2, 55, 6], [-1, 55, 6], [0, 55, 6], [1, 55, 6],
+    ];
+    const tallies = new Map<string, number>();
+    let armorPieces = 0;
+    for (const [x, y, z] of basementChests) {
+      expect(helix.world.get(x, y, z) & 255, `crate at (${x},${y},${z})`).toBe(B.CRATE);
+      const slots = helix.sim.box('crate', [x, y, z]);
+      expect(slots).not.toBeNull();
+      expect(slots!.filter(Boolean).length).toBeGreaterThanOrEqual(18);
+      for (const s of slots!) {
+        if (!s) continue;
+        tallies.set(s.key, (tallies.get(s.key) ?? 0) + s.n);
+        if (item(s.key).armor) armorPieces++;
+        for (const [rk] of readLore(s).runes) expect(bears(s.key, rk), `${s.key} bears ${rk}`).toBe(true);
+      }
+    }
+    // Diamonds, gold, copper, silver pennies, iron, and abundant armor sets
+    expect((tallies.get('aurorite') ?? 0) + (tallies.get('aurorite_block') ?? 0)).toBeGreaterThan(100);
+    expect((tallies.get('gold_ingot') ?? 0) + (tallies.get('gold_block') ?? 0)).toBeGreaterThan(100);
+    expect((tallies.get('copper_ingot') ?? 0) + (tallies.get('copper_block') ?? 0)).toBeGreaterThan(100);
+    expect(tallies.get('penny') ?? 0).toBeGreaterThan(100);
+    expect((tallies.get('iron_ingot') ?? 0) + (tallies.get('iron_block') ?? 0)).toBeGreaterThan(100);
+    expect(armorPieces).toBeGreaterThanOrEqual(40);
+    for (const key of ['netherite_coat', 'aurorite_coat', 'gold_coat', 'iron_coat', 'copper_coat', 'crown', 'elytra']) {
+      expect(tallies.get(key) ?? 0, key).toBeGreaterThanOrEqual(1);
+    }
+
+    // Helix's Kitchen Modern Fridge (9, 66, 2) and White Hill House Fridge (4, 70, -46) are packed full of food
+    for (const at of [[9, 66, 2], [4, 70, -46]] as readonly (readonly [number, number, number])[]) {
+      const v = helix.world.get(at[0], at[1], at[2]);
+      expect(v & 255).toBe(B.MODERN_TALL);
+      expect(v >> 12).toBe(0);
+      expect(B.roomOf(v)).toBe(27);
+      const fridge = helix.sim.box('fridge', at);
+      expect(fridge).not.toBeNull();
+      expect(fridge!.filter(Boolean).length).toBe(27);
+      const edibleCount = fridge!.filter((s) => s && (item(s.key).food || s.key === 'milk_bucket' || s.key === 'water_vial' || s.key === 'cake' || s.key === 'egg')).length;
+      expect(edibleCount).toBe(27);
+    }
+    // Non-fridge MODERN_TALL (armor stand) and upper half of fridge are NOT openable containers
+    expect(B.roomOf(helix.world.get(-8, 66, 2))).toBe(0);
+    expect(helix.sim.box('fridge', [-8, 66, 2])).toBeNull();
+    expect(helix.sim.box('fridge', [9, 67, 2])).toBeNull();
+
+    // Multiplayer guest can open Helix's Modern Fridge over the wire and sees all 27 food slots
+    const sent: FromServer[] = [];
+    const guest = helix.enter('HelixFan', {
+      backlog: 0, ping: 10, me: 'fan-1',
+      probe: () => Promise.resolve(true),
+      close: () => {},
+      send: (d) => { if (typeof d === 'string') sent.push(JSON.parse(d) as FromServer); },
+    });
+    helix.hear(guest, JSON.stringify(['here']));
+    guest.body.x = 8.5; guest.body.y = 66; guest.body.z = 2.5;
+    helix.hear(guest, JSON.stringify(['open', 'fridge', 9, 66, 2]));
+    const boxMsg = sent.find((m): m is Extract<FromServer, ['box', ...unknown[]]> => m[0] === 'box');
+    expect(boxMsg).toBeDefined();
+    expect(boxMsg![2].filter(Boolean).length).toBe(27);
+
+    // Cozy kitchen & basement decor stands supported
+    expect(helix.world.get(5, HELIX_Y + 1, 5) & 255).toBe(B.CAKE);
+    expect(helix.world.get(9, HELIX_Y + 1, 7) & 255).toBe(F.ID.tea_set);
+    expect(helix.world.get(-8, 56, 13) & 255).toBe(B.AURORITE_BLOCK);
+    expect(helix.world.get(-4, 55, 7) & 255).toBe(F.ID.bed_foot);
+    for (let z = 2; z <= 17; z++) for (let x = -10; x <= 10; x++) for (let y = 54; y <= 60; y++) {
+      const v = helix.world.get(x, y, z), id = v & 255;
+      if (!id || id === B.LADDER) continue;
+      const b = B.BLOCKS[id]!;
+      if (b.kind === 'plant' || b.kind === 'model') expect(helix.sim.supported(x, y, z, v), `supported ${b.key} at (${x},${y},${z})`).toBe(true);
+    }
+
+    // Breaking a never-opened Helix kitchen wall cupboard spills its pantry food
+    const beforeDrops = helix.things.drops.length;
+    helix.breakBlock(9, 68, 4, { drops: true, quiet: true });
+    expect(helix.things.drops.length).toBeGreaterThan(beforeDrops + 10);
+
+    // A freshly placed Modern Fridge starts empty
+    helix.world.set(6, 66, 8, B.modernTallVoxel('modern_fridge', 2, false));
+    helix.world.set(6, 67, 8, B.modernTallVoxel('modern_fridge', 2, true));
+    helix.sim.placed(6, 66, 8, B.MODERN_TALL);
+    expect(helix.sim.box('fridge', [6, 66, 8])?.filter(Boolean)).toEqual([]);
+
+    // Non-Helix worlds never receive Helix pre-stocked loot
+    const flat = new Realm(pool, { name: 'Flat', seed: 7, flat: true, mode: 'creative', peaceful: true, duel: false, most: 4 });
+    flat.world.request(0, 0);
+    while (pool.work()) {}
+    flat.world.set(9, 66, 2, B.modernTallVoxel('modern_fridge', 3, false));
+    flat.world.set(9, 67, 2, B.modernTallVoxel('modern_fridge', 3, true));
+    expect(flat.sim.box('fridge', [9, 66, 2])?.filter(Boolean)).toEqual([]);
     pool.dispose();
   });
 });

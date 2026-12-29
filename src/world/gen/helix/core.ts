@@ -136,12 +136,15 @@ function buildHelixVillaAndPool(c: Canvas) {
   c.set(9, Y, 6, furn('counter', { facing: 3, finish: 5 }));
   c.set(9, Y + 1, 6, furn('fruit_bowl', { finish: 5 }));
   c.set(9, Y, 7, furn('counter', { facing: 3, finish: 5 }));
+  c.set(9, Y + 1, 7, furn('tea_set', { facing: 3, colour: 0 }));
+  c.set(9, Y, 8, furn('houseplant', { style: 2, colour: 0 }));
   // Overhead birch/oak wall cupboards mounted on the cyan kitchen wall (sb_00 top-left!)
   c.set(9, Y + 2, 4, furn('wall_cupboard', { facing: 3, finish: 1 }));
   c.set(9, Y + 2, 5, furn('wall_cupboard', { facing: 3, finish: 1 }));
-  // White Kitchen Island topped with Helix's iconic Red Coffee Maker + bar stools (sb_00 top-left, sb_01!)
+  // White Kitchen Island topped with Helix's iconic Red Coffee Maker, fresh Cream Cake + bar stools (sb_00 top-left, sb_01!)
   for (let iz = 3; iz <= 6; iz++) c.set(5, Y, iz, furn('counter', { facing: 3, finish: 5 }));
   c.modern(5, Y + 1, 4, 'coffee_maker', 3);
+  c.set(5, Y + 1, 5, B.CAKE);
   c.set(4, Y, 4, furn('bar_stool', { finish: 5, colour: 5 }));
   c.set(4, Y, 5, furn('bar_stool', { finish: 5, colour: 5 }));
 
@@ -355,39 +358,10 @@ function buildHelixVillaAndPool(c: Canvas) {
 // ------------------------------------------------------------------ 3. Secret Underground Underwater Glass Aquarium Bunker
 
 function buildUnderwaterBunker(c: Canvas) {
-  if (!c.hits(-11, 1, 11, 17)) return;
+  if (!c.hits(-11, 1, 11, 18)) return;
   const B0 = 54; // bunker floor top at y = 54, standing y = 55, ceiling y = 60
 
-  // Glowing aqua crystal backing directly beneath the indoor cyan glass floor so it shines vibrant aqua (no dirt showing!)
-  c.fill(-3, HELIX_Y - 2, 11, 4, HELIX_Y - 2, 16, AQUA_GLOW);
-  // Vertical ladder shaft descending from Helix's indoor aqua glass floor (0, 65, 13) down to y = 55
-  c.fill(-1, B0, 12, 1, HELIX_Y - 3, 14, ASHLAR);
-  c.fill(0, B0 + 1, 13, 0, HELIX_Y - 1, 13, AIR);
-  for (let y = B0 + 1; y <= HELIX_Y - 1; y++) c.set(0, y, 13, B.voxel(B.LADDER, 0));
-
-  // Stone-brick foyer / landing hall (X = -4..+4, Z = 12..15, Y = 55..59)
-  c.box(-4, B0, 12, 4, B0 + 5, 16, ASHLAR, WHITE, ASHLAR);
-  c.fill(0, B0 + 1, 13, 0, B0 + 5, 13, AIR);
-  for (let y = B0 + 1; y <= B0 + 5; y++) c.set(0, y, 13, B.voxel(B.LADDER, 0));
-  c.set(-2, B0 + 1, 15, B.voxel(CRATE, 2));
-  c.set(2, B0 + 1, 15, B.voxel(CRATE, 2));
-  c.set(-3, B0 + 3, 15, B.voxel(B.SIGN, 16 | 2));
-  c.set(-2, B0 + 3, 15, B.voxel(B.SIGN, 16 | 2));
-  c.set(2, B0 + 3, 15, B.voxel(B.SIGN, 16 | 2));
-  c.set(-3, B0 + 4, 13, HANG_LANTERN);
-  c.set(3, B0 + 4, 13, HANG_LANTERN);
-
-  // Hidden side pantry / control room (X = -9..-5, Z = 12..15, Y = 55..59, tbr5atDHlQs sb_07)
-  c.box(-9, B0, 12, -4, B0 + 5, 16, WHITE, WHITE, WHITE);
-  c.door(-4, B0 + 1, 14, 1, B.IRON_DOOR);
-  c.set(-8, B0 + 1, 13, furn('counter', { facing: 1, finish: 5 }));
-  c.set(-8, B0 + 1, 14, furn('stove', { facing: 1, finish: 5 }));
-  c.set(-8, B0 + 1, 15, furn('counter', { facing: 1, finish: 5 }));
-  c.set(-6, B0 + 1, 15, B.voxel(CRATE, 2));
-  c.set(-6, B0 + 2, 15, B.voxel(CRATE, 2));
-  c.set(-7, B0 + 4, 14, LAMP_ON);
-
-  // Outer 360-degree underwater coral reef water tank (X = -9..+9, Z = 2..12, Y = 54..62)
+  // Outer 360-degree underwater coral reef water tank first so foyer & vault walls stay crisp and uniform
   c.box(-10, B0 - 1, 1, 10, B0 + 9, 12, TEAL_BRIGHT, SAND, TEAL_BRIGHT);
   c.fill(-9, B0, 2, 9, B0 + 7, 11, WATER);
   // Reef floor decorations: colorful corals, glowing sea pickles, kelp & bright aqua crystal lights
@@ -407,6 +381,69 @@ function buildUnderwaterBunker(c: Canvas) {
   for (const ax of [-8, -4, 0, 4, 8]) { c.set(ax, B0 + 7, 2, AQUA_GLOW); c.set(ax, B0 + 3, 1, AQUA_GLOW); }
   for (const az of [4, 7, 10]) { c.set(-10, B0 + 3, az, AQUA_GLOW); c.set(10, B0 + 3, az, AQUA_GLOW); }
 
+  // Glowing aqua crystal backing directly beneath the indoor cyan glass floor so it shines vibrant aqua (no dirt showing!)
+  c.fill(-3, HELIX_Y - 2, 11, 4, HELIX_Y - 2, 16, AQUA_GLOW);
+  // Vertical ladder shaft descending from Helix's indoor aqua glass floor (0, 65, 13) down to y = 55
+  c.fill(-1, B0, 12, 1, HELIX_Y - 3, 14, ASHLAR);
+  c.fill(0, B0 + 1, 13, 0, HELIX_Y - 1, 13, AIR);
+  for (let y = B0 + 1; y <= HELIX_Y - 1; y++) c.set(0, y, 13, B.voxel(B.LADDER, 0));
+
+  // Stone-brick foyer / landing hall (X = -4..+4, Z = 12..17 -> interior X = -3..3, Z = 13..16, Y = 55..58)
+  c.box(-4, B0, 12, 4, B0 + 5, 17, ASHLAR, WHITE, ASHLAR);
+  c.fill(0, B0 + 1, 13, 0, B0 + 5, 13, AIR);
+  for (let y = B0 + 1; y <= B0 + 5; y++) c.set(0, y, 13, B.voxel(B.LADDER, 0));
+  // Row of 4 Treasure & Armory Chests along the south foyer wall (diamonds, gold, copper, silver & armor!)
+  c.set(-3, B0 + 1, 16, B.voxel(CRATE, 2));
+  c.set(-2, B0 + 1, 16, B.voxel(CRATE, 2));
+  c.set(2, B0 + 1, 16, B.voxel(CRATE, 2));
+  c.set(3, B0 + 1, 16, B.voxel(CRATE, 2));
+  // Gleaming treasure centerpiece & twin armor stands flanking the south foyer wall
+  c.modernTall(-1, B0 + 1, 16, 'armor_stand_diamond', 2);
+  c.set(0, B0 + 1, 16, GOLD);
+  c.set(0, B0 + 2, 16, LANTERN);
+  c.modernTall(1, B0 + 1, 16, 'armor_stand_gold', 2);
+  // Cozy foyer carpet runners, bookshelves + warm glowing lamps, potted plant, signs & hanging lanterns
+  for (let cx = -2; cx <= 2; cx++) for (let cz = 14; cz <= 15; cz++) {
+    c.set(cx, B0 + 1, cz, B.voxel(B.CARPET, Math.abs(cx) <= 1 ? 2 : 0));
+  }
+  c.set(-3, B0 + 1, 13, BOOKSHELF);
+  c.set(-3, B0 + 2, 13, furn('table_lamp', { finish: 5, colour: 0, on: true }));
+  c.set(3, B0 + 1, 13, BOOKSHELF);
+  c.set(3, B0 + 2, 13, furn('table_lamp', { finish: 5, colour: 0, on: true }));
+  c.set(3, B0 + 1, 14, furn('houseplant', { style: 0, colour: 5 }));
+  c.set(-3, B0 + 3, 16, B.voxel(B.SIGN, 16 | 2));
+  c.set(-2, B0 + 3, 16, B.voxel(B.SIGN, 16 | 2));
+  c.set(2, B0 + 3, 16, B.voxel(B.SIGN, 16 | 2));
+  c.set(3, B0 + 3, 16, B.voxel(B.SIGN, 16 | 2));
+  c.set(-2, B0 + 4, 14, HANG_LANTERN);
+  c.set(2, B0 + 4, 14, HANG_LANTERN);
+  c.set(0, B0 + 4, 16, HANG_LANTERN);
+
+  // Hidden side treasury & pantry room (X = -9..-4, Z = 12..17 -> interior X = -8..-5, Z = 13..16, tbr5atDHlQs sb_07)
+  c.box(-9, B0, 12, -4, B0 + 5, 17, WHITE, WHITE, WHITE);
+  c.door(-4, B0 + 1, 15, 1, B.IRON_DOOR);
+  c.set(-3, B0 + 1, 14, B.voxel(B.LEVER, 0)); // outside foyer lever for vault door
+  c.set(-5, B0 + 1, 14, B.voxel(B.LEVER, 1)); // inside vault lever so nobody gets locked in
+  // Gleaming Gold & Diamond precious-block showcase in the vault corner
+  c.set(-8, B0 + 1, 13, GOLD);
+  c.set(-8, B0 + 2, 13, B.AURORITE_BLOCK);
+  // Cozy basement pantry counters, fresh cake, fruit bowl & cooking stove along west wall
+  c.set(-8, B0 + 1, 14, furn('counter', { facing: 1, finish: 5 }));
+  c.set(-8, B0 + 2, 14, B.CAKE);
+  c.set(-8, B0 + 1, 15, furn('stove', { facing: 1, colour: 0 }));
+  c.set(-8, B0 + 1, 16, furn('counter', { facing: 1, finish: 5 }));
+  c.set(-8, B0 + 2, 16, furn('fruit_bowl', { finish: 5 }));
+  // Five accessible treasure, armory & pantry chests inside the secret vault
+  c.set(-7, B0 + 1, 13, B.voxel(CRATE, 0));
+  c.set(-6, B0 + 1, 13, B.voxel(CRATE, 0));
+  c.set(-5, B0 + 1, 13, B.voxel(CRATE, 0));
+  c.set(-7, B0 + 1, 16, B.voxel(CRATE, 2));
+  c.set(-6, B0 + 1, 16, B.voxel(CRATE, 2));
+  for (let cx = -7; cx <= -6; cx++) for (let cz = 14; cz <= 15; cz++) c.set(cx, B0 + 1, cz, B.voxel(B.CARPET, 2));
+  c.set(-5, B0 + 1, 16, furn('houseplant', { style: 5, colour: 0 }));
+  c.set(-7, B0 + 4, 14, HANG_LANTERN);
+  c.set(-6, B0 + 4, 15, HANG_LANTERN);
+
   // Inner dry underwater glass living box (X = -5..+5, Z = 5..11, Y = 55..59, tbr5atDHlQs sb_05..10!)
   c.fill(-5, B0, 5, 5, B0, 11, SAND);
   c.fill(-5, B0 - 1, 5, 5, B0 - 1, 11, SANDSTONE); // solid support under sand
@@ -418,21 +455,39 @@ function buildUnderwaterBunker(c: Canvas) {
   // Corner cyan pillars
   for (const cx of [-5, 5]) for (const cz of [5, 11]) c.fill(cx, B0 + 1, cz, cx, B0 + 5, cz, CYAN);
 
-  // Entry tunnel & iconic white iron door + lever from foyer into underwater glass room
+  // Entry tunnel & iconic white iron door + levers on both sides from foyer into underwater glass room
   c.fill(-1, B0, 11, 1, B0, 12, WHITE);
   c.fill(-1, B0 + 1, 11, 1, B0 + 3, 12, WHITE);
   c.fill(0, B0 + 1, 11, 0, B0 + 2, 12, AIR);
   c.door(0, B0 + 1, 11, 2, B.IRON_DOOR);
   c.set(-1, B0 + 1, 12, B.voxel(B.LEVER, 4));
+  c.set(-1, B0 + 1, 10, B.voxel(B.LEVER, 5));
 
-  // Furnishings inside underwater chamber: beds, chest, workbench, lamps (tbr5atDHlQs sb_06)
-  c.bed(-4, B0 + 1, 7, 2);
-  c.bed(4, B0 + 1, 7, 2);
-  c.set(0, B0 + 1, 6, B.voxel(CRATE, 0));
+  // Cozy furnishings inside underwater chamber: plush beds, nightstands + warm lamps, 4 treasure & armory chests, armchairs, rugs & plants (tbr5atDHlQs sb_06)
+  c.plushBed(-4, B0 + 1, 7, 0, 5, 2);
+  c.plushBed(4, B0 + 1, 7, 0, 5, 2);
+  c.set(-3, B0 + 1, 6, furn('nightstand', { facing: 0, finish: 5 }));
+  c.set(-3, B0 + 2, 6, furn('table_lamp', { finish: 5, colour: 0, on: true }));
+  c.set(3, B0 + 1, 6, furn('nightstand', { facing: 0, finish: 5 }));
+  c.set(3, B0 + 2, 6, furn('table_lamp', { finish: 5, colour: 0, on: true }));
+  // Row of 4 Treasure & Armor Chests facing the cozy underwater lounge
+  c.set(-2, B0 + 1, 6, B.voxel(CRATE, 0));
   c.set(-1, B0 + 1, 6, B.voxel(CRATE, 0));
+  c.set(0, B0 + 1, 6, B.voxel(CRATE, 0));
+  c.set(1, B0 + 1, 6, B.voxel(CRATE, 0));
   c.set(2, B0 + 1, 6, WORKBENCH);
-  c.set(-3, B0 + 1, 10, LANTERN);
-  c.set(3, B0 + 1, 10, LANTERN);
+  // Warm side rugs, plush armchairs, potted plants & glowing lanterns (keeps (0, 55, 8) clear!)
+  for (const [rx, rz] of [[-3, 8], [-2, 8], [-3, 9], [-2, 9], [2, 8], [3, 8], [2, 9], [3, 9]] as const) {
+    c.set(rx, B0 + 1, rz, B.voxel(B.CARPET, Math.abs(rx) === 2 ? 2 : 0));
+  }
+  c.set(-4, B0 + 1, 10, furn('houseplant', { style: 2, colour: 5 }));
+  c.set(4, B0 + 1, 10, furn('houseplant', { style: 0, colour: 5 }));
+  c.set(-3, B0 + 1, 10, furn('armchair', { facing: 2, finish: 5, colour: 2 }));
+  c.set(3, B0 + 1, 10, furn('armchair', { facing: 2, finish: 5, colour: 2 }));
+  c.set(-2, B0 + 1, 10, LANTERN);
+  c.set(2, B0 + 1, 10, LANTERN);
+  c.set(-3, B0 + 4, 8, HANG_LANTERN);
+  c.set(3, B0 + 4, 8, HANG_LANTERN);
 }
 
 // ------------------------------------------------------------------ 4. White Suburban House on 4-Tier Stepped Green Hill

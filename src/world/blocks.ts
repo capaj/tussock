@@ -1037,6 +1037,8 @@ export const PLATES = new Set([STONE_PLATE, WOOD_PLATE, COPPER_PLATE, IRON_PLATE
 export const RAIL_KINDS = new Set([RAIL, DRIVE_RAIL, SENSOR_RAIL, TRIGGER_RAIL]);
 /** Stacks that fit into things with room inside. */
 export const ROOM: Readonly<Record<number, number>> = { [CRATE]: 27, [DISPENSER]: 9, [DROPPER]: 9, [HOPPER]: 5, [BARREL]: 27, ...Object.fromEntries(F.PIECES.filter((p) => p.room).map((p) => [F.ID[p.key]!, p.room!])) };
+/** Slot count for a specific voxel, including state-packed containers like the modern fridge. */
+export const roomOf = (v: number): number => ((v & 255) === MODERN_TALL ? ((v >> 12) === 0 ? 27 : 0) : ROOM[v & 255] ?? 0);
 
 /** Does dust reach over to this neighbour, which lies in direction d? */
 function joins(v: number, d: number): boolean {

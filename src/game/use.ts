@@ -587,6 +587,7 @@ export class Use {
         return true;
       }
       case B.CRATE: if (B.OPAQUE[g.get(x, y + 1, z) & 255]) { g.ui.say('Something blocks the lid'); return true; } g.audio.play('crateOpen', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('crate', [x, y, z]); return true;
+      case B.MODERN_TALL: if ((s >> 4) !== 0) return false; g.audio.play('cupboard', x + 0.5, y + 0.5, z + 0.5, 0.7); g.openBox('fridge', [x, s & 8 ? y - 1 : y, z]); return true;
       case B.DISPENSER: g.openBox('dispenser', [x, y, z]); return true;
       case B.DROPPER: g.openBox('dropper', [x, y, z]); return true;
       case B.HOPPER: g.openBox('hopper', [x, y, z]); return true;

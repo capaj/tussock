@@ -9,6 +9,7 @@ import { SHELLS, clean, newKiln, portion, stow, type KilnState, type Slot, type 
 import { Circuits, type CircuitSave } from './circuits.ts';
 import { Hives, type HiveSave } from './hives.ts';
 import { hoardAt, stocked } from './loot.ts';
+import { helixStockAt } from './helix_stock.ts';
 import { Gates, type GateSave } from './gates.ts';
 import { Waystones, type StoneSave } from './waystones.ts';
 import { SKULL, bakeTime, bakes, hangs, item, lesson, rots, smelted } from './items.ts';
@@ -31,11 +32,11 @@ const SAND = new Set([B.SAND, B.REDSAND]);
 
 export interface SimSave { time: number; crates: [number, Slot[]][]; kilns: [number, KilnState][]; circuits?: CircuitSave; signs?: [number, string][]; fires?: [number, Roast[]][]; hives?: HiveSave; shown?: [number, Slot[]][]; packed?: [string, Slot[]][]; stones?: StoneSave; gates?: GateSave }
 /** Everything one can look into. Those on wheels go by their number instead of a place. */
-export type BoxKind = 'crate' | 'kiln' | 'dispenser' | 'dropper' | 'hopper' | 'crate_cart' | 'hopper_cart' | 'crate_boat' | 'packs' | 'barrel' | 'forge' | 'smoker' | 'still' | Cupboard;
+export type BoxKind = 'crate' | 'kiln' | 'dispenser' | 'dropper' | 'hopper' | 'crate_cart' | 'hopper_cart' | 'crate_boat' | 'packs' | 'barrel' | 'forge' | 'smoker' | 'still' | 'fridge' | Cupboard;
 /** Furniture with something inside. */
 export type Cupboard = Extract<PieceKey, 'desk' | 'nightstand' | 'cabinet' | 'drawers' | 'wardrobe' | 'wall_cupboard' | 'counter' | 'icebox' | 'stove'>;
 export const CUPBOARDS = ['desk', 'nightstand', 'cabinet', 'drawers', 'wardrobe', 'wall_cupboard', 'counter', 'icebox', 'stove'] as const satisfies readonly Cupboard[];
-export const BOXES: Record<BoxKind, number> = { crate: B.CRATE, kiln: B.KILN, dispenser: B.DISPENSER, dropper: B.DROPPER, hopper: B.HOPPER, crate_cart: -1, hopper_cart: -1, crate_boat: -1, packs: -1, barrel: B.BARREL, forge: B.FORGE, smoker: B.SMOKER, still: B.STILL, ...(Object.fromEntries(CUPBOARDS.map((k) => [k, ID[k]!])) as Record<Cupboard, number>) };
+export const BOXES: Record<BoxKind, number> = { crate: B.CRATE, kiln: B.KILN, dispenser: B.DISPENSER, dropper: B.DROPPER, hopper: B.HOPPER, crate_cart: -1, hopper_cart: -1, crate_boat: -1, packs: -1, barrel: B.BARREL, forge: B.FORGE, smoker: B.SMOKER, still: B.STILL, fridge: B.MODERN_TALL, ...(Object.fromEntries(CUPBOARDS.map((k) => [k, ID[k]!])) as Record<Cupboard, number>) };
 /** Slots of an alembic: three vials, what is stirred in, and the coal. */
 export const STIR = 3, HEAT = 4;
 /** Which window belongs to a vehicle that carries things. */
@@ -85,8 +86,10 @@ export class Sim {
     this.hives.changed(x, y, z, now, before);
     this.stones.changed(x, y, z, now, before);
     this.gates.changed(x, y, z, now, before);
+    if (was !== is || (was === B.MODERN_TALL && (before >> 12) !== (now >> 12))) {
+      if (B.roomOf(before) && !upper(before)) { const box = shell(before); if (box) this.pack(x, y, z, box); else this.spillCrate(x, y, z, before); }
+    }
     if (was !== is) {
-      if (was in B.ROOM && !upper(before)) { const box = shell(before); if (box) this.pack(x, y, z, box); else this.spillCrate(x, y, z); }
       if (PIECE[was]?.show) { const l = this.shown.get(pos(x, y, z)); if (l) { this.shown.delete(pos(x, y, z)); this.scatter(x, y, z, l); this.game.exhibited(x, y, z); } }
       if (was === B.SIGN) this.signs.delete(pos(x, y, z));
       if (was === B.CAMPFIRE) { const l = this.fires.get(pos(x, y, z)); this.fires.delete(pos(x, y, z)); if (l) this.scatter(x, y, z, l.map((r) => ({ key: r.key, n: 1 }))); }
@@ -94,9 +97,9 @@ export class Sim {
       if (B.TREE_TRUNKS.has(was) && !B.TREE_TRUNKS.has(is)) this.felled(x, y, z);
     }
   }
-  private spillCrate(x: number, y: number, z: number) {
-    const c = this.crate(x, y, z);
-    this.crates.delete(pos(x, y, z));
+  private spillCrate(x: number, y: number, z: number, before: number) {
+    const k = pos(x, y, z), c = this.crates.get(k) ?? this.loot(x, y, z, before);
+    this.crates.delete(k);
     this.scatter(x, y, z, c);
   }
   /** A shulker box comes along with everything that is in it. */
@@ -458,10 +461,14 @@ export class Sim {
     if (shell(this.game.get(x, y, z))) SHELLS.add(c); else SHELLS.delete(c);
     return c;
   }
-  /** A crate nobody has opened yet belongs to an abandoned homestead and still holds something. */
-  private loot(x: number, y: number, z: number): Slot[] {
-    const id = this.game.get(x, y, z) & 255, slots: Slot[] = Array(B.ROOM[id] ?? 27).fill(null), t = this.game.world.terrain;
-    if (id !== B.CRATE || !t || shell(this.game.get(x, y, z))) return slots;
+  /** A crate nobody has opened yet may belong to Helix's Town, a ruin, or an abandoned homestead and still hold something. */
+  private loot(x: number, y: number, z: number, v = this.game.get(x, y, z)): Slot[] {
+    const id = v & 255, slots: Slot[] = Array(B.roomOf(v) || 27).fill(null), t = this.game.world.terrain;
+    if (t?.helix) {
+      const pre = helixStockAt(x, y, z, v);
+      if (pre) return pre;
+    }
+    if (id !== B.CRATE || !t || shell(v)) return slots;
     const old = hoardAt(t, x, y, z);
     if (old) return stocked(old, new Rng(hash3(x, y, z, t.seed)), slots);
     const i = Math.floor(x / 224), j = Math.floor(z / 224), h = homesteadAt(t, i, j);
@@ -482,7 +489,8 @@ export class Sim {
   /** Placing a crate starts it empty, and a head may bring something to life. */
   placed(x: number, y: number, z: number, id: number, by?: Person) {
     if (by && id === B.WAYSTONE && !upper(this.game.get(x, y, z))) this.stones.raise(by, pos(x, y, z));
-    if (id in B.ROOM && !upper(this.game.get(x, y, z))) this.crates.set(pos(x, y, z), Array(B.ROOM[id]).fill(null));
+    const v = this.game.get(x, y, z), room = B.roomOf(v);
+    if (room && !upper(v)) this.crates.set(pos(x, y, z), Array(room).fill(null));
     if (B.HEARTHS.has(id)) this.kilns.set(pos(x, y, z), this.fresh(id));
     if (id === B.LANTERN || id === B.POT) this.game.mobs.crown(x, y, z);
   }
@@ -496,7 +504,9 @@ export class Sim {
   /** What such a container holds, or null when it is gone. */
   box(kind: BoxKind, [x, y, z]: readonly [number, number, number]): Slot[] | null {
     if (BOXES[kind] < 0) { const r = this.game.rides.bearer(x); return r?.slots && hold(r.kind) === kind ? r.slots : null; }
-    if ((this.game.get(x, y, z) & 255) !== BOXES[kind]) return null;
+    const v = this.game.get(x, y, z);
+    if ((v & 255) !== BOXES[kind]) return null;
+    if (kind === 'fridge' && ((v >> 12) !== 0 || upper(v))) return null;
     return B.HEARTHS.has(BOXES[kind]) ? this.kiln(x, y, z).slots : this.crate(x, y, z);
   }
   private cook() {

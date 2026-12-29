@@ -552,7 +552,7 @@ export class Realm extends Stage {
     if (m[0] === 'ender' && near && loaded && B.guiseOf(v)?.key === 'ender_chest') this.guard(x, y, z, g);
     if (m[0] === 'open' && near && loaded) {
       const kind = m[1];
-      if ((v & 255) === BOXES[kind]) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); this.guard(x, y, z, g); }
+      if ((v & 255) === BOXES[kind] && (kind !== 'fridge' || ((v >> 12) === 0 && !((v >> 8) & 8)))) { g.view = { kind, x, y, z, seq: g.view?.seq ?? 0, shown: '' }; this.show(g); this.guard(x, y, z, g); }
     }
     return true;
   }

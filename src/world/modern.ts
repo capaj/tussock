@@ -37,7 +37,7 @@ export const MODERN_PIECES: readonly ModernMeta[] = [
 
 /** Two-block-tall modern interior pieces: state = (kind << 4) | (up ? 8 : 0) | facing. */
 export const MODERN_TALL_PIECES: readonly ModernMeta[] = [
-  { key: 'modern_fridge', name: 'Modern Fridge', tex: 'plaster', sound: 'metal', hint: 'Two blocks high. Sleek white modern double-door refrigerator with water dispenser', also: 'refrigerator freezer kitchen appliance helix' },
+  { key: 'modern_fridge', name: 'Modern Fridge', tex: 'plaster', sound: 'metal', hint: 'Two blocks high. Sleek white modern double-door refrigerator with 27 slots for food and drinks', also: 'refrigerator freezer kitchen appliance helix' },
   { key: 'speaker_tower', name: 'Studio Speaker', tex: 'metal', sound: 'wood', hint: 'Two blocks high. Tall black speaker tower with dual red woofers', also: 'music audio sound system subwoofer electronics helix' },
   { key: 'armor_stand_netherite', name: 'Netherite Armor Stand', tex: 'metal', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full netherite armour', also: 'armour display statue trophy helix' },
   { key: 'armor_stand_diamond', name: 'Diamond Armor Stand', tex: 'ice', sound: 'metal', hint: 'Two blocks high. Wooden display stand fitted with full diamond armour', also: 'armour aurorite display statue trophy helix' },

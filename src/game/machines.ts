@@ -39,8 +39,8 @@ export class Machines {
   // ------------------------------------------------------------ containers
 
   private at(x: number, y: number, z: number): Box | null {
-    const id = this.game.get(x, y, z) & 255;
-    if (id in B.ROOM) return { slots: this.sim.crate(x, y, z), kiln: 0 };
+    const v = this.game.get(x, y, z), id = v & 255;
+    if (B.roomOf(v) > 0 && !(B.TALL.has(id) && ((v >> 8) & 8) !== 0)) return { slots: this.sim.crate(x, y, z), kiln: 0 };
     if (B.HEARTHS.has(id)) { const k = this.sim.kiln(x, y, z); return { slots: k.slots, kiln: id, busy: k.cook > 0 }; }
     const slots = this.game.rides.over(x, y, z, true)?.slots;
     return slots ? { slots, kiln: 0 } : null;
@@ -51,7 +51,7 @@ export class Machines {
     if (id === B.COMPOSTER) return v >> 8;
     if (id === B.CAKE) return 14 - (v >> 8) * 2;
     if (B.HOMES.has(id)) return B.honeyIn(v);
-    if (!(id in B.ROOM) && !B.HEARTHS.has(id) && id !== B.SENSOR_RAIL) return -1;
+    if (!B.roomOf(v) && !B.HEARTHS.has(id) && id !== B.SENSOR_RAIL) return -1;
     const b = this.at(x, y, z);
     return b ? fullness(b.slots) : -1;
   }
