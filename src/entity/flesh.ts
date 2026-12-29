@@ -10,8 +10,8 @@ export type V3 = [number, number, number];
 
 export interface Bone { parent: number; at: V3 }
 export interface Piece { bone: number; at: V3; tilt?: V3; skin: Skin; tag?: Tag }
-/** `coat` takes on the colour of a dye; the others only show on animals that are saddled, tame or angry, or out hunting at night, and on people who blink. A `hem` gives way to the legs. An arrow is on the string (`nock`) while a bow is drawn, a `crop` is there until it is shorn off, the `last` of two of them until the dye says otherwise, and what is `held` as long as there is something to hold. A `rug` has the colour of the dye and is not there without one, `packs` hang on both sides of a beast of burden. A `web` is stretched between two ribs of a wing. */
-export type Tag = 'coat' | 'eye' | 'glow' | 'saddle' | 'tame' | 'mad' | 'gleam' | 'lid' | 'hem' | 'nock' | 'crop' | 'last' | 'held' | 'calm' | 'rug' | 'packs' | 'web';
+/** `coat` takes on the colour of a dye; the others only show on animals that are saddled, tame or angry, or out hunting at night, and on people who blink. A `hem` gives way to the legs. An arrow is on the string (`nock`) while a bow is drawn, a `crop` is there until it is shorn off, the `last` of two of them until the dye says otherwise, and what is `held` as long as there is something to hold. A `rug` has the colour of the dye and is not there without one, `packs` hang on both sides of a beast of burden. A `web` is stretched between two ribs of a wing. A `flask` is in a hand while its owner is angry, or about to throw it. */
+export type Tag = 'coat' | 'eye' | 'glow' | 'saddle' | 'tame' | 'mad' | 'gleam' | 'lid' | 'hem' | 'nock' | 'crop' | 'last' | 'held' | 'calm' | 'rug' | 'packs' | 'web' | 'flask';
 
 /** Everything the animation needs to know about a creature in this frame. */
 export interface Motion {

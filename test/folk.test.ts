@@ -3,7 +3,7 @@ import { angleDelta } from '../src/core/math.ts';
 import type { Mob } from '../src/entity/mobs.ts';
 import { SPECIES, type MobKey } from '../src/entity/species.ts';
 import { CAPTAIN, Imp, Raider, Warlock } from '../src/entity/wits/bandits.ts';
-import { Merchant, Settler, gang } from '../src/entity/wits/folk.ts';
+import { Merchant, Settler, ally, gang } from '../src/entity/wits/folk.ts';
 import { IronGolem, Porter } from '../src/entity/wits/golems.ts';
 import { count as held, type Slot, type Stack } from '../src/game/inventory.ts';
 import { ITEMS, item } from '../src/game/items.ts';
@@ -688,7 +688,7 @@ describe('bands', () => {
   const village = (days = 6) => {
     const g = still(new Workshop(63, B.TURF)), p = g.person(4.5, 64, 6.5), folk = [0, 1, 2].map((c) => g.mobs.add('settler', c * 2 + 0.5, 64, 0.5, false, c));
     p.name = 'Fern'; g.clock = 3000; g.days = days;
-    const strike = (i: number, reach = 48) => { if (i % 10) return; const q = g.mobs.list.filter((m) => gang(m) && !m.dead && m.near(p.body) < reach).sort((a, b) => a.near(p.body) - b.near(p.body))[0]; if (q) { q.hurtTime = 0; q.hurt(9, p, [p.body.x, p.body.z], 0.2); } };
+    const strike = (i: number, reach = 48) => { if (i % 10) return; const q = g.mobs.list.filter((m) => ally(m) && !m.dead && m.near(p.body) < reach).sort((a, b) => a.near(p.body) - b.near(p.body))[0]; if (q) { q.hurtTime = 0; q.hurt(9, p, [p.body.x, p.body.z], 0.2); } };
     return { g, p, folk, strike };
   };
   it('do not forget who has beaten their captain', () => {
@@ -711,10 +711,11 @@ describe('bands', () => {
     expect(g.mobs.raids.raid).not.toBe(null);
     expect(p.told.at(-1)).toMatch(/A horn!/);
     let n = 0;
-    while (g.mobs.raids.raid && n++ < 6000) { g.live(1); strike(n); for (const q of g.mobs.list) if (gang(q)) seen.add(q); }
+    while (g.mobs.raids.raid && n++ < 9000) { g.live(1); strike(n); for (const q of g.mobs.list) if (ally(q)) seen.add(q); }
     const kinds = [...seen].map((q) => q.kind);
     expect(p.told.at(-1)).toMatch(/The homestead is safe/);
-    expect([kinds.filter((k) => k === 'bandit').length, kinds.filter((k) => k === 'marauder').length, kinds.filter((k) => k === 'warlock').length, kinds.filter((k) => k === 'war_ox').length]).toEqual([10, 4, 1, 1]);
+    expect([kinds.filter((k) => k === 'bandit').length, kinds.filter((k) => k === 'marauder').length, kinds.filter((k) => k === 'warlock').length, kinds.filter((k) => k === 'war_ox').length]).toEqual([14, 5, 1, 1]);
+    expect([3, 4]).toContain(kinds.filter((k) => k === 'witch').length);
     expect(folk.map((m) => [m.dead, m.collar > 0])).toEqual([[false, true], [false, true], [false, true]]);
     expect(p.learnt).toBeGreaterThan(19);
     expect(['bread', 'roast_trout', 'iron_ingot'].every((k) => dropped(g, k) > 0)).toBe(true);
@@ -756,6 +757,74 @@ describe('bands', () => {
     expect(band.every((q, i) => q.lost || !g.mobs.list.includes(q) || Math.hypot(q.body.x, q.body.z) > was[i]! + 5)).toBe(true);
     expect(band.every((q) => q.foe === null && (q.wit as Raider).leaves)).toBe(true);
     expect(g.mobs.raids.grudges.size).toBe(0);
+  });
+  /** A witch in the middle of a raid on a homestead, with whoever else has come along. */
+  const coven = (...band: [MobKey, number, number][]) => {
+    const v = village(), { g, p } = v, [witch, ...others] = ([['witch', 20.5, 0.5], ...band] as [MobKey, number, number][]).map(([kind, x, z]) => g.mobs.add(kind, x, 64, z)) as [Mob, ...Mob[]];
+    g.clock = 18000; g.dim = 11;
+    p.creative = false; p.body.put(14.5, 64, 0.5);
+    for (const q of [witch, ...others]) { const w = q.wit as Raider; w.raids = true; w.goal = [0, 64, 0]; q.wit!.stays = true; }
+    g.mobs.raids.raid = { home: [0, 64, 0], wave: 2, pause: 0, left: 9000, band: [witch, ...others], beaten: 0, alone: 0 };
+    /** The flasks she throws, and when. */
+    const flasks: [string, number][] = [], known = new Set<number>();
+    const run = (n: number, each?: () => void) => g.live(n, () => { p.body.put(14.5, 64, 0.5); each?.(); for (const s of g.things.shots) if (s.by === witch && !known.has(s.id)) { known.add(s.id); flasks.push([s.item!, g.tick]); } });
+    return { ...v, witch, others, flasks, run };
+  };
+  it('bring three witches in the wave before the last, and none before that', () => {
+    let more = 0;
+    for (let i = 0; i < 24; i++) {
+      const { g, p } = village(), count: number[] = [];
+      p.creative = true;
+      g.mobs.raids.start([0, 64, 0]);
+      for (let w = 0; w < 4; w++) { const raid = g.mobs.raids.raid!; g.mobs.list = g.mobs.list.filter((q) => !ally(q)); Object.assign(raid, { band: [], wave: w, pause: 20 }); for (let k = 0; k < 200 && !raid.band.length; k++) { g.tick++; g.mobs.raids.tick(); } count.push(raid.band.filter((q) => q.kind === 'witch').length); }
+      expect(count.slice(0, 3)).toEqual([0, 0, 3]);
+      expect(count[3]).toBeLessThan(2);
+      more += count[3]!;
+    }
+    expect([more > 3, more < 21]).toEqual([true, true]); // every other time, about
+  });
+  it('are looked after by their witches every ten seconds, who mind nobody else meanwhile', () => {
+    const { p, folk, others, flasks, run } = coven(['war_ox', 21.5, 6.5]), [ox] = others as [Mob];
+    ox.wit!.live = () => 0;
+    let healed = 0;
+    run(1000, () => { healed = Math.max(healed, ox.has('renew')); });
+    expect(new Set(flasks.map(([k]) => k))).toEqual(new Set(['flask_renew']));
+    expect(flasks.length).toBeGreaterThan(3);
+    for (let i = 1; i < flasks.length; i++) { const gap = flasks[i]![1] - flasks[i - 1]![1]; expect(gap).toBeGreaterThan(185); expect(gap).toBeLessThan(250); }
+    expect(healed).toBe(1);
+    expect(p.doses.filter(([e]) => e !== 'renew')).toEqual([]);
+    expect(folk.every((m) => m.hp === m.full)).toBe(true);
+    ox.hp = 4;
+    run(260, () => { if (flasks.at(-1)![0] !== 'flask_mend') ox.hp = 4; });
+    expect(flasks.some(([k]) => k === 'flask_mend')).toBe(true);
+  });
+  it('and by nobody else than the witches who came with them', () => {
+    const { g, p, others, flasks, run } = coven(['war_ox', 21.5, 6.5]);
+    others[0]!.wit!.live = () => 0;
+    g.mobs.raids.raid = null;
+    run(400);
+    expect(flasks.length).toBeGreaterThan(3);
+    expect(flasks.some(([k]) => k === 'flask_renew' || k === 'flask_mend')).toBe(false);
+    expect(p.doses.length).toBeGreaterThan(0);
+  });
+  it('and those witches turn on whoever hurts them, or when they are the last', () => {
+    const one = coven(['war_ox', 21.5, 6.5]);
+    one.others[0]!.wit!.live = () => 0;
+    one.run(20);
+    one.witch.hurt(1, one.p, [14.5, 0.5], 0);
+    one.run(90);
+    expect(one.flasks[0]![0]).toBe('flask_venom');
+    const last = coven();
+    last.run(200);
+    expect(last.flasks.length).toBeGreaterThan(1);
+    expect(last.flasks[0]![0]).toBe('flask_venom');
+    expect(last.folk.every((m) => m.foe !== last.witch && last.witch.foe !== m)).toBe(true);
+  });
+  it('and nobody of the band holds it against a witch when a flask goes astray', () => {
+    const { witch, others } = coven(['bandit', 21.5, 6.5], ['marauder', 22.5, 6.5], ['imp', 23.5, 6.5]);
+    for (const q of others) { q.hurtTime = 0; q.dose({ effect: 'harm', level: 1, ticks: 0 }, 0.5, witch); expect([q.kind, q.foe]).toEqual([q.kind, null]); }
+    witch.hurtTime = 0;
+    expect([witch.hurt(5, others[0]!, [0, 0], 0), witch.hp, witch.foe]).toEqual([false, 26, null]);
   });
   it('and a homestead that is big enough may get a guard of its own', () => {
     const { g, p } = village(1);

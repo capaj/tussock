@@ -16,6 +16,8 @@ import { Wit, isMob, type Being, type Spot } from '../wit.ts';
 /** Those who live by robbing others, and whatever does their bidding. */
 const GANG = new Set<string>(['bandit', 'marauder', 'warlock', 'imp', 'war_ox']);
 export const gang = (q: Mob) => GANG.has(q.kind);
+/** Those and the witches who come along with them. Whatever one of them does to another by mistake, nobody holds it against them. */
+export const ally = (q: Mob) => gang(q) || q.kind === 'witch';
 /** From how far away somebody makes the people of this world run. */
 const dread = (q: Mob) => (q.dead || !q.spec.hostile ? 0 : gang(q) ? 14 : q.spec.undead ? 9 : q.kind === 'spider' || q.kind === 'cave_spider' ? 7 : 0);
 /** Ticks for which somebody who was struck wants nothing to do with whoever did it. */

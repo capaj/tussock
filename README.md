@@ -322,7 +322,7 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 | Snowman | Two blocks of packed snow and a flower pot. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper and a flower pot. Carries things out of barrels into the crates where they belong |
 | Pixie | Meadows, birch and blossom woods. Give it something, and it brings you more of the same |
-| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in three waves, with a warlock and later on a war ox. Help the settlers, and they ask for less for a day and give you presents |
+| Bands | From the sixth day on, bandits with crossbows and marauders with axes roam the land. If you beat their captain, the others follow you to the next homestead in four waves, with a warlock and later on a war ox. The third wave brings three witches, who throw healing flasks at the others and only turn on you when you hurt them or nobody else is left. Help the settlers, and they ask for less for a day and give you presents |
 
 **Two giants**
 
