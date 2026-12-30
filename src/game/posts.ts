@@ -12,11 +12,11 @@ export const REACH = 48;
 const HEARD = 48, SHOWS = 60, HIDES = [300, 420] as const;
 
 /** Which block gives which trade, in the order of the trades. The stations share a block and are told apart by what they look like. */
-const BY_ID = new Map<number, number>([[B.COMPOSTER, 0], [B.BARREL, 1], [B.FORGE, 2], [B.WHETSTONE, 2], [B.STILL, 6], [B.SMOKER, 7]]), BY_STATION: Record<string, number> = { smithing_table: 2, lectern: 3, loom: 4, stonecutter: 5, fletching_table: 7 };
+const BY_ID = new Map<number, number>([[B.COMPOSTER, 0], [B.BARREL, 1], [B.FORGE, 2], [B.WHETSTONE, 2], [B.STILL, 6], [B.SMOKER, 8]]), BY_STATION: Record<string, number> = { smithing_table: 2, lectern: 3, loom: 4, stonecutter: 5, fletching_table: 7 };
 /** The number of the trade somebody learns at this block, -1 = none. */
 export const teaches = (v: number): number => ((v & 255) === B.WORKBENCH ? BY_STATION[B.stationOf(v)!] ?? -1 : BY_ID.get(v & 255) ?? -1);
 /** What one has to put down for somebody to take up a trade, the best known first. */
-export const TOOLS: Record<(typeof JOBS)[number], readonly string[]> = { farmer: ['composter'], fisher: ['barrel'], smith: ['smithing_table', 'forge', 'whetstone'], scribe: ['lectern'], weaver: ['loom'], mason: ['stonecutter'], healer: ['still'], hunter: ['fletching_table', 'smoker'] };
+export const TOOLS: Record<(typeof JOBS)[number], readonly string[]> = { farmer: ['composter'], fisher: ['barrel'], smith: ['smithing_table', 'forge', 'whetstone'], scribe: ['lectern'], weaver: ['loom'], mason: ['stonecutter'], healer: ['still'], hunter: ['fletching_table'], butcher: ['smoker'] };
 const isBell = (v: number) => (v & 255) === B.WORKBENCH && B.stationOf(v) === 'bell';
 /** The half of a bed with the feet in it stands for all of it. */
 const isBed = (v: number) => (v & 255) === B.BED && !((v >> 8) & 4);
@@ -100,6 +100,8 @@ export class Posts {
     return n > 0;
   }
   bell(x: number, y: number, z: number, reach = REACH): number | null { return this.closest(this.bells, x, y, z, reach); }
+  /** Beds and blocks to work at around a bell: where the people of a village are at home. */
+  around(bell: number, reach = REACH): number[] { const x = unX(bell) + 0.5, y = unY(bell), z = unZ(bell) + 0.5; return [...this.jobs.keys(), ...this.beds].filter((k) => this.far(k, x, y, z) < reach && this.game.world.loaded(unX(k), unZ(k))); }
 
   // ------------------------------------------------------------ the bell
 

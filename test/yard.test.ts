@@ -216,6 +216,14 @@ describe('honeybees', () => {
       expect(m.dead).toBe(lid);
     }
   });
+  it('and the smallest of animals keeps its nose out of water that is no deeper than a trough', () => {
+    const { w } = garden(), lamb = w.mobs.add('drumlin', 3.5, Y, 0.5, true);
+    for (const [x, z] of [[2, 0], [4, 0], [3, -1], [3, 1], [2, -1], [2, 1], [4, -1], [4, 1]] as const) for (let y = 0; y < 4; y++) w.put(x, Y + y, z, B.STONE);
+    w.cells.set(`3,${Y},0`, B.WATER);
+    let under = 0;
+    w.live(1200, () => { if (lamb.body.wet > lamb.body.h) under++; });
+    expect([under > 20, lamb.hp]).toEqual([true, lamb.full]);
+  });
   it('remember who they are over night and in the drawer', () => {
     const { w, k } = garden(), again = garden(), m = w.mobs.add('bee', 3.5, Y + 1, 0.5);
     m.laden = true; m.mind!.home = k; m.mind!.stung = 500;

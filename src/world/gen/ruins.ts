@@ -34,13 +34,13 @@ export interface Ruin {
 }
 /** What lies in a chest, see game/loot.ts. */
 export type Hoard = 'pyramid' | 'portal' | 'hold' | 'library' | 'fort' | 'city' | 'ice' | 'bastion' | 'bridge' | 'stable' | 'treasure' | 'spire' | 'mine' | 'dungeon'
-  | 'home_plains' | 'home_desert' | 'home_savanna' | 'home_taiga' | 'home_snowy' | 'smithy' | 'mapmaker' | 'weavery' | 'masonry' | 'chapel' | 'fishery' | 'lodge';
+  | 'home_plains' | 'home_desert' | 'home_savanna' | 'home_taiga' | 'home_snowy' | 'smithy' | 'mapmaker' | 'weavery' | 'masonry' | 'chapel' | 'fishery' | 'lodge' | 'butcher';
 /** Places that creatures or people care about: the portal of a stronghold, platforms of blazes, the middle of a city, spawners, carts that have been left behind; in a village the bell, homes of its people, of those who are none any more, and of their animals. */
 export type Mark = 'gate' | 'nest' | 'blaze' | 'heart' | 'slime' | 'brock' | 'guard' | 'hog' | 'limpet' | 'wings' | 'brew' | 'cage' | 'cart' | 'bell' | 'folk' | 'lost' | 'golem' | 'cat' | 'beast';
 export interface Findings { chests: { x: number; y: number; z: number; hoard: Hoard }[]; marks: { what: Mark; x: number; y: number; z: number; f: number }[] }
 
 /** Whoever builds something: into a chunk, or only in thought, to find out where the chests are. */
-export interface Hand { put(x: number, y: number, z: number, v: number): void; get(x: number, y: number, z: number): number; chest(x: number, y: number, z: number, f: number, hoard: Hoard): void; mark(what: Mark, x: number, y: number, z: number, f?: number): void; /** Is anything between these to be built at all? */ near(x0: number, z0: number, x1: number, z1: number): boolean; /** Only the chests and marks are wanted. */ dry?: boolean }
+export interface Hand { put(x: number, y: number, z: number, v: number): void; get(x: number, y: number, z: number): number; chest(x: number, y: number, z: number, f: number, hoard: Hoard): void; mark(what: Mark, x: number, y: number, z: number, f?: number): void; /** Is anything between these to be built at all? */ near(x0: number, z0: number, x1: number, z1: number): boolean; /** Only the chests and marks are wanted. */ dry?: boolean; /** Hears about the top of every chimney with a fire below. */ smoke?(x: number, y: number, z: number): void }
 
 const DX = [0, 1, 0, -1] as const, DZ = [1, 0, -1, 0] as const;
 const c = newColumn();

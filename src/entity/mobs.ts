@@ -709,8 +709,9 @@ export class Mob {
     if (this.fire > 0 && --this.fire % 20 === 0) this.ail(1);
     this.brew();
     if (s.swims || s.sinks) return;
-    const f = Math.floor(b.y + b.h - 0.1);
-    if (b.wet > b.h && B.WET[g.get(Math.floor(b.x), f, Math.floor(b.z)) & 255] && g.tick % 40 === 0 && this.kind !== 'cragling') this.hurt(1, null, null, 0);
+    if (b.wet <= b.h || g.tick % 40 || this.kind === 'cragling') return;
+    const x = Math.floor(b.x), y = Math.floor(b.y + b.h - 0.1), z = Math.floor(b.z), over = g.get(x, y + 1, z) & 255;
+    if (B.WET[g.get(x, y, z) & 255] && (B.WET[over] || B.SOLID[over])) this.hurt(1, null, null, 0); // with air right above the water it keeps its nose out of it, however small it is
   }
 
   /** The sun shines on it: above it there is nothing but air and glass, and there is no water around it and no rain. */

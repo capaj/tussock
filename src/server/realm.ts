@@ -722,7 +722,7 @@ export class Realm extends Stage {
     this.world.layOut(s.laid ?? []);
     this.clock = s.clock; this.days = s.days;
     this.weather.restore(s.weather);
-    this.sim.restore(s.sim); this.mobs.restore(s.mobs); this.things.restore(s.drops); this.rides.restore(s.rides ?? []); this.tethers.restore(s.ropes ?? []);
+    this.sim.restore(s.sim, s.mobs.chunks); this.mobs.restore(s.mobs); this.things.restore(s.drops); this.rides.restore(s.rides ?? []); this.tethers.restore(s.ropes ?? []);
     for (const [name, v] of s.people) { const t = tidy(v); if (t) this.belongings.set(name, t); }
     for (const [name, n] of s.numbers ?? []) if (whole(n, 1, NUMBERS)) this.numbers.set(name, n);
     for (const name of this.belongings.keys()) this.number(name); // from before numbers were kept

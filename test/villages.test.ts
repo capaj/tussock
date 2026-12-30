@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/math.ts';
+import { Chimneys } from '../src/entity/chimneys.ts';
 import type { Mob } from '../src/entity/mobs.ts';
+import { Comers } from '../src/entity/comers.ts';
 import { JOBLESS, Settler, ally, tradeOf } from '../src/entity/wits/folk.ts';
 import { ITEMS, RECIPES } from '../src/game/items.ts';
 import { STORES, hoardAt, stocked } from '../src/game/loot.ts';
@@ -9,27 +12,53 @@ import { pos, unX, unY, unZ } from '../src/game/places.ts';
 import { TOOLS, teaches } from '../src/game/posts.ts';
 import { vista } from '../src/game/spawn.ts';
 import { JOBS, priced, trades } from '../src/game/trades.ts';
+import { LONGEST, christened } from '../src/game/waystones.ts';
 import { itemModel } from '../src/render/models.ts';
 import { mat } from '../src/data/materials.ts';
 import * as B from '../src/world/blocks.ts';
+import { BIOME_NAMES } from '../src/world/gen/biomes.ts';
 import { cidx, generateChunk } from '../src/world/gen/generate.ts';
+import { called } from '../src/world/gen/names.ts';
 import { findings, ruinsIn, type Ruin } from '../src/world/gen/ruins.ts';
+import { homesteadAt } from '../src/world/gen/structures.ts';
 import { Terrain, newColumn } from '../src/world/gen/terrain.ts';
 import { outline } from '../src/world/gen/spires.ts';
-import { VILLAGES, afar, bedsIn, cottages, lotBox, type Lot, type Style, type Village } from '../src/world/gen/villages.ts';
+import { TREE_CELL, treeSite, type TreeSite } from '../src/world/gen/trees.ts';
+import { bedsIn, lotBox, type Hamlet } from '../src/world/gen/hamlets.ts';
+import { BEDS, LOOSE, OPEN, entry, extent, front, spot, type Plot } from '../src/world/gen/townplan.ts';
+import { VILLAGES, bedsOf, buildVillage, cottages, early, earlyKey, flues, hamletIn, villageIn, type Settlement, type Style, type Village } from '../src/world/gen/villages.ts';
 import { LECTERN, LOOM, STONECUTTER } from '../src/world/jobwork.ts';
 import { LOD_CELLS, meshLod } from '../src/world/lod.ts';
 import { HUB } from '../src/world/realms.ts';
+import { skin, skyline, type Hull } from '../src/world/skyline.ts';
 import { chunkKey, type Chunk } from '../src/world/world.ts';
 import { FLUFF, Land, Play, Workshop } from './workshop.ts';
 
 const SEED = 7, t = new Terrain(SEED), land = new Land(SEED);
-const plan = (q: Ruin) => q.plan as Village;
-const all = ruinsIn(t, -9000, -9000, 9000, 9000, 'village'), alive = all.filter((q) => !plan(q).lost);
+const plan = (q: Ruin) => q.plan as Village, FAR = VILLAGES * 13, CELLS = 26 ** 2;
+const all = ruinsIn(t, -FAR, -FAR, FAR - 1, FAR - 1, 'village'), alive = all.filter((q) => !plan(q).lost);
+/** The same world as those know it who have seen its villages on the first day, see gates.ts. */
+const known = new Terrain(SEED), NEAR = VILLAGES * 6;
+known.refuse(Array.from({ length: 144 }, (_, i) => earlyKey((i % 12) - 6, Math.floor(i / 12) - 6)));
+const hamlets = ruinsIn(known, -NEAR, -NEAR, NEAR - 1, NEAR - 1, 'village');
 const STYLES: readonly Style[] = ['plains', 'desert', 'savanna', 'taiga', 'snowy'], of = (style: Style) => alive.filter((q) => plan(q).style === style);
 const DX = [0, 1, 0, -1] as const, DZ = [1, 0, -1, 0] as const, SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
-const OPEN = new Set(['farm', 'pen', 'green']);
-const mind = (m: Mob) => m.wit as Settler;
+/** Everything that stands in a village: where it stands, where one stands in front of it, its door and the first step behind that, and how many beds there are in it. */
+interface Home { what: string; y: number; x0: number; z0: number; x1: number; z1: number; step: readonly [number, number] | null; door: readonly [number, number] | null; within: readonly [number, number]; beds: number }
+/** How far back a door is that is not at the edge of the plot. */
+const DEEP: Partial<Record<Plot['kind'], number>> = { fletcher: 2 };
+function homes(q: Ruin): Home[] {
+  const v = q.plan as Settlement;
+  if (early(v)) return (v as Hamlet).lots.map((l) => {
+    const back = l.what === 'smithy' ? 3 : 0, at = (n: number) => [l.x - DX[l.f]! * n, l.z - DZ[l.f]! * n] as const;
+    return { what: l.what, y: l.y, ...lotBox(l), step: l.what === 'pen' ? null : at(-1), door: ['farm', 'pen', 'green'].includes(l.what) ? null : at(back), within: at(back + 1), beds: bedsIn(l) };
+  });
+  return (v as Village).plots.map((p) => {
+    const [w, d] = extent(p), back = p.d - 1 - (DEEP[p.kind] ?? 0);
+    return { what: p.kind, y: p.y, x0: p.x, z0: p.z, x1: p.x + w - 1, z1: p.z + d - 1, step: p.kind === 'square' || LOOSE.has(p.kind) ? null : front(p, 1), door: OPEN.has(p.kind) ? null : spot(p, entry(p), back), within: spot(p, entry(p), back - 1), beds: BEDS[p.kind] ?? 0 };
+  });
+}
+const mind = (m: Mob) => m.wit as Settler, first = new Land(known);
 
 /** Where somebody gets on foot from a place in the land: they open doors, go up one step at a time, and do not jump over fences. */
 function reached(get: (x: number, y: number, z: number) => number, from: readonly [number, number, number], box: { x0: number; z0: number; x1: number; z1: number }): Set<number> {
@@ -67,9 +96,8 @@ function town(q: Ruin) {
 
 describe('villages', () => {
   it('are there in most squares of the map, in the open country only, and none in worlds that are flat or somewhere else', () => {
-    const cells = Math.floor(18000 / VILLAGES) ** 2;
-    expect(all.length).toBeGreaterThan(cells * 0.6);
-    expect(all.length).toBeLessThan(cells * 1.05);
+    expect(all.length).toBeGreaterThan(CELLS * 0.65);
+    expect(all.length).toBeLessThan(CELLS * 0.9);
     for (const style of STYLES) expect([style, of(style).length > 5]).toEqual([style, true]);
     expect(all.length - alive.length).toBeGreaterThan(0);
     expect(all.length - alive.length).toBeLessThan(all.length * 0.06);
@@ -100,67 +128,84 @@ describe('villages', () => {
     const { blocks } = generateChunk(bare, q.x >> 5, q.z >> 5);
     expect(blocks.some((v) => [B.WORKBENCH, B.BED, B.LANTERN, B.DOOR].includes(v & 255))).toBe(false);
   });
-  it('have a bell, at least two dozen things to do and see, and more than three houses', () => {
-    let beds = 0;
+  it('have a bell in a square, about a dozen beds, plenty of work, fields, light and more than one street', () => {
+    let beds = 0, work = 0;
     for (const q of alive.slice(0, 80)) {
-      const { lots, bell: [bx, by, bz] } = plan(q);
-      beds += lots.reduce((n, l) => n + bedsIn(l), 0);
-      expect(lots.filter((l) => bedsIn(l)).length).toBeGreaterThan(2);
-      expect(lots.filter((l) => l.what === 'farm').length).toBeGreaterThan(0);
-      expect(Math.max(Math.abs(bx - q.x), Math.abs(bz - q.z))).toBeLessThan(6);
-      expect(by).toBe(q.y);
-      lots.forEach((l, i) => { const a = lotBox(l); for (const o of lots.slice(i + 1)) { const b = lotBox(o); expect(a.x1 < b.x0 || a.x0 > b.x1 || a.z1 < b.z0 || a.z0 > b.z1).toBe(true); } });
+      const { plots, ways, lamps, bell: [bx, by, bz] } = plan(q), l = homes(q);
+      beds += bedsOf(plan(q)); work += l.filter((h) => h.door && !h.beds).length;
+      expect(bedsOf(plan(q))).toBe(l.reduce((n, h) => n + h.beds, 0));
+      expect([l.filter((h) => h.beds).length > 3, l.filter((h) => h.door && !h.beds).length > 2, l.some((h) => h.what === 'farm' || h.what === 'field'), ways.length > 2, lamps.length > 8]).toEqual([true, true, true, true, true]);
+      expect([Math.max(Math.abs(bx - q.x), Math.abs(bz - q.z)) < 6, by, plots.filter((p) => p.kind === 'square').length]).toEqual([true, q.y, 1]);
+      l.forEach((a, i) => { for (const o of l.slice(i + 1)) expect([q.key, a.what, o.what, a.x1 < o.x0 || a.x0 > o.x1 || a.z1 < o.z0 || a.z0 > o.z1]).toEqual([q.key, a.what, o.what, true]); });
+      for (const h of l) expect([q.key, h.what, h.x0 >= q.x0 && h.x1 <= q.x1 && h.z0 >= q.z0 && h.z1 <= q.z1]).toEqual([q.key, h.what, true]);
     }
-    expect(beds / 80).toBeGreaterThan(8);
+    expect([beds / 80 > 10, beds / 80 < 16, work / 80 > 5]).toEqual([true, true, true]);
+  });
+  it('look different from land to land, and never quite the same', () => {
+    const looks = new Set<string>();
+    for (const q of alive.slice(0, 60)) looks.add(plan(q).plots.map((p) => `${p.kind}${p.x - q.x},${p.z - q.z}`).join());
+    expect(looks.size).toBe(60);
+    const roofs = new Map(['BroadleafForest', 'LushDesert', 'Prairie', 'Snowfields'].map((k): [string, Set<number>] => [k, new Set()]));
+    for (const q of alive) { const set = roofs.get(BIOME_NAMES[plan(q).biome]!.replace(/ /g, '')); if (set && set.size < 1) for (const [x0, y0, z0, x1, , z1] of cottages(q)) for (let y = y0 + 4; y < y0 + 9; y++) { const v = land.get((x0 + x1) >> 1, y, (z0 + z1) >> 1) & 255; if (v) set.add(v); } }
+    const seen = [...roofs.values()].map((l) => [...l].sort().join());
+    expect([seen.every(Boolean), new Set(seen).size]).toEqual([true, seen.length]);
   });
 });
 
 // ------------------------------------------------------------------ what they are made of
 
-describe.each(STYLES)('a %s village', (style) => {
-  const q = of(style)[0]!, v = plan(q), get = land.get.bind(land), way = reached(get, [v.bell[0], v.bell[1], v.bell[2] + Math.sign(q.z - v.bell[2])], q);
+describe.each([...STYLES.map((style) => [style, 'now'] as const), ...STYLES.map((style) => [style, 'on the first day'] as const)])('a %s village as it is built %s', (style, when) => {
+  const T = when === 'now' ? t : known, ground = when === 'now' ? land : first, some = when === 'now' ? alive : hamlets.filter((o) => !plan(o).lost);
+  const q = some.find((o) => plan(o).style === style)!, v = plan(q), l = homes(q), get = ground.get.bind(ground), way = reached(get, [v.bell[0], v.bell[1], v.bell[2] + Math.sign(q.z - v.bell[2])], q);
   const beside = (x: number, y: number, z: number) => SIDES.some(([dx, dz]) => way.has(pos(x + dx, y, z + dz)));
-  const inner = function* (l: Lot): Iterable<[number, number, number, number]> { const b = lotBox(l); for (let y = l.y; y < l.y + 8; y++) for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) yield [x, y, z, get(x, y, z)]; };
+  const inner = function* (h: Home): Iterable<[number, number, number, number]> { for (let y = h.y; y < h.y + 8; y++) for (let z = h.z0; z <= h.z1; z++) for (let x = h.x0; x <= h.x1; x++) yield [x, y, z, get(x, y, z)]; };
   it('has a bell in the square, and a way from there through every door', () => {
+    expect(early(v)).toBe(when !== 'now');
     expect(B.stationOf(get(...(v.bell as [number, number, number])))).toBe('bell');
-    for (const l of v.lots) if (l.what !== 'pen') expect([l.what, way.has(pos(l.x + DX[l.f]!, l.y, l.z + DZ[l.f]!))]).toEqual([l.what, true]);
-    for (const l of v.lots) if (!OPEN.has(l.what)) {
-      const from = l.what === 'smithy' ? 3 : 0, x = l.x - DX[l.f]! * from, z = l.z - DZ[l.f]! * from;
-      expect([l.what, B.DOORS.has(get(x, l.y, z) & 255), get(x, l.y + 1, z) >> 8 & 8]).toEqual([l.what, true, 8]);
-      expect([l.what, way.has(pos(x - DX[l.f]!, l.y, z - DZ[l.f]!))]).toEqual([l.what, true]);
+    for (const h of l) if (h.step) expect([h.what, way.has(pos(h.step[0], h.y, h.step[1]))]).toEqual([h.what, true]);
+    for (const h of l) if (h.door) {
+      const [x, z] = h.door;
+      expect([h.what, B.DOORS.has(get(x, h.y, z) & 255), get(x, h.y + 1, z) >> 8 & 8]).toEqual([h.what, true, 8]);
+      expect([h.what, way.has(pos(h.within[0], h.y, h.within[1]))]).toEqual([h.what, true]);
     }
   });
   it('has as many beds as it is said to, and one gets to each of them, to all blocks to work at and to all chests', () => {
-    for (const l of v.lots) {
+    for (const h of l) {
       let beds = 0;
-      for (const [x, y, z, val] of inner(l)) {
+      for (const [x, y, z, val] of inner(h)) {
         const id = val & 255;
-        if (id === B.BED && !((val >> 8) & 4)) { beds++; expect([l.what, 'bed', beside(x, y, z) || y > l.y]).toEqual([l.what, 'bed', true]); }
-        if (teaches(val) >= 0) expect([l.what, B.keyOf(val), beside(x, y, z) || beside(x, y - 1, z)]).toEqual([l.what, B.keyOf(val), true]);
-        if (id === B.CRATE) expect([l.what, B.OPAQUE[get(x, y + 1, z) & 255], beside(x, y, z) || y > l.y]).toEqual([l.what, 0, true]);
+        if (id === B.BED && !((val >> 8) & 4)) { beds++; expect([h.what, 'bed', beside(x, y, z) || y > h.y]).toEqual([h.what, 'bed', true]); }
+        if (teaches(val) >= 0) expect([h.what, B.keyOf(val), beside(x, y, z) || beside(x, y - 1, z)]).toEqual([h.what, B.keyOf(val), true]);
+        if (id === B.CRATE) expect([h.what, B.OPAQUE[get(x, y + 1, z) & 255], beside(x, y, z) || y > h.y]).toEqual([h.what, 0, true]);
       }
-      expect([l.what, beds]).toEqual([l.what, bedsIn(l)]);
+      expect([h.what, beds]).toEqual([h.what, h.beds]);
     }
   });
   it('fills its chests with things that exist, and marks places where people can stand', () => {
-    const { chests, marks } = findings(t, q);
+    const { chests, marks } = findings(T, q);
     expect(chests.length).toBeGreaterThan(1);
     for (const { x, y, z, hoard } of chests) {
       expect(get(x, y, z) & 255).toBe(B.CRATE);
-      expect(hoardAt(t, x, y, z)).toBe(hoard);
+      expect(hoardAt(T, x, y, z)).toBe(hoard);
       const slots = stocked(hoard, new Rng(x * 31 + z), Array(27).fill(null));
       expect((slots ?? []).filter(Boolean).every((s) => ITEMS.has(s!.key))).toBe(true);
       expect(STORES[hoard]).toBeDefined();
     }
     for (const m of marks) if (m.what === 'folk') expect([m.what, B.SOLID[get(m.x, m.y, m.z) & 255], B.SOLID[get(m.x, m.y + 1, m.z) & 255], B.SOLID[get(m.x, m.y - 1, m.z) & 255]]).toEqual([m.what, 0, 0, 1]);
-    expect(marks.filter((m) => m.what === 'folk').length).toBe(v.lots.reduce((n, l) => n + bedsIn(l), 0));
+    expect(marks.filter((m) => m.what === 'folk').length).toBe(bedsOf(v));
+    if (when === 'now') { const at = marks.filter((m) => m.what === 'folk').map((m) => pos(m.x, m.y, m.z)); expect(new Set(at).size).toBe(at.length); } // everybody has a place of their own
     expect(marks.filter((m) => m.what === 'golem').length).toBe(1);
+  });
+  it('sends smoke up from chimneys that stand there, with nothing on top', () => {
+    const l = flues(q);
+    expect(l.length).toBeGreaterThan(2);
+    for (const [x, y, z] of l) expect([x, y, z, (get(x, y, z) & 255) > 0, get(x, y + 1, z)]).toEqual([x, y, z, true, 0]);
   });
   it('looks the same from afar, only coarser', () => {
     const span = 4 * LOD_CELLS, X = Math.floor(q.x / span) * span, Z = Math.floor(q.z / span) * span, bare = new Terrain(SEED);
-    bare.without = new Set([q.key]);
+    bare.refuse([...T.without, q.key]);
     const plain = (terrain: Terrain) => { const { solid } = meshLod(terrain, X, Z, 4), n = new Set<number>(); for (let i = 0; i < solid.quads; i++) n.add(solid.face[i * 4]! & 1023); return n; };
-    const now = plain(t), then = plain(bare);
+    const now = plain(T), then = plain(bare);
     expect([...now].some((layer) => !then.has(layer))).toBe(true); // walls and roofs of something that is not there without it
     for (const [x0, y0, z0, x1, y1, z1] of cottages(q)) { // under the eaves there are walls all around
       expect(B.SOLID[get(x0, y1 - 1, z0) & 255]).toBe(1); expect(B.SOLID[get(x1 - 1, y1 - 1, z1 - 1) & 255]).toBe(1); expect(y0).toBeLessThan(y1);
@@ -230,7 +275,7 @@ it('comes up below the feet of whoever was there before', () => {
 });
 it('has a light on every lamp', () => {
   let n = 0;
-  for (const q of alive.slice(0, 60)) for (const [x, y, z] of plan(q).lamps) { n++; expect([q.key, x, y, z, land.get(x, y + 2, z) & 255]).toEqual([q.key, x, y, z, B.LANTERN]); }
+  for (const q of alive.slice(0, 30)) for (const [x, y, z] of plan(q).lamps) { n++; expect([q.key, x, y, z, land.get(x, y + 2, z) & 255]).toEqual([q.key, x, y, z, B.LANTERN]); }
   expect(n).toBeGreaterThan(300);
 });
 it('has a waystone in its square, across from the bell', () => {
@@ -244,14 +289,357 @@ it('has a waystone in its square, across from the bell', () => {
   expect(w.sim.stones.wake(p, pos(x, y, z))?.known.size).toBe(1);
 });
 
-it('can often be seen from where people start, and nobody starts in the middle of one', () => {
-  let near = 0;
-  for (let s = 1; s <= 8; s++) {
-    const o = new Terrain(s * 7919), v = vista(o), l = ruinsIn(o, v.x - 220, v.z - 220, v.x + 220, v.z + 220, 'village');
-    if (l.length) near++;
-    expect(l.some((q) => v.x >= q.x0 && v.x <= q.x1 && v.z >= q.z0 && v.z <= q.z1)).toBe(false);
+it('is called something that goes with where it lies, that nobody around it is called too, and that everybody knows before they have been there', () => {
+  for (const q of all) {
+    const name = called(t, q);
+    expect([name, christened(name), name.length <= LONGEST, /^[A-Z][a-z]+$/.test(name), /(.)\1\1/.test(name)]).toEqual([name, name, true, true, false]);
+    expect(called(new Terrain(SEED), { x: q.x, z: q.z })).toBe(name);
   }
-  expect(near).toBeGreaterThan(2);
+  const names = new Map<string, Ruin[]>();
+  for (const q of all) { const l = names.get(called(t, q)) ?? []; names.set(called(t, q), [...l, q]); }
+  for (const [name, l] of names) for (const a of l) for (const b of l) if (a !== b) expect([name, Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) > VILLAGES * 8]).toEqual([name, true]);
+  expect(names.size).toBeGreaterThan(all.length * 0.6);
+  expect([called(t, of('desert')[0]!), called(t, of('snowy')[0]!)]).toEqual(['Figstow', 'Juniperstead']);
+  expect(alive.slice(0, 40).some((q) => called(new Terrain(SEED + 1), q) !== called(t, q))).toBe(true); // another world, other names
+});
+
+describe('the waystone in the square', () => {
+  /** A village without its people, and the stone that comes up in it. */
+  const quiet = (q: Ruin) => {
+    const [bx, y, bz] = plan(q).bell, x = q.x * 2 - bx, z = q.z * 2 - bz, w = new Workshop(q.y - 1, B.TURF, land), { stones } = w.sim;
+    Object.assign(w.world, { terrain: t, seed: SEED, edits: new Map() });
+    return { w, stones, k: pos(x, y, z), rise: () => { stones.arrive(Object.assign(land.chunk(x >> 5, z >> 5), { cx: x >> 5, cz: z >> 5 })); w.live(20); return stones.all.get(pos(x, y, z))!; } };
+  };
+  it('is called like the village, and the village like the stone once somebody has given that another name', () => {
+    const q = of('plains')[1]!, { stones, k, rise } = quiet(q), name = called(t, q);
+    expect([stones.townOf(q), rise().name, stones.all.get(k)!.owner, stones.all.get(k)!.known.size]).toEqual([name, name, null, 0]);
+    stones.all.get(k)!.name = 'Home at last';
+    expect(stones.townOf(q)).toBe('Home at last');
+  });
+  it('gets any other name when that one is taken, and one that has stood there for long keeps its own', () => {
+    const q = of('plains')[1]!, name = called(t, q), one = quiet(q), two = quiet(q);
+    one.stones.all.set(pos(5, 80, 5), { name: name.toUpperCase(), owner: 'fern', known: new Set() });
+    expect([one.rise().name.toLowerCase() === name.toLowerCase(), one.stones.townOf(q)]).toEqual([false, one.stones.all.get(one.k)!.name]);
+    two.stones.all.set(two.k, { name: 'Old Oak', owner: null, known: new Set() });
+    expect([two.rise().name, two.stones.townOf(q)]).toEqual(['Old Oak', 'Old Oak']);
+  });
+});
+
+describe('whoever comes to a village', () => {
+  /** Somebody in the land around a village, and what they are told as time goes by. */
+  const guest = (q: Ruin) => {
+    const w = new Workshop(q.y - 1, B.TURF, land), p = w.person(q.x1 + 40.5, q.y, q.z + 0.5), { comers } = w.mobs;
+    Object.assign(w.world, { terrain: t, seed: SEED, edits: new Map() });
+    const at = (x: number, y = q.y, ticks = 4) => { p.body.put(x + 0.5, y, q.z + 0.5); w.tick += ticks; (comers as unknown as { greet(p: unknown): void }).greet(p); return p.told.splice(0); };
+    return { w, p, at, away: () => at(q.x1 + 40) };
+  };
+  const q = of('plains')[2]!, hello = [`You have come to ${called(t, q)}`];
+  it('reads its name once, and again only when they have been away for a while', () => {
+    const { at, away } = guest(q);
+    expect([away(), at(q.x), at(q.x + 3), away(), at(q.x)]).toEqual([[], hello, [], [], []]);
+    expect([at(q.x, q.y, 5000), at(q.x, q.y, 5000), away(), at(q.x, q.y, 5000)]).toEqual([[], [], [], []]); // they have been there all the time
+    expect([away(), at(q.x, q.y, 6100), away(), at(q.x)]).toEqual([[], hello, [], []]);
+  });
+  it('is not told where they are when they wake up there, fly over it or pass by its fields', () => {
+    const one = guest(q), two = guest(q);
+    expect([one.at(q.x), one.away(), one.at(q.x)]).toEqual([[], [], []]);
+    expect([two.away(), two.at(q.x, q.y1 + 20), two.at(q.x, q.y1 - 3), two.at(q.x1 - 1), two.at(q.x)]).toEqual([[], [], [], [], hello]);
+  });
+  it('has other things to think about during a raid', () => {
+    const { w, at, away } = guest(q);
+    away();
+    w.mobs.raids.raid = { home: [q.x, q.y, q.z], bell: pos(...plan(q).bell), wave: 0, pause: 200, left: 9999, band: [], beaten: 0, alone: 0 };
+    expect(at(q.x)).toEqual([]);
+    w.mobs.raids.raid = null;
+    expect([away(), at(q.x)]).toEqual([[], []]);
+  });
+  it('sees at once when nobody lives there any more, and reads the name somebody gave it', () => {
+    const lost = all.find((q) => plan(q).lost)!, one = guest(lost), two = guest(q), [bx, y, bz] = plan(q).bell;
+    one.away(); two.away();
+    expect(one.at(lost.x)).toEqual([`This is ${called(t, lost)}. Nobody lives here any more`]);
+    two.w.sim.stones.all.set(pos(q.x * 2 - bx, y, q.z * 2 - bz), { name: 'Fern End', owner: 'fern', known: new Set() });
+    expect(two.at(q.x)).toEqual(['You have come to Fern End']);
+  });
+  it('is greeted in the course of the day, without anybody asking for it', () => {
+    const { w, p } = guest(q);
+    p.creative = true;
+    w.live(8);
+    p.body.put(q.x + 0.5, q.y + 2, q.z + 0.5);
+    w.live(8);
+    expect(p.told).toEqual(hello);
+    expect(Comers.prototype.tick).toBe(w.mobs.comers.tick);
+  });
+});
+
+describe('the scribe', () => {
+  /** One in the square of a village, who has a desk, and somebody who talks to them. */
+  const desk = (q: Ruin, terrain = t) => {
+    const w = still(new Workshop(q.y - 1, B.TURF, land)), [bx, y, bz] = plan(q).bell, p = w.person(bx + 0.5, y, bz + 2.5), m = w.mobs.add('settler', bx + 0.5, y, bz + 1.5, false, JOBS.indexOf('scribe'));
+    Object.assign(w.world, { terrain, seed: SEED, edits: new Map() });
+    mind(m).home = [bx, y, bz];
+    const ask = () => { m.offer(null, p); return p.told.splice(0); };
+    return { w, p, m, ask };
+  };
+  const q = alive.find((q) => [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => i === 0 && j === 0 || alive.some((o) => Math.floor(o.x / VILLAGES) === Math.floor(q.x / VILLAGES) + i && Math.floor(o.z / VILLAGES) === Math.floor(q.z / VILLAGES) + j))))!;
+  const next = (from: Ruin, l = alive) => l.filter((o) => o !== from).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0]!;
+  it('says where the next village is when a talk begins, and only then', () => {
+    const { w, m, ask } = desk(q), o = next(q), [said, ...more] = ask(), [, name, far, way] = /^The scribe says: (\w+) lies (\d+) m to the ([a-z-]+) of here$/.exec(said!)!;
+    expect([name, more]).toEqual([called(t, o), []]);
+    expect(Math.abs(+far! - Math.hypot(o.x - m.body.x, o.z - m.body.z))).toBeLessThan(6);
+    expect([way!.includes('north'), way!.includes('south')].map((v, i) => !v || (i ? o.z > q.z : o.z < q.z))).toEqual([true, true]);
+    expect(m.wit!.wares.length).toBeGreaterThan(1); // and is there to trade as ever
+    expect([ask(), ask()]).toEqual([[], []]);
+    (m.wit as unknown as { partner: unknown }).partner = null;
+    w.tick += 3000; expect(ask()).toEqual([]);
+    (m.wit as unknown as { partner: unknown }).partner = null;
+    w.tick += 6000; expect(ask()).toEqual([said]);
+  });
+  it('knows neither those that are not there nor those nobody lives in, and nobody else says anything', () => {
+    const o = next(q), bare = new Terrain(SEED);
+    bare.without = new Set([o.key]);
+    expect(desk(q, bare).ask()[0]).toContain(`: ${called(t, next(q, alive.filter((v) => v !== o)))} lies`);
+    const lost = all.filter((v) => plan(v).lost).map((v) => ({ v, from: next(v) })).find(({ v, from }) => next(from, all) === v && Math.abs(Math.floor(from.x / VILLAGES) - Math.floor(v.x / VILLAGES)) < 2 && Math.abs(Math.floor(from.z / VILLAGES) - Math.floor(v.z / VILLAGES)) < 2)!;
+    expect(desk(lost.from).ask().join()).not.toContain(called(t, lost.v));
+    for (const job of ['farmer', 'smith'] as const) { const { m, ask } = desk(q); m.coat = JOBS.indexOf(job); expect(ask()).toEqual([]); }
+    const idle = desk(q);
+    mind(idle.m).enroll(); // might become one, but has not learned it yet
+    expect([mind(idle.m).jobless, idle.ask()]).toEqual([true, []]);
+  });
+});
+
+describe('where people start', () => {
+  /** Somebody who starts in another world: the villages close by, how far away the closest is, and whether one of them can be seen. */
+  const start = (s: number) => {
+    const o = new Terrain(s * 7919), v = vista(o), c = newColumn(), eye = o.sample(v.x, v.z, c).h + 1.6, l = ruinsIn(o, v.x - 220, v.z - 220, v.x + 220, v.z + 220, 'village');
+    const seen = l.some((q) => {
+      const dx = q.x - v.x, dz = q.z - v.z, d = Math.hypot(dx, dz), a = Math.atan2(-dx, -dz) - v.yaw;
+      let hill = -Infinity;
+      for (let k = 8; k < d - 20; k += 12) { o.sample(v.x + (dx / d) * k, v.z + (dz / d) * k, c); hill = Math.max(hill, (c.h - eye) / k); }
+      return !plan(q).lost && (q.y + 6 - eye) / d > hill && Math.cos(a) > 0.8;
+    });
+    return { o, v, l, seen, gap: Math.min(Infinity, ...l.map((q) => Math.max(q.x0 - v.x, v.x - q.x1, q.z0 - v.z, v.z - q.z1))) };
+  };
+  it('there is often a village in sight, and nobody starts anywhere near the houses', () => {
+    const all = Array.from({ length: 12 }, (_, s) => start(s + 1));
+    expect(all.filter((a) => a.l.length).length).toBeGreaterThan(7);
+    expect(all.filter((a) => a.seen).length).toBeGreaterThan(4);
+    for (const { gap } of [...all, start(14)]) expect(gap).toBeGreaterThanOrEqual(23); // the place is rounded; in worlds 2, 5 and 14 the finest one is right beside the houses
+  });
+  it('one behind a hill does not count as much as one in sight', () => {
+    for (const s of [6, 9]) expect([s, start(s).seen]).toEqual([s, true]);
+  });
+  it('and one where nobody lives any more does not count at all', () => {
+    const { o, v, l } = start(1), was = l.map((q) => plan(q).lost);
+    expect(was).toContain(false);
+    try { for (const q of l) plan(q).lost = true; const n = vista(o); expect(Math.hypot(n.x - v.x, n.z - v.z)).toBeGreaterThan(100); } finally { l.forEach((q, i) => { plan(q).lost = was[i]!; }); }
+  });
+});
+
+describe('a village at night, seen from far away', () => {
+  /** How many windows and lamps shine there, and how much light lies on its walls and streets, in all the tiles it reaches into. */
+  const shine = (q: Ruin, size: number) => {
+    const span = size * LOD_CELLS, n = { windows: 0, lamps: 0, warm: 0 };
+    for (let z = Math.floor(q.z0 / span) * span; z <= q.z1; z += span) for (let x = Math.floor(q.x0 / span) * span; x <= q.x1; x += span) {
+      const { solid: m } = meshLod(t, x, z, size);
+      for (let i = 0; i < m.quads; i++) {
+        const w = m.pos[i * 16 + 3]!, glow = (w >> 10) & 63, wx = x + (m.pos[i * 16]! * size) / 128 - span, wz = z + (m.pos[i * 16 + 2]! * size) / 128 - span;
+        if (wx < q.x0 || wx > q.x1 || wz < q.z0 || wz > q.z1) continue;
+        if ((w & 1023) !== 1023 && glow === 34) n.windows++; else if ((w & 1023) !== 1023 && glow === 3) n.lamps++;
+        if (m.extra[i * 16]! > 60) n.warm++;
+      }
+    }
+    return n;
+  };
+  it('has light in its windows, on its lamps and in its streets, except when nobody has lived there for ages', () => {
+    const q = of('plains')[0]!, dead = all.find((o) => plan(o).lost)!;
+    for (const size of [2, 4]) {
+      const { windows, lamps, warm } = shine(q, size);
+      expect([size, windows > 20, lamps >= plan(q).lamps.length, warm > 100]).toEqual([size, true, true, true]);
+      expect([size, shine(dead, size)]).toEqual([size, { windows: 0, lamps: 0, warm: 0 }]);
+    }
+    expect(shine(q, 8).lamps).toBeGreaterThan(plan(q).lamps.length);
+  });
+  /** The tiles of a size a village reaches into, by where they begin. */
+  const tiles = (q: Ruin, size: number) => { const span = size * LOD_CELLS, l: [number, number][] = []; for (let z = Math.floor(q.z0 / span) * span; z <= q.z1; z += span) for (let x = Math.floor(q.x0 / span) * span; x <= q.x1; x += span) l.push([x, z]); return l; };
+  /** Every corner of whatever is drawn there: the number of its face, where it is, what it glows with, its picture and which way it looks. */
+  const corners = function* (T: Terrain, x: number, z: number, size: number) {
+    const { solid: m } = meshLod(T, x, z, size), span = size * LOD_CELLS;
+    for (let i = 0; i < m.quads * 4; i++) yield { face: i >> 2, x: x + (m.pos[i * 4]! * size) / 128 - span, y: (m.pos[i * 4 + 1]! * size) / 128, z: z + (m.pos[i * 4 + 2]! * size) / 128 - span, glow: (m.pos[i * 4 + 3]! >> 10) & 63, plain: (m.pos[i * 4 + 3]! & 1023) === 1023, layer: m.face[i]! & 1023, warm: m.extra[i * 4]! };
+  };
+  it('has no lamp that disappears in the wall it hangs on', () => {
+    let n = 0;
+    for (const q of [of('plains')[0]!, of('taiga')[0]!]) {
+      const { lights, hulls } = skyline(q), out: [number, number][] = [];
+      for (const [x, z] of tiles(q, 8)) for (const c of corners(t, x, z, 8)) if (!c.plain && c.glow === 3) out.push([c.x, c.z]);
+      for (const l of lights) { n++; expect([q.key, l.x, l.z, out.some(([x, z]) => Math.max(Math.abs(x - l.x), Math.abs(z - l.z)) < 1 && !hulls.some((h) => l.y > h.y0 && l.y < h.y1 && x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1))]).toEqual([q.key, l.x, l.z, true]); }
+    }
+    expect(n).toBeGreaterThan(60);
+  });
+  it('is as bright beside another village as on its own', () => {
+    const size = 16, near = (q: Ruin, o: Ruin) => tiles(q, size).some(([x, z]) => tiles(o, size).some(([a, b]) => a === x && b === z));
+    const pairs = alive.flatMap((q) => alive.filter((o) => q !== o && near(q, o)).map((o) => [q, o] as const));
+    expect(pairs.length).toBeGreaterThan(4);
+    for (const [q, o] of pairs.slice(0, 6)) {
+      const alone = new Terrain(SEED), lit = (T: Terrain) => { let n = 0; for (const [x, z] of tiles(q, size)) for (const c of corners(T, x, z, size)) if (c.x >= q.x0 && c.x <= q.x1 && c.z >= q.z0 && c.z <= q.z1 && c.warm > 0) n++; return n; };
+      alone.refuse([o.key]);
+      expect([q.key, lit(t)]).toEqual([q.key, lit(alone)]);
+    }
+  });
+  it('stands on sand in the desert, not on earth', () => {
+    const earth = mat('dirt');
+    const dunes = of('desert').filter((q) => [[q.x0, q.z0], [q.x1, q.z0], [q.x0, q.z1], [q.x1, q.z1], [q.x, q.z]].every(([x, z]) => BIOME_NAMES[t.sample(x!, z!, newColumn()).biome] === 'Dunes'));
+    expect(dunes.length).toBeGreaterThan(0);
+    for (const q of dunes.slice(0, 4)) {
+      let n = 0;
+      for (const [x, z] of tiles(q, 2)) { const l = [...corners(t, x, z, 2)]; for (let i = 0; i < l.length; i += 4) { const f = l.slice(i, i + 4), ys = f.map((c) => c.y); if (f[0]!.layer === earth && Math.max(...ys) - Math.min(...ys) > 0.5 && f.every((c) => c.x >= q.x0 && c.x <= q.x1 && c.z >= q.z0 && c.z <= q.z1)) n++; } }
+      expect([q.key, n]).toEqual([q.key, 0]);
+    }
+  });
+  it('is made of boxes without gaps between them from very far away, and whatever stands on posts is not a block of grass', () => {
+    const grass = B.FACE_TEX[B.TURF * 6 + 2]!, bark = new Set([...B.TREE_TRUNKS].map((k) => B.FACE_TEX[k * 6]!)), within = (h: Hull, p: { x0: number; z0: number; x1: number; z1: number }) => h.x0 >= p.x0 && h.x1 <= p.x1 && h.z0 >= p.z0 && h.z1 <= p.z1;
+    let high = 0, stalls = 0;
+    for (const q of [...alive.slice(0, 30), ...hamlets]) {
+      const l = skyline(q).hulls;
+      l.forEach((h, i) => {
+        expect([q.key, h.wall === grass, h.y1 > h.y0]).toEqual([q.key, false, true]);
+        const under = l[i - 1];
+        if (under && within(h, under)) { high++; expect([q.key, h.y0]).toEqual([q.key, under.y1]); }
+      });
+      if (!early(plan(q))) for (const p of plan(q).plots) if (p.kind === 'stall' || p.kind === 'square') {
+        const [w, d] = extent(p), on = l.filter((h) => within(h, { x0: p.x, z0: p.z, x1: p.x + w, z1: p.z + d }));
+        expect([q.key, p.kind, on.some((h) => h.y0 < p.y + 2 || bark.has(h.wall))]).toEqual([q.key, p.kind, false]);
+        if (p.kind === 'stall') { stalls++; expect([q.key, on.length, on[0]!.tint > 0]).toEqual([q.key, 1, true]); }
+      }
+    }
+    expect([high > 60, stalls > 30]).toEqual([true, true]);
+  });
+  it('has a light in the distance wherever there is a lamp, and none where there is not', () => {
+    const q = of('desert')[0]!, { lights, posts } = skyline(q);
+    expect(posts.length).toBe(plan(q).lamps.length);
+    for (const { x, y, z } of lights) expect([B.LANTERN, B.TORCH]).toContain(land.get(Math.floor(x), Math.floor(y), Math.floor(z)) & 255);
+  });
+});
+
+// ------------------------------------------------------------------ what could go wrong in them
+
+describe('nobody comes to harm in a village', () => {
+  const some = alive.slice(0, 40);
+  /** Every place of these kinds, and all cells in it from the ground upwards. */
+  const each = function* (...kinds: Plot['kind'][]): Iterable<{ q: Ruin; p: Plot; cells: [number, number, number, number][] }> {
+    for (const q of some) for (const p of plan(q).plots) if (kinds.includes(p.kind)) {
+      const [w, d] = extent(p), cells: [number, number, number, number][] = [];
+      for (let y = p.y - 1; y < p.y + 9; y++) for (let z = p.z; z < p.z + d; z++) for (let x = p.x; x < p.x + w; x++) cells.push([x, y, z, land.get(x, y, z)]);
+      yield { q, p, cells };
+    }
+  };
+  it('whoever falls into the well climbs out again', () => {
+    const wells = some.filter((q) => { const p = plan(q).plots[0]!; return (land.get(p.x + 7, p.y - 3, p.z + 7) & 255) === B.WATER; });
+    expect(wells.length).toBeGreaterThan(5);
+    for (const q of wells) { const p = plan(q).plots[0]!; expect([q.key, land.get(p.x + 7, p.y, p.z + 7) & 255, B.SOLID[land.get(p.x + 5, p.y, p.z + 7) & 255]]).toEqual([q.key, B.WATER, 1]); }
+    const q = wells[0]!, p = plan(q).plots[0]!, { w, folk } = town(q), l = folk().slice(0, 6);
+    l.forEach((m, k) => m.body.put(p.x + 6.5 + (k % 3), p.y - 0.6, p.z + 6.5 + ((k / 3) | 0)));
+    w.live(2);
+    expect(l.filter((m) => m.body.wet > 0.3).length).toBe(6);
+    const dry = new Set<Mob>();
+    for (let n = 0; n < 4000 && dry.size < 6; n++) { w.live(1); for (const m of l) if (m.body.wet < 0.1 && m.body.onGround) dry.add(m); }
+    expect(dry.size).toBe(6);
+  });
+  it('nor into the magma of the forge', () => {
+    let n = 0;
+    for (const { q, cells } of each('smithy')) for (const [x, y, z, v] of cells) if ((v & 255) === B.MAGMA) { n++; expect([q.key, B.OPAQUE[land.get(x, y + 1, z) & 255]]).toEqual([q.key, 1]); }
+    expect(n).toBeGreaterThan(10);
+  });
+  it('and animals stay behind their fence: there is nothing beside it to climb, and none that jump over it', () => {
+    let n = 0;
+    for (const { q, p } of each('pen', 'stable', 'weaver', 'butcher')) {
+      const [w, d] = extent(p), l = findings(t, q).marks.filter((m) => m.what === 'beast' && m.x >= p.x && m.z >= p.z && m.x < p.x + w && m.z < p.z + d);
+      expect(l.length).toBeGreaterThan(1);
+      if (p.kind === 'stable' && !['desert', 'savanna'].includes(plan(q).style)) for (let u = 1; u < p.w - 1; u++) { const [x, z] = spot(p, u, 5); expect([q.key, u, land.get(x, p.y + 3, z) & 255]).not.toEqual([q.key, u, 0]); } // clearing the yard leaves the eaves of the roof alone
+      const next = l.map((m) => [m.x, m.z] as const), seen = new Set<string>(), fence = (x: number, z: number) => B.FENCES.has(land.get(x, p.y, z) & 255) || B.GATES.has(land.get(x, p.y, z) & 255);
+      while (next.length) {
+        const [x, z] = next.pop()!, k = `${x},${z}`;
+        if (seen.has(k)) continue;
+        seen.add(k); n++;
+        expect([p.kind, x >= p.x && z >= p.z && x < p.x + w && z < p.z + d]).toEqual([p.kind, true]); // there is no gap in it
+        for (const [dx, dz] of SIDES) {
+          const X = x + dx, Z = z + dz;
+          if (!B.SOLID[land.get(X, p.y, Z) & 255]) next.push([X, Z]);
+          else if (!fence(X, Z) && !B.SOLID[land.get(X, p.y + 1, Z) & 255]) expect([q.key, p.kind, B.BLOCKS[land.get(X, p.y, Z) & 255]!.key, SIDES.some(([a, b]) => fence(X + a, Z + b) && !B.SOLID[land.get(X + a, p.y + 1, Z + b) & 255])]).toEqual([q.key, p.kind, expect.any(String), false]);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(2000);
+    for (const q of some.slice(0, 12)) expect(town(q).w.mobs.list.filter((m) => m.kind === 'goat')).toEqual([]);
+  });
+  it('and nothing grows in it but what somebody has planted, down to the ground', () => {
+    const site = { ok: false } as TreeSite, c = newColumn();
+    let n = 0, m = 0;
+    for (const q of alive) for (let i = Math.floor(q.x0 / TREE_CELL); i <= q.x1 / TREE_CELL; i++) for (let j = Math.floor(q.z0 / TREE_CELL); j <= q.z1 / TREE_CELL; j++) if (t.sample(i * TREE_CELL + 2.5, j * TREE_CELL + 2.5, c).bare < 0.5) { n++; expect([q.key, i, j, treeSite(t, i, j, site).ok]).toEqual([q.key, i, j, false]); }
+    expect(n).toBeGreaterThan(10000);
+    for (const { q, cells } of each('grove', 'square')) for (const [x, y, z, v] of cells) if (B.TREE_TRUNKS.has(v & 255)) { m++; const under = land.get(x, y - 1, z) & 255; expect([q.key, x, y, z, !under || !!B.SOLID[under]]).toEqual([q.key, x, y, z, true]); }
+    expect(m).toBeGreaterThan(50);
+  });
+});
+
+// ------------------------------------------------------------------ those somebody knows already
+
+describe('a village somebody has seen before villages looked like this', () => {
+  const was = { ways: [] as [number, number][], without: [] as string[], towns: true as const, pyramids: true as const, mines: true as const, villages: true as const, crops: true as const }, chunk = (x: number, z: number) => chunkKey(x >> 5, z >> 5);
+  const world = () => { const terrain = new Terrain(SEED), w = new Workshop(10, B.STONE, land), edits = new Map<number, Map<number, number>>(); Object.assign(w.world, { terrain, seed: SEED, edits }); return { terrain, w, edits, gates: w.sim.gates }; };
+  /** Which kind stands in the square of the map around a place. */
+  const there = (terrain: Terrain, i: number, j: number) => { const q = villageIn(terrain, i, j); return q && !terrain.without.has(q.key) ? (early(plan(q)) ? 'old' : 'new') : 'none'; };
+  const cells = Array.from({ length: 81 }, (_, k) => [(k % 9) - 4, Math.floor(k / 9) - 4] as const), both = cells.filter(([i, j]) => hamletIn(t, i, j) && villageIn(t, i, j)), [i, j] = both[0]!, [a, b] = both[5]!, old = hamletIn(t, i, j)!;
+  it('stays as it is, with everybody in it, and only those look different where nobody has been', () => {
+    const { terrain, gates } = world();
+    gates.restore({ ...was }, [chunk(old.x, old.z)]);
+    expect([there(terrain, i, j), there(terrain, a, b)]).toEqual(['old', 'new']);
+    const q = villageIn(terrain, i, j)!;
+    expect([q.key, q.x, q.y, q.z, plan(q)]).toEqual([old.key, old.x, old.y, old.z, plan(old)]);
+    expect(findings(terrain, q).marks).toEqual(findings(known, old).marks); // everybody is remembered by the number of a mark
+    // and it is settled once and for all
+    const saved = JSON.parse(JSON.stringify(gates.save())), again = world(), c = hamletIn(t, a, b)!;
+    expect(saved.dressed).toBe(true);
+    again.gates.restore(saved, [chunk(old.x, old.z), chunk(c.x, c.z)]);
+    expect([there(again.terrain, i, j), there(again.terrain, a, b)]).toEqual(['old', 'new']);
+  });
+  it('is not put on land somebody knows either, nor on what they have built there', () => {
+    const now = villageIn(t, i, j)!, empty = cells.find(([k, l]) => !hamletIn(t, k, l) && villageIn(t, k, l))!, [k, l] = empty, field = villageIn(t, k, l)!;
+    const seen = world(), built = world();
+    seen.gates.restore({ ...was }, [chunk(now.x0 + 2, now.z0 + 2), chunk(field.x, field.z)]);
+    built.edits.set(chunk(now.x, now.z), new Map([[cidx(now.x & 31, now.y, now.z & 31), B.CRATE]]));
+    built.gates.restore({ ...was });
+    expect([there(seen.terrain, i, j), there(seen.terrain, k, l), there(built.terrain, i, j), there(built.terrain, k, l)]).toEqual(['old', 'none', 'old', 'new']);
+  });
+  it('is not brought back where the world has to do without it', () => {
+    const { terrain, gates } = world();
+    gates.restore({ ...was, without: [old.key] }, [chunk(old.x, old.z)]);
+    expect(there(terrain, i, j)).toBe('none');
+    expect(ruinsIn(terrain, old.x0, old.z0, old.x1, old.z1, 'village').filter((q) => q.key === old.key)).toEqual([]);
+  });
+  it('is the same down to the last block as on the first day', () => {
+    const hash = createHash('sha256'), write = (...n: number[]) => { hash.update(`${n.join()};`); };
+    for (const q of hamlets) {
+      const blocks = new Map<string, number>();
+      buildVillage(known, q, { put: (x, y, z, v) => { blocks.set(`${x},${y},${z}`, v); write(x, y, z, v); }, get: (x, y, z) => blocks.get(`${x},${y},${z}`) ?? 0, chest: (x, y, z, f, hoard) => { write(x, y, z, f); hash.update(hoard); }, mark: (what, x, y, z, f = 0) => { write(x, y, z, f); hash.update(what); }, near: () => true });
+    }
+    expect([hamlets.length, hash.digest('hex').slice(0, 16)]).toEqual([118, 'f8689484964a9633']);
+  });
+});
+
+it('chimneys smoke while they stand, the closest ones first, and none of a village nobody lives in', () => {
+  const smoke = (q: Ruin, change: (l: readonly (readonly [number, number, number])[], gone: Set<string>, lid: Set<string>) => void = () => {}, away = 0) => {
+    const gone = new Set<string>(), lid = new Set<string>(), at = new Set<string>(), more: ((f: never, puff: boolean) => void)[] = [];
+    change(flues(q), gone, lid);
+    const world = { terrain: t, get: (x: number, y: number, z: number) => (gone.has(`${x},${y},${z}`) ? 0 : lid.has(`${x},${y - 1},${z}`) ? B.STONE : land.get(x, y, z)) };
+    new Chimneys(world as never, { more, plume: (x: number, y: number, z: number) => { at.add(`${x - 0.5},${Math.round(y - 1.05)},${z - 0.5}`); } } as never);
+    for (const puff of [true, false]) more[0]!({ now: 5, eye: { x: q.x + away, y: q.y + 2, z: q.z } } as never, puff);
+    return at;
+  };
+  const q = of('plains')[0]!, l = flues(q);
+  expect([...smoke(q)].sort()).toEqual(l.map((c) => c.join()).sort());
+  const less = smoke(q, (c, gone, lid) => { gone.add(c[0]!.join()); lid.add(c[1]!.join()); });
+  expect([less.size, less.has(l[0]!.join()), less.has(l[1]!.join())]).toEqual([l.length - 2, false, false]);
+  expect([smoke(q, undefined, 400).size, smoke(all.find((o) => plan(o).lost)!).size]).toEqual([0, 0]);
 });
 
 // ------------------------------------------------------------------ who lives there
@@ -260,12 +648,13 @@ describe('the people of a village', () => {
   it('have one bed and at most one block to work at each, and trades that go with those', () => {
     for (const style of ['plains', 'desert'] as const) {
       const q = of(style)[0]!, { w, folk, live, v } = town(q), l = folk();
-      expect(l.length).toBe(v.lots.reduce((n, o) => n + bedsIn(o), 0));
+      expect(l.length).toBe(bedsOf(v));
       expect(l.every((m) => mind(m).jobless && !mind(m).wares.length)).toBe(true);
       live(120);
-      const at = l.map((m) => mind(m).post).filter((k) => k !== null), { jobs, beds, bells } = w.sim.posts;
+      const at = l.map((m) => mind(m).post).filter((k) => k !== null), grown = l.filter((m) => !m.grow), { jobs, beds, bells } = w.sim.posts;
       expect(new Set(at).size).toBe(at.length);
-      expect(at.length).toBe(Math.min(l.length, jobs.size));
+      expect(at.length).toBe(Math.min(grown.length, jobs.size)); // children do not work
+      expect(l.every((m) => !m.grow || mind(m).jobless)).toBe(true);
       for (const m of l) { const { post, jobless } = mind(m); expect([jobless, post === null ? -1 : jobs.get(post)]).toEqual([post === null, tradeOf(m)]); if (!jobless) expect(mind(m).wares.length).toBeGreaterThan(1); }
       expect([bells.size, beds.size >= l.length]).toEqual([1, true]); // a homestead may be close by
       expect(w.mobs.list.filter((m) => m.kind === 'iron_golem').length).toBe(1);
@@ -275,16 +664,16 @@ describe('the people of a village', () => {
       expect(w.mobs.list.length).toBe(n); // they do not come twice
     }
   });
-  it('work, meet at the bell in the afternoon and sleep in their beds at night, and no block changes but the doors', () => {
+  it('work, meet at the bell in the afternoon and sleep in their beds at night, and no block changes but the doors and the grass their sheep eat', () => {
     const q = of('taiga')[0]!, { w, folk, live, v } = town(q), touched: string[] = [], set = w.world.set.bind(w.world), turn = w.mobs.tick.bind(w.mobs);
     let theirs = false;
     w.mobs.tick = () => { theirs = true; turn(); theirs = false; };
-    (w.world as unknown as { set: unknown }).set = (x: number, y: number, z: number, val: number) => { if (theirs && !B.DOORS.has(val & 255) && !B.GATES.has(val & 255)) touched.push(`${B.keyOf(w.get(x, y, z))} to ${B.keyOf(val)}`); return set(x, y, z, val); };
+    (w.world as unknown as { set: unknown }).set = (x: number, y: number, z: number, val: number) => { if (theirs && !B.DOORS.has(val & 255) && !B.GATES.has(val & 255) && !(val === B.DIRT && w.get(x, y, z) === B.TURF && w.mobs.list.some((m) => m.near({ x: x + 0.5, y: y + 1, z: z + 0.5 }) < 2 && m.kind !== 'settler'))) touched.push(`${B.keyOf(w.get(x, y, z))} to ${B.keyOf(val)}`); return set(x, y, z, val); };
     live(2000);
     w.clock = 9000;
     live(1100);
-    const near = folk().filter((m) => Math.hypot(m.body.x - v.bell[0], m.body.z - v.bell[2]) < 12).length;
-    expect(near).toBeGreaterThan(folk().length * 0.7);
+    const grown = folk().filter((m) => !m.grow), near = grown.filter((m) => Math.hypot(m.body.x - v.bell[0], m.body.z - v.bell[2]) < 12).length; // the children play
+    expect(near).toBeGreaterThan(grown.length * 0.7);
     w.clock = 12300;
     live(2600);
     expect(folk().map((m) => mind(m).lying)).toEqual(folk().map(() => true));
@@ -452,7 +841,7 @@ describe('more of them', () => {
     const { g, m } = meadow(), { posts } = g.sim, q = of('plains')[0]!;
     posts.deaf = true;
     for (let cx = q.x0 >> 5; cx <= q.x1 >> 5; cx++) for (let cz = q.z0 >> 5; cz <= q.z1 >> 5; cz++) posts.arrive(Object.assign(land.chunk(cx, cz), { cx, cz }) as Chunk);
-    expect([[...posts.beds].filter((k) => unX(k) >= q.x0 && unX(k) <= q.x1 && unZ(k) >= q.z0 && unZ(k) <= q.z1).length, posts.jobs.size, posts.bells.size]).toEqual([plan(q).lots.reduce((n, l) => n + bedsIn(l), 0), 0, 0]);
+    expect([[...posts.beds].filter((k) => unX(k) >= q.x0 && unX(k) <= q.x1 && unZ(k) >= q.z0 && unZ(k) <= q.z1).length, posts.jobs.size, posts.bells.size]).toEqual([bedsOf(plan(q)), 0, 0]);
     posts.beds.clear();
     posts.changed(4, Y, 4, B.voxel(B.BED, 0), 0);
     expect(posts.roomy(m)).toBe(false);
@@ -470,6 +859,143 @@ describe('more of them', () => {
 
 // ------------------------------------------------------------------ the bell
 
+describe('the guard of a village', () => {
+  /** Where it has stood for a while, how far apart those places are, and what it stood on. */
+  const watched = (w: Workshop, m: Mob, n: number) => {
+    const stops: [number, number, number][] = [];
+    let { x, z } = m.body, since = 0;
+    w.live(n, (i) => { const b = m.body; if (Math.hypot(b.x - x, b.z - z) > 3) { x = b.x; z = b.z; since = i; } if (i - since === 100) stops.push([Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)]); });
+    return stops;
+  };
+  const wide = (l: [number, number, number][]) => Math.max(0, ...l.flatMap((a) => l.map((b) => Math.hypot(a[0] - b[0], a[2] - b[2]))));
+  it('goes from house to house, and stands in the open there, not in anybody\'s way or crops, and changes nothing', () => {
+    let crops = 0;
+    for (const style of ['plains', 'taiga', 'desert'] as const) {
+      const q = of(style)[3]!, { w, v } = town(q), m = w.mobs.list.find((m) => m.kind === 'iron_golem')!, touched: string[] = [], set = w.world.set.bind(w.world), turn = w.mobs.tick.bind(w.mobs), [bx, , bz] = v.bell;
+      let its = false;
+      w.mobs.list = [m]; // everybody else only makes this take longer
+      w.mobs.tick = () => { its = true; turn(); its = false; };
+      (w.world as unknown as { set: unknown }).set = (x: number, y: number, z: number, val: number) => { if (its) touched.push(`${B.keyOf(w.get(x, y, z))} to ${B.keyOf(val)}`); return set(x, y, z, val); };
+      const l = watched(w, m, 7000);
+      expect([style, l.length > 3, wide(l) > 25, m.dead]).toEqual([style, true, true, false]);
+      for (const [x, y, z] of l) {
+        const sky = SIDES.some(([dx, dz]) => w.world.topSolid(x + dx, z + dz, false) < y + 1); // it may stand under the eaves of a house, but not in there
+        expect([style, x, y, z, Math.hypot(x - bx, z - bz) < 62, sky]).toEqual([style, x, y, z, true, true]);
+        expect([pos(...v.bell), ...w.sim.posts.around(pos(...v.bell))].some((k) => Math.hypot(unX(k) - x, unZ(k) - z) < 18)).toBe(true);
+        if (w.id(x, y - 1, z) === B.TILLED) crops++;
+      }
+      expect(touched).toEqual([]);
+    }
+    expect(crops).toBeLessThan(3); // it never goes there, but now and then it strolls a few steps while it waits
+  }, 60000);
+  /** A meadow with two beds far apart, a bell if there is to be one, and a golem at one of the ends. */
+  const field = (bell: boolean, made = false) => {
+    const g = still(new Workshop(Y - 1, B.TURF)), p = g.person(0.5, Y + 20, 0.5);
+    p.creative = true; g.clock = 3000;
+    for (const x of [-30, 30]) { g.world.set(x, Y, 0, B.voxel(B.BED, 0)); g.world.set(x, Y, 1, B.voxel(B.BED, 4)); }
+    if (bell) station(g, 0, 0, 'bell');
+    const m = g.mobs.add('iron_golem', -24.5, Y, 4.5);
+    (m.wit as unknown as { made: boolean }).made = made;
+    return { g, m };
+  };
+  it('stays where it is as long as there is no bell, and so does one somebody has built until people live there', () => {
+    const plain = field(false), own = field(true, true), lived = field(true, true), natural = field(true);
+    expect(wide(watched(plain.g, plain.m, 5000))).toBeLessThan(45);
+    expect(own.m.body.x < 0 && wide(watched(own.g, own.m, 5000)) < 45).toBe(true);
+    const s = lived.g.mobs.add('settler', 0.5, Y, 3.5);
+    mind(s).home = [0, Y, 3];
+    for (const { g, m } of [lived, natural]) { let far = -99; g.live(6000, () => { far = Math.max(far, m.body.x); }); expect(far).toBeGreaterThan(18); }
+  }, 30000);
+  it('sees after somebody else when there is no way to a house, and does not look for one all the time', () => {
+    const { g, m } = field(true);
+    for (let x = 18; x <= 42; x++) for (let z = -12; z <= 13; z++) if (x === 18 || x === 42 || z === -12 || z === 13) for (let y = 0; y < 3; y++) g.put(x, Y + y, z, B.STONE); // a wall around one of them
+    const { go } = m;
+    let tried = 0, home = 0, out = 0, inside = 0, most = 0;
+    m.go = (...a) => { tried++; most = Math.max(most, a[3] ?? 500); go.apply(m, a); };
+    g.live(9000, () => { const { x, z } = m.body; if (x > 19 && x < 42 && z > -11 && z < 13) inside++; if (x > 10) out++; else if (x < -18 && out) home++; });
+    expect([out > 0, home > 0, inside]).toEqual([true, true, 0]);
+    expect(tried).toBeLessThan(400);
+    expect(most).toBeLessThanOrEqual(260); // no more of the land in one go than when it strolls about: a body as wide as this one takes its time over each step
+  }, 30000);
+  it('stands beside a house, not on its roof, nor in front of the door or among the crops', () => {
+    const { g, m } = meadow(), at = pos(0, Y, 0);
+    g.world.set(0, Y, 0, B.voxel(B.BED, 0)); g.world.set(0, Y, 1, B.voxel(B.BED, 4));
+    station(g, 40, 0, 'bell');
+    for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) g.put(x, Y + 3, z, B.STONE);
+    g.put(0, Y, 4, B.DOOR); g.put(0, Y + 1, 4, B.DOOR, 1);
+    Object.assign(g.world, { topSolid: (x: number, z: number) => { let y = Y + 5; while (!B.SOLID[g.id(x, y, z)]) y--; return y; } }); // the meadow itself knows nothing of roofs
+    for (let x = -11; x <= 11; x++) for (let z = -11; z <= 1; z++) if (Math.abs(x) > 3 || z < -3) { g.put(x, Y - 1, z, B.TILLED); g.put(x, Y, z, B.WHEAT); }
+    const guard = g.mobs.add('iron_golem', 12.5, Y, 12.5).wit as unknown as { beside(bell: number): [number, number, number] | null };
+    expect([m.dead, g.sim.posts.around(pos(40, Y, 0))]).toEqual([false, [at]]);
+    for (let i = 0; i < 60; i++) {
+      const [x, y, z] = guard.beside(pos(40, Y, 0))!;
+      expect([x, y, z, Math.abs(x) < 3 && Math.abs(z - 4) < 3, z < 3]).toEqual([x, Y, z, false, false]);
+    }
+  });
+  it('minds only a bell close by when it lives on a homestead', () => {
+    let s: ReturnType<typeof homesteadAt> = null;
+    for (let i = 0; !s; i++) s = homesteadAt(t, i, 0);
+    const at = [Math.floor(s.x + s.w / 2), Y, Math.floor(s.z + s.d / 2)] as const;
+    for (const [there, far, minds] of [[true, 35, false], [true, 15, true], [false, 35, true]] as const) {
+      const g = still(new Workshop(Y - 1, B.TURF)), x = at[0], z = at[2];
+      if (there) Object.assign(g.world, { terrain: t });
+      station(g, x + far, z, 'bell');
+      const wit = g.mobs.add('iron_golem', x + 0.5, Y, z + 0.5).wit as unknown as { home: readonly number[]; village(): number | null };
+      wit.home = at;
+      expect([there, far, wit.village() !== null]).toEqual([there, far, minds]);
+    }
+  });
+  it('throws whoever threatens somebody into the air, wherever it is on its way to', () => {
+    const { g, m } = field(true);
+    g.clock = 18000;
+    let z: Mob | null = null;
+    g.live(3000, (i) => { if (!z && i > 200 && m.walking) z = g.mobs.add('zombie', m.body.x + 6, Y, m.body.z); });
+    expect((z as Mob | null)?.dead).toBe(true);
+  }, 30000);
+});
+
+describe('a pedlar in a village', () => {
+  const square = (bell = true) => { const g = still(new Workshop(63, B.TURF)), p = g.person(0.5, 64, 0.5); g.clock = 500; if (bell) g.world.set(36, 64, 0, B.station('bell', 0)); return { g, p }; };
+  const off = (q: Mob) => Math.hypot(q.body.x - 36.5, q.body.z - 0.5);
+  it('comes to the bell, not to whoever is there, and stays around it', () => {
+    for (let i = 0; i < 4; i++) {
+      const { g } = square(), q = g.mobs.raids.pedlar(0, 64, 0)!;
+      expect(off(q)).toBeLessThan(21);
+      let far = 0;
+      g.live(3000, (i) => { if (i > 400) far = Math.max(far, off(q)); });
+      expect([far < 18, g.tethers.all(q).length]).toEqual([true, 2]);
+    }
+    const { g } = square(false), q = g.mobs.raids.pedlar(0, 64, 0)!; // and as ever where there is none
+    expect(Math.hypot(q.body.x, q.body.z)).toBeGreaterThan(18);
+    expect((q.wit as unknown as { bell: number | null }).bell).toBe(null);
+  }, 30000);
+  it('goes back there when they have got too far away, also after they have been put away for a while', () => {
+    const { g } = square(), q = g.mobs.raids.pedlar(0, 64, 0)!, saved = JSON.parse(JSON.stringify(q.save())) as ReturnType<Mob['save']>;
+    g.mobs.list = [];
+    const again = g.mobs.wake(saved)!;
+    again.body.put(66.5, 64, 20.5);
+    g.live(1200);
+    expect(off(again)).toBeLessThan(17);
+  });
+  it('strolls about as well when the bell hangs behind a wall, and does not stand in front of that until they leave', () => {
+    const { g } = square();
+    for (let x = 26; x <= 46; x++) for (let z = -10; z <= 10; z++) if (x === 26 || x === 46 || Math.abs(z) === 10) for (let y = 64; y < 67; y++) g.put(x, y, z, B.STONE);
+    const q = g.mobs.raids.pedlar(0, 64, 0)!, been = new Set<string>();
+    q.body.put(8.5, 64, 0.5);
+    g.live(4000, (i) => { if (i > 1000) been.add(`${Math.floor(q.body.x / 2)} ${Math.floor(q.body.z / 2)}`); });
+    expect(been.size).toBeGreaterThan(8);
+  });
+  it('forgets about it when it is gone, and gets out of nobody\'s fence to be there', () => {
+    const { g } = square(), q = g.mobs.raids.pedlar(0, 64, 0)!;
+    g.world.set(36, 64, 0, 0);
+    g.live(5);
+    expect((q.wit as unknown as { bell: number | null }).bell).toBe(null);
+    const pen = square();
+    for (let x = 24; x <= 30; x++) for (let z = -3; z <= 3; z++) if (x === 24 || x === 30 || Math.abs(z) === 3) pen.g.put(x, 64, z, B.FENCE);
+    for (let i = 0; i < 30; i++) { const m = pen.g.mobs.raids.pedlar(0, 64, 0)!, { x, z } = m.body; expect(x > 25 && x < 30 && Math.abs(z) < 3).toBe(false); pen.g.mobs.list = []; }
+  });
+});
+
 describe('a bell', () => {
   const ringing = () => { const { g, p, m } = meadow(); station(g, 5, 0, 'bell'); return { g, p, m }; };
   it('sends everybody home and shows who means no good, for a while', () => {
@@ -479,7 +1005,7 @@ describe('a bell', () => {
     expect(g.heard).toContain('bell');
     expect([foe, far, goat].map((q) => q.has('glowing') > 0)).toEqual([true, false, false]);
     const was = m.near({ x: 0.5, y: Y, z: 0.5 });
-    g.live(100);
+    g.live(100, () => { g.things.shots.length = 0; }); // an arrow that hits the bell rings it again
     expect(m.near({ x: 0.5, y: Y, z: 0.5 })).toBeLessThan(was - 5);
     expect(foe.has('glowing')).toBe(0);
   });
@@ -546,11 +1072,14 @@ it('buildings are drawn once from far away, however many tiles they are spread o
   };
   type Crate = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
   const walls = ([x0, y0, z0, x1, y1, z1]: Crate) => 2 * (y1 - y0) * (x1 - x0 + z1 - z0), roof = ([x0, , z0, x1, , z1]: Crate) => (x1 - x0) * (z1 - z0);
-  const q = of('plains').find((o) => afar(o, false).some((b) => b[6] === B.PLASTER))!, pyramid = ruinsIn(t, -4000, -4000, 4000, 4000, 'pyramid')[0]!, city = ruinsIn(t, HUB[2] - 2500, -2500, HUB[2] + 2500, 2500, 'spire')[0]!;
+  const PLASTERED = B.faceTex(B.PLASTER, 0), q = of('plains').find((o) => skyline(o).hulls.some((h) => h.wall === PLASTERED))!, pyramid = ruinsIn(t, -4000, -4000, 4000, 4000, 'pyramid')[0]!, city = ruinsIn(t, HUB[2] - 2500, -2500, HUB[2] + 2500, 2500, 'spire')[0]!;
   let split = 0;
   for (const size of [2, 4, 8]) {
-    const stone = afar(q, size > 4).filter((b) => b[6] === B.PLASTER) as unknown as Crate[], a = seen(q, new Set([B.faceTex(B.PLASTER, 0)]), size, [0, 1, 4, 5]);
-    expect(a.area / stone.reduce((n, b) => n + walls(b), 0)).toBeCloseTo(1, 1);
+    const line = skyline(q), a = seen(q, new Set([PLASTERED]), size, [0, 1, 4, 5]);
+    const stone = size > 4 ? line.hulls.filter((h) => h.wall === PLASTERED).reduce((n, h) => n + walls([h.x0, h.y0, h.z0, h.x1, h.y1, h.z1]), 0)
+      : line.parts.flatMap((o) => skin(o, size === 2).faces).filter((f) => f.d !== 2 && f.d !== 3 && f.layer === PLASTERED).reduce((n, f) => n + (f.y1 - f.y0) * (f.x1 - f.x0 + f.z1 - f.z0), 0);
+    expect(stone).toBeGreaterThan(100);
+    expect(a.area / stone).toBeCloseTo(1, 1);
     const rods = outline(city) as unknown as Crate[], b = seen(city, new Set([B.FACE_TEX[B.ALIASES.get('purpur')! * 6]!, mat('purpur')]), size, [0, 1, 4, 5]), c = seen(city, new Set([mat('purpur')]), size, [2, 3]);
     expect(b.area / rods.reduce((n, o) => n + walls(o), 0)).toBeCloseTo(1, 1);
     expect(c.area / rods.reduce((n, o) => n + 2 * roof(o), 0)).toBeCloseTo(1, 1);

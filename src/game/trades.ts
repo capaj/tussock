@@ -2,10 +2,12 @@ import { Rng, clamp } from '../core/math.ts';
 import { count, stow, take, type Slot, type Stack } from './inventory.ts';
 import { draw, engraved } from './runes.ts';
 
-/** What somebody does for a living, in the order of the coats of the settlers; pedlars go from place to place. */
-export const JOBS = ['farmer', 'fisher', 'smith', 'scribe', 'weaver', 'mason', 'healer', 'hunter'] as const;
+/** What somebody does for a living; pedlars go from place to place. */
+export const JOBS = ['farmer', 'fisher', 'smith', 'scribe', 'weaver', 'mason', 'healer', 'hunter', 'butcher'] as const;
+/** The first so many of them are the trades one can be born with, in the order of the coats of the settlers. The others are only learned at a block. This number has to stay what it is, or all of them would do something else from one day to the next. */
+export const RUSTIC = 8;
 export type Job = (typeof JOBS)[number] | 'pedlar';
-export const TITLE: Record<Job, string> = { farmer: 'Farmer', fisher: 'Fisher', smith: 'Smith', scribe: 'Scribe', weaver: 'Weaver', mason: 'Mason', healer: 'Healer', hunter: 'Hunter', pedlar: 'Pedlar' };
+export const TITLE: Record<Job, string> = { farmer: 'Farmer', fisher: 'Fisher', smith: 'Smith', scribe: 'Scribe', weaver: 'Weaver', mason: 'Mason', healer: 'Healer', hunter: 'Hunter', butcher: 'Butcher', pedlar: 'Pedlar' };
 /** How far they have got, and how much experience that takes. */
 export const RANKS = ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master'] as const, STEPS = [0, 10, 70, 150, 250] as const;
 export const COIN = 'penny';
@@ -60,6 +62,10 @@ const LISTS: Record<Exclude<Job, 'pedlar'>, readonly (readonly string[])[]> = {
   hunter: [
     ['32 stick = penny', '1 penny = 16 arrow', '1 penny + 10 gravel = 10 flint'], ['26 flint = penny', '2 penny = bow', '7 raw_pork = penny'], ['14 twine = penny', '1 penny = 5 roast_pork', '10 raw_beef = penny'],
     ['24 feather = penny', '10 penny = bow*', '4 raw_hare = penny'], ['8 hide = penny', '14 penny = bow*', '12 bone = penny'],
+  ],
+  butcher: [
+    ['14 raw_poultry = penny', '4 raw_hare = penny', '7 raw_pork = penny', '1 penny = hare_stew'], ['15 coal = penny', '1 penny = 8 roast_poultry', '1 penny = 5 roast_pork'], ['10 raw_beef = penny', '7 raw_mutton = penny'],
+    ['64 kelp = penny', '1 penny = 4 roast_beef'], ['10 berries = penny', '1 penny = 5 roast_mutton'],
   ],
 };
 /** What pedlars pay for, what one gets nowhere else so easily, and what they pick up on their way. */

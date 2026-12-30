@@ -6,6 +6,7 @@ import { Crystals } from '../entity/crystals.ts';
 import { Gateglow } from '../entity/gateglow.ts';
 import { Grimoire } from '../entity/grimoire.ts';
 import { Inmates } from '../entity/inmates.ts';
+import { Chimneys } from '../entity/chimneys.ts';
 import { Parlour } from '../entity/parlour.ts';
 import { Script } from '../entity/script.ts';
 import { Settler } from '../entity/wits/folk.ts';
@@ -177,6 +178,7 @@ export class Game extends Stage {
     this.gateglow = new Gateglow(world, engine.fx, audio, () => { if (realmOf(this.player.body.x) !== END) return null; const d = this.mobs.list.find((m) => m.kind === 'dragon' && !m.lost && realmOf(m.body.x) === END); return d ? { x: d.body.x, y: d.body.y + d.body.h * 0.5, z: d.body.z } : null; });
     this.inmates = new Inmates(this, engine.fx, () => this.link?.peers.all.values() ?? []);
     this.bells = new Bells(this, engine.fx);
+    new Chimneys(world, engine.fx);
     if (link) this.sim.posts.deaf = true;
     this.aviary = new Aviary(world, audio);
     this.figure = new Figure(link?.look);
@@ -1003,7 +1005,7 @@ export class Game extends Stage {
     p.restore(s.player);
     this.world.layOut(s.laid ?? []);
     this.weather.restore(s.weather);
-    this.sim.restore(s.sim);
+    this.sim.restore(s.sim, s.mobs.chunks);
     this.mobs.restore(s.mobs);
     this.things.restore(s.drops);
     this.rides.restore(s.rides ?? []);

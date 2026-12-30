@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Rng } from '../src/core/math.ts';
 import type { Game } from '../src/game/game.ts';
@@ -177,5 +178,18 @@ describe('whatever somebody does with a mouse', () => {
     }
     q.win.close();
     expect([seed, q.carry, sum()]).toEqual([seed, null, had]);
+  });
+});
+
+describe('what the game says', () => {
+  it('lies in front of an open window, because on a phone that covers all of the screen', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const root = page.body, ui = new Ui(root as unknown as HTMLElement), css = readFileSync('src/ui/style.css', 'utf8');
+    ui.say('Fernham lies 340 m to the north-east of here');
+    const says = root.querySelector('.says')!, layer = (what: string) => Number(new RegExp(`\\n\\${what} \\{[^}]*z-index: (\\d+)`).exec(css)?.[1] ?? 0);
+    expect([says.textContent, says.closest('.hud'), says.parent === root]).toEqual(['Fernham lies 340 m to the north-east of here', null, true]); // whatever is in there lies behind every window
+    expect([layer('.says') > layer('.veil'), layer('.says') > layer('.lookup'), layer('.says') < layer('.tip')]).toEqual([true, true, true]);
+    for (const rule of [':is(.hud.off, .hud[hidden]) ~ .says { display: none; }', '.says:has(~ .menu) { z-index: auto; }']) expect(css).toContain(rule);
+    expect(root.children.indexOf(says)).toBeGreaterThan(root.children.findIndex((k) => k.matches('.hud')));
   });
 });

@@ -2,7 +2,8 @@ import { hash3, rand3 } from '../core/math.ts';
 import type { Mob, MobSave } from '../entity/mobs.ts';
 import * as B from '../world/blocks.ts';
 import { cidx } from '../world/gen/generate.ts';
-import { ruinsIn } from '../world/gen/ruins.ts';
+import { called as townCalled } from '../world/gen/names.ts';
+import { ruinsIn, type Ruin } from '../world/gen/ruins.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import type { Village } from '../world/gen/villages.ts';
 import { SEA, WORLD_H, type Terrain } from '../world/gen/terrain.ts';
@@ -48,7 +49,7 @@ export function doorstep(k: number, v: number): Doorstep { const [dx, dz] = FACI
 // ------------------------------------------------------------------ where they stand by themselves
 
 /** One of old: beside the path to a homestead, in the square of a village, or somewhere out in the open. */
-interface Site { x: number; y: number; z: number; facing: number; house: Homestead | null; /** On a floor that is to stay as it is. */ paved?: boolean }
+interface Site { x: number; y: number; z: number; facing: number; house: Homestead | null; /** The village in whose square it is, on a floor that is to stay as it is. */ town?: Ruin }
 /** Pieces of land along one side of a cell in which there is at most one homestead, or one waystone in the open. */
 const HOME = 7, WILD = 14;
 /** Those that somebody may have put there: ground on which one may stand by itself. */
@@ -65,9 +66,8 @@ function homely(t: Terrain, i: number, j: number): Site | null {
 }
 function besideHome(t: Terrain, cx: number, cz: number): Site | null { const s = homely(t, Math.floor(cx / HOME), Math.floor(cz / HOME)); return s && s.x >> 5 === cx && s.z >> 5 === cz ? s : null; }
 /** That of a village: in the square, across from the bell. */
-function central(t: Terrain, x0: number, z0: number, x1: number, z1: number): Site[] {
-  return ruinsIn(t, x0, z0, x1, z1, 'village').map((q) => { const [bx, y, bz] = (q.plan as Village).bell; return { x: q.x * 2 - bx, y, z: q.z * 2 - bz, facing: bz > q.z ? 0 : 2, house: null, paved: true }; });
-}
+function square(q: Ruin): Site { const [bx, y, bz] = (q.plan as Village).bell; return { x: q.x * 2 - bx, y, z: q.z * 2 - bz, facing: bz > q.z ? 0 : 2, house: null, town: q }; }
+const central = (t: Terrain, x0: number, z0: number, x1: number, z1: number): Site[] => ruinsIn(t, x0, z0, x1, z1, 'village').map(square);
 const inVillage = (t: Terrain, cx: number, cz: number): Site | null => central(t, cx * 32, cz * 32, cx * 32 + 31, cz * 32 + 31).find((s) => s.x >> 5 === cx && s.z >> 5 === cz) ?? null;
 /** Is this the piece of land in which one stands in the open, and with which dice? Never at the edge of its cell, where it might meet the next one. */
 function inTheOpen(seed: number, cx: number, cz: number): number | null {
@@ -101,9 +101,12 @@ export class Waystones {
   /** The one closest to them among those, if there is any. */
   nearest(p: Person): number | null { let best: number | null = null, d = Infinity; for (const [k] of this.of(p)) { const q = away(p.body, k); if (q < d) { d = q; best = k; } } return best; }
 
+  private get taken() { return new Set([...this.all.values()].map((s) => s.name.toLowerCase())); }
+  /** What a village is called: like the waystone in its square, and as long as there is none, what its people have always called it. */
+  townOf(q: Ruin): string { const { x, y, z } = square(q); return this.all.get(pos(x, y, z))?.name ?? townCalled(this.game.world.terrain, q); }
   /** A name nobody has given to another one in this world. */
   someName(): string {
-    const r = this.game.rng, taken = new Set([...this.all.values()].map((s) => s.name.toLowerCase()));
+    const r = this.game.rng, { taken } = this;
     let name = '';
     for (let i = 0; i < 40; i++) { name = `${FIRST[r.int(0, FIRST.length - 1)]!} ${THEN[r.int(0, THEN.length - 1)]!}`; if (!taken.has(name.toLowerCase())) return name; }
     for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`.toLowerCase())) return `${name} ${n}`;
@@ -167,14 +170,14 @@ export class Waystones {
     if (dice === null || spare(world.terrain, X + 16, Z + 16)) return true;
     for (let n = 0; n < TRIES; n++) {
       const x = X + 4 + ((hash3(n, 1, 0, dice) >>> 4) % 24), z = Z + 4 + ((hash3(n, 2, 0, dice) >>> 4) % 24), y = world.topSolid(x, z, false) + 1, s: Site = { x, y, z, facing: (dice >>> 20) & 3, house: null };
-      if (this.taken(s)) return true;
+      if (this.settled(s)) return true;
       if (y <= SEA || !this.level(s)) continue;
       return this.put(s);
     }
     return true;
   }
   /** Has anybody or anything ever changed something above or below there? Then that has been settled for good: it stands there, or stood there once. */
-  private taken({ x, z }: Site): boolean {
+  private settled({ x, z }: Site): boolean {
     const e = this.game.world.edits?.get(chunkKey(x >> 5, z >> 5));
     if (e) for (let y = 0; y < WORLD_H; y++) { const v = e.get(cidx(x & 31, y, z & 31)); if (v !== undefined && !grown(v & 255)) return true; }
     return false;
@@ -205,11 +208,12 @@ export class Waystones {
   /** Sets one down, unless something is in the way for good. Returns false when somebody only happens to stand there. */
   private put(s: Site): boolean {
     const g = this.game, { x, y, z } = s;
-    if (this.taken(s) || y < 2 || y + 1 >= WORLD_H || !this.free(x, y, z) || !B.SOLID[g.get(x, y - 1, z) & 255] || this.built(s)) return true;
+    if (this.settled(s) || y < 2 || y + 1 >= WORLD_H || !this.free(x, y, z) || !B.SOLID[g.get(x, y - 1, z) & 255] || this.built(s)) return true;
     if (g.people.some((p) => Math.hypot(p.body.x - x - 0.5, p.body.z - z - 0.5) < 2.5 && Math.abs(p.body.y - y) < 4)) return false;
     if (g.mobs.list.some(({ body: b }) => Math.max(Math.abs(b.x - x - 0.5), Math.abs(b.z - z - 0.5)) < 0.5 + b.w / 2 && b.y < y + 2 && b.y + b.h > y)) return false;
     // whoever put them up laid a few stones around them, and most of those are still there
-    if (!s.house && !s.paved) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((!i && !j) || rand3(x + i, 5, z + j, y) < (i && j ? 0.35 : 0.8)) { const h = g.world.topSolid(x + i, z + j, false); if (h === y - 1) g.world.set(x + i, h, z + j, B.MOSSY_RUBBLE); }
+    if (!s.house && !s.town) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((!i && !j) || rand3(x + i, 5, z + j, y) < (i && j ? 0.35 : 0.8)) { const h = g.world.topSolid(x + i, z + j, false); if (h === y - 1) g.world.set(x + i, h, z + j, B.MOSSY_RUBBLE); }
+    if (s.town && !this.all.has(pos(x, y, z))) { const name = townCalled(g.world.terrain, s.town); if (!this.taken.has(name.toLowerCase())) this.all.set(pos(x, y, z), { name, owner: null, known: new Set() }); }
     g.world.set(x, y, z, B.voxel(B.WAYSTONE, s.facing | 4));
     g.world.set(x, y + 1, z, B.voxel(B.WAYSTONE, s.facing | 4 | 8));
     return true;

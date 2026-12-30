@@ -54,7 +54,7 @@ export class Dummy implements Person {
 export class Land {
   private readonly terrain: Terrain;
   private readonly made = new Map<number, Chunk>();
-  constructor(seed: number) { this.terrain = new Terrain(seed); }
+  constructor(land: number | Terrain) { this.terrain = typeof land === 'number' ? new Terrain(land) : land; }
   chunk(cx: number, cz: number): Chunk {
     const k = chunkKey(cx, cz);
     let c = this.made.get(k);

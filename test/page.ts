@@ -51,6 +51,7 @@ export class El {
   private adopt(l: Kid[]) { for (const k of l) if (k instanceof El) { k.remove(); k.parent = this; } return l; }
   append(...l: Kid[]) { this.kids.push(...this.adopt(l)); }
   prepend(...l: Kid[]) { this.kids.unshift(...this.adopt(l)); }
+  after(...l: El[]) { for (const e of l.reverse()) this.parent?.insertBefore(e, this.parent.children[this.parent.children.indexOf(this) + 1] ?? null); }
   insertBefore(e: El, at: El | null) { this.adopt([e]); const i = at ? this.kids.indexOf(at) : -1; this.kids.splice(i < 0 ? this.kids.length : i, 0, e); return e; }
   replaceChildren(...l: Kid[]) { for (const k of this.children) k.parent = null; this.kids = []; this.append(...l); }
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; }
@@ -95,7 +96,7 @@ class Template extends El {
 }
 
 const make = (tag: string): El => (tag === 'button' ? new Button(tag) : tag === 'input' ? new Input(tag) : tag === 'template' ? new Template(tag) : new El(tag));
-export const page = { window: new El('window'), body: new El('body'), documentElement: new El('html'), activeElement: null as El | null, createElement: make, elementFromPoint: () => null, querySelector: () => null };
+export const page = { window: new El('window'), body: new El('body'), documentElement: new El('html'), activeElement: null as El | null, createElement: make, elementFromPoint: () => null, querySelector: () => null, addEventListener: (_type: string, _hear: unknown) => {} };
 
 /** Puts the page where the windows look for one. Everything is taken away again by `vi.unstubAllGlobals`. */
 export function openPage() {

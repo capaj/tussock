@@ -111,7 +111,11 @@ i.dot.hollow { background: radial-gradient(circle, rgba(12, 14, 10, .9) 0 28%, v
 .feed div { display: flex; align-items: center; gap: .4em; padding: .1em .7em .1em .25em; border-radius: .4em; background: rgba(14, 17, 12, .55); animation: feed 3.2s forwards; font-size: .92em; }
 .feed .icon { width: 1.9em; height: 1.9em; }
 @keyframes feed { 0% { opacity: 0; transform: translateX(1em); } 6%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.says { position: absolute; left: 50%; bottom: 12.3em; transform: translateX(-50%); display: flex; flex-direction: column; gap: .3em; align-items: center; }
+/* in front of an open window: on a phone that covers the place where one reads it. A menu goes before it, because of its buttons */
+.says { position: absolute; left: 50%; bottom: 12.3em; z-index: 8; transform: translateX(-50%); display: flex; flex-direction: column; gap: .3em; align-items: center; }
+:is(.hud.off, .hud[hidden]) ~ .says { display: none; }
+.says:has(~ .menu) { z-index: auto; }
+.says:has(~ .veil) div { background: rgba(14, 17, 12, .92); }
 .says div { padding: .34em 1em; border-radius: 2em; background: rgba(14, 17, 12, .66); font-family: var(--serif); font-size: 1.06em; animation: say 4.2s forwards; }
 @keyframes say { 0% { opacity: 0; transform: translateY(.5em); } 6%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .numbers { position: absolute; left: .9em; top: .8em; margin: 0; padding: .7em .9em; border-radius: .5em; background: rgba(12, 14, 10, .72); font: 400 .8em/1.5 ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; white-space: pre; }
@@ -611,7 +615,7 @@ html.gamepad, html.gamepad * { cursor: none !important; }
 /* in a headset: a sheet of its own, whatever the window of the page is like. Nobody looks at the page itself meanwhile, so nothing in it moves, and the world shows wherever there is no window */
 .worn #ui { right: auto; bottom: auto; width: 1400px; height: 860px; }
 .worn #ui, .worn #ui *, .worn #ui ::before, .worn #ui ::after { animation: none !important; transition: none !important; text-rendering: geometricPrecision; }
-.worn :is(.hud, .tags, .numbers, .fps, .legend, .upright, .figure, .foot, .chat:not(.open), .load.out) { display: none !important; }
+.worn :is(.hud, .says, .tags, .numbers, .fps, .legend, .upright, .figure, .foot, .chat:not(.open), .load.out) { display: none !important; }
 .worn :is(.veil, .menu, .click, .lookup.front) { background: none; }
 .worn .veil:has(> .lookup.front) > .panel { visibility: hidden; }
 .worn .panel { box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--faint), inset 0 1px 0 rgba(255, 255, 255, .09); }

@@ -3,9 +3,12 @@ import { bundle, room, stow, type Stack } from '../../game/inventory.ts';
 import { item } from '../../game/items.ts';
 import { free } from '../../game/physics.ts';
 import { pos, unX, unY, unZ } from '../../game/places.ts';
+import { REACH } from '../../game/posts.ts';
 import type { Person, Stage } from '../../game/stage.ts';
 import * as B from '../../world/blocks.ts';
 import { Biome, habitat } from '../../world/gen/biomes.ts';
+import { homesteadAt } from '../../world/gen/structures.ts';
+import { isDoor } from '../doors.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { standable } from '../path.ts';
 import { SPECIES, type MobKey } from '../species.ts';
@@ -21,6 +24,12 @@ const threat = (m: Mob, q: Mob, high: number) => q.spec.hostile && !q.wit?.kin &
 const OVER = 0.05;
 /** Ticks for which it holds out a flower. */
 const GIFT = 320;
+/** Ticks for which it stands at each place on its rounds, until it sees after a bell again, and after which it gives up on a place. */
+const RESTS = [100, 700] as const, ASKS = 100, LATE = 2600;
+/** How far around a bed or a workshop it looks for a place to stand, and how often. */
+const ASIDE = 9, LOOKS = 48;
+/** How much of the land it looks at in one go to find the way there: no more than when it strolls about. With a body as wide as this a longer search holds up everything else for a moment, and it is in no hurry. */
+const PONDERS = 260;
 /** Goes its rounds around the houses, and throws whatever threatens the people there high up into the air. */
 export class IronGolem extends Hunter {
   override at = 0.5;
@@ -33,6 +42,13 @@ export class IronGolem extends Hunter {
   home: Spot | null = null;
   private gift = 0;
   private small: Being | null = null;
+  /** The bell of the village it looks after, and ticks until it sees after that again. */
+  private bell: number | null = null;
+  private asks = 0;
+  /** On its rounds: where it goes next, for how long it has been on its way, and ticks until it sets out again. */
+  private stop: Spot | null = null;
+  private under = 0;
+  private rest = ASKS;
 
   /** How many cracks it has. */
   private get worn() { const k = this.m.hp / this.m.full; return k > 0.75 ? 0 : k > 0.5 ? 1 : k > 0.25 ? 2 : 3; }
@@ -47,14 +63,60 @@ export class IronGolem extends Hunter {
     const foe = this.seek(this.sight, this.prey, () => false); // people only if they have already given it a reason
     if (foe) { this.gift = 0; m.held = null; return this.after(foe); }
     if (this.gift) return this.offers();
-    const [x, y, z] = this.home, far = Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z);
-    if (far > 22 && g.world.loaded(x, z)) { this.follow(x + 0.5, y, z + 0.5); return m.spec.walk; }
+    if (--this.asks <= 0) { this.asks = ASKS; this.bell = this.village(); }
+    const [x, y, z] = this.home, far = Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z), { bell } = this;
+    if (bell === null && far > 22 && g.world.loaded(x, z)) { this.follow(x + 0.5, y, z + 0.5); return m.spec.walk; }
     if (this.beat && !g.isNight && r.chance(1 / 220)) {
       const kid = g.mobs.list.find((q) => q.kind === 'settler' && q.grow > 0 && !q.dead && this.dist(q) < 8 && this.sees(q)), p = g.nearest(b);
       this.small = kid ?? (this.dist(p) < 6 && !p.dead ? p : null);
-      if (this.small) { this.gift = GIFT; m.halt(); }
+      if (this.small) { this.gift = GIFT; m.halt(); return 0; }
     }
-    return this.idle(12, 0.008);
+    return bell === null ? this.idle(12, 0.008) : this.rounds(bell);
+  }
+  /** The bell of the village it lives in, or null. On a homestead only one counts that hangs right there, and one that somebody has built needs people to look after. */
+  private village(): number | null {
+    const { m, g } = this, { terrain } = g.world, [x, y, z] = this.home!, { posts } = g.sim;
+    if (!posts.bells.size) return null;
+    let reach = REACH;
+    if (terrain) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const s = homesteadAt(terrain, Math.floor(x / 224) + i, Math.floor(z / 224) + j); if (s && Math.hypot(s.x + s.w / 2 - x, s.z + s.d / 2 - z) < 24) reach = 24; }
+    const k = posts.bell(x + 0.5, y, z + 0.5, reach);
+    return k !== null && (!this.made || g.mobs.list.some((q) => q !== m && q.kind === 'settler' && !q.dead && q.near({ x: unX(k), y: unY(k), z: unZ(k) }) < REACH)) ? k : null;
+  }
+  /** From house to house. It stands beside each of them for a while, and sees after another one when there is no way to it. */
+  private rounds(bell: number): number {
+    const { m, g } = this;
+    if (!this.stop) {
+      if (--this.rest > 0) return this.idle(4, 0.003);
+      this.stop = this.beside(bell);
+      this.tried = this.under = 0;
+      if (!this.stop) { this.rest = ASKS; return 0; }
+    }
+    const there = this.reach(this.stop, 1.4, PONDERS);
+    if (there === false && ++this.under < LATE) return m.spec.walk;
+    this.stop = null;
+    this.rest = there ? g.rng.int(...RESTS) : 20;
+    m.halt();
+    return 0;
+  }
+  /** A place in the open close to where somebody sleeps or works: on the ground, wide enough for it, not in front of a door, and not among the crops if there is another one. */
+  private beside(bell: number): Spot | null {
+    const { m, g } = this, r = g.rng, all = g.sim.posts.around(bell), tall = Math.ceil(m.body.h);
+    if (!all.length) return null;
+    const k = r.pick(all), X = unX(k), Y = unY(k), Z = unZ(k);
+    let best = Infinity, at: Spot | null = null;
+    for (let i = 0; i < LOOKS; i++) {
+      const x = X + r.int(-ASIDE, ASIDE), z = Z + r.int(-ASIDE, ASIDE);
+      if (!g.world.loaded(x, z)) continue;
+      const y = g.world.topSolid(x, z, false) + 1;
+      if (y > Y + 1 || y < Y - 7 || standable(this.ground, x, y, z, 1, tall) !== 0) continue; // that is a roof, or too narrow
+      let far = Math.hypot(x - X, z - Z);
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+        const id = g.get(x + dx, y, z + dz) & 255, under = g.get(x + dx, y - 1, z + dz) & 255;
+        if (isDoor(id)) far += 20; else if (Math.max(Math.abs(dx), Math.abs(dz)) < 2 && (id === B.WHEAT || under === B.TILLED || !B.SOLID[under])) far += 20;
+      }
+      if (far < best) { best = far; at = [x, y, z]; }
+    }
+    return at;
   }
   /** A flower for somebody small, or for a visitor. */
   private offers(): number {

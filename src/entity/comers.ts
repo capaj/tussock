@@ -4,13 +4,14 @@ import { free } from '../game/physics.ts';
 import { pos } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import { RAIN } from '../game/weather.ts';
-import { JOBS } from '../game/trades.ts';
+import { JOBS, RUSTIC } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { CS } from '../world/gen/generate.ts';
 import { homesteadAt, type Homestead } from '../world/gen/structures.ts';
 import { habitat } from '../world/gen/biomes.ts';
 import { Biome, SEA, newColumn } from '../world/gen/terrain.ts';
 import { PIECE } from '../world/furniture.ts';
+import type { Village } from '../world/gen/villages.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import type { Mob, Mobs } from './mobs.ts';
@@ -80,6 +81,8 @@ const SHOALS = 24;
  */
 const MARVEL = 1 / 24000, ELSEWHERE = 0.3;
 const AIRY = new Set<number>([Biome.Meadow, Biome.Blossom, Biome.Alpine]);
+/** Ticks after which somebody who comes back to a village reads its name again. */
+const AWAY = 6000;
 
 /** Who turns up near people, and when. */
 export class Comers {
@@ -96,6 +99,7 @@ export class Comers {
   /** A moment in the life of somebody, five times a second. */
   tick(p: Person) {
     if (realmOf(p.body.x)) { this.out.tick(p); return; } // nothing of the Overworld lives there
+    this.greet(p);
     this.bats(p);
     this.shoals(p);
     this.m.raids.morning(p);
@@ -113,6 +117,22 @@ export class Comers {
     this.omen(p);
     this.wails(p);
     this.hush(p);
+  }
+
+  /** By its key, when somebody was last in which village. */
+  private readonly visits = new WeakMap<Person, Map<string, number>>();
+  /** Tells whoever comes to a village where they are. */
+  private greet(p: Person) {
+    const { g } = this, b = p.body, q = this.out.within(b.x, b.y, b.z, 'village');
+    let seen = this.visits.get(p);
+    const woke = !seen; // whoever comes into the world there has been there before
+    if (!seen) this.visits.set(p, (seen = new Map()));
+    if (!q || p.dead || b.y > q.y1 - 6 || b.x < q.x0 + 4 || b.x > q.x1 - 4 || b.z < q.z0 + 4 || b.z > q.z1 - 4) return; // its box reaches high up into the air, and a little out into the fields
+    const at = seen.get(q.key), { raid } = this.m.raids;
+    seen.set(q.key, g.tick);
+    if (woke || (at !== undefined && g.tick - at < AWAY) || (raid && Math.hypot(raid.home[0] - b.x, raid.home[2] - b.z) < 128)) return;
+    const name = g.sim.stones.townOf(q);
+    p.hear((q.plan as Village).lost ? `This is ${name}. Nobody lives here any more` : `You have come to ${name}`);
   }
 
   pick(who: Weights): MobKey { let roll = this.g.rng.next() * who.reduce((s, w) => s + w[1], 0); for (const [key, w] of who) { roll -= w; if (roll <= 0) return key; } return who[0]![0]; }
@@ -279,11 +299,11 @@ export class Comers {
   private people(s: Homestead): boolean {
     const r = this.g.rng, mid = s.x + (s.w >> 1) + 0.5, poor = isPoor(s);
     if (!this.untouched(s)) return false;
-    const trades = JOBS.map((_, i) => i), grown = r.int(2, 3), wet = this.waterside(s);
+    const trades = Array.from({ length: RUSTIC }, (_, i) => i), grown = r.int(2, 3), wet = this.waterside(s);
     if (!wet) trades.splice(JOBS.indexOf('fisher'), 1);
     let k = 1;
-    for (let i = 0; i < grown; i++) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, false, trades.splice(r.int(0, trades.length - 1), 1)[0]! + (r.chance(0.5) ? JOBS.length : 0), poor);
-    if (r.chance(0.4)) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, true, r.int(0, JOBS.length * 2 - 1), poor);
+    for (let i = 0; i < grown; i++) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, false, trades.splice(r.int(0, trades.length - 1), 1)[0]! + (r.chance(0.5) ? RUSTIC : 0), poor);
+    if (r.chance(0.4)) this.m.lodge('settler', mid, s.y, s.z + 0.5 + k++, true, r.int(0, RUSTIC * 2 - 1), poor);
     if (r.chance(0.34) && !poor) this.m.lodge('iron_golem', mid, s.y, s.z + s.d + 2.5, false, 0);
     return true;
   }

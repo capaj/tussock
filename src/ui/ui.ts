@@ -109,9 +109,9 @@ export class Ui {
     for (let i = 0; i < HOTBAR; i++) { const s = h('div', 'slot'); hot.append(s); this.slots.push(s); this.seen.push('?'); }
     const cross = svg('0 0 24 24', '<circle class="dot" cx="12" cy="12" r="1.7"/><circle class="arc" cx="12" cy="12" r="8" pathLength="100" stroke-dasharray="0 100"/>');
     this.arc = cross.querySelector('.arc')!;
-    this.hud.append(h('div', 'cross', cross), this.feed, this.says, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.brews, this.mouths.el);
+    this.hud.append(h('div', 'cross', cross), this.feed, h('div', 'low', this.held, this.stats, this.xp, hot, this.aside, this.dial.el), this.rival, this.brews, this.mouths.el);
     this.hud.hidden = true;
-    root.append(this.tags.el, this.hud, this.talk.el, this.facts, this.rate, this.finder.legend, upright());
+    root.append(this.tags.el, this.hud, this.says, this.talk.el, this.facts, this.rate, this.finder.legend, upright());
     this.facts.hidden = true;
     this.rate.hidden = true;
     this.resize();

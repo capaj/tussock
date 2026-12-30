@@ -4,15 +4,18 @@ import type { Stack } from '../../game/inventory.ts';
 import { FACING, pos, unX, unY, unZ } from '../../game/places.ts';
 import { REACH } from '../../game/posts.ts';
 import type { Person, Stage } from '../../game/stage.ts';
-import { JOBS, RANKS, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
+import { JOBS, RANKS, RUSTIC, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
 import * as B from '../../world/blocks.ts';
+import type { Ruin } from '../../world/gen/ruins.ts';
 import { homesteadAt } from '../../world/gen/structures.ts';
+import { VILLAGES, villageIn, type Village } from '../../world/gen/villages.ts';
 import { SITS, berthAt, berthOf, clash, clearOf, takenAround, type Berth } from '../berth.ts';
 import { handy, isDoor } from '../doors.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { standable } from '../path.ts';
 import type { MobKey } from '../species.ts';
 import { Wit, isMob, type Being, type Spot } from '../wit.ts';
+import { whither } from './water.ts';
 
 /** Those who live by robbing others, and whatever does their bidding. */
 const GANG = new Set<string>(['bandit', 'marauder', 'warlock', 'imp', 'war_ox']);
@@ -305,23 +308,27 @@ const WORKS: Record<(typeof JOBS)[number], Work> = {
   mason: { at: among(B.RUBBLE, B.MOSSY_RUBBLE, B.BRICK, B.PLASTER, B.ASHLAR), tool: 'fired_brick', swing: 20, wait: 34, reach: 10, open: true },
   healer: { at: among(B.STILL, B.FLOWER, B.FERN, B.MUSHROOM, B.BERRYBUSH), tool: 'vial', swing: 22, wait: 50, reach: 14 },
   hunter: { at: among(B.WORKBENCH, B.FENCE), tool: 'bow', swing: 0, wait: 0, reach: 14 },
+  butcher: { at: among(B.SMOKER, B.CAMPFIRE), tool: 'iron_blade', swing: 18, wait: 34, reach: 12 },
 };
 const middle = ([x, y, z]: Spot): Spot => [x + 0.5, y, z + 0.5];
 const cellOf = (k: number): Spot => [unX(k), unY(k), unZ(k)];
 
 /**
  * What a settler does for a living travels in `dye`, which means nothing else for them: 0 = the trade that goes with their face, as it is with
- * those on the homesteads, 1 to 8 = the trade they have learned at a block, and this = none yet.
+ * those on the homesteads, 1 to 8 = the trade they have learned at a block, and this = none yet. Trades that have come up since then go on after it.
  */
 export const JOBLESS = 9;
 /** The number of their trade, -1 = none. */
-export const tradeOf = (m: Pick<Mob, 'coat' | 'dye'>): number => (!m.dye ? m.coat % JOBS.length : m.dye === JOBLESS ? -1 : m.dye - 1);
+export const tradeOf = (m: Pick<Mob, 'coat' | 'dye'>): number => (!m.dye ? m.coat % RUSTIC : m.dye === JOBLESS ? -1 : m.dye - (m.dye < JOBLESS ? 1 : 2));
+const HUNTER = JOBS.indexOf('hunter'), BUTCHER = JOBS.indexOf('butcher');
 /** From when to when they meet at the bell. */
 const MEET = [9000, 11000] as const;
 /** How far from home the block may be at which they work, and how far they look for a bell. */
 const COMMUTE = 90, CALLS = 64;
 /** For so many ticks after they came into being those who have always lived in a village take up their trade without walking to it. */
 const NATIVE = 1200;
+/** Ticks for which a scribe does not tell the same person twice where the next village is. */
+const TOLD = 6000;
 /** Ticks after which it was no use to go on trying to get to a block. */
 const GIVES_UP = 1600, LETS_BE = 1200;
 
@@ -371,6 +378,26 @@ export class Settler extends Merchant {
     }
     return super.accepts(key, who);
   }
+  override given(what: Deed, s: Stack | null, who: Person): boolean {
+    const talks = this.partner === who, done = super.given(what, s, who);
+    if (what === 'ask' && !talks && this.partner === who && this.job === 'scribe' && !this.jobless) this.news(who);
+    return done;
+  }
+  /** When this one has told somebody last where the next village is. */
+  private readonly told = new WeakMap<Person, number>();
+  /** Whoever writes everything down knows where the others live, and says so at the beginning of a talk. */
+  private news(who: Person) {
+    const { g } = this, { terrain: t } = g.world, { x, z } = this.m.body, i = Math.floor(x / VILLAGES), j = Math.floor(z / VILLAGES);
+    if (!t || g.tick - (this.told.get(who) ?? -Infinity) < TOLD) return;
+    let best = Infinity, found: Ruin | null = null;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const q = villageIn(t, i + di, j + dj), d = q ? Math.hypot(q.x - x, q.z - z) : Infinity;
+      if (q && d < best && !t.without.has(q.key) && !(q.plan as Village).lost && (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1)) { best = d; found = q; } // not the one they live in themselves
+    }
+    if (!found) return;
+    this.told.set(who, g.tick);
+    who.hear(`The scribe says: ${g.sim.stones.townOf(found)} lies ${Math.round(best / 10) * 10} m to the ${whither(found.x - x, found.z - z)} of here`);
+  }
 
   // ------------------------------------------------------------ day by day
 
@@ -413,7 +440,9 @@ export class Settler extends Merchant {
   /** Has always lived here, or was born here, and so takes up a trade, at once or as soon as there is something to learn one at. */
   enroll(native = false) { const { m } = this; m.dye = JOBLESS; this.native = native ? NATIVE : 0; this.again = 0; this.tally(); }
   /** How good a right they have to such a block: somebody who works at it goes before somebody who would like to, and the better one before the other. */
-  private right(job: number) { return !this.jobless && tradeOf(this.m) === job ? 1 + this.skill : 0; }
+  private right(job: number) { return !this.jobless && this.suits(job) ? 1 + this.skill : 0; }
+  /** Can they do their work there? Hunters used to learn theirs at a smokehouse as well. Those who did may go on there, though nobody learns it there any more. */
+  private suits(job: number) { const own = tradeOf(this.m); return job === own || (job === BUTCHER && own === HUNTER); }
   /** Keeps an eye on the block that gave them their trade. Whoever has none looks for one. */
   private calling() {
     const { m, g } = this, { posts } = g.sim;
@@ -421,16 +450,19 @@ export class Settler extends Merchant {
     if (this.post !== null) {
       if (!g.world.loaded(unX(this.post), unZ(this.post))) return;
       const job = posts.jobs.get(this.post), mine = job === undefined ? 0 : this.right(job);
-      if (job !== undefined && (this.jobless || job === tradeOf(m)) && !g.mobs.list.some((q) => { if (q === m || q.dead || q.lost || !(q.wit instanceof Settler) || q.wit.post !== this.post) return false; const d = q.wit.right(job) - mine; return d > 0 || (!d && q.id < m.id); })) return;
-      this.post = null;
-      this.again = g.tick + 40;
-      if (!this.jobless && !this.skill) { m.dye = JOBLESS; m.held = null; this.left = 0; this.tally(); } // it was not for long, and nobody has bought anything
-      return;
-    }
+      const stays = job !== undefined && (this.jobless || this.suits(job)) && !g.mobs.list.some((q) => { if (q === m || q.dead || q.lost || !(q.wit instanceof Settler) || q.wit.post !== this.post) return false; const d = q.wit.right(job) - mine; return d > 0 || (!d && q.id < m.id); });
+      if (stays && (this.jobless || job === tradeOf(m))) return;
+      if (!stays) {
+        this.post = null;
+        this.again = g.tick + 40;
+        if (!this.jobless && !this.skill) { m.dye = JOBLESS; m.held = null; this.left = 0; this.tally(); } // it was not for long, and nobody has bought anything
+        return;
+      }
+    } // else it is a hunter at a smokehouse, who moves on as soon as there is a fletching table
     if (g.tick < this.again) return;
     this.again = g.tick + (this.native ? 20 : g.rng.int(60, 140));
     for (const [k, until] of this.vain) if (g.tick > until || !posts.jobs.has(k)) this.vain.delete(k);
-    const found = posts.opening(m, REACH, this.jobless ? -1 : tradeOf(m), this.vain);
+    const found = posts.opening(m, this.native ? COMMUTE : REACH, this.jobless ? -1 : tradeOf(m), this.vain);
     if (!found) return;
     this.post = found.at;
     this.under = this.tried = 0;
@@ -440,7 +472,7 @@ export class Settler extends Merchant {
   private learn(quiet = false) {
     const { m, g } = this, b = m.body, job = this.post === null ? undefined : g.sim.posts.jobs.get(this.post);
     if (job === undefined) { this.post = null; return; }
-    m.dye = job + 1;
+    m.dye = job + (job + 1 < JOBLESS ? 1 : 2);
     m.collar = (m.collar & 3) | ((((m.collar >> 2) + 1) & 3) << 2);
     this.skill = 0; this.used = []; this.period = -1; this.left = 0; this.native = 0;
     this.vain.clear();
@@ -586,6 +618,7 @@ export class Settler extends Merchant {
       case 'weaver': g.audio.dig('cloth', x, b.y + 0.9, z); break;
       case 'mason': g.audio.place('stone', x, b.y + 0.9, z); g.fx.dust(x, b.y + 0.8, z, B.PLASTER, 2); break;
       case 'healer': g.audio.dig('grass', x, b.y + 0.2, z); g.fx.sparkle(x, b.y + 0.7, z, 2, [0.6, 1.5, 0.4]); break;
+      case 'butcher': g.audio.dig('wood', x, b.y + 0.9, z); break;
     }
   }
   /** Is that something they work with? */
@@ -648,10 +681,11 @@ export class Settler extends Merchant {
     m.held = null;
     m.begs = false;
     if (this.yields > 0) { this.yields--; return 0; }
-    if (!this.bed && this.sought < 3 && !m.sits && (g.tick + m.id) % 20 === 0) {
+    if (!this.bed && this.sought < 3 && (g.tick + m.id) % 20 === 0) { // also when they have sat down already, or whoever is at home first would sit there all night beside an empty bed
       this.sought++;
       this.bed = this.resting();
       if (!this.bed && m.dye && this.sought === 1) { const other = this.lodging(); if (other) { this.home = other; this.bed = this.resting(); } } // all beds here are taken, but there are more in the village
+      if (this.bed) m.sits = false;
     }
     if (this.bed) {
       this.seat = null; // somebody else may have that
@@ -795,11 +829,16 @@ const same = (a: Spot, b: Spot) => a[0] === b[0] && a[1] === b[1] && a[2] === b[
 
 // ------------------------------------------------------------------ one who comes and goes
 
-/** How long a pedlar stays around, in ticks. */
-const STAYS = 40 * 60 * 20, LLAMA = 'pack_llama' as MobKey;
+/** How long a pedlar stays around, in ticks, and how far from the bell they stray, as in the original. */
+const STAYS = 40 * 60 * 20, STRAYS = 16, LLAMA = 'pack_llama' as MobKey;
+/** How often they set out for the bell without getting anywhere before they stay where they are. */
+const VAIN = 12;
 /** Comes by with two llamas and a load of odds and ends, and moves on after a while. */
 export class Pedlar extends Merchant {
   private left = STAYS;
+  /** The bell in whose square they offer their goods, if there is one, and whether they are on their way there. */
+  bell: number | null = null;
+  private returns = false;
   get job() { return 'pedlar' as const; }
   override get rank() { return 0; }
   override get hushed() { return this.m.sits; }
@@ -816,7 +855,21 @@ export class Pedlar extends Merchant {
     }
     this.seat = null;
     m.sits = false;
+    if (this.bell !== null) { const back = this.toMarket(this.bell); if (back >= 0) return back; }
     return m.walking || g.distance(b.x, b.z) > 5 ? this.idle(10, 0.006) : this.idle(3, 0.002);
+  }
+  /** Goes to the square, and back there when they have strayed too far. Returns -1 as long as they are close to it. */
+  private toMarket(bell: number): number {
+    const { m, g } = this, b = m.body, [x, y, z] = middle(cellOf(bell)), far = Math.hypot(x - b.x, z - b.z);
+    if (g.world.loaded(unX(bell), unZ(bell)) && !g.sim.posts.bells.has(bell)) { this.bell = null; this.returns = false; return -1; }
+    if (far > STRAYS && !this.returns) { this.returns = true; this.tried = 0; m.halt(); }
+    if (far < STRAYS / 2) this.returns = false;
+    if (!this.returns) return -1;
+    if (!m.walking && (g.tick + m.id) % 10 === 0) {
+      if (++this.tried > VAIN) { this.returns = false; if (far > STRAYS) this.bell = null; return -1; } // it hangs behind a wall
+      m.go(x, y, z, 700);
+    }
+    return m.spec.walk * 1.2;
   }
   /** Keeps its llamas on a rope. */
   private lead() {
@@ -837,6 +890,6 @@ export class Pedlar extends Merchant {
     if (!m.walking && (g.tick + m.id) % 10 === 0) m.wander(16, { x: p.x, z: p.z });
     return m.spec.walk * 1.4;
   }
-  override save() { return { ...super.save(), left: this.left }; }
-  override resume(s: Record<string, number>) { super.resume(s); this.left = s.left ?? STAYS; }
+  override save() { return { ...super.save(), left: this.left, ...(this.bell !== null && { bell: this.bell }) }; }
+  override resume(s: Record<string, number>) { super.resume(s); this.left = s.left ?? STAYS; this.bell = Number.isSafeInteger(s.bell) && s.bell! >= 0 ? s.bell! : null; }
 }

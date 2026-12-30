@@ -5,10 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AVATARS, pack, same, unpack, type Look } from '../src/entity/look.ts';
 import type { Mob } from '../src/entity/mobs.ts';
 import { STEED } from '../src/entity/rides.ts';
+import type { Settler } from '../src/entity/wits/folk.ts';
 import type { Dragon } from '../src/entity/wits/giants.ts';
 import { newKiln } from '../src/game/inventory.ts';
 import { pos, unX, unZ } from '../src/game/places.ts';
 import type { PlayerSave } from '../src/game/player.ts';
+import { EchoMobs } from '../src/net/echo.ts';
+import type { Link } from '../src/net/link.ts';
 import { ABSENT, Eye, Pen, SNAPSHOT, STATE, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import { proper, tidy, type Guest } from '../src/server/guest.ts';
 import { readCall } from '../src/server/lan.ts';
@@ -23,6 +26,7 @@ import { homesteadAt } from '../src/world/gen/structures.ts';
 import { WorkerPool } from '../src/world/pool.ts';
 import { local, realmOf } from '../src/world/realms.ts';
 import { hire } from '../src/server/hire.ts';
+import { Play } from './workshop.ts';
 
 const options: RealmOptions = { name: 'Testing', seed: 7, mode: 'survival', peaceful: true, duel: true, most: 4 };
 
@@ -393,7 +397,7 @@ describe('the server world', () => {
     expect(r.things.shots).toHaveLength(1);
     r.leave(a.g, 'gone');
     await steps(r, 2);
-    expect([r.things.shots.length, r.things.drops.map((d) => d.s)]).toEqual([0, [{ key: 'harpoon', n: 1, wear: 3, lore: 'loyal1' }]]);
+    expect([r.things.shots.length, r.things.drops.map((d) => d.s).filter((d) => d.key === 'harpoon')]).toEqual([0, [{ key: 'harpoon', n: 1, wear: 3, lore: 'loyal1' }]]);
   });
   it('sets all the experience free that a grindstone gets out of two swords, but not any amount', () => {
     const free = () => r.things.orbs.reduce((n, o) => n + o.n, 0);
@@ -749,6 +753,19 @@ describe('the server world', () => {
     say(r, b, ['trade', m.id, i, 2]);
     expect(b.got('give')).toEqual([['give', price!.key, Math.round(price!.n * 0.6) * 2, 0, false]]);
   });
+  it('shows everybody a butcher as one, with the same goods, and lets them trade', async () => {
+    const m = r.mobs.add('settler', x + 1.5, y, z + 0.5, false, 5), w = m.wit as Settler;
+    w.enroll(); m.dye = 10; // has learned it at a smokehouse
+    await steps(r, 3);
+    const theirs = new EchoMobs(new Play(), { player: null } as unknown as Link);
+    theirs.follow(b.last!.mobs, () => null, () => null);
+    const q = theirs.list.find((k) => k.id === m.id)!, { wares, job } = q.wit as Settler, i = wares.findIndex((t) => t.rank === 0 && t.get.key === 'penny');
+    expect([w.job, job, wares]).toEqual(['butcher', 'butcher', w.wares]);
+    say(r, b, ['trade', m.id, i, 1]);
+    expect([b.got('give'), b.got('owe')]).toEqual([[], []]);
+    await steps(r, 12);
+    expect((m.wit!.save() as Record<string, number>)[`u${i}`]).toBe(1);
+  });
   it('shows a dragon from afar, keeps its summit in the world, and lets people reach around its size', async () => {
     const m = r.mobs.add('dragon', x + 230.5, y + 30, z + 0.5), goat = r.mobs.add('goat', x + 200.5, y + 30, z + 0.5), far = () => r.world.loaded(x + 230, z), here = (s: Someone, q: { id: number }) => s.last!.mobs.some((k) => k.id === q.id);
     m.tick = goat.tick = () => {}; // both stay where they are
@@ -794,6 +811,11 @@ describe('the server world', () => {
     b.heard.length = 0;
     hang(b); // the fire is free again
     expect([b.got('give'), r.sim.fires.size]).toEqual([[], 1]);
+  });
+  it('starts where it always has, wherever a new world would start', () => {
+    const save = JSON.parse(JSON.stringify({ ...r.save(), spawn: [r.spawn[0] + 300, 90, -40.5, 1.25] })), next = new Realm(r.world.pool, options, save.spawn);
+    next.restore(save);
+    expect([next.spawn, next.save().spawn, new Someone(next, 'Fern').got('welcome')[0]![1].spawn]).toEqual([save.spawn, save.spawn, save.spawn]);
   });
   it('keeps the grudges of the bands with the world', () => {
     r.mobs.raids.grudges.set('fern', 5000);

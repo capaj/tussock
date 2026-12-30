@@ -436,6 +436,11 @@ export class Effects implements Layer {
   bead(f: FrameInfo, x: number, y: number, z: number, size: number, long: number, sky: number, warm: number) { this.put(f, Sprite.Drop, x, y, z, size, 0.8, 0.92, 1, 1, 0.5, 0.5, 0, sky, warm, long, 1); }
   /** What rises from something hot. */
   steam(x: number, y: number, z: number, wide: number, k = 1) { const r = this.rng; this.bit(Sprite.Puff, x + r.range(-wide, wide), y, z + r.range(-wide, wide), { vx: r.range(-0.04, 0.04), vy: r.range(0.16, 0.34) * k, vz: r.range(-0.04, 0.04), size: 0.03 * k, grow: 0.15 * k, life: r.range(1.2, 2.3), a: 0.15, r: 0.95, g: 0.97, b: 1, drag: 0.75 }); }
+  /** Ten times a second: what goes up from a chimney and drifts away with the wind. `far`: 0..1, the fewer and the larger clouds from a distance. */
+  plume(x: number, y: number, z: number, far = 0) {
+    const r = this.rng, s = 1 + 0.5 * far;
+    if (r.chance(0.42 * (1 - 0.55 * far) * Math.max(0.4, this.amount))) this.bit(Sprite.Puff, x + r.range(-0.12, 0.12), y, z + r.range(-0.12, 0.12), { vx: r.range(0.12, 0.34), vy: r.range(0.55, 0.85), vz: r.range(0.06, 0.24), size: 0.14 * s, grow: 0.95 * s, life: r.range(4.5, 8), a: 0.2, r: 0.42, g: 0.42, b: 0.43, drag: 0.95 });
+  }
   /** Spray where water hits water. */
   spray(x: number, y: number, z: number) { const r = this.rng, a = r.range(0, 6.28), s = r.range(0.1, 0.4); this.bit(Sprite.Drop, x, y, z, { vx: Math.cos(a) * s, vy: r.range(0.3, 0.9), vz: Math.sin(a) * s, grav: 6, size: r.range(0.006, 0.013), stretch: 0.5, life: r.range(0.18, 0.3), r: 0.8, g: 0.92, b: 1, spin: 0 }); }
   /** A spark that does not get far. */

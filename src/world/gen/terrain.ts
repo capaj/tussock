@@ -31,6 +31,8 @@ export interface Column {
   bed: number;
   /** 0..1 density of trees. */
   forest: number;
+  /** How much of its slope counts when it is decided whether there is bare rock: 1, and less where people have heaped up earth. */
+  bare: number;
 }
 
 const spline = (x: number, pts: readonly (readonly [number, number])[]) => {
@@ -115,12 +117,12 @@ export class Terrain {
       return out;
     }
     if (this.flat) {
-      out.h = FLAT_Y; out.crag = 0; out.biome = Biome.Meadow; out.temp = 0; out.moist = 0.1; out.mountain = 0; out.bed = 0; out.forest = 0;
+      out.h = FLAT_Y; out.crag = 0; out.biome = Biome.Meadow; out.temp = 0; out.moist = 0.1; out.mountain = 0; out.bed = 0; out.forest = 0; out.bare = 1;
       return out;
     }
     if (this.helix) {
       const hc = helixColumn(x, z);
-      out.h = hc.h; out.crag = 0; out.biome = hc.biome; out.temp = 0.05; out.moist = 0.25; out.mountain = 0; out.bed = hc.h < SEA ? 1 : 0; out.forest = 0;
+      out.h = hc.h; out.crag = 0; out.biome = hc.biome; out.temp = 0.05; out.moist = 0.25; out.mountain = 0; out.bed = hc.h < SEA ? 1 : 0; out.forest = 0; out.bare = 1;
       return out;
     }
     const a = this.a, b = this.b, c = this.c;
@@ -208,6 +210,7 @@ export class Terrain {
     out.moist = moist;
     out.mountain = mountain;
     out.bed = bed;
+    out.bare = 1;
     out.forest = saturate(forest) * (1 - saturate(cliff * 1.4));
     return out;
   }
@@ -219,4 +222,4 @@ export class Terrain {
 }
 
 /** A function by its own name, because the ruins ask for one while this file is still being read. */
-export function newColumn(): Column { return { h: 0, crag: 0, biome: 0, temp: 0, moist: 0, mountain: 0, bed: 0, forest: 0 }; }
+export function newColumn(): Column { return { h: 0, crag: 0, biome: 0, temp: 0, moist: 0, mountain: 0, bed: 0, forest: 0, bare: 1 }; }

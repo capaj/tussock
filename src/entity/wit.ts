@@ -160,15 +160,15 @@ export class Wit {
   protected follow(x: number, y: number, z: number) { const { m, g } = this, d = m.near({ x, y, z }); if (!m.walking || (g.tick + ((m.seed * 30) | 0)) % (d < 8 ? 8 : 20) === 0) m.go(x, y, z, d < 14 ? 500 : 800); }
   /** How often it has set out for a place without getting there. */
   protected tried = 0;
-  /** On the way to a cell: true when it is there, null when there is no way. */
-  protected reach([x, y, z]: Spot, near = 0.6): boolean | null {
+  /** On the way to a cell: true when it is there, null when there is no way. `limit`: how much of the land it looks at in one go. */
+  protected reach([x, y, z]: Spot, near = 0.6, limit = 800): boolean | null {
     const { m, g } = this, b = m.body, dx = x + 0.5 - b.x, dz = z + 0.5 - b.z, d = Math.hypot(dx, dz), last = d < 1.9 && Math.abs(y - b.y) < 1.2;
     if (d < near && Math.abs(y - b.y) < 1.2) { this.tried = 0; m.halt(); return true; }
     if (m.walking) return false;
     if (last) { m.lean = [dx / d, dz / d]; m.face(x + 0.5, z + 0.5, 0.35); } // a path ends one step before its goal
     if ((g.tick + m.id) % 8) return false;
     if (++this.tried > 6) { this.tried = 0; return null; }
-    if (!last) m.go(x, y, z, 800);
+    if (!last) m.go(x, y, z, limit);
     return false;
   }
   /** The floor of an open place somewhere around, big enough for it. */

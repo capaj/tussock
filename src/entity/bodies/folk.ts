@@ -1,4 +1,4 @@
-import { JOBS, type Job } from '../../game/trades.ts';
+import { JOBS, RUSTIC, type Job } from '../../game/trades.ts';
 import type { Skin } from '../../render/fur.ts';
 import { BLACK, BRASS, bare, both, breath, coat, felt, forged, tan, type Body, type V3 } from '../flesh.ts';
 import { CLOTHS, EYES, SKINS, TINTS, TWEEDS } from '../look.ts';
@@ -8,7 +8,7 @@ const by = <T extends { name: string }>(list: readonly T[], name: string): T => 
 const top = (name: string) => by(CLOTHS, name).rgb, tweed = (name: string) => by(TWEEDS, name).rgb;
 
 interface Folk { skin: number; hair: string; eyes: string; tunic: string; trim: string; legs: string; beard?: number; plait?: boolean }
-/** In the order of their coats. Each kind of work is there twice, for two sorts of people. Pedlars come last. */
+/** In the order of their coats. Each kind of work one can be born with is there twice, for two sorts of people. Pedlars come last. */
 const PEOPLE: Folk[] = [
   { skin: 1, hair: 'Honey', eyes: 'Blue', tunic: 'Lake', trim: 'Cream', legs: 'Twill' }, { skin: 2, hair: 'Silver', eyes: 'Grey', tunic: 'Slate', trim: 'Ochre', legs: 'Charcoal', beard: 0.15 },
   { skin: 3, hair: 'Black', eyes: 'Brown', tunic: 'Rowanberry', trim: 'Bark', legs: 'Charcoal', beard: 0.09 }, { skin: 0, hair: 'White', eyes: 'Blue', tunic: 'Heather', trim: 'Ochre', legs: 'Plum', beard: 0.22 },
@@ -24,7 +24,7 @@ const PEOPLE: Folk[] = [
 export const SORTS = PEOPLE.length - 2;
 
 /** Somebody from one of the homesteads, broad in the shoulders and round in the face. `ill`: under the spell of the moon. `poor`: in clothes that have been worn for years, with patches on them, and without boots. */
-export function settler(n: number, ill = false, poor = false, job: Job | null = n < SORTS ? JOBS[n % JOBS.length]! : 'pedlar'): Body {
+export function settler(n: number, ill = false, poor = false, job: Job | null = n < SORTS ? JOBS[n % RUSTIC]! : 'pedlar'): Body {
   const who = PEOPLE[n % PEOPLE.length]!, robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
   const skirt = robed ? b.bone(body, 0, 0.02, 0) : -1, plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [], load = job === 'pedlar' ? b.bone(body, 0, 0.100, -0.170) : -1, dangles = load < 0 ? [] : [b.bone(load, -0.330, 0.960, 0.300), b.bone(load, 0.262, 0.330, -0.180), b.bone(load, -0.262, 0.400, -0.160)];
   const sk = SKINS[who.skin]!, pale: V3 = ill ? [sk[0] * 0.35 + 0.115, sk[1] * 0.45 + 0.150, sk[2] * 0.40 + 0.115] : [...sk], dim = ill ? 0.55 : 1, hair = by(TINTS, who.hair), eyes = by(EYES, who.eyes).rgb;
@@ -95,6 +95,13 @@ export function settler(n: number, ill = false, poor = false, job: Job | null = 
       b.put(hat, 0, on + 0.016, -0.006, coat([0.196, 0.036, 0.186], 0.036, [0.060, 0.034, 0.016], [0.34, 0.21, 0.11], { density: 260, clump: 0.6, comb: [0, -0.1, -0.5] })).put(hat, 0, 0.300, -0.226, coat([0.040, 0.130, 0.036], 0.040, [0.060, 0.034, 0.016], [0.46, 0.30, 0.16], { density: 240, clump: 0.7, comb: [0, -1, 0], second: [0.05, 0.035, 0.025], pattern: 4 }), [0.12, 0, 0]);
       b.add(both((s) => ({ bone: body, at: [s * 0.128, 0.350, 0.156], skin: tan([0.106, 0.200, 0.012], 1.1) }))).put(body, 0, 0.350, -0.156, tan([0.236, 0.200, 0.012], 1.05)).put(body, 0.080, 0.360, -0.205, tan([0.056, 0.180, 0.046], 0.6), [0.05, 0, 0.35]).add([0, 1, 2].map((i) => ({ bone: body, at: [0.120 + i * 0.026, 0.565 + (i % 2) * 0.02, -0.215 + (i % 2) * 0.02] as V3, tilt: [0.05, 0, 0.35] as V3, skin: coat([0.007, 0.034, 0.007], 0.014, [0.35, 0.33, 0.30], [0.86, 0.84, 0.76], { density: 300 }) })));
       break;
+    case 'butcher': // a kerchief knotted at the back, a white apron that has seen a lot, and a cleaver
+      b.put(hat, 0, on - 0.004, 0.002, cloth([0.216, 0.036, 0.216], ...dyed(top('Rowanberry'), 0.95))).put(hat, 0, on + 0.038, -0.006, cloth([0.176, 0.018, 0.174], ...dyed(top('Rowanberry'), 1.05))).put(hat, 0.012, 0.336, -0.250, cloth([0.034, 0.028, 0.030], ...dyed(top('Rowanberry'), 0.8))).add([[-0.036, 0.42], [0.056, -0.36]].map(([x, t]) => ({ bone: hat, at: [x!, 0.268, -0.268] as V3, tilt: [0.16, 0, t!] as V3, skin: cloth([0.024, 0.066, 0.010], ...dyed(top('Rowanberry'), 0.92)) })));
+      b.put(body, 0, 0.215, 0.160, cloth([0.196, 0.265, 0.011], 0.60 * dim, 0.57 * dim, 0.52 * dim)).put(body, 0, 0.495, 0.146, cloth([0.118, 0.050, 0.010], 0.60 * dim, 0.57 * dim, 0.52 * dim)).put(body, 0, 0.160, 0.170, cloth([0.200, 0.014, 0.008], 0.44 * dim, 0.42 * dim, 0.38 * dim));
+      for (const [x, y, w, h, m] of [[0.070, 0.090, 0.040, 0.034, 0.9], [-0.060, 0.030, 0.052, 0.026, 0.7], [-0.110, 0.280, 0.024, 0.030, 0.6]] as const) b.put(body, x, y, 0.1722, cloth([w, h, 0.0015], 0.30 * m * dim, 0.055 * m * dim, 0.040 * m * dim));
+      b.put(body, -0.136, 0.066, 0.181, made('metal', [0.052, 0.064, 0.006], 0.50, 0.50, 0.53)).put(body, -0.112, 0.172, 0.184, made('oak_planks', [0.013, 0.046, 0.010], 0.26, 0.15, 0.07));
+      for (const [, f] of k.arms) b.put(f, 0, -0.120, 0, cloth([0.081, 0.050, 0.089], 0.58 * dim, 0.55 * dim, 0.50 * dim));
+      break;
   }
   if (job === 'pedlar') { // a whole shop on a frame of ash wood, patches on the coat, and coins on the hat
     const [lamp, pan, kettle] = dangles as [number, number, number], ash = (h: V3, m = 1) => made('birch_planks', h, 0.46 * m, 0.32 * m, 0.17 * m), rug = (h: V3, c: readonly [number, number, number], m = 1) => knit(h, c[0] * m, c[1] * m, c[2] * m), ends = (y: number, z: number, h: number) => both((s) => ({ bone: load, at: [s * 0.330, y, z] as V3, skin: rug([0.006, h * 0.66, h * 0.66], top('Cream')) }));
@@ -157,7 +164,7 @@ export const FOLK_LOOKS = { settler: people, pedlar: pedlars };
 const clad = new Map<number, Body>();
 /** Somebody who has learned another trade than the one that goes with their face, by its number, or has none yet (-1). They are made when somebody first sees one. */
 export function dressed(n: number, trade: number, poor: boolean): Body {
-  if (trade === n % JOBS.length) return people[(n % SORTS) + (poor ? SORTS : 0)]!;
+  if (trade === n % RUSTIC) return people[(n % SORTS) + (poor ? SORTS : 0)]!;
   const key = ((n % SORTS) * 16 + trade + 1) * 2 + (poor ? 1 : 0);
   let b = clad.get(key);
   if (!b) clad.set(key, (b = settler(n % SORTS, false, poor, JOBS[trade] ?? null)));

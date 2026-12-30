@@ -39,6 +39,12 @@ export function surface(b: number, patch: number, grit: number, slope: number, a
   }
 }
 
+/** Where people live there is no clay, gravel or rock between the houses: grass grows on it, except where there is hardly any. */
+export const tended = (top: number, b: number): number => (arid(b) && b !== L.VolcanicPlains) || !BLEAK.has(top) ? top : snowy(b) ? B.SNOWTURF : B.TURF;
+const BLEAK: ReadonlySet<number> = new Set([B.CLAY, B.GRAVEL, B.STONE, B.ICE, B.SLATE, B.BASALT]);
+/** From which `bare` of a column on. */
+export const LIVED = 0.6;
+
 export function subsoil(top: number, depth: number, rock: number): number {
   switch (top) {
     case B.SAND: return depth < 3 ? B.SAND : B.SANDSTONE;

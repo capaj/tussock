@@ -7,7 +7,7 @@ import { Merchant, Settler, ally, gang } from '../src/entity/wits/folk.ts';
 import { IronGolem, Porter } from '../src/entity/wits/golems.ts';
 import { count as held, type Slot, type Stack } from '../src/game/inventory.ts';
 import { ITEMS, item } from '../src/game/items.ts';
-import { COIN, JOBS, RANKS, STEPS, barter, booked, entry, lacking, priced, trades, type Job } from '../src/game/trades.ts';
+import { COIN, JOBS, RANKS, RUSTIC, STEPS, barter, booked, entry, lacking, priced, trades, type Job } from '../src/game/trades.ts';
 import * as B from '../src/world/blocks.ts';
 import { homesteadAt, type Homestead } from '../src/world/gen/structures.ts';
 import { Biome, Terrain } from '../src/world/gen/terrain.ts';
@@ -299,6 +299,7 @@ describe('settlers', () => {
       for (const m of all) expect(mind(m).home).toEqual([s.x + (s.w >> 1), s.y, s.z + (s.d >> 1)]);
     }
     expect(homes.length).toBeGreaterThan(20);
+    expect([...trades].every((k) => JOBS.indexOf(k as (typeof JOBS)[number]) < RUSTIC)).toBe(true); // the others are only learned at a block
     expect([kids > homes.length * 0.15, kids < homes.length * 0.7, guards > homes.length * 0.1, guards < homes.length * 0.6, trades.size > 5]).toEqual([true, true, true, true, true]);
   });
   it('in rooms with enough space for all of them', () => {

@@ -15,8 +15,10 @@ import { DIALECT, EDITS, Eye, Pen, SNAPSHOT, STATE, getEdits, getSnapshot, putPe
 import type { RealmSave } from '../src/server/realm.ts';
 import { FAR, KNOCK, LAST, TALK } from '../src/voicechat/packet.ts';
 import * as B from '../src/world/blocks.ts';
+import { findings } from '../src/world/gen/ruins.ts';
 import { homesteadAt } from '../src/world/gen/structures.ts';
 import { Terrain } from '../src/world/gen/terrain.ts';
+import { hamletIn, villageIn } from '../src/world/gen/villages.ts';
 import { chunkKey } from '../src/world/world.ts';
 
 /** The database of an object, as Cloudflare has it. `fails`: as if it could not be written to right now. */
@@ -142,11 +144,11 @@ describe('a public server', () => {
     a.stand(sx, sy, sz);
     a.say(['here']);
     await until(() => a.last);
-    const world = (h as unknown as { realm: { world: { loaded(x: number, z: number): boolean; topSolid(x: number, z: number, t?: boolean): number } } }).realm.world;
+    const world = (h as unknown as { realm: { world: { loaded(x: number, z: number): boolean; get(x: number, y: number, z: number): number; topSolid(x: number, z: number, t?: boolean): number } } }).realm.world;
     await until(() => world.loaded(x + 1, z));
     const y = world.topSolid(x + 1, z, false) + 1;
     a.stand(sx, y, sz);
-    a.say(['set', 1, x + 1, y, z, B.CRATE, 0]);
+    a.say(['set', 1, x + 1, y, z, B.CRATE, world.get(x + 1, y, z)]); // grass may grow there
     a.say(['keep', { x: sx, y, z: sz, yaw: 1, pitch: 0, health: 17, food: 20, saturation: 5, air: 300, slots: [{ key: 'bone', n: 3 }], armor: [], selected: 0, flying: false, home: null }]);
     await until(() => a.got('sets').some((m) => m[1] === 1 && m[2].includes(B.CRATE)));
     const b = new Page(h, 'Moss');
@@ -562,6 +564,14 @@ describe('what a public server keeps', () => {
     expect(s.mobs.asleep.map(([k]) => k)).toEqual([free(1), house, free(2), free(4)]);
     expect(s.mobs.chunks).toEqual([free(1), house, free(2), free(4)]);
     expect(sleepers(s)).toBe(8);
+  });
+  it('leaves the pens of villages alone, those of the first day as well as those of today', () => {
+    for (const at of [hamletIn, villageIn]) {
+      const t = new Terrain(7), q = [-3, -2, -1, 0, 1, 2].flatMap((i) => [-3, -2, -1, 0, 1, 2].map((j) => at(t, i, j))).find((q) => q && findings(t, q).marks.some((m) => m.what === 'beast'))!;
+      const pens = [...new Set(findings(t, q).marks.filter((m) => m.what === 'beast').map((m) => chunkKey(m.x >> 5, m.z >> 5)))];
+      const save = { mobs: { chunks: pens, mobs: [], asleep: pens.map((k) => [k, [{ kind: 'pig' }]]) } } as unknown as RealmSave;
+      expect(thin(save, new Terrain(7), () => false, 0).mobs.chunks).toEqual(pens); // nobody has told it yet which villages this world does without
+    }
   });
   it('forgets what people had with them, how they looked, and what the waystones know about them', () => {
     const save = { clock: 5, people: [['fern', 1], ['ash', 2]], numbers: [['fern', 1], ['ash', 2]], looks: [['ash', [], 1]], slept: [['fern', 3]], sim: { signs: [[1, 'Hello']], stones: [[7, 'Fern Hill', 'fern', ['fern', 'ash']], [8, 'Ash End', 'ash', ['ash']], [9, 'Moss Mere', null, []]] } } as unknown as RealmSave;

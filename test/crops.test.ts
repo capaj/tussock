@@ -11,7 +11,8 @@ import { chunkKey } from '../src/world/world.ts';
 import { cidx, generateChunk } from '../src/world/gen/generate.ts';
 import { ruinsIn } from '../src/world/gen/ruins.ts';
 import { Terrain, landKey } from '../src/world/gen/terrain.ts';
-import type { Village } from '../src/world/gen/villages.ts';
+import { extent } from '../src/world/gen/townplan.ts';
+import type { Settlement, Village } from '../src/world/gen/villages.ts';
 import { Land, Play, Workshop } from './workshop.ts';
 
 const Y = 11, s = (key: string, n = 1) => ({ key, n }), names = B.CROPS, ground = (what: B.Crop) => (what === 'nether_wart' ? B.SOUL_SAND : B.TILLED);
@@ -303,9 +304,9 @@ describe('in the land', () => {
   it('every village has something on its fields that grows where it stands', () => {
     const w = new Workshop(10, B.STONE, land), all = new Map<string, Set<string>>();
     for (const q of ruinsIn(t, -5000, -5000, 5000, 5000, 'village').slice(0, 40)) {
-      const v = q.plan as Village, had = all.get(v.style) ?? new Set();
+      const v = q.plan as Settlement, had = all.get(v.style) ?? new Set();
       all.set(v.style, had);
-      for (const l of v.lots) if (l.what === 'farm') for (let x = l.x - 9; x <= l.x + 9; x++) for (let z = l.z - 9; z <= l.z + 9; z++) {
+      for (const l of (v as Village).plots) if (l.kind === 'farm' || l.kind === 'field') for (let x = l.x; x < l.x + extent(l)[0]; x++) for (let z = l.z; z < l.z + extent(l)[1]; z++) {
         const k = land.get(x, l.y, z), what = B.cropOf(k);
         if (!what) continue;
         had.add(what);

@@ -3,7 +3,7 @@ import * as B from '../blocks.ts';
 import { NETHER, realmOf } from '../realms.ts';
 import { habitat, landscape } from './biomes.ts';
 import { first, hollow, second } from './caves.ts';
-import { surface, subsoil, understory, gourdAt } from './ground.ts';
+import { gourdAt, LIVED, subsoil, surface, tended, understory } from './ground.ts';
 import { generateEnd } from './end.ts';
 import { generateHelixChunk } from './helix/district.ts';
 import { generateNether } from './nether.ts';
@@ -64,13 +64,13 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
     const maxY = generateHelixChunk(t, cx, cz, blocks, biomes, climate);
     return { blocks, biomes, climate, maxY };
   }
-  const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M);
+  const H = new Float32Array(M * M), crag = new Float32Array(M * M), bio = new Uint8Array(M * M), temp = new Float32Array(M * M), mst = new Float32Array(M * M), bed = new Float32Array(M * M), bare = new Float32Array(M * M);
   const c = newColumn();
   let maxH = 0, maxCrag = 0;
   for (let z = 0; z < M; z++) for (let x = 0; x < M; x++) {
     t.sample(X0 + x - 0.5, Z0 + z - 0.5, c);
     const k = z * M + x;
-    H[k] = c.h; crag[k] = c.crag; bio[k] = c.biome; temp[k] = c.temp; mst[k] = c.moist; bed[k] = c.bed;
+    H[k] = c.h; crag[k] = c.crag; bio[k] = c.biome; temp[k] = c.temp; mst[k] = c.moist; bed[k] = c.bed; bare[k] = c.bare;
     if (c.h > maxH) maxH = c.h;
     if (c.crag > maxCrag) maxCrag = c.crag;
   }
@@ -99,8 +99,8 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
   let maxY = SEA;
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const k = (z + 1) * M + x + 1, h = H[k]!, cr = crag[k]!, biome = bio[k]!, wx = X0 + x, wz = Z0 + z;
-    const slope = Math.max(Math.abs(H[k + 1]! - H[k - 1]!), Math.abs(H[k + M]! - H[k - M]!)) * 0.5;
-    const base = cidx(x, 0, z);
+    const slope = Math.max(Math.abs(H[k + 1]! - H[k - 1]!), Math.abs(H[k + M]! - H[k - M]!)) * 0.5 * bare[k]!;
+    const base = cidx(x, 0, z), lived = bare[k]! < LIVED;
     biomes[z * CS + x] = biome;
     climate[z * CS + x] = climateByte(temp[k]!, mst[k]!, biome);
     const dither = (hash3(wx, 3, wz, t.seed) & 255) / 255;
@@ -141,17 +141,17 @@ export function generateChunk(t: Terrain, cx: number, cz: number, spare?: Uint16
           const wet = y < SEA + 1;
           if (wet && y < SEA - 1) v = depth < 3 ? (patch > 0.35 ? B.CLAY : patch < -0.25 || biome === Biome.Taiga ? B.GRAVEL : B.SAND) : v;
           else if (biome > Biome.End) {
-            if (!depth) top = surface(biome, patch, dither, slope, y > snowAt);
+            if (!depth) { top = surface(biome, patch, dither, slope, y > snowAt); if (lived) top = tended(top, biome); }
             v = depth ? subsoil(top, depth, v) : top;
           } else switch (biome) {
             case Biome.Dunes: v = depth < 4 ? B.SAND : B.SANDSTONE; break;
             case Biome.Beach: case Biome.Ocean: v = depth < 3 ? (temp[k]! < -0.2 ? B.GRAVEL : B.SAND) : B.SANDSTONE; break;
-            case Biome.Marsh: v = depth === 0 ? (patch > 0.3 ? B.CLAY : B.TURF) : depth < 4 ? B.DIRT : v; break;
+            case Biome.Marsh: v = depth === 0 ? (patch > 0.3 && !lived ? B.CLAY : B.TURF) : depth < 4 ? B.DIRT : v; break;
             default: {
               const steep = slope > 1.35 + dither * 0.5 || (cr > 1.8 && slope > 0.9);
               if (y > snowAt) v = slope > 2.1 + dither ? v : depth < 3 ? B.SNOW : v;
               else if (steep) { if (depth === 0 && patch > 0.3 && slope < 2.6) v = B.MOSS; }
-              else if (y > snowAt - 26 - dither * 10) v = depth < 2 ? (patch > 0.1 ? B.TURF : patch < -0.3 ? B.GRAVEL : B.STONE) : v;
+              else if (y > snowAt - 26 - dither * 10 && !lived) v = depth < 2 ? (patch > 0.1 ? B.TURF : patch < -0.3 ? B.GRAVEL : B.STONE) : v;
               else if (depth < 4) {
                 const floor = biome === Biome.Taiga ? (patch > -0.05 ? B.LITTER : B.TURF) : biome === Biome.Snowfield ? B.SNOWTURF : biome === Biome.Maple && patch > 0.18 ? B.LITTER : B.TURF;
                 v = depth === 0 ? floor : B.DIRT;

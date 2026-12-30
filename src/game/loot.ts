@@ -73,6 +73,7 @@ export const STORES: Record<Hoard, Store> = {
   chapel: { rolls: [3, 8], finds: [{ key: 'rotten_meat', n: [1, 4], w: 7 }, { key: 'bread', n: [1, 4], w: 7 }, { key: 'thrum_dust', n: [1, 4], w: 2 }, { key: 'lapis', n: [1, 4], w: 1 }, { key: 'gold_ingot', n: [1, 4], w: 1 }, { key: 'penny', n: [1, 4], w: 1 }] },
   fishery: { rolls: [1, 5], finds: [{ key: 'seeds', n: [1, 3], w: 3 }, { key: 'raw_trout', n: [1, 3], w: 2 }, { key: 'raw_char', n: [1, 3], w: 1 }, { key: 'coal', n: [1, 3], w: 2 }, { key: 'water_bucket', w: 1 }, { key: 'barrel', n: [1, 3], w: 1 }, { key: 'penny', w: 1 }] },
   lodge: { rolls: [1, 5], finds: [{ key: 'stick', n: [1, 3], w: 6 }, { key: 'feather', n: [1, 3], w: 6 }, { key: 'flint', n: [1, 3], w: 6 }, { key: 'raw_beef', n: [1, 3], w: 4 }, { key: 'hide', n: [1, 3], w: 4 }, { key: 'arrow', n: [1, 3], w: 2 }, { key: 'penny', w: 1 }] },
+  butcher: { rolls: [1, 5], finds: [{ key: 'raw_pork', n: [1, 3], w: 6 }, { key: 'wheat', n: [1, 3], w: 6 }, { key: 'raw_beef', n: [1, 3], w: 6 }, { key: 'raw_mutton', n: [1, 3], w: 6 }, { key: 'coal', n: [1, 3], w: 3 }, { key: 'penny', w: 1 }] },
   // what the brocks have hoarded: anywhere in a bastion, at the foot of a bridge, beside the stables, and in the middle of the hall
   bastion: { rolls: [1, 1], finds: [
     { key: 'ancient_debris', w: 8 }, { key: 'netherite_scrap', w: 4 }, { key: 'rune_book', w: 8, rune: 'soul' }, { key: 'iron_boots', w: 8, rune: 'soul' },

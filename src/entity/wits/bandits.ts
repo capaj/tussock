@@ -10,10 +10,13 @@ import { Hunter, folk } from './night.ts';
 /** The coat of those who lead a band and carry its flag. */
 export const CAPTAIN = 3;
 
+/** Whom they are after. Children are left alone, as in the original. */
+const grown = (q: Mob) => folk(q) && !q.grow;
+
 /** One of a band that goes from homestead to homestead. They take what they want, but no house has ever come to harm because of them. */
 export abstract class Raider extends Hunter {
   protected override sight = 26;
-  protected override prey: ((q: Mob) => boolean) | null = folk;
+  protected override prey: ((q: Mob) => boolean) | null = grown;
   /** Whom it follows, and where it wants to get to. */
   leader: Mob | null = null;
   goal: Spot | null = null;
@@ -163,7 +166,7 @@ export class Imp extends Flyer {
   private aside: Spot | null = null;
   protected override open() { return true; }
   protected rove() {
-    const { m, g } = this, b = m.body, r = g.rng, foe = this.seek(28, folk);
+    const { m, g } = this, b = m.body, r = g.rng, foe = this.seek(28, grown);
     if (this.fades !== null && --this.fades <= 0 && -this.fades % 20 === 0) { g.fx.smoke(b.x, b.y + 0.3, b.z, 2, 0.6); m.hurt(1, null, null, 0); }
     if (this.wait) this.wait--;
     if (!foe) {

@@ -674,7 +674,8 @@ export class Sim {
   store(slots: Slot[], s: Stack): number { return stow(slots, s); }
 
   save(): Omit<SimSave, 'time'> { return { crates: [...this.crates], kilns: [...this.kilns], circuits: this.circuits.save(), signs: [...this.signs], fires: [...this.fires], hives: this.hives.save(), shown: [...this.shown], packed: [...this.packed], stones: this.stones.save(), gates: this.gates.save() }; }
-  restore(s: Omit<SimSave, 'time'>) {
+  /** `seen`: chunks somebody has been to. */
+  restore(s: Omit<SimSave, 'time'>, seen?: readonly number[]) {
     for (const [k, c] of s.crates) this.crates.set(k, clean(c));
     for (const [k, c] of s.kilns) this.kilns.set(k, { ...c, slots: clean(c.slots) });
     if (s.circuits) this.circuits.restore(s.circuits);
@@ -684,6 +685,6 @@ export class Sim {
     for (const [k, l] of s.packed ?? []) this.packed.set(k, clean(l));
     this.hives.restore(s.hives ?? []);
     this.stones.restore(s.stones ?? []);
-    this.gates.restore(s.gates);
+    this.gates.restore(s.gates, seen);
   }
 }

@@ -104,6 +104,23 @@ describe('creatures finding their way', () => {
       for (let i = 0; i < p.length; i += 3) expect(p[i + 1]).toBe(11);
     }
   });
+  it('do not climb a step where they would hit their heads, if they are wide enough to be lifted by it', () => {
+    const w = new Sandbox();
+    for (let z = -28; z <= 28; z++) for (let x = 3; x <= 9; x++) w.set(x, 11, z, B.STONE); // up onto a terrace
+    for (let z = -28; z <= 1; z++) w.set(1, 14, z, B.STONE); // and eaves in front of most of it, above their backs
+    const p = findPath(w.get, 0, 11, -3, 7, 12, -3, 1, 3, 2500), up = p.findIndex((_, i) => i % 3 === 1 && p[i]! > 11) - 1;
+    expect(Math.hypot(ends(p)[0]! - 7, ends(p)[2]! + 3)).toBeLessThan(1.1);
+    expect(p[up + 2]).toBeGreaterThan(2); // where there is nothing above it
+  });
+  it('do not get on top of a waystone by its narrow ledges', () => {
+    for (const w of [0.6, 1.4, 1.8]) {
+      const s = new Sandbox(), m = new Mover(w, 2.7);
+      s.set(2, 11, 0, B.voxel(B.WAYSTONE, 0)); s.set(2, 12, 0, B.voxel(B.WAYSTONE, 8));
+      m.put(0.5, 11, 0.5);
+      settle(s, m, { ...still, wx: 1, speed: 0.05, step: 1.1 }, 300);
+      expect([w, m.x < 2, m.y < 11.5]).toEqual([w, true, true]);
+    }
+  });
   it('avoid magma', () => {
     const w = new Sandbox();
     for (let z = -2; z <= 2; z++) w.cells.set(`3,10,${z}`, B.MAGMA);

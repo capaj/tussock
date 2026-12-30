@@ -438,7 +438,7 @@ function cellLight(ctx: Ctx, d: number, x: number, y: number, z: number): number
 }
 
 /** Logs may lie on their side: state 1 = along x, 2 = along z. */
-function logFace(id: number, st: number, d: number) {
+export function logFace(id: number, st: number, d: number) {
   const end = st === 1 ? d < 2 : d > 3;
   return B.FACE_TEX[id * 6 + (end ? 2 : 0)]!;
 }

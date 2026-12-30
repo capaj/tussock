@@ -4,10 +4,11 @@ import type { Person, Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
 import { ruinsIn } from '../world/gen/ruins.ts';
 import type { Mob, Mobs } from './mobs.ts';
+import { findPath } from './path.ts';
 import { SPECIES, type MobKey } from './species.ts';
 import type { Spot } from './wit.ts';
 import { CAPTAIN, Raider } from './wits/bandits.ts';
-import { Merchant, Settler, gang, tradeOf } from './wits/folk.ts';
+import { Merchant, Pedlar, Settler, gang, tradeOf } from './wits/folk.ts';
 
 /** Ticks for which a band is after whoever has beaten its captain, and for how long the people of a homestead are grateful. */
 const GRUDGE = 120000, THANKS = 24000;
@@ -25,7 +26,7 @@ const TIME = 4800 * WAVES.length;
 const OXEN = 12;
 const LAIR = new Set<number>([B.TURF, B.DIRT, B.LITTER, B.MOSS, B.SNOWTURF, B.SAND, B.REDSAND, B.GRAVEL, B.PATH, B.SNOW, B.STONE]);
 /** What the settlers give away when they are happy, in the order of their trades. */
-const GIFTS: readonly (readonly [string, number])[] = [['bread', 4], ['roast_trout', 4], ['iron_ingot', 3], ['book', 2], ['wool_russet', 4], ['fired_brick', 8], ['potion_mend', 1], ['arrow', 12]];
+const GIFTS: readonly (readonly [string, number])[] = [['bread', 4], ['roast_trout', 4], ['iron_ingot', 3], ['book', 2], ['wool_russet', 4], ['fired_brick', 8], ['potion_mend', 1], ['arrow', 12], ['roast_pork', 4]];
 
 interface Raid { home: Spot; /** The bell, if it is a whole village they are after. */ bell?: number | null; wave: number; /** Ticks until the next wave comes, and until they give up. */ pause: number; left: number; band: Mob[]; /** Ticks for which nobody of the homestead was on their feet, and for which there was no person around. */ beaten: number; alone: number }
 
@@ -188,13 +189,24 @@ export class Raids {
       if (at) { m.add('iron_golem', at[0] + 0.5, at[1], at[2] + 0.5); break; }
     }
   }
-  /** Comes from far away, with two animals that carry what is for sale. */
+  /** Comes from far away, with two animals that carry what is for sale. If there is a bell within 48 blocks, that is where they go. */
   pedlar(x: number, y: number, z: number, near = 20, far = 40): Mob | null {
-    const { m } = this, at = this.clearing(x, y, z, near, far, 1, 2.2, near ? 14 : 0);
+    const { m } = this, bell = this.g.sim.posts.bell(x, y, z), at = (bell === null ? null : this.market(bell)) ?? this.clearing(x, y, z, near, far, 1, 2.2, near ? 14 : 0);
     if (!at) return null;
     const q = m.add('pedlar', at[0] + 0.5, at[1], at[2] + 0.5);
+    if (q.wit instanceof Pedlar) q.wit.bell = bell;
     for (let i = 0; i < 2; i++) { const s = this.clearing(at[0], at[1], at[2], 1.5, 4, 1, 2, 0); if (s) this.g.tethers.join(m.add('pack_llama', s[0] + 0.5, s[1], s[2] + 0.5), q); }
     return q;
+  }
+
+  /** Open ground close to a bell, and not within a fence: there has to be a way to the bell. */
+  private market(bell: number): Spot | null {
+    const { get } = this.g, x = unX(bell), y = unY(bell), z = unZ(bell);
+    for (let i = 0; i < 6; i++) {
+      const at = this.clearing(x, y, z, 4, 20, 1, 2.2, 12), way = at && findPath(get, ...at, x, y, z, 0, 2);
+      if (way?.length && Math.hypot(way.at(-3)! - x, way.at(-1)! - z) < 2.5) return at;
+    }
+    return null;
   }
 
   save(): [string, number][] { return [...this.grudges]; }

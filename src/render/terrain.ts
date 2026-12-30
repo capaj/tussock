@@ -340,6 +340,7 @@ void main() {
     else if (vGlow == 7) shine = alb * vec3(7.0, 4.1, 1.75) * (0.30 + 0.85 * exp(-3.2 * (face.y - 0.42) * (face.y - 0.42)) * (hollow ? 1.5 : 1.0)); // a shade with a light in it
     else if (vGlow == 32) { shine = starfield(vec2(dot(wp, T), dot(wp, B)), vec3(dot(V, T), dot(V, B), dot(V, N))) * (1.0 + 5.0 * luma(skyLight(vec3(0.0, 1.0, 0.0))) * vLight.r); alb = vec3(0.004); rough = 0.9; nt = vec2(0.0); n = N; ao = 1.0; }
     else if (vGlow == 33) shine = tears(vec2(dot(wp, T) + dot(wp, N) * 3.0, dot(wp, B)), hgt) * (1.0 + 2.5 * luma(skyLight(vec3(0.0, 1.0, 0.0))) * vLight.r);
+    else if (vGlow == 34) { alb = vec3(0.030, 0.036, 0.042); n = N; rough = 0.14; ao = 1.0; shine = FIRE * vExtra.r * (0.30 + 0.55 * h.w); } // a window behind which somebody lives, from afar
     else if (vGlow >= 16) shine = humming(alb, st, hgt, float(vGlow - 16) / 15.0);
     else if (vGlow == 5) { shine = magma(st, abs(N.y) < 0.5, hgt, alb, nt, rough); n = normalize(N * max(sqrt(max(0.0, 1.0 - dot(nt, nt))), 0.25) + T * nt.x + B * nt.y); }
   }

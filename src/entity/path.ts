@@ -69,14 +69,16 @@ const fenced = (id: number) => B.FENCES.has(id) || B.WALLS.has(id) || B.GATES.ha
  * except at an open door: there it draws in its sides.
  */
 export function standable(get: Get, x: number, y: number, z: number, wide: number, tall: number, steps = false): number {
-  let extra = 0, close = 0, door: boolean | null = null;
+  let extra = 0, close = 0, lifted = false, door: boolean | null = null;
   for (let dz = -wide; dz <= wide; dz++) for (let dx = -wide; dx <= wide; dx++) for (let dy = 0; dy < tall; dy++) {
     const k = kind(get, x + dx, y + dy, z + dz);
-    if (k === 1 && steps && !dy && (dx || dz) && !fenced(get(x + dx, y, z + dz) & 255)) { close = Math.max(close, 0.3); continue; }
+    if (k === 1 && steps && !dy && (dx || dz) && !fenced(get(x + dx, y, z + dz) & 255)) { close = Math.max(close, 0.3); lifted ||= kind(get, x + dx, y + 1, z + dz) !== 1; continue; }
     if (k === 1 && (dx || dz) && (door ??= doorway(get, x, y, z))) { close = 0.5; continue; }
     if (k === 1 || k === 3) return -1;
     if (k === 2) extra = 6;
   }
+  // what it touches lifts it up, and under the eaves of a house there is no room for that: it would never get out again
+  if (lifted) for (let dz = -wide; dz <= wide; dz++) for (let dx = -wide; dx <= wide; dx++) if (kind(get, x + dx, y + tall, z + dz) === 1 && !(door ??= doorway(get, x, y, z))) return -1;
   const under = get(x, y - 1, z), below = under & 255;
   if (fenced(below) || below === B.MAGMA || below === B.CACTUS || B.PITS.has(below)) return -1;
   if ((!B.SOLID[below] || B.ajar(under)) && !extra) return -1;

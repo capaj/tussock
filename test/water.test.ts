@@ -455,7 +455,8 @@ describe('where they come from', () => {
   /** Lets people stand by a sea of some temperature for a while, and counts who turns up. */
   const visit = (temp: number, { deep = 11, peaceful = false, biome = Biome.Ocean, sky = 15, ticks = 1500 }: { deep?: number; peaceful?: boolean; biome?: number; sky?: number; ticks?: number } = {}) => {
     const g = new Workshop(SEA - deep - 1, B.SAND, new Basin(deep, 90, biome)), p = g.person(0.5, SEA, 0.5), seen: Partial<Record<MobKey, number>> = {};
-    (g.world as unknown as { terrain: unknown }).terrain = { sample: (_x: number, _z: number, c: { temp: number }) => { c.temp = temp; return c; }, seed: 1 };
+    const sample = (_x: number, _z: number, c: { temp: number }) => { c.temp = temp; return c; };
+    (g.world as unknown as { terrain: unknown }).terrain = { sample, bare: sample, without: new Set(), seed: 1 }; // too low for a village
     (g.world as unknown as { lightAt: unknown }).lightAt = () => ({ sky, block: 0 });
     (g as { peaceful: boolean }).peaceful = peaceful;
     g.clock = 6000;

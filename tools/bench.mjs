@@ -26,6 +26,9 @@ const SCENES = {
     for (const k of ['sparrow', 'robin', 'finch', 'butterfly', 'butterfly', 'bumblebee', 'swallow']) t.game.flock.bring(k, t.game.player, true);
   },
   'settlers at home': (t) => { hour(t, 0.42); place(t, 62.5, 0, 112.5, 0.65, -0.06); crowd(t, ['settler', 'settler', 'settler', 'settler', 'settler', 'settler', 'settler', 'settler', 'iron_golem', 'porter', 'pedlar', 'llama', 'cat', 'cat'], 0.65); },
+  'village, noon': (t) => { hour(t, 0.45); place(t, 191.5, 80, 338.5, 0.6, -0.2); },
+  'village, night': (t) => { hour(t, 0.0); place(t, 191.5, 80, 338.5, 0.6, -0.2); },
+  'village from afar': (t) => { hour(t, 0.0); place(t, 299.5, 112, 495.5, 0.6, -0.16); },
   'creatures of the night': (t) => { hour(t, 0.0); place(t, 84.5, 0, 372.5, 0.6, -0.06); crowd(t, ['zombie', 'skeleton', 'spider', 'witch', 'mummy', 'rimebones', 'mirebones', 'dustbones', 'draugr', 'cave_spider', 'slime', 'lankin', 'moonstruck', 'nightkite', 'zombie', 'skeleton', 'spider', 'sootbones', 'silverfish', 'tidewalker', 'slime', 'zombie', 'skeleton', 'kindler'], 0.6); },
   'a shoal of fish': (t) => { hour(t, 0.45); place(t, 396.5, 56, 456.5, 0.4, 0.0); crowd(t, Array.from({ length: 42 }, (_, i) => ['reef_fish', 'reef_fish', 'char', 'reef_fish', 'trout', 'squid', 'dolphin'][i % 7]), 0.4, 55); },
   'the dragon': (t) => { hour(t, 0.42); place(t, -487.5, 151, 1429.5, 0.05, -0.02); const m = t.game.mobs; if (window.drake) return; window.drake = true; m.list.length = 0; const d = m.add('dragon', -487.5, 148, 1417.5); d.wit.home = [-487.5, 148, 1419.5]; d.tick = () => {}; d.yaw = d.yawPrev = 0.4; for (let i = 0; i < 4; i++) m.giants.cloud(-486 + i, 148, 1423, 3, 99999); },

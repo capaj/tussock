@@ -1,9 +1,9 @@
-import { Rng, hash3 } from '../core/math.ts';
+import { Rng, hash3, rand3 } from '../core/math.ts';
 import { stocked } from '../game/loot.ts';
 import { free } from '../game/physics.ts';
 import { pos } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
-import { JOBS } from '../game/trades.ts';
+import { RUSTIC } from '../game/trades.ts';
 import * as B from '../world/blocks.ts';
 import { findings, ruinsIn, type Mark, type Ruin, type RuinKind } from '../world/gen/ruins.ts';
 import { Biome, type Terrain } from '../world/gen/terrain.ts';
@@ -17,6 +17,11 @@ import { SPECIES, type MobKey } from './species.ts';
 import { JOBLESS, Settler } from './wits/folk.ts';
 
 type Weights = readonly (readonly [MobKey, number])[];
+/**
+ * Is it a child that has always slept in that bed of a village? `i`: which of its marks, `f`: which bed of its house. The first one always belongs to a grown-up,
+ * so that no child lives alone and there are enough people to trade with. It only depends on the village, and so is the same for everybody.
+ */
+export const isChild = (q: Pick<Ruin, 'seed'>, i: number, f: number): boolean => f > 0 && rand3(i, 12, 0, q.seed) < 1 / 3;
 /** Who is at home in which part of the Nether, and in its fortresses, and how often one meets them: numbers of the original. */
 const HOMES: Partial<Record<number, Weights>> = {
   [Biome.Wastes]: [['hollow_brock', 100], ['brock', 15], ['magma_slime', 2], ['lankin', 1]],
@@ -89,7 +94,7 @@ export class Outland {
     });
   }
 
-  /** Whoever has always lived in a village: its people, each beside a bed, a guard, cats, and what stands in the pens. */
+  /** Whoever has always lived in a village: its people, each beside a bed and some of them children, a guard, cats, and what stands in the pens. */
   private people(c: Chunk, terrain: Terrain) {
     const g = this.g, x0 = c.cx * 32, z0 = c.cz * 32;
     for (const q of ruinsIn(terrain, x0, z0, x0 + 31, z0 + 31, 'village')) findings(terrain, q).marks.forEach(({ what, x, y, z, f }, i) => {
@@ -99,7 +104,7 @@ export class Outland {
       const r = new Rng(hash3(x + i, y, z, terrain.seed)), kind: MobKey = what === 'folk' ? 'settler' : what === 'lost' ? 'moonstruck' : what === 'golem' ? 'iron_golem' : what === 'cat' ? 'cat' : STOCK[f % STOCK.length]!;
       const { w, h } = SPECIES[kind], at = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]].map(([dx, dz]) => [x + dx!, z + dz!] as const).find(([X, Z]) => B.SOLID[g.get(X, y - 1, Z) & 255] && free(g.get, X + 0.5, y, Z + 0.5, w, h) && (g.get(X, y, Z) & 255) !== B.BED);
       if (!at) return; // somebody has built there meanwhile
-      const young = what === 'beast' && r.chance(0.2), m = this.m.lodge(kind, at[0] + 0.5, y, at[1] + 0.5, young, what === 'folk' || what === 'lost' ? r.int(0, JOBS.length * 2 - 1) : this.m.colour(kind, x, z), what === 'folk' && r.chance(0.12));
+      const young = what === 'beast' ? r.chance(0.2) : what === 'folk' && isChild(q, i, f), m = this.m.lodge(kind, at[0] + 0.5, y, at[1] + 0.5, young, what === 'folk' || what === 'lost' ? r.int(0, RUSTIC * 2 - 1) : this.m.colour(kind, x, z), what === 'folk' && r.chance(0.12));
       m.yaw = m.yawPrev = r.range(-3.1, 3.1);
       if (what === 'lost') { m.dye = JOBLESS; m.wit!.stays = true; }
       if (m.wit instanceof Settler) { m.wit.home = [at[0], y, at[1]]; m.wit.enroll(true); }

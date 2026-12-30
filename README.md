@@ -149,7 +149,7 @@ A waystone remembers whoever touches it, and takes them to every other one they 
 | Travelling | Use a waystone you know, and it shows the others: where they are, how far off and at what price. That is one point of experience for every hundred blocks, and never more than 27. In creative mode it is free |
 | Company | Animals you ride or lead on a rope come along, and so do those of your own that follow you. They have to be within ten blocks |
 | Building one | At the workbench: three basalt at the bottom, a warp stone between two ashlar above it, and one more ashlar on top. It asks for a name when you put it up |
-| Names | The one who has put up a waystone, or was first at an old one, can give it another name: sneak and use it, or take the pen in its list |
+| Names | The one who has put up a waystone, or was first at an old one, can give it another name: sneak and use it, or take the pen in its list. The one in the square of a village is called like the village |
 | Warp stone | Four crystal shards, four flicker pearls and a silver penny. Hold it up for a moment, and it takes you to any waystone you know from anywhere, at the same price and 128 times. A blow interrupts it |
 | Scrolls | Three at a time, from three sheets of paper, two bars of copper and ink. A return scroll takes you to the closest waystone you know. A warp scroll also needs a flicker pearl, and takes you to any of them. They cost no experience, but work only once |
 
@@ -157,20 +157,21 @@ In company everybody has a list of their own, so your friends have to touch a wa
 
 ### Villages
 
-![The people of a village on the plateau meet around its bell in the afternoon](docs/village.jpg)
+![The people of a village among cherry trees meet around its bell in the afternoon](docs/village.jpg)
 
-Most of the open country has a village somewhere: around a square with a well, a fountain, a tree or a market, along streets that follow the hills. There are five kinds, on the plains, in the desert, in the savanna, in the taiga and in the snow, each built of what grows there. One in fifty has long been left to spiders and zombies.
+Most of the open country has a village somewhere: around a square with a well, a fountain, a tree or a market, along streets that follow the hills. Each land builds with what grows there: thatch and plaster among broadleaf trees, sandstone and awnings in the desert, slate and pine in the snow. Smoke rises from the chimneys, and at night you see the lit windows and the lamps along the streets from hills away. New worlds start in sight of a village if there is one. One in fifty has long been left to spiders and zombies.
 
 | | |
 |---|---|
-| Houses | Cottages and lofts with a bed for everybody, a smithy, a library, a weavery, a mason's yard, a chapel, a fishery and a hunting lodge, fields and pens. Most of them have a chest with what goes with the trade. In a village nobody minds if you open it |
-| Trades | A block makes the trade: compost bin the farmer, barrel the fisher, smithing table, forge or grindstone the smith, lectern the scribe, loom the weaver, stonecutter the mason, alembic the healer, fletching table or smokehouse the hunter. Put one down near somebody without a trade, and they learn it. Take it away before you have bought anything, and they look for another one, often with other offers. All of these can be crafted |
-| The day | They work until the afternoon, then meet around the bell, and at dusk everybody goes home and to bed. Twice a day they get new goods at their block |
-| Children | Give two of them bread. A child is born only if there is a bed to spare, and it learns a trade when it has grown up. So more beds make a bigger village |
+| Houses | Cottages, houses, lofts and long halls with a bed for everybody, with shutters and flower boxes at the windows. A smithy, a library, a weavery, a butcher's, a mason's yard, a chapel, a fishery and a hunting lodge, market stalls, gardens, fields, pens and stables. Most of them have a chest with what goes with the trade. In a village nobody minds if you open it |
+| Trades | A block makes the trade: compost bin the farmer, barrel the fisher, smithing table, forge or grindstone the smith, lectern the scribe, loom the weaver, stonecutter the mason, alembic the healer, fletching table the hunter, smokehouse the butcher. Put one down near somebody without a trade, and they learn it. Take it away before you have bought anything, and they look for another one, often with other offers. All of these can be crafted |
+| The day | They work until the afternoon, then meet around the bell, and at dusk everybody goes home and to bed. Twice a day they get new goods at their block. The iron golem goes from house to house, and a pedlar offers their goods around the bell |
+| Names | Every village has one, and you read it when you arrive. Give the waystone in the square another name, and the village is called like that from then on. The scribe knows where the next village is, and says so when you ask what they have for sale |
+| Children | Some of those who live there are children. They play all day, run home at the bell, and robbers leave them alone. Give two grown-ups bread for one more. A child is born only if there is a bed to spare, and it learns a trade when it has grown up. So more beds make a bigger village |
 | The bell | Use it, shoot at it or send it a signal. Everybody runs home and stays there for a while, and robbers within 48 blocks show up through every wall. Smiths sell bells, so you can also found a village of your own |
 | Raids | If a band is after you, it follows you into a village as well. It comes from outside, and somebody rings the bell before each wave |
 
-In worlds that exist already villages come up wherever nobody has built or dug yet.
+In worlds that exist already villages come up wherever nobody has built or dug yet. A village somebody has seen stays as it is, with everybody in it.
 
 ### Crops
 
@@ -367,8 +368,8 @@ Now and then they take a nap without being told: in their basket or on a rug bef
 
 | | |
 |---|---|
-| Settlers | Two or three grown-ups live in every homestead, some of them with a child, and about a dozen in a village. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Those without a bed sit down along the walls, each in a place of their own. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
-| Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes |
+| Settlers | Two or three grown-ups live in every homestead, some of them with a child, and about a dozen in a village. In a poor hut they go barefoot in patched clothes. They work by day and sleep at night, and close every door they open. Those without a bed sit down along the walls, each in a place of their own. Right click shows what they buy and sell for silver pennies. Farmer, fisher, smith, scribe, weaver, mason, healer and hunter each have their own goods, and so has the butcher in a village, new ones twice a day, and the more you trade with one, the more they offer. Whoever attacks them only knocks them down for a while |
+| Pedlar | Comes by on some mornings with two llamas and things that are hard to find, and stays for forty minutes, in the square if there is a village |
 | Iron golem | Four blocks of iron in the shape of a T, and a lantern or a pumpkin with a face on top. Protects homesteads and villages and everybody in them. Its arms reach no higher than its head: three blocks above it, on a tower for example, you are safe from it |
 | Snowman | Two blocks of packed snow, and a flower pot or a pumpkin with a face. Throws snowballs at whatever comes at night |
 | Copper porter | A block of copper, and a flower pot or a pumpkin with a face. Carries things out of barrels into the crates where they belong |

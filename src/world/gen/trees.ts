@@ -1,9 +1,9 @@
 import { Rng, hash3, smoothstep } from '../../core/math.ts';
-import { TreeKind, habitat, landscape, type TreeKindId } from './biomes.ts';
+import { Biome, TreeKind, habitat, landscape, type TreeKindId } from './biomes.ts';
 import { JUNGLE, surface } from './ground.ts';
 import { ruinsIn } from './ruins.ts';
 import { homesteadAt } from './structures.ts';
-import { Biome, SEA, newColumn, type Column, type Terrain } from './terrain.ts';
+import { SEA, newColumn, type Column, type Terrain } from './terrain.ts';
 import * as B from '../blocks.ts';
 
 export { TreeKind, type TreeKindId } from './biomes.ts';
@@ -238,6 +238,7 @@ export function treeSite(t: Terrain, i: number, j: number, out: TreeSite): TreeS
   const roll = ((h >>> 4) & 1023) / 1023;
   if (roll > 0.97) return out;
   const c = t.sample(x + 0.5, z + 0.5, col);
+  if (c.bare < 1) return out; // where people have levelled the ground, only what they plant themselves grows
   const region = landscape(c.biome);
   const bush = region ? 0 : c.biome === Biome.Meadow || c.biome === Biome.Broadleaf || c.biome === Biome.Birchwood ? 0.06 : 0.015;
   if ((region && !c.forest) || roll > c.forest + bush || c.h < SEA + 1 || c.crag > 0.9 || c.biome === Biome.Beach || c.biome === Biome.Dunes) return out;
