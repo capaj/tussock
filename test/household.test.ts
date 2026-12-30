@@ -80,6 +80,17 @@ describe('a barrel', () => {
 });
 
 describe('the compost bin', () => {
+  it('lets everybody out again who has ended up in it', () => {
+    for (const kind of ['settler', 'pig', 'hen', 'wolf', 'zombie'] as const) {
+      const w = new Workshop(Y - 1, B.STONE), m = w.mobs.add(kind, 0.5, Y + 0.2, 0.5), will = m as unknown as { live(): number; go(x: number, y: number, z: number, effort: number): void };
+      w.put(0, Y, 0, B.COMPOSTER);
+      w.person(8.5, Y, 8.5).creative = true;
+      const own = m.wit ?? will;
+      own.live = () => { if (w.tick % 20 === 1) will.go(5.5, Y, 0.5, 400); return 2; };
+      w.live(200);
+      expect([kind, Math.hypot(m.body.x - 0.5, m.body.z - 0.5) > 2]).toEqual([kind, true]);
+    }
+  });
   it('fills up, ripens and gives bone meal', () => {
     const w = new Workshop();
     w.put(0, Y, 0, B.COMPOSTER);

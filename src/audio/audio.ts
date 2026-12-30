@@ -138,13 +138,13 @@ export class Sound {
   get mouths(): { ctx: AudioContext; to: AudioNode } | null { return this.ctx && { ctx: this.ctx, to: this.people }; }
   private vary() { return this.rng.range(0.92, 1.09); }
 
-  /** `rate` is how high it sounds; without it no two are quite alike. `after`: so many seconds from now. */
+  /** `rate` is how high it sounds; without it no two are quite alike, except that a bell always has the same note. `after`: so many seconds from now. */
   play(name: string, x: number, y: number, z: number, vol = 1, rate?: number, after = 0) {
     if (!this.ready) return;
     const { bench, effects } = this;
     if (name.startsWith('piano_')) { bench.ask(`piano:${clamp(Number(name.slice(6)) || 60, 21, 108)}`, (b) => this.emit(b, x, y, z, vol, 1, effects, 7)); return; }
     if (name.startsWith('note_')) { const [, voice = '', n = ''] = name.split('_'); bench.ask(`note:${voice}:${clamp(Number(n) || 0, 0, 24)}`, (b) => this.emit(b, x, y, z, vol, 1, effects, 7)); return; }
-    const high = rate ?? this.vary(), at = after > 0 ? this.ctx!.currentTime + after : 0;
+    const high = rate ?? (name === 'bell' ? 1 : this.vary()), at = after > 0 ? this.ctx!.currentTime + after : 0;
     bench.ask(this.some(`sound:${name}`, VARIANTS), (b) => this.emit(b, x, y, z, vol, high, effects, FAR[name] ?? 3, at));
   }
   /** Interface sounds sit in the middle of the head. */

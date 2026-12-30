@@ -51,8 +51,8 @@ export class Wit {
   pulse() {}
   /** Goes where its rider wants in its own way, and returns true. On every computer: it may only use what all of them know. */
   drive(_s: Steer | null): boolean { return false; }
-  /** How high it steps with somebody on its back. */
-  step = 1.05;
+  /** How high it steps with somebody on its back: up from a path or a field onto the grass beside it is a little more than one block. */
+  step = 1.1;
   /** Its rider wants it to jump, that hard. Returns true when it does so in its own way. Like `drive`, on every computer. */
   bound(_force: number): boolean { return false; }
   /** How much of its speed a mount has here, 0..1. */

@@ -721,6 +721,8 @@ export const COMPOSTER = def('composter', 'Compost Bin', {
     ];
   },
 });
+/** Open at the top and hollow: whoever walks over the rim falls in, and has to jump to get out again. */
+export const PITS = new Set([COMPOSTER]);
 /** Pot states are saved in worlds. Keep the original six flowers and five saplings in place. */
 export const POTTED = ['', ...FLOWERS.slice(0, 6).map((_, i) => `flower_${i}`), ...SAPLING_KINDS.map((k) => `${k}_sapling`), 'mushroom', 'fern', 'cactus', 'drygrass', 'flower_6'] as const;
 export const POT = def('pot', 'Flower Pot', {

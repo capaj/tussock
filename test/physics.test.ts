@@ -95,6 +95,15 @@ describe('creatures finding their way', () => {
     expect(ends(p)).toEqual([6, 12, 0]);
     for (let i = 0; i < p.length; i += 3) expect(B.SOLID[w.get(p[i]!, p[i + 1]!, p[i + 2]!) & 255]).toBe(0);
   });
+  it('go around a compost bin, however much shorter the way over it would be', () => {
+    for (const pit of B.PITS) {
+      const w = new Sandbox();
+      for (let z = -4; z <= 4; z++) w.set(3, 11, z, pit);
+      const p = findPath(w.get, 0, 11, 0, 6, 11, 0, 0, 2, 2500);
+      expect(Math.hypot(ends(p)[0]! - 6, ends(p)[2]!)).toBeLessThan(1.1);
+      for (let i = 0; i < p.length; i += 3) expect(p[i + 1]).toBe(11);
+    }
+  });
   it('avoid magma', () => {
     const w = new Sandbox();
     for (let z = -2; z <= 2; z++) w.cells.set(`3,10,${z}`, B.MAGMA);

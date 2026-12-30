@@ -2,6 +2,7 @@ import { free } from '../game/physics.ts';
 import { unX, unY, unZ } from '../game/places.ts';
 import type { Person, Stage } from '../game/stage.ts';
 import * as B from '../world/blocks.ts';
+import { ruinsIn } from '../world/gen/ruins.ts';
 import type { Mob, Mobs } from './mobs.ts';
 import { SPECIES, type MobKey } from './species.ts';
 import type { Spot } from './wit.ts';
@@ -162,6 +163,12 @@ export class Raids {
   // ------------------------------------------------------------ in the morning
 
   private day = -1;
+  /** Is all of the village around a home there to be looked at? As long as part of it is not, nobody can say how many live in it, and whether they have a guard already. */
+  private whole([x, , z]: Spot): boolean {
+    const { world } = this.g, v = world.terrain ? ruinsIn(world.terrain, x, z, x, z, 'village')[0] : undefined;
+    if (v) for (let cz = v.z0 >> 5; cz <= v.z1 >> 5; cz++) for (let cx = v.x0 >> 5; cx <= v.x1 >> 5; cx++) if (!world.loaded(cx * 32, cz * 32)) return false;
+    return true;
+  }
   /** At the beginning of a day a pedlar may come by, and a homestead that is big enough, or a village, may have built itself a guard. */
   morning(p: Person) {
     const { g, m } = this, r = g.rng, b = p.body;
@@ -173,6 +180,7 @@ export class Raids {
     const asked = new Set<number>();
     for (const q of m.list) {
       if (q.kind !== 'settler' || q.dead || q.grow || !(q.wit instanceof Settler) || !q.wit.home) continue;
+      if (!this.whole(q.wit.home)) continue;
       const bell = this.bell(q.wit.home), home: Spot = bell === null ? q.wit.home : [unX(bell), unY(bell), unZ(bell)], yard = yardOf({ bell });
       if (bell !== null) { if (asked.has(bell)) continue; asked.add(bell); } // a village makes up its mind once
       if (this.folk(home, true, yard).length < 3 || m.list.some((o) => o.kind === 'iron_golem' && !o.dead && this.near(o.body, home, yard)) || !r.chance(bell === null ? 0.25 : 0.6)) continue;

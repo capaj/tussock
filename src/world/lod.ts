@@ -53,6 +53,22 @@ function rect(d: number, x0: number, y0: number, z0: number, x1: number, y1: num
   }
 }
 
+/**
+ * A box of a building, in the coordinates of a tile that may hold only part of it. Everything of it is drawn once, however many tiles it is spread over: roofs are cut at the border, and a wall belongs to the tile the house behind it lies in.
+ * Returns whether there was anything to draw. `under`: how light it is below, for what hangs in the air.
+ */
+function crate(span: number, k: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, top: number, side: number, lo: number, hi: number, under?: number): boolean {
+  const a = Math.max(0, x0), b = Math.max(0, z0), c = Math.min(span, x1), e = Math.min(span, z1);
+  if (a >= c || b >= e) return false;
+  rect(2, a, y1, b, c, y1, e, top, 1, 1, 128, 0, k);
+  if (under !== undefined) rect(3, a, y0, b, c, y0, e, side, under, under, 128, 0, k);
+  if (x1 <= span) rect(0, x1, y0, b, x1, y1, e, side, lo, hi, 128, 0, k);
+  if (x0 >= 0) rect(1, x0, y0, b, x0, y1, e, side, lo, hi, 128, 0, k);
+  if (z1 <= span) rect(4, a, y0, z1, c, y1, z1, side, lo, hi, 128, 0, k);
+  if (z0 >= 0) rect(5, a, y0, z0, c, y1, z0, side, lo, hi, 128, 0, k);
+  return true;
+}
+
 /** The islands of the End from afar. Nothing is under them, so they have an underside too. */
 function isles(t: Terrain, X0: number, Z0: number, size: number): LodResult {
   const k = 128 / size, W = LOD_CELLS + 2, top = new Float32Array(W * W), low = new Float32Array(W * W), stone = B.FACE_TEX[B.END_STONE * 6]!, glass = B.FACE_TEX[B.OBSIDIAN * 6]!;
@@ -74,21 +90,10 @@ function isles(t: Terrain, X0: number, Z0: number, size: number): LodResult {
   }
   const span = size * LOD_CELLS;
   for (const p of pillars(t.seed)) {
-    const x = p.x - X0, z = p.z - Z0, r = p.r + 0.3;
-    if (x < 0 || z < 0 || x >= span || z >= span) continue;
-    const x0 = Math.max(0, x + 0.5 - r), x1 = x + 0.5 + r, z0 = Math.max(0, z + 0.5 - r), z1 = z + 0.5 + r;
-    rect(2, x0, p.top, z0, x1, p.top, z1, glass, 1, 1, 128, 0, k);
-    for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, 50, d === 4 ? z1 : z0, d === 1 ? x0 : x1, p.top, d === 5 ? z0 : z1, glass, 0.7, 0.9, 128, 0, k);
-    yMin = Math.min(yMin, 50); yMax = Math.max(yMax, p.top);
+    const x = p.x - X0 + 0.5, z = p.z - Z0 + 0.5, r = p.r + 0.3;
+    if (crate(span, k, x - r, 50, z - r, x + r, p.top, z + r, glass, glass, 0.7, 0.9)) { yMin = Math.min(yMin, 50); yMax = Math.max(yMax, p.top); }
   }
-  for (const q of ruinsIn(t, X0, Z0, X0 + span, Z0 + span, 'spire')) for (const [a, y0, b, c, y1, e] of outline(q)) {
-    const x0 = a - X0, z0 = b - Z0, x1 = c - X0, z1 = e - Z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-    if (x < 0 || z < 0 || x >= span || z >= span) continue; // belongs to the tile next door
-    rect(2, x0, y1, z0, x1, y1, z1, PURPUR, 1, 1, 128, 0, k);
-    rect(3, x0, y0, z0, x1, y0, z1, PURPUR, 0.4, 0.4, 128, 0, k);
-    for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, y0, d === 4 ? z1 : z0, d === 1 ? x0 : x1, y1, d === 5 ? z0 : z1, PURPUR, 0.7, 0.9, 128, 0, k);
-    yMin = Math.min(yMin, y0); yMax = Math.max(yMax, y1);
-  }
+  for (const q of ruinsIn(t, X0, Z0, X0 + span, Z0 + span, 'spire')) for (const [x0, y0, z0, x1, y1, z1] of outline(q)) if (crate(span, k, x0 - X0, y0, z0 - Z0, x1 - X0, y1, z1 - Z0, PURPUR, PURPUR, 0.7, 0.9, 0.4)) { yMin = Math.min(yMin, y0); yMax = Math.max(yMax, y1); }
   const solid = cut();
   nq = 0;
   return { solid, fluid: cut(), yMin: Math.max(0, Math.min(yMin, yMax) - 2), yMax: yMax + 2 };
@@ -197,25 +202,16 @@ export function meshLod(t: Terrain, X0: number, Z0: number, size: number): LodRe
   }
   if (size <= 16) for (const q of ruinsIn(t, X0, Z0, X0 + span - 1, Z0 + span - 1, 'pyramid')) {
     const x = q.x - X0, z = q.z - Z0;
-    if (x < 0 || z < 0 || x >= span || z >= span) continue;
     const course = (x: number, z: number, radius: number, low: number, high: number, block: number) => {
-      const a = x - radius, b = z - radius, c = x + radius + 1, e = z + radius + 1, layer = B.FACE_TEX[block * 6]!;
-      rect(2, a, high, b, c, high, e, layer, 1, 1, 128, 0, k);
-      for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? c : a, low, d === 4 ? e : b, d === 1 ? a : c, high, d === 5 ? b : e, layer, 0.6, 0.85, 128, 0, k);
+      const layer = B.FACE_TEX[block * 6]!;
+      if (crate(span, k, x - radius, low, z - radius, x + radius + 1, high, z + radius + 1, layer, layer, 0.6, 0.85)) yMax = Math.max(yMax, high);
     };
     const accent = q.seed & 1 ? B.REDROCK : B.OCHRE;
     for (let h = 0; h < HEIGHT; h++) course(x, z, BASE - h, q.y + (h === 0 ? -5 : h), q.y + h + 1, h === 2 || h === 8 ? accent : B.SANDSTONE);
     const [dx, dz] = directions[q.plan as number]!;
     for (const s of [-7, 7]) course(x + 10 * dx + s * dz, z + 10 * dz - s * dx, 1, q.y - 5, q.y + 9, B.SANDSTONE);
-    yMax = Math.max(yMax, q.y + HEIGHT);
   }
-  if (size <= 16) for (const q of ruinsIn(t, X0, Z0, X0 + span - 1, Z0 + span - 1, 'village')) for (const [ax, y0, az, bx, y1, bz, block] of afar(q, size > 4)) {
-    const x0 = ax - X0, z0 = az - Z0, x1 = bx - X0, z1 = bz - Z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-    if (x < 0 || z < 0 || x >= span || z >= span) continue; // belongs to the tile next door
-    rect(2, x0, y1, z0, x1, y1, z1, B.faceTex(block, 2), 1, 1, 128, 0, k);
-    for (const d of [0, 1, 4, 5]) rect(d, d === 0 ? x1 : x0, y0, d === 4 ? z1 : z0, d === 1 ? x0 : x1, y1, d === 5 ? z0 : z1, B.faceTex(block, 0), 0.6, 0.85, 128, 0, k);
-    yMax = Math.max(yMax, y1);
-  }
+  if (size <= 16) for (const q of ruinsIn(t, X0, Z0, X0 + span - 1, Z0 + span - 1, 'village')) for (const [x0, y0, z0, x1, y1, z1, block] of afar(q, size > 4)) if (crate(span, k, x0 - X0, y0, z0 - Z0, x1 - X0, y1, z1 - Z0, B.faceTex(block, 2), B.faceTex(block, 0), 0.6, 0.85)) yMax = Math.max(yMax, y1);
   if (size < 16) plantTrees(t, X0, Z0, size, k, (y) => { if (y > yMax) yMax = y; });
   const solid = cut();
 

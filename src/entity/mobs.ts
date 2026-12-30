@@ -621,6 +621,7 @@ export class Mob {
       speed = clamp(Math.min(speed, 1.2 + (this.path.length - this.step) * 0.3), now - 0.8, now + 0.7);
     }
     if (this.kind === 'lopkin' && b.onGround && (wx || wz)) { b.vy = 0.24 + 0.04 * Math.min(1, speed / 3); }
+    hop ||= b.hitSide && (wx !== 0 || wz !== 0) && B.PITS.has(g.get(Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)) & 255); // somebody has put it into a bin
     const broad = b.w > 1.1 && !s.equine && b.hot <= 0.1 && b.wet <= 0.25 ? (this.wit?.step ?? 0) : 0, y0 = b.y, stood = b.onGround; // the big ones do not hop, they step up
     if (hop && b.onGround && !broad) b.vy = Math.max(b.vy, 0.42);
     speed *= this.haste;
@@ -653,7 +654,7 @@ export class Mob {
       g.audio.step(B.BLOCKS[g.get(Math.floor(b.x), Math.floor(b.y - 0.2), Math.floor(b.z)) & 255]!.sound, b.x, b.y, b.z, 0.5);
     }
     const y0 = b.y, stood = b.onGround;
-    travel(this.ways, b, { wx: wish ? (sin * f - cos * side) / l : 0, wz: wish ? (cos * f + sin * side) / l : 0, speed: (0.1 * v) / 4.317, air: (v / 20) * 0.09, jump: this.swims || b.hot > 0.1, sneak: false, step: this.wit?.step ?? 1.05, drift: this.has('drift') > 0 });
+    travel(this.ways, b, { wx: wish ? (sin * f - cos * side) / l : 0, wz: wish ? (cos * f + sin * side) / l : 0, speed: (0.1 * v) / 4.317, air: (v / 20) * 0.09, jump: this.swims || b.hot > 0.1, sneak: false, step: this.wit?.step ?? 1.1, drift: this.has('drift') > 0 });
     if (stood && b.onGround && Math.abs(b.y - y0) > 0.2) this.sag -= b.y - y0;
   }
   /** A proud one that knows no rider yet tries to get rid of them, until it gives in. */

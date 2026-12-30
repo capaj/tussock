@@ -210,8 +210,26 @@ describe('a horse on its way', () => {
     };
     const row = (w: Workshop, x: number, high: number, id: number) => { for (let z = -3; z < 4; z++) for (let y = 0; y < high; y++) w.put(x, Y + y, z, id); };
     expect(gorge((w) => { for (const [x, h] of [[4, 1], [5, 1], [6, 2], [7, 3], [8, 3], [9, 3], [10, 2], [11, 1], [12, 1]]) row(w, x!, h!, B.STONE); })[0]).toBe(true);
+    expect(gorge((w) => { for (let x = -3; x < 6; x++) for (let z = -3; z < 4; z++) w.put(x, Y - 1, z, B.PATH); for (let x = 6; x < 20; x++) row(w, x, 1, B.TURF); })).toEqual([true, 1]); // from a trodden path that is a bit more than a block
     expect(gorge((w) => { row(w, 6, 2, B.STONE); })[0]).toBe(false);
     expect(gorge((w) => { row(w, 6, 1, FENCE); })[0]).toBe(false);
+  });
+  it('gets up from a path or a field onto the grass with somebody on its back, and so do all the others who are big', () => {
+    for (const low of [B.PATH, B.TILLED]) {
+      const lane = (w: Workshop) => { for (let x = -6; x < 6; x++) for (let z = -3; z < 4; z++) w.put(x, Y - 1, z, low); for (let x = 6; x < 40; x++) for (let z = -3; z < 4; z++) w.put(x, Y, z, B.TURF); return w; };
+      for (const kind of ['horse', 'bone_horse', 'camel'] as const) {
+        const w = lane(new Workshop(Y - 1, B.TURF)), m = w.mobs.add(kind, 0.5, Y, 0.5);
+        for (let i = 0; i < 60; i++) { m.drive({ forward: 1, strafe: 0, yaw: -Math.PI / 2, leap: 0 } as Steer); w.run(1); }
+        expect([kind, low, m.body.x > 8, Math.round(m.body.y - Y)]).toEqual([kind, low, true, 1]);
+      }
+      for (const kind of ['iron_golem', 'war_ox'] as const) {
+        const w = lane(new Workshop(Y - 1, B.TURF)), m = w.mobs.add(kind, 0.5, Y, 0.5), will = m as unknown as { live(): number; go(x: number, y: number, z: number, effort: number): void };
+        m.wit!.live = () => { if (w.tick % 20 === 1) will.go(12.5, Y + 1, 0.5, 400); return 2; };
+        w.person(-8.5, Y, 0.5).creative = true;
+        w.live(260);
+        expect([kind, low, m.body.x > 8, Math.round(m.body.y - Y)]).toEqual([kind, low, true, 1]);
+      }
+    }
   });
   it('wades where it can stand and swims where it cannot, without leaping about', () => {
     const pool = (deep: number, kind: MobKey = 'horse') => {

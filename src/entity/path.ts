@@ -78,7 +78,7 @@ export function standable(get: Get, x: number, y: number, z: number, wide: numbe
     if (k === 2) extra = 6;
   }
   const under = get(x, y - 1, z), below = under & 255;
-  if (fenced(below) || below === B.MAGMA || below === B.CACTUS) return -1;
+  if (fenced(below) || below === B.MAGMA || below === B.CACTUS || B.PITS.has(below)) return -1;
   if ((!B.SOLID[below] || B.ajar(under)) && !extra) return -1;
   return extra + close + (PIECE[below] ? 3 : 0); // not across the table if there is a way around it
 }

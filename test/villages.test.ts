@@ -10,11 +10,13 @@ import { TOOLS, teaches } from '../src/game/posts.ts';
 import { vista } from '../src/game/spawn.ts';
 import { JOBS, priced, trades } from '../src/game/trades.ts';
 import { itemModel } from '../src/render/models.ts';
+import { mat } from '../src/data/materials.ts';
 import * as B from '../src/world/blocks.ts';
 import { cidx, generateChunk } from '../src/world/gen/generate.ts';
 import { findings, ruinsIn, type Ruin } from '../src/world/gen/ruins.ts';
 import { Terrain, newColumn } from '../src/world/gen/terrain.ts';
-import { VILLAGES, bedsIn, cottages, lotBox, type Lot, type Style, type Village } from '../src/world/gen/villages.ts';
+import { outline } from '../src/world/gen/spires.ts';
+import { VILLAGES, afar, bedsIn, cottages, lotBox, type Lot, type Style, type Village } from '../src/world/gen/villages.ts';
 import { LECTERN, LOOM, STONECUTTER } from '../src/world/jobwork.ts';
 import { LOD_CELLS, meshLod } from '../src/world/lod.ts';
 import { HUB } from '../src/world/realms.ts';
@@ -523,6 +525,55 @@ describe('a bell', () => {
     g.run(700);
     expect(posts.bells.size).toBe(0);
   });
+});
+
+it('buildings are drawn once from far away, however many tiles they are spread over, and nothing sticks out of a tile', () => {
+  const seen = (q: Ruin, layers: ReadonlySet<number>, size: number, sides: number[]) => {
+    const span = size * LOD_CELLS;
+    let area = 0, tiles = 0;
+    for (let z = Math.floor(q.z0 / span) * span; z <= q.z1; z += span) for (let x = Math.floor(q.x0 / span) * span; x <= q.x1; x += span) {
+      const { solid: m } = meshLod(t, x, z, size), was = area;
+      for (let n = 0; n < m.quads; n++) {
+        if (!layers.has(m.face[n * 4]! & 1023) || !sides.includes((m.face[n * 4]! >>> 24) & 7)) continue;
+        const p = [0, 1, 2].map((i) => [0, 1, 2, 3].map((k) => (m.pos[(n * 4 + k) * 4 + i]! * size) / 128 - (i === 1 ? 0 : span))), wide = p.map((c) => Math.max(...c) - Math.min(...c)).filter((w) => w > 0);
+        for (const i of [0, 2]) expect([Math.min(...p[i]!) >= 0, Math.max(...p[i]!) <= span]).toEqual([true, true]);
+        const [px, pz] = [x + (p[0]![0]! + p[0]![2]!) / 2, z + (p[2]![0]! + p[2]![2]!) / 2];
+        if (px > q.x0 - 2 && px < q.x1 + 3 && pz > q.z0 - 2 && pz < q.z1 + 3) area += (wide[0] ?? 0) * (wide[1] ?? 0);
+      }
+      if (area > was) tiles++;
+    }
+    return { area, tiles };
+  };
+  type Crate = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
+  const walls = ([x0, y0, z0, x1, y1, z1]: Crate) => 2 * (y1 - y0) * (x1 - x0 + z1 - z0), roof = ([x0, , z0, x1, , z1]: Crate) => (x1 - x0) * (z1 - z0);
+  const q = of('plains').find((o) => afar(o, false).some((b) => b[6] === B.PLASTER))!, pyramid = ruinsIn(t, -4000, -4000, 4000, 4000, 'pyramid')[0]!, city = ruinsIn(t, HUB[2] - 2500, -2500, HUB[2] + 2500, 2500, 'spire')[0]!;
+  let split = 0;
+  for (const size of [2, 4, 8]) {
+    const stone = afar(q, size > 4).filter((b) => b[6] === B.PLASTER) as unknown as Crate[], a = seen(q, new Set([B.faceTex(B.PLASTER, 0)]), size, [0, 1, 4, 5]);
+    expect(a.area / stone.reduce((n, b) => n + walls(b), 0)).toBeCloseTo(1, 1);
+    const rods = outline(city) as unknown as Crate[], b = seen(city, new Set([B.FACE_TEX[B.ALIASES.get('purpur')! * 6]!, mat('purpur')]), size, [0, 1, 4, 5]), c = seen(city, new Set([mat('purpur')]), size, [2, 3]);
+    expect(b.area / rods.reduce((n, o) => n + walls(o), 0)).toBeCloseTo(1, 1);
+    expect(c.area / rods.reduce((n, o) => n + 2 * roof(o), 0)).toBeCloseTo(1, 1);
+    split += +(a.tiles > 1) + +(b.tiles > 1);
+  }
+  expect(split).toBeGreaterThan(3);
+  const areas = [2, 4, 8, 16].map((size) => seen(pyramid, new Set([B.FACE_TEX[B.SANDSTONE * 6]!]), size, [0, 1, 4, 5]).area);
+  for (const n of areas) expect(n / areas[3]!).toBeCloseTo(1, 1);
+});
+
+it('nobody counts the people of a village, or its guards, before all of it is there', () => {
+  const q = of('plains')[0]!, { w, p, v } = town(q), here = (w.world as unknown as { loaded: (x: number, z: number) => boolean }), all = here.loaded;
+  w.live(3);
+  w.mobs.list = w.mobs.list.filter((m) => m.kind !== 'iron_golem');
+  w.rng.chance = () => true;
+  const guards = () => w.mobs.list.filter((m) => m.kind === 'iron_golem').length, dawn = () => { w.clock = 500; w.days++; w.mobs.raids.morning(p); };
+  dawn(); // the first morning somebody sees does not count
+  here.loaded = (x, z) => (x >> 5) !== (q.x0 >> 5) && all.call(w.world, x, z);
+  for (let n = 0; n < 5; n++) dawn();
+  expect(guards()).toBe(0); // one of them may be standing over there
+  here.loaded = all;
+  for (let n = 0; n < 5; n++) dawn();
+  expect([guards(), v.lost]).toEqual([1, false]);
 });
 
 it('a raid is after the whole village: it comes from outside, and the bell warns its people', () => {
