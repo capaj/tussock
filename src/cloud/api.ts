@@ -41,10 +41,10 @@ export const SEATS: readonly number[] = [4, 8, 16], LONGEST_NAME = 32, LONGEST_W
 
 /** The name of a server: something to read, on one line. */
 export const named = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim().slice(0, LONGEST_NAME).trim() : '');
-/** Its address: readable, and with an end that nobody guesses. */
-export function addressed(name: string): string {
+/** Its address: readable, and with an end that nobody guesses. For a hidden server that end is all that keeps strangers out, and may be tried as often as they like, so it is longer. */
+export function addressed(name: string, hidden = false): string {
   const word = name.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28).replace(/-+$/, '') || 'world';
-  return `${word}-${[...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('')}`;
+  return `${word}-${[...crypto.getRandomValues(new Uint8Array(hidden ? 11 : 6))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('')}`;
 }
 export const isAddress = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
 

@@ -108,13 +108,15 @@ const BUSY = 'That was a little too often. Wait a minute and try again', NONE = 
 const OPEN = { 'access-control-allow-origin': '*' };
 
 /** The list changes all the time, and everybody looks at it. A few seconds old is new enough. */
-const seen = new Map<string, { at: number; list: Listing }>();
+let seen = new Map<string, { at: number; list: Listing }>();
+/** Something has changed. A list that was asked for before and is still on its way does not count any more either. */
+const stale = () => { seen = new Map(); };
 async function listing(env: Env, s: Partial<Search> = {}, size = PAGE): Promise<Listing> {
-  const now = Date.now(), key = JSON.stringify([s, size]), had = seen.get(key);
+  const now = Date.now(), key = JSON.stringify([s, size]), known = seen, had = known.get(key);
   if (had && now - had.at < 4000) return had.list;
   const list = await register(env).list(s, size);
-  if (seen.size >= 200) seen.clear();
-  seen.set(key, { at: now, list });
+  if (known.size >= 200) known.clear();
+  known.set(key, { at: now, list });
   return list;
 }
 async function body(r: Request, limit = 4096): Promise<unknown> {
@@ -154,11 +156,11 @@ async function api(r: Request, env: Env, [what, id, more]: string[]): Promise<Re
     if (!(await env.WISHES.limit({ key: from(r) })).success) return trouble(BUSY, 429);
     const w = wishes(await body(r));
     if ('error' in w) return trouble(w.error, 400);
-    const address = addressed(w.name), why = await register(env).allow(from(r), address);
+    const address = addressed(w.name, !w.listed), why = await register(env).allow(from(r), address);
     if (why) return trouble(why, 429);
     const made = await house(env, address).found(address, w);
     if ('error' in made) return trouble(made.error, 409);
-    seen.clear();
+    stale();
     return json(made, 201);
   }
   if (!isAddress(id)) return trouble(NONE, 404);
@@ -169,10 +171,9 @@ async function api(r: Request, env: Env, [what, id, more]: string[]): Promise<Re
   if (!(await register(env).one(id))) return trouble(NONE, 404);
   if (r.method === 'GET' && more === 'health') { const h = await house(env, id).health(keyOf(r)); return h ? json({ ...h, hours: await register(env).hours() }) : trouble('It sleeps, or it is not yours', 404); }
   if (r.method === 'GET' && more === 'people') { const p = await house(env, id).people(keyOf(r)); return 'error' in p ? trouble(p.error, 403) : json(p); }
-  seen.clear();
-  if (r.method === 'POST' && more === 'people') { const o = orders(await body(r)), done = 'error' in o ? o : await house(env, id).rule(keyOf(r), o); return 'error' in done ? trouble(done.error, done.error.startsWith('Only the owner') ? 403 : 400) : json(done); }
-  if (r.method === 'PATCH') { const c = changes(await body(r)), done = 'error' in c ? c : await house(env, id).change(keyOf(r), c); return 'error' in done ? trouble(done.error, 403) : json(done); }
-  if (r.method === 'DELETE') { const no = await house(env, id).remove(keyOf(r)); return no ? trouble(no.error, 403) : json({}); }
+  if (r.method === 'POST' && more === 'people') { const o = orders(await body(r)), done = 'error' in o ? o : await house(env, id).rule(keyOf(r), o); stale(); return 'error' in done ? trouble(done.error, done.error.startsWith('Only the owner') ? 403 : 400) : json(done); }
+  if (r.method === 'PATCH') { const c = changes(await body(r)), done = 'error' in c ? c : await house(env, id).change(keyOf(r), c); stale(); return 'error' in done ? trouble(done.error, 403) : json(done); }
+  if (r.method === 'DELETE') { const no = await house(env, id).remove(keyOf(r)); stale(); return no ? trouble(no.error, 403) : json({}); }
   return trouble('That is not possible', 405);
 }
 
@@ -195,6 +196,7 @@ async function invitation(env: Env, url: URL, id: string): Promise<Response> {
     .on('meta[name="description"], meta[property="og:description"]', { element: (t) => t.setAttribute('content', text) }).transform(page), headers = new Headers(made.headers);
   headers.delete('etag');
   headers.set('cache-control', 'no-cache');
+  if (!e.listed) headers.set('x-robots-tag', 'noindex'); // somebody may put the link where search engines find it, and they make lists as well
   return new Response(made.body, { status: 200, headers });
 }
 

@@ -127,7 +127,8 @@ dialog.sheet { box-sizing: border-box; width: min(37rem, 100% - 1.5rem); max-hei
 .sheet p { margin: 0 0 .9rem; }
 .sheet .row { grid-template-columns: 8.4rem 1fr; min-height: 2.9rem; gap: .8rem; }
 .sheet .row > .text, .sheet .row > .pick { grid-column: 2; box-sizing: border-box; width: 100%; min-width: 0; }
-.sheet .row > .pair { display: flex; gap: .5rem; } .pair .text { flex: 1; min-width: 0; } .pair .btn { padding: .5em .9em; font-size: .95rem; white-space: nowrap; }
+.sheet .pair { min-width: 0; } .sheet .row > .pair { display: flex; gap: .5rem; } .pair .text { flex: 1; min-width: 0; } .pair .btn { padding: .5em .9em; font-size: .95rem; white-space: nowrap; }
+.sheet .means { grid-column: 2; margin: -.45rem 0 .35rem; font-size: .92rem; color: var(--dim); text-wrap: pretty; }
 .sheet .view { position: relative; height: 9.6rem; margin: 0 0 .8rem; border-radius: .7rem; overflow: hidden; isolation: isolate; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
 .sheet .view::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .14); }
 .sheet .note { min-height: 1.4em; margin: .7rem 0 0; font-size: .92rem; }
@@ -177,9 +178,12 @@ dialog.sheet { box-sizing: border-box; width: min(37rem, 100% - 1.5rem); max-hei
   .pager .btn { padding-block: .7em; }
   dialog.sheet { padding: 1.1rem 1.1rem 1.2rem; }
   .sheet .row { grid-template-columns: 1fr; gap: .25rem; margin: 0 0 .75rem; min-height: 0; }
-  .sheet .row > .text, .sheet .row > .pick, .sheet .row > .pair { grid-column: 1; }
+  .sheet .row > .text, .sheet .row > .pick, .sheet .row > .pair, .sheet .means { grid-column: 1; }
+  .sheet .means { margin: 0; }
   .sheet .row > span { font-size: .92rem; color: var(--dim); }
   .sheet .text { font-size: 1rem; } /* smaller ones make a phone zoom in */
   .pick button { padding-block: .55em; }
 }
+/* on a low screen the button that creates a server should not lie below the edge */
+@media (min-width: 47.01rem) and (max-height: 54rem) { .sheet .view { height: 6.4rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; } }

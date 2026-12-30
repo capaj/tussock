@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MobSave } from '../src/entity/mobs.ts';
 import { PAGE, addressed, changes, isAddress, named, orders, searched, searching, wishes, type Entry, type Founded, type Wish } from '../src/cloud/api.ts';
 import { ARCHIVE_AFTER, Archive } from '../src/cloud/archive.ts';
@@ -11,6 +11,7 @@ import { Register } from '../src/cloud/register.ts';
 import { start } from '../src/cloud/hills.ts';
 import { HIGH, Thing, WIDE, read, written } from '../src/cloud/view.ts';
 import { sleepers, thin, without } from '../src/cloud/thin.ts';
+import site, { HouseObject, RegisterObject } from '../src/cloud/worker.ts';
 import { DIALECT, EDITS, Eye, Pen, SNAPSHOT, STATE, getEdits, getSnapshot, putPerson, type FromClient, type FromServer, type PersonState, type Snapshot } from '../src/net/wire.ts';
 import type { RealmSave } from '../src/server/realm.ts';
 import { FAR, KNOCK, LAST, TALK } from '../src/voicechat/packet.ts';
@@ -20,6 +21,8 @@ import { homesteadAt } from '../src/world/gen/structures.ts';
 import { Terrain } from '../src/world/gen/terrain.ts';
 import { hamletIn, villageIn } from '../src/world/gen/villages.ts';
 import { chunkKey } from '../src/world/world.ts';
+
+vi.mock('cloudflare:workers', () => ({ DurableObject: class { readonly ctx: unknown; readonly env: unknown; constructor(ctx: unknown, env: unknown) { this.ctx = ctx; this.env = env; } } }));
 
 /** The database of an object, as Cloudflare has it. `fails`: as if it could not be written to right now. */
 function storage() {
@@ -691,6 +694,51 @@ describe('the register of public servers', () => {
   });
 });
 
+describe('the public site', () => {
+  /** All of it, as Cloudflare puts it together. `before` and `after`: what happens until an object does something, and until its answer has arrived. */
+  const opened = () => {
+    vi.stubGlobal('fetch', async () => new Response('colo=PRG\n'));
+    vi.stubGlobal('HTMLRewriter', class { on() { return this; } transform(r: Response) { return r; } });
+    const objects = new Map<string, object>(), before: Record<string, () => Promise<unknown>> = {}, after: typeof before = {}, free = { limit: async () => ({ success: true }) };
+    const kind = (Of: typeof HouseObject | typeof RegisterObject) => ({ idFromName: (n: string) => n, get: (n: string) => {
+      const o = objects.get(n) ?? new Of({ storage: storage(), waitUntil: () => {} } as never, env as never);
+      objects.set(n, o);
+      return new Proxy(o, { get: (_, what: string) => async (...a: unknown[]) => { await before[what]?.(); const answer = await (o as Record<string, (...a: unknown[]) => unknown>)[what]!(...a); await after[what]?.(); return answer; } });
+    } });
+    const env = { HOUSES: kind(HouseObject), REGISTER: kind(RegisterObject), ASSETS: { fetch: async () => new Response('<title></title>') }, ARCHIVES: new TestBucket(), KNOCKS: free, WISHES: free, PINGS: free, HOURS_A_DAY: '9', AWAKE: '9', A_DAY: '9', TOTAL: '9' };
+    const ask = (path: string, method = 'GET', body?: object, key = '') => site.fetch(new Request(`https://tussock${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, ...(body ? { body: JSON.stringify(body) } : {}) }), env as never);
+    /** The names in every list there is. */
+    const lists = async () => { const l = await Promise.all(['/api/servers', '/api/servers?sort=ping&near=PRG', '/api/servers?sort=played', '/play/lan'].map(async (p) => ((await (await ask(p)).json()) as { servers: Entry[] }).servers.map((e) => e.name).join())); return [...new Set(l)]; };
+    return { ask, lists, before, after, found: async (w: object) => (await (await ask('/api/servers', 'POST', w)).json()) as Founded };
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('has a hidden server in no list from its first moment on, and leads to it by its link alone', async () => {
+    const { ask, lists, found } = opened(), hidden = await found({ name: 'Hollow Hill', listed: false }), open = await found({ name: 'Moor' });
+    expect([hidden.id, open.id]).toEqual([expect.stringMatching(/^hollow-hill-[a-z2-9]{11}$/), expect.stringMatching(/^moor-[a-z2-9]{6}$/)]);
+    expect(await lists()).toEqual(['Moor']);
+    expect(await (await ask(`/api/servers/${hidden.id}`)).json()).toMatchObject({ name: 'Hollow Hill', listed: false });
+    const page = async (id: string) => { const a = await ask(`/s/${id}`); return [a.status, a.headers.get('x-robots-tag')]; };
+    expect([await page(hidden.id), await page(open.id)]).toEqual([[200, 'noindex'], [200, null]]);
+    expect((await ask(`/api/servers/${hidden.id}`, 'PATCH', { listed: true }, open.key)).status).toBe(403); // somebody else's key
+    expect(await lists()).toEqual(['Moor']);
+    expect((await ask(`/api/servers/${hidden.id}`, 'PATCH', { listed: true }, hidden.key)).status).toBe(200);
+    expect((await lists())[0]!.split(',').sort()).toEqual(['Hollow Hill', 'Moor']);
+    expect(await page(hidden.id)).toEqual([200, null]);
+  });
+  it('takes a server that hides out of the list at once, even if somebody is looking at it just then', async () => {
+    const { ask, lists, before, after, found } = opened(), { id, key } = await found({ name: 'Moor' });
+    expect(await lists()).toEqual(['Moor']);
+    let read = () => {}, late: Promise<Response> | null = null;
+    // one looks while the server is about to hide, and the list of another one is on its way for longer than all of that
+    before.change = async () => { await lists(); const slow = new Promise<void>((ok) => { read = ok; }); after.list = () => slow; late = ask('/api/servers?page=2'); await new Promise((ok) => setTimeout(ok, 5)); delete after.list; };
+    expect(await (await ask(`/api/servers/${id}`, 'PATCH', { listed: false }, key)).json()).toMatchObject({ listed: false });
+    expect(await lists()).toEqual(['']);
+    read(); await late;
+    expect(((await (await ask('/api/servers?page=2')).json()) as { servers: Entry[] }).servers).toEqual([]);
+  });
+});
+
 describe('the files of the public site', () => {
   const site = { fetch: async (r: Request | string) => { const there = String(r).endsWith('/old.js'); return new Response(there ? 'here' : null, { status: there ? 200 : 404, headers: { 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } }); } };
   it('stay in the browser for good, but not that one of them was missing', async () => {
@@ -706,7 +754,8 @@ describe('what somebody asks for', () => {
     expect(named('x'.repeat(99))).toHaveLength(32);
     expect(addressed('Jiří & Anežka’s Údolí!')).toMatch(/^jiri-anezka-s-udoli-[a-z2-9]{6}$/);
     expect(addressed('世界')).toMatch(/^world-[a-z2-9]{6}$/);
-    for (const n of ['Hollow Hill', '---', 'W'.repeat(32)]) expect(isAddress(addressed(n))).toBe(true);
+    expect(addressed('Hollow Hill', true)).toMatch(/^hollow-hill-[a-z2-9]{11}$/); // nothing else keeps strangers out of a hidden one
+    for (const n of ['Hollow Hill', '---', 'W'.repeat(32)]) for (const hidden of [false, true]) expect(isAddress(addressed(n, hidden))).toBe(true);
     for (const n of ['../x', 'A', 'a--b', '', 'x'.repeat(50), 5]) expect(isAddress(n)).toBe(false);
   });
   it('takes nothing on trust', () => {
