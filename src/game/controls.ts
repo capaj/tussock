@@ -153,16 +153,28 @@ export class Controls {
     window.addEventListener('auxclick', (e) => { if (this.speak(e, null)) e.preventDefault(); });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => this.roll(e), { passive: false });
-    document.addEventListener('pointerlockchange', () => this.changed());
+    document.addEventListener('pointerlockchange', () => { this.changed(); this.lockKeys(); });
     // where Esc cannot be kept (Brave, Firefox) it ends full screen without ever arriving here, but it was meant for the open window
     document.addEventListener('fullscreenchange', () => {
-      if (document.fullscreenElement) return;
+      if (document.fullscreenElement) { if (!this.touch) this.lockKeys(); return; }
       if (this.ui.away()) this.escapeAt = performance.now();
       else if (this.touch && this.ui.playing) this.ui.pause(); // the gesture for going back
     });
     document.addEventListener('mouseleave', () => { this.edgeX = this.edgeY = 0; });
-    // Ctrl+W closes the tab and cannot be intercepted; at least ask first
-    window.addEventListener('beforeunload', (e) => { if ((this.ui.playing || this.ui.strolling) && (this.down.has('ControlLeft') || this.down.has('ControlRight'))) e.preventDefault(); });
+    // The browser may close the tab without sending W. Ask first if the modifier is still down.
+    window.addEventListener('beforeunload', (e) => {
+      const command = this.holds && (this.down.has('MetaLeft') || this.down.has('MetaRight'));
+      const control = (this.ui.playing || this.ui.strolling) && (this.down.has('ControlLeft') || this.down.has('ControlRight'));
+      if (command || control) e.preventDefault();
+    });
+  }
+
+  /** Each full-screen keyboard lock replaces the last. Keep Escape for menus, but only take W with the pointer. */
+  private lockKeys() {
+    if (!document.fullscreenElement) return;
+    const keys = ['Escape', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyN', 'KeyT'];
+    if (this.holds) keys.push('KeyW');
+    void (navigator as { keyboard?: { lock(keys: string[]): Promise<void> } }).keyboard?.lock?.(keys).catch(() => {});
   }
 
   private setTouch(on: boolean) {
@@ -274,6 +286,7 @@ export class Controls {
   }
   private press(e: KeyboardEvent) {
     const c = e.code;
+    if (this.holds && e.metaKey && (c === 'KeyW' || e.key === 'w' || e.key === 'W')) { e.preventDefault(); return; }
     if (this.speak(e, true)) { e.preventDefault(); return; }
     if (c === 'Escape') this.escapeAt = performance.now();
     if (c === 'F1' || c === 'F2' || c === 'F3') { e.preventDefault(); if (e.repeat) return; if (c === 'F1') this.ui.bare = !this.ui.bare; else if (c === 'F2') this.onPicture(); else this.ui.numbers = !this.ui.numbers; return; }

@@ -226,7 +226,7 @@ export function pauseMenu(host: Host): HTMLElement {
   const home = () => {
     back = () => host.resume();
     const screen = button(full(), 'btn', () => {
-      const turn = () => void toggleFull().then(() => { screen.textContent = full(); });
+      const turn = () => void fill(!document.fullscreenElement).then(() => { screen.textContent = full(); });
       // browsers do not take the word of a controller for it
       if (!sticks() || document.fullscreenElement || navigator.userActivation?.isActive) turn(); else { screen.textContent = fingers() ? 'Now tap the screen' : 'Now click with the mouse'; addEventListener('pointerup', turn, { once: true }); }
     });
@@ -237,12 +237,6 @@ export function pauseMenu(host: Host): HTMLElement {
   };
   home();
   return root;
-}
-async function toggleFull() {
-  if (document.fullscreenElement) { await fill(false); return; }
-  await fill(true);
-  // full screen allows keeping Ctrl+W and friends to ourselves, and Esc: it closes windows, held down it still leaves full screen
-  await (navigator as { keyboard?: { lock(k: string[]): Promise<void> } }).keyboard?.lock(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyN', 'KeyT']).catch(() => {});
 }
 export function deathMenu(cause: string, days: number, back: () => void, quit: () => void, away = false): HTMLElement {
   const again = button('Get up again', 'btn main', back), out = button(away ? 'Leave' : 'Save and quit', 'btn', quit), root = h('div', 'menu dead', h('div', '', h('h1', '', 'You fell'), h('p', '', `Undone by ${cause} on day ${days + 1}. Your things lie where you fell.`), h('div', 'list', again, out)));
