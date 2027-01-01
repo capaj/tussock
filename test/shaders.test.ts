@@ -10,6 +10,7 @@ import { BoxRenderer } from '../src/render/boxes.ts';
 import { Engine, PRESETS, type FrameInfo, type Quality } from '../src/render/engine.ts';
 import { Eyes } from '../src/render/eyes.ts';
 import { G } from '../src/render/globals.ts';
+import { Multiview } from '../src/render/multiview.ts';
 import { Studio } from '../src/render/studio.ts';
 import type { WorkerPool } from '../src/world/pool.ts';
 import { World } from '../src/world/world.ts';
@@ -81,6 +82,11 @@ describe('what the shaders ask of a graphics card', () => {
     const from = made.length, eyes = new Eyes(engine) as unknown as { scenes: () => THREE.Scene[]; twin: (m: THREE.Material) => unknown };
     for (const m of eyes.scenes().flatMap((s) => (s.children as THREE.Mesh[]).map((o) => o.material as THREE.Material))) eyes.twin(m);
     new Panel(8, 8, 1); new Marks();
+    const stereo = new Multiview();
+    for (const m of made.slice(from)) {
+      if (m.name !== 'light around the head' && m.name !== 'colours for the eyes') stereo.material(m);
+    }
+    stereo.material(engine.fur.edge.mat);
     vi.stubGlobal('XRWebGLLayer', class { framebufferWidth = 8; framebufferHeight = 8; getViewport() { return { x: 0, y: 0, width: 8, height: 8 }; } });
     const display = new Display(engine.renderer, { updateRenderState() {} } as unknown as XRSession);
     display.begin([{ projectionMatrix: new Float32Array(16).fill(1) } as unknown as XRView], 1); display.end();
@@ -115,14 +121,15 @@ describe('what the shaders ask of a graphics card', () => {
   });
 
   it('is no more than a headset has', () => {
-    expect(worn.map((m) => m.name)).toEqual(expect.arrayContaining(['terrain for two eyes', 'water for two eyes', 'rain for two eyes', 'dome', 'veil', 'panel', 'mark in the world']));
+    const both = ['terrain for two eyes', 'water for two eyes', 'rain for two eyes', 'dome', 'veil', 'panel', 'mark in the world'];
+    expect(worn.map((m) => m.name)).toEqual(expect.arrayContaining([...both, ...both.map((name) => `${name} multiview`)]));
     const takes = (source: string) => given(source).reduce((n, u) => n + u.takes, 0), most = (of: (m: RawShaderMaterial) => string) => Math.max(...worn.map((m) => takes(of(m))));
     expect(takes(worn.find((m) => m.name === 'terrain for two eyes')!.fragmentShader)).toBeGreaterThan(150); // the palette alone takes 41
     expect(most((m) => m.vertexShader)).toBeLessThanOrEqual(256);
     expect(most((m) => m.fragmentShader)).toBeLessThanOrEqual(224);
     expect(Math.max(...worn.map((m) => passes(m.vertexShader)))).toBeLessThanOrEqual(30);
     // it reads what it has just drawn only at a high price: then it has to put the whole picture away and fetch it again
-    expect(worn.filter((m) => [m.vertexShader, m.fragmentShader].flatMap(textures).some((t) => /^u(Scene|Fluid|Albedo|Normal)/.test(t))).map((m) => m.name).filter((n) => n !== 'cracks for two eyes')).toEqual([]); // of the cracks in the window a headset draws nothing, it has its own
+    expect(worn.filter((m) => [m.vertexShader, m.fragmentShader].flatMap(textures).some((t) => /^u(Scene|Fluid|Albedo|Normal)/.test(t))).map((m) => m.name).filter((n) => !n.startsWith('cracks for two eyes'))).toEqual([]); // of the cracks in the window a headset draws nothing, it has its own
   });
 
   // Small turned furniture knobs, dials and rod caps can have collapsed integer UV gradients; unguarded normalize(0) once produced NaNs that dilated into shifting black squares and bled into glass reflections.

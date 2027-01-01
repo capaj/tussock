@@ -358,12 +358,20 @@ const SHADE = 6;
 const OUTLINE = /* glsl */ `
 in vec2 vUv;
 uniform sampler2D uMask;
+#ifdef MULTIVIEW
+uniform sampler2D uRightMask;
+#endif
 out vec4 line;
 void main() {
   vec2 stepUV = 1.0 / vec2(textureSize(uMask, 0));
   float lo = 1.0, hi = 0.0;
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-    float a = texture(uMask, vUv + vec2(i, j) * stepUV).r;
+    vec2 uv = vUv + vec2(i, j) * stepUV;
+#ifdef MULTIVIEW
+    float a = gl_ViewID_OVR == 0u ? texture(uMask, uv).r : texture(uRightMask, uv).r;
+#else
+    float a = texture(uMask, uv).r;
+#endif
     lo = min(lo, a); hi = max(hi, a);
   }
   if (hi == lo) discard;
@@ -451,12 +459,16 @@ export class FurRenderer implements Layer {
   }
 
   /** Only a frame with a marked body in view needs a mask. */
-  outline(r: THREE.WebGLRenderer, camera: THREE.Camera, to: THREE.WebGLRenderTarget) {
-    if (!this.marked.shown) return;
-    this.mask.setSize(to.viewport.z, to.viewport.w);
-    r.setRenderTarget(this.mask);
+  get hasOutline() { return this.marked.shown; }
+  drawMask(r: THREE.WebGLRenderer, camera: THREE.Camera, mask: THREE.WebGLRenderTarget, w: number, h: number) {
+    mask.setSize(w, h);
+    r.setRenderTarget(mask);
     r.clear(true, false, false);
     r.render(this.outlines, camera);
+  }
+  outline(r: THREE.WebGLRenderer, camera: THREE.Camera, to: THREE.WebGLRenderTarget) {
+    if (!this.hasOutline) return;
+    this.drawMask(r, camera, this.mask, to.viewport.z, to.viewport.w);
     this.edge.render(r, to);
   }
 

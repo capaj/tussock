@@ -6,6 +6,7 @@ import type { Engine } from './engine.ts';
 import { Pass, shader, target } from './gfx.ts';
 import { BRDF, COMMON, DIVE, HEAD, WEATHERED } from './glsl.ts';
 import { G, LAMPS } from './globals.ts';
+import { Multiview } from './multiview.ts';
 import { AGX } from './post.ts';
 import { Rehearsal, acts } from './rehearsal.ts';
 import { CLOUD_SHADOW } from './shadows.ts';
@@ -171,6 +172,11 @@ export class Eyes {
   gaze: () => void = () => {};
   /** The picture of the headset; both eyes share it. */
   target: THREE.WebGLRenderTarget | null = null;
+  /** True only when the current target has two array slices. */
+  multiview = false;
+  private readonly stereo = new Multiview();
+  private shaderFailed = false;
+  get canMultiview() { return !this.shaderFailed; }
   /** Whatever is drawn last, over everything else: hands, panels. In the colours of the screen, not as light. */
   readonly last: THREE.Scene[] = [];
   /** Light at the place of the head, 0..1 each: sky, fire, crystal, and what the ground around it throws back. */
@@ -278,10 +284,21 @@ export class Eyes {
    * Draws a little of everything once that will be needed. Only then have the shaders really been made, and that takes a while: nobody should have to wait for it in the dark.
    * `step` hears how far it is, 0..1.
    */
-  async ready(step: (share: number) => void = () => {}): Promise<void> {
+  async ready(step: (share: number) => void = () => {}, multiview = false): Promise<void> {
     const like = new THREE.WebGLRenderTarget(8, 8, { samples: 4, type: THREE.UnsignedByteType }), into = () => like;
     // nothing in the window changes meanwhile: the things of the world keep their materials until somebody puts the headset on
-    const all = new Rehearsal(this.engine.renderer, [...acts(this.scenes(), into, (m) => (this.plain.has(m) ? m : this.twin(m as THREE.RawShaderMaterial))), ...acts([this.dome, this.veil, ...this.last], into)]);
+    const r = this.engine.renderer, what = [...acts(this.scenes(), into, (m) => (this.plain.has(m) ? m : this.twin(m as THREE.RawShaderMaterial))), ...acts([this.dome, this.veil, ...this.last], into)];
+    // Rehearsal draws into ordinary textures. Multiview programs may only draw into a multiview framebuffer.
+    if (multiview) try {
+      const looks = [...what.map((a) => a.look), this.engine.fur.edge.mat];
+      await this.stereo.compile(r, this.camera, tri, looks, async (share) => { step(share); await breath(); });
+      step(1);
+      return;
+    } catch (error) {
+      console.warn('Multiview shader unavailable, using separate eyes', error);
+      this.shaderFailed = true;
+    }
+    const all = new Rehearsal(r, what);
     for (let done = 0; done < 1; await breath()) step((done = all.go(4)));
   }
 
@@ -333,8 +350,7 @@ export class Eyes {
     this.thick.value = Math.max(1.6, each[0]!.sight.h / 760);
     const { cracks: c } = e.fx;
     this.crackAt.value.set(c.x - info.origin.x, c.y, c.z - info.origin.z, c.share);
-    // Everything goes into one scene, and that is drawn once for each eye without looking at any other picture in between: a chip that draws tile by tile would have to put
-    // away a whole picture then and fetch it again. three.js draws what is transparent after the rest and otherwise keeps to the order.
+    // Everything goes into one scene. three.js draws what is transparent after the rest and otherwise keeps to the order.
     this.stage.children.length = 0;
     this.take(e.view.solidScene);
     for (const l of e.layers) if (l.gbuffer) this.take(l.gbuffer);
@@ -344,12 +360,26 @@ export class Eyes {
     for (const s of e.downpour.show(o)) this.take(s);
     this.take(this.veil, true);
     for (const s of this.last) this.take(s, true);
-    T.begin('eyes');
+    // WebGL forbids even clearing a multiview framebuffer while a GPU timer query is active.
+    if (this.multiview) T.end(); else T.begin('eyes');
     rt.scissorTest = false;
     rt.viewport.set(each[0]!.x, each[0]!.y, each[0]!.sight.w, each[0]!.sight.h);
-    r.setRenderTarget(rt);
     r.sortObjects = false;
     r.autoClear = true; // both halves at once, and only when everything that is new has been handed over
+    if (this.multiview) {
+      this.at.value.set(each[0]!.x, each[0]!.y);
+      // Some materials first appear during play, after the initial shaders were compiled.
+      const previous = r.debug.onShaderError;
+      r.debug.onShaderError = (gl, program, vs, fs) => {
+        this.shaderFailed = true;
+        console.warn('Multiview shader failed, using separate eyes', gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs));
+        previous?.(gl, program, vs, fs);
+      };
+      try { this.stereo.render(e, each, this.stage, this.camera, rt); }
+      finally { r.debug.onShaderError = previous; r.sortObjects = true; r.autoClear = false; }
+      return;
+    }
+    r.setRenderTarget(rt);
     each.forEach(({ sight: s, x, y }, i) => {
       e.aim(s, 1);
       this.at.value.set(x, y);
@@ -370,5 +400,5 @@ export class Eyes {
     T.end();
   }
 
-  dispose() { this.undress(); for (const t of this.twins.values()) t.dispose(); this.twins.clear(); this.plain.clear(); for (const m of [...this.meter, this.grade]) m.dispose(); }
+  dispose() { this.undress(); for (const t of this.twins.values()) t.dispose(); this.stereo.dispose(); this.twins.clear(); this.plain.clear(); for (const m of [...this.meter, this.grade]) m.dispose(); }
 }

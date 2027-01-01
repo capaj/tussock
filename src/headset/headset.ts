@@ -18,7 +18,7 @@ import type { Ui } from '../ui/ui.ts';
 import type { VoiceChat } from '../voicechat/voicechat.ts';
 import type { WorkerPool } from '../world/pool.ts';
 import { Around } from './around.ts';
-import { Display } from './display.ts';
+import { Display, multiviewExtension } from './display.ts';
 import { Arm } from './hands.ts';
 import { Pace } from './pace.ts';
 import { Pulse } from './pulse.ts';
@@ -102,6 +102,7 @@ export class Headset implements Wearer {
   /** It is being put on right now. */
   private enters = false;
   private warm = false;
+  private readonly multiview: boolean;
   /** They stand somewhere else in the room now, or have told the headset that this is the middle. */
   private fresh = true;
   /** Which way the game thinks they look. */
@@ -130,6 +131,8 @@ export class Headset implements Wearer {
     this.o = o;
     const { game, ui, controls, settings, voice, engine } = o;
     this.eyes = new Eyes(engine);
+    // On Quest 3 this saves CPU work but can cost frame rate when the GPU is full.
+    this.multiview = new URLSearchParams(location.search).get('multiview') === '1';
     this.around = new Around(game, ui, settings, voice);
     this.eyes.last.push(this.around.scene);
     this.eyes.gaze = () => this.gaze();
@@ -149,7 +152,7 @@ export class Headset implements Wearer {
   /** Makes whatever takes long. `step` hears how far that is, 0..1. */
   async prepare(step: (share: number) => void = () => {}) {
     if (this.warm) return;
-    await this.eyes.ready(step);
+    await this.eyes.ready(step, this.multiview && !!multiviewExtension(this.o.engine.gl));
     this.warm = true;
     const bad = this.o.engine.renderer.info.programs?.filter((p) => (p as { diagnostics?: { runnable: boolean } }).diagnostics?.runnable === false).map((p) => p.name) ?? [];
     if (bad.length) this.bad = `This graphics chip cannot draw ${bad.join(', ')}`;
@@ -187,7 +190,7 @@ export class Headset implements Wearer {
     if (gone) throw new Error('it was over before it began');
     space.addEventListener('reset', () => { this.fresh = true; });
     if (here && session.supportedFrameRates?.includes(RATE)) void session.updateTargetFrameRate(RATE).catch(() => {});
-    this.display = new Display(engine.renderer, session);
+    this.display = new Display(engine.renderer, session, this.multiview && this.eyes.canMultiview);
     this.space = space; this.session = session;
     this.fresh = true; this.yaw = game.player.yaw; this.brief = false; this.bare = this.hurt = 0;
     game.wearer = this;
@@ -219,7 +222,8 @@ export class Headset implements Wearer {
     if (!this.session) return;
     this.session = this.space = null;
     this.views = NONE;
-    this.went = this.pace.told ?? '';
+    const report = this.pace.told;
+    this.went = report ? `${report}, ${this.display?.multiview ? 'multiview' : 'separate eyes'}` : '';
     this.touches.drop(); this.swing.reset();
     game.wearer = null;
     eyes.undress(); eyes.each.length = 0; eyes.target = null;
@@ -276,6 +280,7 @@ export class Headset implements Wearer {
     this.views = NONE;
     if (pose && session.visibilityState === 'visible') this.shown++;
     this.display?.end();
+    if (this.display?.multiview && !this.eyes.canMultiview) this.display.fallback();
     if (session.visibilityState === 'visible' && this.pace.tick(ms, session.frameRate ?? 0, o.pool.pending > 24, work)) this.give();
     this.work = performance.now() - start;
   }
@@ -306,6 +311,8 @@ export class Headset implements Wearer {
     eyes.each.length = 0;
     if (!display || !views.length) return;
     display.begin(views, this.pace.step.fine);
+    if (!display.each.length) return;
+    eyes.multiview = display.multiview;
     q.multiplyQuaternions(rig.spin, rig.gaze);
     e.look.set(0, 0, -1).applyQuaternion(q); e.right.set(1, 0, 0).applyQuaternion(q); e.up.set(0, 1, 0).applyQuaternion(q);
     views.forEach(({ transform: t }, i) => {
