@@ -128,6 +128,13 @@ dialog.sheet { box-sizing: border-box; width: min(37rem, 100% - 1.5rem); max-hei
 .sheet .row { grid-template-columns: 8.4rem 1fr; min-height: 2.9rem; gap: .8rem; }
 .sheet .row > .text, .sheet .row > .pick { grid-column: 2; box-sizing: border-box; width: 100%; min-width: 0; }
 .sheet .pair { min-width: 0; } .sheet .row > .pair { display: flex; gap: .5rem; } .pair .text { flex: 1; min-width: 0; } .pair .btn { padding: .5em .9em; font-size: .95rem; white-space: nowrap; }
+.with-eye { position: relative; }
+.with-eye .text { padding-right: 2.8rem; }
+.with-eye .text::-ms-reveal { display: none; }
+.eye { position: absolute; inset: 0 0 0 auto; width: 2.7rem; display: grid; place-items: center; border-radius: .5rem; color: var(--dim); }
+.eye:is(:hover, :focus-visible) { color: var(--bone); }
+.eye svg { width: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.with-eye input[type=password] + .eye path:last-child { display: none; }
 .sheet .means { grid-column: 2; margin: -.45rem 0 .35rem; font-size: .92rem; color: var(--dim); text-wrap: pretty; }
 .sheet .view { position: relative; height: 9.6rem; margin: 0 0 .8rem; border-radius: .7rem; overflow: hidden; isolation: isolate; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
 .sheet .view::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(236, 229, 211, .14); }

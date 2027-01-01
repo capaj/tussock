@@ -1,7 +1,7 @@
 import { LONGEST_NAME, LONGEST_WORD, SEATS, type Change, type Crowd, type Entry, type Founded, type Order, type Wish } from '../cloud/api.ts';
 import { seedFromText } from '../core/math.ts';
 import { forget, keep, type Mine } from '../net/keys.ts';
-import { button, choice, h, someLand } from '../ui/h.ts';
+import { button, choice, h, someLand, svg } from '../ui/h.ts';
 import { ask, know, linkTo, ownerLink } from './desk.ts';
 import { HELIX_PHOTO, Window } from './window.ts';
 
@@ -54,6 +54,28 @@ function finding(listed: boolean, act: (listed: boolean) => void, known = false)
 /** What it means to have no password. */
 const unlocked = (listed: boolean) => (listed ? 'None, everybody may come in' : 'None, the link is enough');
 
+function creationPassword(input: HTMLInputElement) {
+  // An autofilled login would silently lock a new server. Only accept a password after focus.
+  input.autocomplete = 'off';
+  input.setAttribute('data-1p-ignore', 'true');
+  input.setAttribute('data-lpignore', 'true');
+  input.readOnly = true;
+  input.addEventListener('input', () => { if (input.readOnly) input.value = ''; });
+  input.addEventListener('focus', () => { input.value = ''; input.readOnly = false; }, { once: true });
+
+  const label = h('label', '', 'Password');
+  label.htmlFor = input.id = 'server-password';
+  const eye = button('', 'eye', () => show(input.type === 'password'));
+  const show = (visible: boolean) => {
+    input.type = visible ? 'text' : 'password';
+    eye.title = visible ? 'Hide password' : 'Show password';
+    eye.setAttribute('aria-label', eye.title);
+  };
+  eye.append(svg('0 0 24 24', '<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/>'));
+  show(false);
+  return h('div', 'row', h('span', '', label), h('div', 'pair with-eye', input, eye));
+}
+
 /** A button that puts something on the clipboard and says so. */
 export function copier(text: string, cls: string, what: () => string): HTMLButtonElement {
   const b = button(text, cls, () => {
@@ -94,10 +116,10 @@ export function create(done: (m: Mine, enter: boolean) => void) {
     row('Name', name), finding(w.listed, (l) => { w.listed = l; password.placeholder = unlocked(l); }), group('World', choice([['survival', 'Survival'], ['creative', 'Creative']], w.mode, (v) => { w.mode = v; nights.hidden = v === 'creative'; })), nights,
     group('Terrain', choice([['normal', 'Normal'], ['flat', 'Flat'], ['helix', "Helix's Town"]], 'normal', (v) => { w.flat = v === 'flat' ? true : undefined; w.helix = v === 'helix' ? true : undefined; void look(); })),
     group('Fighting', choice([['no', 'Only creatures'], ['yes', 'Each other too']], 'no', (v) => { w.duel = v === 'yes'; })), group('Room for', seats(w.most, (n) => { w.most = n; })), group('Voice chat', voices(w.voice, (v) => { w.voice = v; })),
-    row('Password', password), row('Seed', h('div', 'pair', seed, button('Other hills', 'btn', roll))), note, h('div', 'acts', button('Not now', 'btn', () => d.close()), make));
+    creationPassword(password), row('Seed', h('div', 'pair', seed, button('Other hills', 'btn', roll))), note, h('div', 'acts', button('Not now', 'btn', () => d.close()), make));
   const d = sheet('Create a server', form);
   submit(form, make, note, 'Creating', async () => {
-    const wish: Wish = { ...w, name: name.value.trim(), password: password.value, seed: seed.value.trim() }, a = await ask<Founded>('', 'POST', wish);
+    const wish: Wish = { ...w, name: name.value.trim(), password: password.readOnly ? '' : password.value, seed: seed.value.trim() }, a = await ask<Founded>('', 'POST', wish);
     if ('error' in a) { if (!wish.name) name.focus(); return a.error; }
     if (shown === `${wish.helix ? 'helix' : wish.flat ? 'flat' : 'normal'}:${wish.seed}` && !wish.helix) know(a.id, seen);
     const kept = keep({ ...a, name: wish.name });
