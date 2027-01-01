@@ -11,6 +11,7 @@ import { Engine, PRESETS, type FrameInfo, type Quality } from '../src/render/eng
 import { Eyes } from '../src/render/eyes.ts';
 import { G } from '../src/render/globals.ts';
 import { Multiview } from '../src/render/multiview.ts';
+import { Shadows } from '../src/render/shadows.ts';
 import { Studio } from '../src/render/studio.ts';
 import type { WorkerPool } from '../src/world/pool.ts';
 import { World } from '../src/world/world.ts';
@@ -118,6 +119,56 @@ describe('what the shaders ask of a graphics card', () => {
     const count = new Map(made.filter((m) => !worn.includes(m)).map((m) => [m.name, passes(m.vertexShader)]));
     expect(count.get('creature boxes')).toBeGreaterThan(10);
     expect([...count].filter(([, n]) => n > 15)).toEqual([]); // some phones have no more
+  });
+
+  it('skips the fullscreen veil at rest and draws it for each visible effect', () => {
+    const engine = game(PRESETS.low), eyes = new Eyes(engine), f = engine.post.final.u;
+    expect(eyes['needsVeil']()).toBe(false);
+    for (const effect of [eyes.shut, eyes.narrow, f.uHurt!]) {
+      effect.value = 0.5;
+      expect(eyes['needsVeil']()).toBe(true);
+      effect.value = 1e-8;
+      expect(eyes['needsVeil']()).toBe(false);
+    }
+    f.uDaze!.value.x = 0.4;
+    expect(eyes['needsVeil']()).toBe(true);
+    f.uDaze!.value.x = 0;
+    f.uFade!.value = 0;
+    expect(eyes['needsVeil']()).toBe(true);
+    eyes.dispose();
+  });
+
+  it('keeps depth samplers compatible when entering, resizing and leaving VR', () => {
+    const shadows = new Shadows(512), raw = shadows.u.uShadow, filtered = shadows.compared;
+    expect(raw.value).toBe(shadows.atlas.depthTexture);
+    expect(filtered.value).toBeNull();
+    shadows.dirty.fill(false);
+    shadows.compare(true);
+    const atlas = shadows.atlas;
+    expect(shadows.dirty.every(Boolean)).toBe(true);
+    expect(raw.value).toBeNull();
+    expect(filtered.value).toBe(atlas.depthTexture);
+    expect(filtered.value).toMatchObject({ compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    shadows.compare(true);
+    expect(shadows.atlas).toBe(atlas);
+    shadows.resize(1024);
+    expect(filtered.value).toBe(shadows.atlas.depthTexture);
+    expect(filtered.value?.compareFunction).toBe(THREE.LessEqualCompare);
+    expect(shadows.u.uShadowTexel.value).toBe(1 / 2048);
+    shadows.compare(false);
+    expect(filtered.value).toBeNull();
+    expect(raw.value).toBe(shadows.atlas.depthTexture);
+    expect(raw.value).toMatchObject({ compareFunction: null, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  });
+
+  it('uses filtered shadow comparisons and linear albedo only in the headset', () => {
+    for (const m of worn.filter((m) => m.name === 'light around the head' || m.name.startsWith('terrain for two eyes') || m.name.startsWith('water for two eyes'))) {
+      expect(given(m.fragmentShader).find((u) => u.name === 'uShadow')?.kind, m.name).toBe('sampler2DShadow');
+      expect(m.fragmentShader).not.toContain('texelFetch(uShadow,');
+      expect(m.fragmentShader).not.toContain('oAlbedo = vec4(sqrt(');
+    }
+    expect(made.find((m) => m.name === 'lighting')!.fragmentShader).toContain('uniform sampler2D uShadow;');
+    expect(made.find((m) => m.name === 'terrain')!.fragmentShader).toContain('oAlbedo = vec4(sqrt(');
   });
 
   it('is no more than a headset has', () => {

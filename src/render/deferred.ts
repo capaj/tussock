@@ -65,16 +65,16 @@ void weathered(inout vec3 alb, inout vec3 N, inout float rough, inout int cls, v
 `;
 
 /** The parts of the light that a picture for two eyes has to do without or in another way, see eyes.ts: pieces of a shader. */
-interface Means { /** How much of the light from all around gets there. */ ao: string; /** Shadows too small for the maps. */ contact: string; /** The light that is there already. */ first: string; /** What shining things mirror instead of the bare sky. */ clouds: string; /** Glittering snow. */ sparks: string; /** The colour of something held in front of the eye. */ shown: string; /** The air on the way to the eye. */ air?: string }
+interface Means { /** Direct lighting in the headset, with linear albedo and a stable shadow filter. */ forward?: boolean; /** How much of the light from all around gets there. */ ao: string; /** Shadows too small for the maps. */ contact: string; /** The light that is there already. */ first: string; /** What shining things mirror instead of the bare sky. */ clouds: string; /** Glittering snow. */ sparks: string; /** The colour of something held in front of the eye. */ shown: string; /** The air on the way to the eye. */ air?: string }
 /**
  * The light on a surface. It has to be known already: its place P seen from the eye and how far away that is, dist and z; the way there, dir, and back, V;
  * its colour A as in the G-buffer, N, rough and cls; and px, the pixel. Afterwards col is what reaches the eye.
  */
-export const shade = (w: Means) => /* glsl */ `vec3 alb = A.rgb * A.rgb, own = alb; float occ = A.a; bool view = IS_VIEW(cls); if (cls == C_VIEWMETAL) cls = C_METAL;
+export const shade = (w: Means) => /* glsl */ `vec3 alb = ${w.forward ? 'A.rgb' : 'A.rgb * A.rgb'}, own = alb; float occ = A.a; bool view = IS_VIEW(cls); if (cls == C_VIEWMETAL) cls = C_METAL;
   bool furry = cls == C_FUR || cls == C_VIEWFUR; float sunk = 0.0; if (furry) { sunk = rough * SUNK; rough = 0.6; }
   if (uGround.x + uGround.y > 0.004 && !view && !(uSubmerged > 0.5 && P.y + uCam.y < uWaterTop)) weathered(alb, N, rough, cls, P + uCam + uOrigin, occ, dist);
   bool changed = alb != own;
-  vec4 bn = blueNoise(px); float ao = ${w.ao};
+  vec4 bn = ${w.forward ? 'vec4(0.0)' : 'blueNoise(px)'}; float ao = ${w.ao};
   vec3 L = uLightDir, hv = L + V, H = dot(hv, hv) > 1e-8 ? normalize(hv) : N; float nl = dot(N, L), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), vh = sat(dot(V, H)), fade;
   float soft = cls == C_FOLIAGE ? 1.6 : 1.0, sh = 1.0; bool thin = cls == C_FOLIAGE || furry;
   if ((nl > -0.02 || thin) && occ > 0.0 && uLightColor.x + uLightColor.z > 0.0) { sh = shadowAt(view ? P * 0.3 + uCam + L * 0.8 : P + uCam + normalize(N + L * 1.2) * sunk * 1.5, N, bn.xy, soft, fade); // the hand must not end up in the shadow of its own head, nor a coat in its own

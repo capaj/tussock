@@ -55,9 +55,9 @@ vec3 shown(vec3 c) { return graded(c) + (fract(52.9829189 * fract(dot(gl_FragCoo
 vec3 glowing(vec3 c) { vec3 b = vec3(0.05 / max(texelFetch(uEyeMeter, ivec2(0), 0).r * uEyeGain, 1e-3)); return graded(b + c) - graded(b); }
 `;
 
-/** The shadow maps again, with four looks instead of two dozen and without noise: nothing here smooths a picture over time. */
+/** One filtered comparison does all four depth tests. Remap the fraction within a texel to keep the smooth shadow edges. */
 const SHADE = /* glsl */ `
-uniform sampler2D uShadow; uniform mat4 uShadowMat[4]; uniform vec4 uShadowInfo[4]; uniform float uShadowTexel;
+uniform highp sampler2DShadow uShadow; uniform mat4 uShadowMat[4]; uniform vec4 uShadowInfo[4]; uniform float uShadowTexel;
 float shadowAt(vec3 p, vec3 n, vec2 rnd, float soft, out float fade) {
   fade = 1.0; int c = -1; vec3 q = vec3(0.0); float lean = 1.2 + 2.2 * (1.0 - sat(dot(n, uLightDir)));
   for (int i = 0; i < 4; i++) {
@@ -65,23 +65,25 @@ float shadowAt(vec3 p, vec3 n, vec2 rnd, float soft, out float fade) {
     float m = max(abs(s.x), abs(s.y)); if (m < 0.95 && q.z < 1.0 && q.z > 0.0) { c = i; if (i == 3) fade = smoothstep(0.95, 0.8, m); break; }
   }
   if (c < 0) { fade = 0.0; return 1.0; }
-  vec2 lo = vec2(c & 1, c >> 1) * 0.5, t = clamp(lo + q.xy * 0.5, lo + uShadowTexel * 1.5, lo + 0.5 - uShadowTexel * 1.5) / uShadowTexel - 0.5, f = fract(t); ivec2 b = ivec2(t);
-  vec4 d = vec4(texelFetch(uShadow, b, 0).r, texelFetch(uShadow, b + ivec2(1, 0), 0).r, texelFetch(uShadow, b + ivec2(0, 1), 0).r, texelFetch(uShadow, b + 1, 0).r), l = step(vec4(q.z - uShadowInfo[c].y * 0.7 / uShadowInfo[c].x), d);
-  f = smoothstep(0.0, 1.0, f); return mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y);
+  // The cascade test above leaves 2.5% clear around each tile, more than the filter needs.
+  vec2 uv = vec2(c & 1, c >> 1) * 0.5 + q.xy * 0.5, f = fract(uv / uShadowTexel - 0.5);
+  uv += (smoothstep(0.0, 1.0, f) - f) * uShadowTexel;
+  return textureLod(uShadow, vec3(uv, q.z - uShadowInfo[c].y * 0.7 / uShadowInfo[c].x), 0.0);
 }
 ` + CLOUD_SHADOW;
 
 const LIGHTS = /* glsl */ `uniform vec4 uTorch; uniform vec3 uTorchAt; uniform float uOwl; uniform int uLamps; uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampHue[${LAMPS}];`;
 
-/** The air between the eye and a corner of a triangle. In between it changes so little that nobody has to ask for every point. */
+/** Perspective interpolation of the unnormalised eye ray gives the surface position relative to the eye.
+ * Using clip x, y and w also works for held objects, whose clip z is compressed to bring them to the front. */
 const haze = (vs: string) => vs.slice(0, vs.lastIndexOf('}')) + /* glsl */ `
-  { vec4 there = uInvViewProj * gl_Position; vec3 way = there.xyz / there.w - uCam; float far = max(length(way), 1e-3); vThrough = airTransmittance(way + uCam, way / far, far); vHaze = airLight(way / far) * (1.0 - vThrough); } }`;
+  { vWay = uEyeF * gl_Position.w + uEyeR * gl_Position.x + uEyeU * gl_Position.y;
+    float far = max(length(vWay), 1e-3); vThrough = airTransmittance(vWay + uCam, vWay / far, far); vHaze = airLight(vWay / far) * (1.0 - vThrough); } }`;
 /** Lights the surface that the shader before it has described. */
-const LIT = 'in vec3 vThrough, vHaze;' + SKY_LOOKUP + BRDF + SHADE + DIVE + WEATHERED + LIGHTS + WEATHERING + SHOWN + /* glsl */ `
+const LIT = 'in vec3 vWay, vThrough, vHaze;' + SKY_LOOKUP + BRDF + SHADE + DIVE + WEATHERED + LIGHTS + WEATHERING + SHOWN + /* glsl */ `
 void main() {
   surface();
-  vec2 at = (gl_FragCoord.xy - uEyeAt) / uRes * 2.0 - 1.0; vec3 ray = uEyeF + uEyeR * at.x + uEyeU * at.y; ivec2 px = ivec2(gl_FragCoord.xy);
-  float z = 1.0 / gl_FragCoord.w; vec3 P = ray * z, dir = normalize(ray), V = -dir; float dist = length(P); vec4 A = oAlbedo; vec3 N = gN; float rough = gRough; int cls = gCls; ` + shade({ ao: '1.0', contact: '', first: 'oLight', clouds: 'rough > 0.45 ? skyLight(vec3(R.x, max(R.y, 0.02), R.z)) : ', sparks: '', shown: 'vec4(shown(col), gThere)', air: 'col = col * vThrough + vHaze;' }) + /* glsl */ `  o = vec4(shown(col), gThere);
+  vec3 P = vWay; float dist = max(length(P), 1e-5); vec3 dir = P / dist, V = -dir; vec4 A = oAlbedo; vec3 N = gN; float rough = gRough; int cls = gCls; ` + shade({ forward: true, ao: '1.0', contact: '', first: 'oLight', clouds: 'rough > 0.45 ? skyLight(vec3(R.x, max(R.y, 0.02), R.z)) : ', sparks: '', shown: 'vec4(shown(col), gThere)', air: 'col = col * vThrough + vHaze;' }) + /* glsl */ `  o = vec4(shown(col), gThere);
 }`;
 
 const TARGETS = 'layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;';
@@ -92,12 +94,16 @@ const DEPTH_THERE = 'texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r';
 const alike = (source: string) => swap(swap(source, HEAD, HEAD + EYE), 'fract(b + float(uFrame & 63) * vec4(0.61803398875, 0.7548776662, 0.5698402910, 0.8191725134))', 'b').replaceAll('gl_FragCoord.xy', '(gl_FragCoord.xy - uEyeAt)');
 
 /** Of a shader that describes a surface for the G-buffer, one that lights it. */
-const lit = (fs: string) => swap(swap(alike(fs).replace(PACK, 'vec4 packNR(vec3 n, float rough, int cls) { gN = n; gRough = rough; gCls = cls; return vec4(0.0); }'), TARGETS, 'layout(location = 0) out vec4 o; vec4 oAlbedo, oNormal; vec3 oLight; float oPart;'), 'void main() {', 'void surface() {') + LIT;
+function lit(fs: string) {
+  // The colour goes straight to the lighting calculation. No need to encode it for an eight-bit G-buffer.
+  const linear = swap(fs, 'oAlbedo = vec4(sqrt(sat(', 'oAlbedo = vec4((sat(');
+  return swap(swap(alike(linear).replace(PACK, 'vec4 packNR(vec3 n, float rough, int cls) { gN = n; gRough = rough; gCls = cls; return vec4(0.0); }'), TARGETS, 'layout(location = 0) out vec4 o; vec4 oAlbedo, oNormal; vec3 oLight; float oPart;'), 'void main() {', 'void surface() {') + LIT;
+}
 
 /** Of one that draws blocks, one that shows the cracks in them as well. Only the surface itself knows where it is: a fence, a door and a waystone are all smaller than their block. */
 const cracked = (fs: string) => swap(fs, 'void main() {\n  surface();', 'void whole() {\n  surface();') + 'uniform vec4 uAt;' + CRACKS + /* glsl */ `void main() {
   whole(); if (uAt.w <= 0.01 || IS_VIEW(gCls) || gCls == C_FOLIAGE) return;
-  vec2 at = (gl_FragCoord.xy - uEyeAt) / uRes * 2.0 - 1.0; vec3 l = uCam + (uEyeF + uEyeR * at.x + uEyeU * at.y) / gl_FragCoord.w - uAt.xyz, n = gN; if (any(lessThan(l, vec3(-0.012))) || any(greaterThan(l, vec3(1.012)))) return;
+  vec3 l = uCam + vWay - uAt.xyz, n = gN; if (any(lessThan(l, vec3(-0.012))) || any(greaterThan(l, vec3(1.012)))) return;
   ` + swap(CRACKED, 'o = vec4(vec3(1.0 - 0.9 * line + rim * 0.22), 1.0);', 'o.rgb *= 1.0 - 0.9 * line + rim * 0.22;');
 const BLOCKS: ReadonlySet<string> = new Set(['terrain', 'loose boxes']);
 /** What does not always cover the whole of a point, see gThere. */
@@ -134,7 +140,7 @@ const RAY = /* glsl */ `vec2 at = (gl_FragCoord.xy - uEyeAt) / uRes * 2.0 - 1.0;
 const DOME_FS = EYE + SKY_LOOKUP + SKY_VIEW + DIVE + SHOWN + /* glsl */ `
 out vec4 o; void main() { ${RAY} o = vec4(shown(uSubmerged > 0.5 && dir.y < 0.0 ? seaLight(dir) : skyView(dir, true)), 1.0); }`;
 
-/** What happens to the whole view, and how much of the picture is left. Afterwards all of that is solid again, whatever fur and jelly have left behind there: nobody knows what a headset would let shine through. Pain, the dark between two places, and the blinkers that some like while they are being moved without moving. */
+/** What happens to the whole view, and how much of the picture is left. Pain, the dark between two places, and the blinkers that some like while they are being moved without moving. */
 const VEIL_FS = EYE + /* glsl */ `
 out vec4 o; uniform vec3 uFront; uniform float uFade, uHurt, uNarrow, uShut; uniform vec2 uDaze;
 void main() { ${RAY} float c = acos(clamp(dot(dir, uFront), -1.0, 1.0)), h = smoothstep(0.35, 0.85, c) * uHurt, z = smoothstep(0.9 - 0.7 * uDaze.x, 1.3 - 0.5 * uDaze.x, c) * uDaze.x * 0.8, v = 1.0 - (1.0 - h) * (1.0 - z), dark = max(max(1.0 - uFade, uShut), smoothstep(0.0, 0.16, c - mix(1.4, 0.45, uNarrow)) * smoothstep(0.0, 0.1, uNarrow)); o = vec4((vec3(0.45, 0.02, 0.01) * h * (1.0 - z) + vec3(0.33, 0.12, 0.55) * z) * (1.0 - dark), (1.0 - v) * (1.0 - dark)); }`;
@@ -218,7 +224,7 @@ export class Eyes {
     const { sky, shadows, wave } = engine, f = engine.post.final.u;
     this.measured = { value: this.meter[0].texture };
     this.own = { uEyeF: G.uRayF, uEyeR: G.uRayR, uEyeU: G.uRayU, uEyeAt: this.at, uEyeMeter: this.measured, uEyeGain: this.gain, uEyeNight: G.uNight, uEyeCave: G.uCave, uEyeGrade: { value: this.grade.texture }, uHeldAt: this.heldAt };
-    this.light = { ...this.own, ...sky.u, ...shadows.u, uWave: { value: wave } };
+    this.light = { ...this.own, ...sky.u, ...shadows.u, uShadow: shadows.compared, uWave: { value: wave } };
     this.meterPass = new Pass('light around the head', METER_FS, { ...this.light, uPrev: { value: null }, uPlace: { value: this.place }, uDt: { value: 0 }, uReset: { value: 1 } });
     const z = { value: 0 }, all = new Pass('colours for the eyes', GRADE_FS, { uZ: z });
     for (; z.value < STEPS; z.value++) all.render(engine.renderer, this.grade as unknown as THREE.WebGLRenderTarget, z.value);
@@ -235,7 +241,7 @@ export class Eyes {
     const { name } = m;
     let vs = m.vertexShader, fs = m.fragmentShader, more = this.own;
     const o: Partial<THREE.ShaderMaterialParameters> = {};
-    if (fs.includes(TARGETS)) { vs = haze(swap(inHand(vs), COMMON, COMMON + SKY_LOOKUP + 'out vec3 vThrough, vHaze;\n')); fs = lit(name === 'creature boxes' ? jelly(fs) : fs); more = this.light; if (SOFT.has(name)) o.alphaToCoverage = true; if (BLOCKS.has(name)) { fs = cracked(fs); more = { ...this.light, uAt: this.crackAt }; } }
+    if (fs.includes(TARGETS)) { vs = haze(swap(inHand(vs), COMMON, COMMON + SKY_LOOKUP + 'uniform vec3 uEyeF, uEyeR, uEyeU; out vec3 vWay, vThrough, vHaze;\n')); fs = lit(name === 'creature boxes' ? jelly(fs) : fs); more = this.light; if (SOFT.has(name)) o.alphaToCoverage = true; if (BLOCKS.has(name)) { fs = cracked(fs); more = { ...this.light, uAt: this.crackAt }; } }
     else if (name === 'water') { fs = alike(HEAD + COMMON + SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADE + DIVE + WEATHERED) + SHOWN + LEAN_WATER; more = this.light; }
     else if (name === 'sprites') { fs = swap(over(fs, ''), 'o = vec4(c * a + add, a); }', 'o = vec4(shown(c) * a + glowing(add), a); }'); fs = swap(fs, 'out vec4 o; uniform sampler2D uSceneDepth;', 'out vec4 o; vec3 shown(vec3 c); vec3 glowing(vec3 c); uniform sampler2D uSceneDepth;'); vs = swap(vs, 'vZ = gl_Position.w;', NEARER); }
     else if (name === 'fireworks') fs = over(fs, 'o.rgb = glowing(o.rgb);');
@@ -279,7 +285,11 @@ export class Eyes {
     vegetation.plenty(k); fur.plenty = 0.45 + 0.55 * k; view.near = quality.near * (0.75 + 0.25 * k); view.far = quality.far * (0.6 + 0.4 * k); fx.amount = 0.25 + 0.25 * k;
   }
   /** Gives everything the material back that it has in the window. */
-  undress() { this.stage.children.length = 0; for (const s of this.scenes()) for (const o of s.children as THREE.Mesh[]) o.material = this.plain.get(o.material as THREE.Material) ?? o.material; }
+  undress() {
+    this.engine.shadows.compare(false);
+    this.stage.children.length = 0;
+    for (const s of this.scenes()) for (const o of s.children as THREE.Mesh[]) o.material = this.plain.get(o.material as THREE.Material) ?? o.material;
+  }
   /**
    * Draws a little of everything once that will be needed. Only then have the shaders really been made, and that takes a while: nobody should have to wait for it in the dark.
    * `step` hears how far it is, 0..1.
@@ -336,6 +346,12 @@ export class Eyes {
     this.cut = false;
   }
 
+  /** Damped values approach zero indefinitely. Stop blending once the effect falls below a screen colour step. */
+  private needsVeil() {
+    const f = this.engine.post.final.u, epsilon = 1 / 4096;
+    return this.shut.value > epsilon || this.narrow.value > epsilon || f.uHurt!.value > epsilon || f.uDaze!.value.x > epsilon || f.uFade!.value < 1 - epsilon;
+  }
+
   render(dt: number, now: number) {
     this.gaze();
     const { engine: e, target: rt, each } = this, r = e.renderer, T = e.timer;
@@ -343,6 +359,7 @@ export class Eyes {
     e.settle();
     this.enclose();
     e.aim(this.both, 1);
+    e.shadows.compare(true);
     const info = e.prepare(dt, now, this.both), { pos } = e.cam, o = e.origin;
     this.look(dt);
     this.heldAt.value.subVectors(pos, o);
@@ -358,7 +375,7 @@ export class Eyes {
     this.take(e.view.fluidScene);
     for (const l of e.layers) if (l.forward) this.take(l.forward);
     for (const s of e.downpour.show(o)) this.take(s);
-    this.take(this.veil, true);
+    if (this.needsVeil()) this.take(this.veil, true);
     for (const s of this.last) this.take(s, true);
     // WebGL forbids even clearing a multiview framebuffer while a GPU timer query is active.
     if (this.multiview) T.end(); else T.begin('eyes');

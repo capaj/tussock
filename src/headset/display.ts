@@ -102,6 +102,8 @@ export class Display {
     try {
       layer = this.binding!.createProjectionLayer({ textureType: this.ext ? 'texture-array' : 'texture', colorFormat: this.gl.RGBA8, depthFormat: 0, scaleFactor: fine });
       if (this.ext && layer.textureArrayLength !== 2) throw new Error('Expected two slices in the XR projection layer');
+      // Coverage from fur and jelly belongs to the game. The compositor always gets an opaque picture, as in COPY_FS.
+      layer.blendTextureSourceAlpha = false;
       void this.session.updateRenderState({ ...RANGE, layers: [layer] });
       return layer;
     } catch (e) {

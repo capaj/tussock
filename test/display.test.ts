@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Display } from '../src/headset/display.ts';
 
-type Layer = { textureWidth: number; textureHeight: number; textureArrayLength: number; fixedFoveation: number; destroy: () => void };
+type Layer = { textureWidth: number; textureHeight: number; textureArrayLength: number; blendTextureSourceAlpha: boolean; fixedFoveation: number; destroy: () => void };
 
 /** A headset which hands out another colour texture every frame and only applies a layer change at a frame boundary. */
 function headset(options: { enable?: boolean; plain?: boolean; reject?: boolean } = {}) {
@@ -26,7 +26,7 @@ function headset(options: { enable?: boolean; plain?: boolean; reject?: boolean 
     createProjectionLayer({ textureType, scaleFactor }: XRProjectionLayerInit) {
       const both = textureType === 'texture-array';
       if (both && options.reject) throw new Error('Unsupported texture type');
-      return { textureWidth: (both ? 100 : 200) * scaleFactor!, textureHeight: 120 * scaleFactor!, textureArrayLength: both ? 2 : 1, fixedFoveation: 0, destroy: vi.fn() };
+      return { textureWidth: (both ? 100 : 200) * scaleFactor!, textureHeight: 120 * scaleFactor!, textureArrayLength: both ? 2 : 1, blendTextureSourceAlpha: true, fixedFoveation: 0, destroy: vi.fn() };
     }
     getViewSubImage(layer: Layer, { index }: { index: number }) {
       const both = layer.textureArrayLength === 2, width = layer.textureWidth / (both ? 1 : 2);
@@ -43,6 +43,7 @@ describe('a multiview display', () => {
   it('uses the compositor colour array, local depth and four samples per eye across successive frames', () => {
     const { display, layer, views, renderer, gl, swap, attach, framebuffer, depth, before } = headset();
     expect(layer.textureArrayLength).toBe(2);
+    expect(layer.blendTextureSourceAlpha).toBe(false);
     display.begin(views, 1);
     expect(display.multiview).toBe(true);
     expect(display.each.map((e) => e.sight.mid.x)).toEqual([-0.5, 0.5]);
@@ -70,6 +71,7 @@ describe('a multiview display', () => {
     const { display, layer, views, renderer, swap } = headset(options);
     display.begin(views, 1);
     expect(layer.textureArrayLength).toBe(1);
+    expect(layer.blendTextureSourceAlpha).toBe(false);
     expect(display.multiview).toBe(false);
     expect(display.each.map((e) => e.x)).toEqual([0, 100]);
     expect(display.target!.samples).toBe(4);

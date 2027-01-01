@@ -425,7 +425,7 @@ vec3 skyView(vec3 d, bool discs) {
   if (veil > 0.0) c *= 1.0 + veil * 0.75 * sheet(d);
   if (discs && hidden > 0.0) {
     vec3 add = vec3(0.0); float cs = dot(d, uSunDir), R = 0.0125; if (uSunDir.y > -0.02) add += uLightColor * (pow(sat(cs), 1400.0) * 0.55 + pow(sat(cs), 160.0) * 0.05);
-    float a = acos(clamp(cs, -1.0, 1.0)); if (a < R) { float mu = sqrt(max(0.0, 1.0 - sq(a / R))); add += vec3(1.0, 0.93, 0.82) * 320.0 * (0.35 + 0.65 * mu) * smoothstep(R, R * 0.94, a) * smoothstep(-0.03, 0.02, uSunDir.y) * vec3(1.0, smoothstep(-0.05, 0.22, uSunDir.y) * 0.6 + 0.4, smoothstep(-0.02, 0.3, uSunDir.y)); }
+    if (cs > cos(R)) { float a = acos(clamp(cs, -1.0, 1.0)), mu = sqrt(max(0.0, 1.0 - sq(a / R))); add += vec3(1.0, 0.93, 0.82) * 320.0 * (0.35 + 0.65 * mu) * smoothstep(R, R * 0.94, a) * smoothstep(-0.03, 0.02, uSunDir.y) * vec3(1.0, smoothstep(-0.05, 0.22, uSunDir.y) * 0.6 + 0.4, smoothstep(-0.02, 0.3, uSunDir.y)); }
     float cm = dot(d, uMoonDir), M = 0.019;
     if (cm > cos(M) && uNight > 0.0) { vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir)), y = cross(uMoonDir, x); vec2 p = vec2(dot(d, x), dot(d, y)) / sin(M); float r2 = dot(p, p); vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r2))); float l = sat(dot(n, normalize(vec3(-0.55, 0.35, 0.75)))); add += vec3(0.95, 0.97, 1.0) * 3.4 * uNight * (0.04 + l * (0.9 - craters(p) - 0.25 * vnoise(p * 3.0 + 4.0))) * smoothstep(1.0, 0.94, r2); }
     if (uNight > 0.01 && d.y > 0.0 && uSunDir.y < 0.02) {

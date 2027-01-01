@@ -43,15 +43,25 @@ export class Shadows {
 
   constructor(size: number) { this.resize(size); }
 
-  resize(size: number) {
-    if (size === this.size) return;
+  /** A comparison sampler and an ordinary depth reader cannot share a binding, even during shader warmup. */
+  readonly compared = { value: null as THREE.DepthTexture | null };
+
+  compare(on: boolean) { this.resize(this.size, on); }
+
+  resize(size: number, compare = this.compared.value !== null) {
+    if (size === this.size && compare === (this.compared.value !== null)) return;
     this.atlas?.depthTexture?.dispose();
     this.atlas?.dispose();
     this.size = size;
     const depth = new THREE.DepthTexture(size * 2, size * 2, THREE.UnsignedIntType);
-    depth.minFilter = depth.magFilter = THREE.NearestFilter;
+    depth.minFilter = depth.magFilter = compare ? THREE.LinearFilter : THREE.NearestFilter;
+    if (compare) {
+      depth.compareFunction = THREE.LessEqualCompare;
+      depth.needsUpdate = true; // also valid before the first sunny frame
+    }
     this.atlas = new THREE.WebGLRenderTarget(size * 2, size * 2, { depthBuffer: true, depthTexture: depth, type: THREE.UnsignedByteType, format: THREE.RedFormat });
-    this.u.uShadow.value = depth;
+    this.u.uShadow.value = compare ? null : depth;
+    this.compared.value = compare ? depth : null;
     this.u.uShadowTexel.value = 1 / (size * 2);
     this.dirty.fill(true);
     this.age.fill(999);
