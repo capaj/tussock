@@ -23,6 +23,9 @@ uniform float uBare;
 uniform mat4 uShadowVP;
 #endif
 out vec3 vN; out vec4 vCol; out vec3 vAmb; out vec3 vBounce; out vec2 vShape; flat out int vKind;
+#if defined(LEAN) && defined(GRASS)
+out vec3 vGrassRest;
+#endif
 vec3 cellBase(uint a) { vec2 r = mod(vec2(a & 1023u, (a >> 10) & 1023u) - uCamCell.xz + 512.0, 1024.0) - 512.0; return vec3(uCamBase.x + r.x, float((a >> 20) & 255u), uCamBase.z + r.y); }
 vec4 project(vec3 p) {
 #ifdef SHADOW
@@ -68,10 +71,21 @@ void main() {
 #if SEG > 1
   for (int i = 0; i < uPushes; i++) { vec4 b = uPush[i]; vec2 d = P.xz - b.xz; float l = length(d), s = sat(1.35 - 1.35 * l / max(b.w, 0.01)) * step(abs(P.y - b.y), 1.3); if (s > 0.0) { s = min(s, 1.0); vec2 o = d / max(l, 0.05) * h; P2.xz += o * s * 0.95; P1.xz += o * s * 0.4; P2.y = mix(P2.y, P.y + 0.045, s * 0.88); P1.y = mix(P1.y, P.y + 0.05, s * 0.75); } }
 #endif
-  vec3 V3 = watcher(P), side = vec3(-dir.y, 0.0, dir.x), vs = normalize(cross(vec3(0.0, 1.0, 0.0), V3) + vec3(1e-4, 0.0, 0.0)); float tw = (q.y - 0.5) * 2.2; side = side * cos(tw) + vec3(dir.x, 0.0, dir.y) * sin(tw); side = normalize(mix(side, dot(side, vs) < 0.0 ? -vs : vs, 0.5));
+  vec3 V3 = watcher(P), vs = normalize(cross(vec3(0.0, 1.0, 0.0), V3) + vec3(1e-4, 0.0, 0.0)); float tw = (q.y - 0.5) * 2.2;
+  vec3 rest = vec3(-dir.y, 0.0, dir.x) * cos(tw) + vec3(dir.x, 0.0, dir.y) * sin(tw);
+  vec3 side = normalize(mix(rest, dot(rest, vs) < 0.0 ? -vs : vs, 0.5));
   float w = (0.0058 + 0.0052 * q.x) * uDetail.w * inversesqrt(min(keep, 1.0)), t = k == V - 1 ? 1.0 : float(k >> 1) / float(SEG), sg = k == V - 1 ? 0.0 : (k & 1) == 1 ? 1.0 : -1.0; w = max(w, dist * uPix * 0.42);
-  vec3 p = mix(mix(P, P1, t), mix(P1, P2, t), t), tn = normalize(mix(P1 - P, P2 - P1, t) + vec3(0.0, 1e-4, 0.0)); p += side * sg * w * (1.0 - t * t * 0.7);
-  vec3 n = normalize(cross(side, tn)); if (n.y < 0.0) n = -n; n = normalize(n + side * sg * 0.55); vN = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.25 + 0.4 * sat(dist / 70.0)));
+  vec3 p = mix(mix(P, P1, t), mix(P1, P2, t), t); p += side * sg * w * (1.0 - t * t * 0.7);
+#ifdef LEAN
+  // The ribbon turns towards each eye and bends through vertical. Light its resting curve so the sun never changes sides in a gust.
+  float slope = (0.16 + 0.55 * r.w * r.w) * (0.35 + 1.65 * t);
+  vec3 n = normalize(vec3(-rest.z, slope, rest.x) + rest * sg * 0.4);
+  vGrassRest = P + vec3(0.0, 0.08, 0.0); // the root itself is just under the ground
+#else
+  vec3 tn = normalize(mix(P1 - P, P2 - P1, t) + vec3(0.0, 1e-4, 0.0));
+  vec3 n = normalize(cross(side, tn)); if (n.y < 0.0) n = -n; n = normalize(n + side * sg * 0.55);
+#endif
+  vN = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.25 + 0.4 * sat(dist / 70.0)));
   vec3 tint = turfTint(clim, patchy) * (0.74 + 0.52 * q.y) * mix(vec3(1.0), vec3(1.42, 1.12, 0.5), q.z * q.z * 0.5) * (1.0 + 0.24 * W.z * t); float g = mix(0.26, 1.45, pow(t, 0.85)); g = mix(g, 1.0, sat(dist / 260.0));
   vec3 c = tint * g; if (r.y < 0.02 + 0.10 * sq(1.0 - clim)) c = mix(vec3(0.10, 0.075, 0.03), vec3(0.46, 0.35, 0.15), t);
   vCol = vec4(c, mix(0.34, 1.0, t)); vAmb = vec3(sky, vec2((aCell.y >> 8) & 255u, (aCell.y >> 16) & 255u) / 255.0); vBounce = unpackRgb(aCell.w); vShape = vec2(sg, t); vKind = 0;
@@ -154,6 +168,9 @@ void main() {
     float k = sat(1.0 - l / max(b.w, 0.01)) * vy;
     D += d / max(l, 0.05) * k * (uPlant == 7 ? max(bend, 0.22) : bend) * 0.75;
   }
+#if defined(LEAN) && defined(GRASS)
+  vGrassRest = p; // tall and dry grass keep the shadow pattern along their full height
+#endif
   p.xz += D;
   if (uPlant == 7) p.y -= min(dot(D, D) / max(kelpH + 0.4, 0.4) * 0.35, kelpH * 0.15);
   else p.y -= min(dot(D, D) / max(q.y + 0.1, 0.1) * 0.55, q.y * 0.8);
@@ -181,7 +198,10 @@ void main() {
   if (cutLeaf(c)) discard;
 #endif
 #ifdef PLANT
-  if (!gl_FrontFacing) n = -n; if (vKind == 3) rough = 0.25;
+#if !defined(LEAN) || !defined(GRASS)
+  if (!gl_FrontFacing) n = -n;
+#endif
+  if (vKind == 3) rough = 0.25;
 #endif
   float ao = vCol.a;
   vec3 emit = vec3(0.0);
@@ -401,7 +421,7 @@ export class Vegetation implements Layer {
       m.defines = shadow ? { ...defines, SHADOW: 1 } : defines;
       return m;
     };
-    const blade = [1, 2, 3, 4].map((seg): Make => ({ look: make('grass', GRASS_VS, this.uGrass, { SEG: seg }, 1.45, false), index: strips(blades, 'blade', seg), each: seg * 6 - 3 }));
+    const blade = [1, 2, 3, 4].map((seg): Make => ({ look: make('grass', GRASS_VS, this.uGrass, { SEG: seg, GRASS: 1 }, 1.45, false), index: strips(blades, 'blade', seg), each: seg * 6 - 3 }));
     const leaf = [false, true].map((fold): Make => ({ look: make('leaves', LEAF_VS, this.uLeaf, fold ? { FOLD: 1 } : {}, 1.5, false), index: strips(twigs, fold ? 'fold' : 'leaf'), each: fold ? 12 : 6 }));
     // a blade has as many parts as one can tell apart: with fewer of them nothing would be off by more than a third of a pixel, or so
     this.blade = (d, near) => blade[worn ? (d < 5 ? 2 : d < 11 ? 1 : 0) : d < 8 * Math.min(1, near) ? 3 : d < Math.min(20, 15 * near) ? 2 : d < 50 * Math.min(1, near) ? 1 : 0]!;
@@ -431,6 +451,7 @@ export class Vegetation implements Layer {
     for (const [key, model] of [...this.models, ...POTS.filter((k) => k !== null).map((k) => [k, this.models.get(k.slice(4))!] as const)]) {
       const kind = key.startsWith('pot:') ? 5 : cropKind(key) ? cropKind(key) : key === 'bramble' ? 2 : key === 'reed' ? 3 : key === 'spines' ? 4 : 0;
       const m = make('plants', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, false), s = make('plant shadow', PLANT_VS, this.uPlants, { PLANT: 1 }, 1, true);
+      if (key === 'tallgrass' || key === 'drygrass') m.defines.GRASS = 1;
       m.uniforms.uPlant!.value = s.uniforms.uPlant!.value = kind;
       const less = this.coarse?.get(key.slice(key.startsWith('pot:') ? 4 : 0));
       plant.push({ key, model, less, look: m });

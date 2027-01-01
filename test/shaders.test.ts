@@ -171,6 +171,25 @@ describe('what the shaders ask of a graphics card', () => {
     expect(made.find((m) => m.name === 'terrain')!.fragmentShader).toContain('oAlbedo = vec4(sqrt(');
   });
 
+  it('anchors grass shadows before the wind bends the blade in both headset paths', () => {
+    for (const suffix of [' for two eyes', ' for two eyes multiview']) {
+      const blades = worn.filter((m) => m.name === 'grass' + suffix);
+      const plants = worn.filter((m) => m.name === 'plants' + suffix && m.defines.GRASS);
+      expect(blades.length).toBeGreaterThan(0);
+      expect(plants).toHaveLength(2); // tall and dry grass
+      for (const m of [...blades, ...plants]) {
+        expect(m.defines).toMatchObject({ GRASS: 1, LEAN: 1 });
+        expect(m.fragmentShader).toContain('p = vGrassRest;');
+        expect(m.fragmentShader).toContain('textureLod(uShadow,');
+      }
+      for (const m of blades) {
+        expect(m.vertexShader).toContain('vGrassRest = P +');
+        expect(m.vertexShader).toContain('vec3(-rest.z, slope, rest.x)');
+      }
+      for (const m of plants) expect(m.vertexShader).toMatch(/vGrassRest = p;[^]*p\.xz \+= D;/);
+    }
+  });
+
   it('is no more than a headset has', () => {
     const both = ['terrain for two eyes', 'water for two eyes', 'rain for two eyes', 'dome', 'veil', 'panel', 'mark in the world'];
     expect(worn.map((m) => m.name)).toEqual(expect.arrayContaining([...both, ...both.map((name) => `${name} multiview`)]));

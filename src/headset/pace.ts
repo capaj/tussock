@@ -7,6 +7,8 @@ export const STEPS: readonly Step[] = [{ fine: 1, blunt: 0.35, plenty: 1 }, { fi
 
 /** For so long pictures are counted, in ms, and that share of them may come too late. While the world is being built it is a larger one, for that passes. */
 const SPAN = 1500, LATE = 0.08, BUSY = 0.35;
+/** A headset can also deliver a steady stream below its refresh rate, without any individual interval missing a whole frame. */
+const DRIFT = 0.035;
 /** If a picture keeps the program busy for so much of its time, and most of those are like that which come too late, then it is not the graphics chip that is too slow. */
 const OWN = 0.8, MOSTLY = 0.6;
 /** Nobody notices a few that come too late. */
@@ -28,6 +30,9 @@ export class Pace {
   private late = 0;
   /** Those of them that the processor was too slow for. */
   private own = 0;
+  /** Excess time in refresh intervals among the remaining frames, and how often the CPU used most of the budget. */
+  private drift = 0;
+  private occupied = 0;
   private calm = 0;
   /** How long it has to go well before the step above this one is tried. */
   private readonly wait = STEPS.map(() => CALM);
@@ -51,20 +56,26 @@ export class Pace {
     const due = rate ? 1000 / rate : this.due || ms;
     this.sum += ms; this.n++; this.all.ms += ms; this.all.n++; this.all.work += work;
     if (ms > due * 1.5) { this.late++; this.all.late++; if (work > due * OWN) this.own++; }
+    else if (rate) {
+      // Short and long intervals cancel out. A single hitch is already counted above and cannot skew this average.
+      this.drift += ms / due - 1;
+      if (work > due * OWN) this.occupied++;
+    }
     if (this.sum < SPAN) return false;
-    const share = this.late / this.n, slow = this.own > this.late * MOSTLY, { fresh } = this;
-    this.sum = this.n = this.late = this.own = 0;
+    const regular = this.n - this.late, drift = this.drift / Math.max(regular, 1), share = this.late / this.n, { fresh } = this;
+    const missed = share > (busy ? BUSY : LATE), slow = missed ? this.own > this.late * MOSTLY : this.occupied > regular * MOSTLY;
+    this.sum = this.n = this.late = this.own = this.drift = this.occupied = 0;
     this.due = this.due ? Math.max(this.quick, Math.min(this.due * 1.02, 1000 / 60)) : this.quick; this.quick = Infinity;
     this.fresh = false;
     if (fresh) return false;
-    if (share > (busy ? BUSY : LATE)) {
+    if (missed || drift > (busy ? BUSY : DRIFT)) {
       this.calm = 0;
       const last = STEPS.length - 1, at = Math.min(last, this.at + 1), less = slow ? this.less : Math.min(last, this.less + 1);
       if (at === this.at && less === this.less) return false;
       this.wait[at] = Math.min(MOST, this.wait[at]! * LONGER);
       return this.go(at, less);
     }
-    this.calm = share <= FINE ? this.calm + SPAN : 0;
+    this.calm = share <= FINE && drift <= FINE ? this.calm + SPAN : 0;
     return this.at > 0 && this.calm >= this.wait[this.at]! && this.go(this.at - 1, Math.max(0, this.less - 1));
   }
   private go(at: number, less: number) { this.at = at; this.less = less; this.calm = 0; this.fresh = true; return true; }

@@ -58,6 +58,26 @@ describe('the pace of a headset', () => {
     expect(run(new Pace(1), 4, 4)).toEqual([2]);
     expect(run(new Pace(1), 4, 2, 72, true)).toEqual([2]);
   });
+  it('recognises sustained slow frames even when no individual frame takes 1.5 refresh intervals', () => {
+    for (const fps of [50, 60, 68]) {
+      const p = new Pace(1);
+      for (let i = 0; i < fps * 4; i++) p.tick(1000 / fps, 72, false, 7);
+      expect(p.step).toEqual(STEPS[2]);
+    }
+    const cpu = new Pace(1);
+    for (let i = 0; i < 240; i++) cpu.tick(1000 / 60, 72, false, 14);
+    expect(cpu.step).toEqual({ ...STEPS[1]!, plenty: STEPS[2]!.plenty });
+  });
+  it('balances timing jitter and only increases quality when the average keeps up', () => {
+    const p = new Pace(2);
+    for (let i = 0; i < 1200; i++) p.tick(1000 / 70, 72, false, 6);
+    expect(p.at).toBe(2);
+    for (let i = 0; i < 840; i++) p.tick(1000 / 72 + (i % 2 ? 2 : -2), 72, false, 6);
+    expect(p.at).toBe(1);
+    const loading = new Pace(1);
+    for (let i = 0; i < 1200; i++) loading.tick(1000 / 60, 72, true, 6);
+    expect(loading.at).toBe(1);
+  });
   it('finds out for itself how many pictures there should be when the headset does not tell', () => {
     expect(run(new Pace(1), 8, Infinity, 0)).toEqual([]);
     const p = new Pace(1);

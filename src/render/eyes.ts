@@ -58,7 +58,15 @@ vec3 glowing(vec3 c) { vec3 b = vec3(0.05 / max(texelFetch(uEyeMeter, ivec2(0), 
 /** One filtered comparison does all four depth tests. Remap the fraction within a texel to keep the smooth shadow edges. */
 const SHADE = /* glsl */ `
 uniform highp sampler2DShadow uShadow; uniform mat4 uShadowMat[4]; uniform vec4 uShadowInfo[4]; uniform float uShadowTexel;
+#ifdef GRASS
+in vec3 vGrassRest;
+#endif
 float shadowAt(vec3 p, vec3 n, vec2 rnd, float soft, out float fade) {
+#ifdef GRASS
+  // Let the shadow move with the sun and its caster, independently of the wind and the eye-facing ribbon.
+  p = vGrassRest;
+  n = vec3(0.0, 1.0, 0.0);
+#endif
   fade = 1.0; int c = -1; vec3 q = vec3(0.0); float lean = 1.2 + 2.2 * (1.0 - sat(dot(n, uLightDir)));
   for (int i = 0; i < 4; i++) {
     float tx = uShadowInfo[i].y; vec4 s = uShadowMat[i] * vec4(p + n * tx * lean + uLightDir * tx * 0.6, 1.0); q = s.xyz * 0.5 + 0.5;
