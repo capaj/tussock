@@ -1,8 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# minecraft-realistic
-
-Created in [T3 Code](https://t3.codes).
+# tussock
 
 **Tussock** is an original voxel survival sandbox for the browser. You dig, build, craft, farm, fight and get through the night in a world of metre-sized blocks, lit and textured like a real place. The loop is the one the genre is known for. The world, creatures, textures, interface, sounds and music are its own.
 
