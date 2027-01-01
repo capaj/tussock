@@ -5,7 +5,9 @@ import { CRACKED, CRACKS } from './effects.ts';
 import type { Engine } from './engine.ts';
 import { Pass, shader, target } from './gfx.ts';
 import { BRDF, COMMON, DIVE, HEAD, WEATHERED } from './glsl.ts';
+import { MARKS } from './fur.ts';
 import { G, LAMPS } from './globals.ts';
+import { COAT_FS, COAT_IN, COAT_LIGHT, COAT_LIT, COAT_METER } from './leanfur.ts';
 import { Multiview } from './multiview.ts';
 import { AGX } from './post.ts';
 import { Rehearsal, acts } from './rehearsal.ts';
@@ -43,17 +45,18 @@ const STEPS = 32, EVEN = 'c = sqrt(c / (c + 0.18));', BACK = 'c *= c; c = 0.18 *
 const GRADE_FS = AGX + /* glsl */ `
 out vec4 o; uniform float uZ; void main() { vec3 c = vec3(floor(gl_FragCoord.xy), uZ) / ${STEPS - 1}.0; ${BACK}
   c = agx(c); c = mix(c, c * vec3(1.03, 1.0, 0.955), 0.8); o = vec4(sat(mix(c, c * mix(vec3(0.94, 0.985, 1.07), vec3(1.0), smoothstep(0.0, 0.42, luma(c))), 0.7)), 1.0); }`;
-/** The same for a single point. */
-const SHOWN = /* glsl */ `
+/** The same for a single point. `meter`: how wide the pupils are. */
+const shownBy = (meter: string, half = '') => /* glsl */ `
 uniform sampler2D uEyeMeter; uniform sampler3D uEyeGrade; uniform float uEyeGain, uEyeNight, uEyeCave;
-vec3 graded(vec3 c) {
+${half}vec3 graded(${half}vec3 c) {
   if (uEyeNight > 0.0) c = mix(c, dot(c, vec3(0.05, 0.62, 0.33)) * vec3(0.62, 0.96, 1.60), uEyeNight * (1.0 - uEyeCave) * 0.45 * smoothstep(0.16, 0.01, luma(c)));
-  c = max(c, 0.0) * texelFetch(uEyeMeter, ivec2(0), 0).r * uEyeGain; ${EVEN} return textureLod(uEyeGrade, c * ${(1 - 1 / STEPS).toFixed(5)} + ${(0.5 / STEPS).toFixed(6)}, 0.0).rgb; }
+  c = max(c, 0.0) * ${meter}; ${EVEN} return textureLod(uEyeGrade, c * ${(1 - 1 / STEPS).toFixed(5)} + ${(0.5 / STEPS).toFixed(6)}, 0.0).rgb; }
 // in the dark one can tell the few steps of a screen apart; a little unevenness hides them
-vec3 shown(vec3 c) { return graded(c) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 200.0; }
+${half}vec3 shown(${half}vec3 c) { return graded(c) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 200.0; }
 // what light adds to a surface that is there already and neither bright nor dark
-vec3 glowing(vec3 c) { vec3 b = vec3(0.05 / max(texelFetch(uEyeMeter, ivec2(0), 0).r * uEyeGain, 1e-3)); return graded(b + c) - graded(b); }
+vec3 glowing(vec3 c) { vec3 b = vec3(0.05 / max(${meter}, 1e-3)); return graded(b + c) - graded(b); }
 `;
+const SHOWN = shownBy('texelFetch(uEyeMeter, ivec2(0), 0).r * uEyeGain');
 
 /** One filtered comparison does all four depth tests. Remap the fraction within a texel to keep the smooth shadow edges. */
 const SHADE = /* glsl */ `
@@ -93,6 +96,10 @@ void main() {
   surface();
   vec3 P = vWay; float dist = max(length(P), 1e-5); vec3 dir = P / dist, V = -dir; vec4 A = oAlbedo; vec3 N = gN; float rough = gRough; int cls = gCls; ` + shade({ forward: true, ao: '1.0', contact: '', first: 'oLight', clouds: 'rough > 0.45 ? skyLight(vec3(R.x, max(R.y, 0.02), R.z)) : ', sparks: '', shown: 'vec4(shown(col), gThere)', air: 'col = col * vThrough + vHaze;' }) + /* glsl */ `  o = vec4(shown(col), gThere);
 }`;
+
+/** For a coat whose chip has to work out every layer, see leanfur.ts. */
+const THIN = HEAD + COMMON + MARKS + COAT_IN + shownBy(COAT_METER, 'mediump ') + COAT_FS;
+const thinly = (vs: string) => { const s = swap(swap(vs, COMMON, COMMON + SKY_LOOKUP + BRDF + CLOUD_SHADOW + DIVE + WEATHERED + LIGHTS + 'uniform vec3 uEyeF, uEyeR, uEyeU;\n'), 'void main() {', COAT_LIGHT + 'void main() {'); return s.slice(0, s.lastIndexOf('}')) + COAT_LIT + '}'; };
 
 const TARGETS = 'layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;';
 const PACK = /vec4 packNR\(vec3 n, float rough, int cls\) \{[^]*?\n\}/;
@@ -249,7 +256,8 @@ export class Eyes {
     const { name } = m;
     let vs = m.vertexShader, fs = m.fragmentShader, more = this.own;
     const o: Partial<THREE.ShaderMaterialParameters> = {};
-    if (fs.includes(TARGETS)) { vs = haze(swap(inHand(vs), COMMON, COMMON + SKY_LOOKUP + 'uniform vec3 uEyeF, uEyeR, uEyeU; out vec3 vWay, vThrough, vHaze;\n')); fs = lit(name === 'creature boxes' ? jelly(fs) : fs); more = this.light; if (SOFT.has(name)) o.alphaToCoverage = true; if (BLOCKS.has(name)) { fs = cracked(fs); more = { ...this.light, uAt: this.crackAt }; } }
+    if (m.defines?.FRUGAL) { vs = thinly(inHand(vs)); fs = THIN; more = this.light; o.alphaToCoverage = true; }
+    else if (fs.includes(TARGETS)) { vs = haze(swap(inHand(vs), COMMON, COMMON + SKY_LOOKUP + 'uniform vec3 uEyeF, uEyeR, uEyeU; out vec3 vWay, vThrough, vHaze;\n')); fs = lit(name === 'creature boxes' ? jelly(fs) : fs); more = this.light; if (SOFT.has(name)) o.alphaToCoverage = true; if (BLOCKS.has(name)) { fs = cracked(fs); more = { ...this.light, uAt: this.crackAt }; } }
     else if (name === 'water') { fs = alike(HEAD + COMMON + SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADE + DIVE + WEATHERED) + SHOWN + LEAN_WATER; more = this.light; }
     else if (name === 'sprites') { fs = swap(over(fs, ''), 'o = vec4(c * a + add, a); }', 'o = vec4(shown(c) * a + glowing(add), a); }'); fs = swap(fs, 'out vec4 o; uniform sampler2D uSceneDepth;', 'out vec4 o; vec3 shown(vec3 c); vec3 glowing(vec3 c); uniform sampler2D uSceneDepth;'); vs = swap(vs, 'vZ = gl_Position.w;', NEARER); }
     else if (name === 'fireworks') fs = over(fs, 'o.rgb = glowing(o.rgb);');
@@ -305,7 +313,7 @@ export class Eyes {
   async ready(step: (share: number) => void = () => {}, multiview = false): Promise<void> {
     const like = new THREE.WebGLRenderTarget(8, 8, { samples: 4, type: THREE.UnsignedByteType }), into = () => like;
     // nothing in the window changes meanwhile: the things of the world keep their materials until somebody puts the headset on
-    const r = this.engine.renderer, what = [...acts(this.scenes(), into, (m) => (this.plain.has(m) ? m : this.twin(m as THREE.RawShaderMaterial))), ...acts([this.dome, this.veil, ...this.last], into)];
+    const r = this.engine.renderer, what = [...acts(this.scenes(), into, (m) => (this.plain.has(m) ? m : this.twin(m as THREE.RawShaderMaterial))), ...acts([this.engine.fur.bodies, this.dome, this.veil, ...this.last], into)];
     // Rehearsal draws into ordinary textures. Multiview programs may only draw into a multiview framebuffer.
     if (multiview) try {
       const looks = [...what.map((a) => a.look), this.engine.fur.edge.mat];
@@ -377,6 +385,7 @@ export class Eyes {
     this.crackAt.value.set(c.x - info.origin.x, c.y, c.z - info.origin.z, c.share);
     // Everything goes into one scene. three.js draws what is transparent after the rest and otherwise keeps to the order.
     this.stage.children.length = 0;
+    this.take(e.fur.bodies, true);
     this.take(e.view.solidScene);
     for (const l of e.layers) if (l.gbuffer) this.take(l.gbuffer);
     this.take(this.dome, true);

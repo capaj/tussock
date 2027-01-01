@@ -114,24 +114,56 @@ vec4 project(vec3 p) {
 #endif
 }`;
 
-/** Colour of the coat at a point of the part, shared by shells and strands. */
-const COAT = /* glsl */ `
-vec3 coat(vec3 root, vec3 tip, vec3 second, int pat, vec3 p, vec3 hf, float h, float seed) {
-  vec3 q = p / max(hf, vec3(1e-3)); float k = 0.0, n = vnoise(p.xz * 9.0 + p.y * 7.0 + seed * 31.0);
+/** How much of its second colour a coat has at a point of the part. */
+export const MARKS = /* glsl */ `
+float marks(int pat, vec3 p, vec3 hf, float seed) {
+  if (pat == 0) return 0.0;
+  vec3 q = p / max(hf, vec3(1e-3)); float k = 0.0;
+  if (pat == 6) { // speckles, one in each cell. They stay so far inside that one of a neighbour only gets here across an edge that is close, and nobody has to look at all 27. One loop that skips some is slower on a headset, even for coats without speckles
+    vec3 g = p * 7.5 + 40.0, id = floor(g), a = g - id, side = 1.0 - 2.0 * vec3(lessThan(a, vec3(0.5))); ivec3 near = ivec3(lessThan(a, vec3(0.17))) + ivec3(greaterThan(a, vec3(0.83)));
+    for (int z = 0; z <= near.z; z++) for (int y = 0; y <= near.y; y++) for (int x = 0; x <= near.x; x++) { vec3 o = vec3(x, y, z) * side; vec4 w = hashCell(id + o); k = max(k, smoothstep(0.0, 0.06, 0.16 + 0.20 * w.w - length(id + o + 0.2 + w.xyz * 0.6 - g))); }
+    return k; }
+  float n = vnoise(p.xz * 9.0 + p.y * 7.0 + seed * 31.0);
   if (pat == 1) k = smoothstep(-0.05, -0.75, q.y + (n - 0.5) * 0.5); else if (pat == 2) k = smoothstep(0.50, 0.58, vnoise(p.xz * 4.2 + p.y * 3.1 + seed * 57.0) * 0.8 + n * 0.2); else if (pat == 3) k = smoothstep(0.15, 0.45, q.z + (n - 0.5) * 0.4);
-  else if (pat == 4) k = smoothstep(0.55, 0.20, abs(q.x) + (n - 0.5) * 0.3) * smoothstep(0.2, 0.8, q.y); else if (pat == 5) k = smoothstep(0.42, 0.22, abs(q.x) + (n - 0.5) * 0.12) * smoothstep(-0.2, 0.5, q.z); else if (pat == 6) { vec3 g = p * 7.5 + 40.0, id = floor(g); for (int i = 0; i < 27; i++) { vec3 o = vec3(i % 3, (i / 3) % 3, i / 9) - 1.0; vec4 w = hashCell(id + o); k = max(k, smoothstep(0.0, 0.06, 0.16 + 0.20 * w.w - length(id + o + 0.2 + w.xyz * 0.6 - g))); } }
-  vec3 c = mix(root, tip, smoothstep(0.0, 0.9, h)); return mix(c, second * mix(0.55, 1.0, h), k); }`;
+  else if (pat == 4) k = smoothstep(0.55, 0.20, abs(q.x) + (n - 0.5) * 0.3) * smoothstep(0.2, 0.8, q.y); else if (pat == 5) k = smoothstep(0.42, 0.22, abs(q.x) + (n - 0.5) * 0.12) * smoothstep(-0.2, 0.5, q.z);
+  return k; }`;
 
-const SHELL_VS = '#define SHELLS\n' + PART + /* glsl */ `
+/** Colour of the coat at a point of the part, shared by shells and strands. */
+const COAT = MARKS + /* glsl */ `
+vec3 coat(vec3 root, vec3 tip, vec3 second, int pat, vec3 p, vec3 hf, float h, float seed) { vec3 c = mix(root, tip, smoothstep(0.0, 0.9, h)); return mix(c, second * mix(0.55, 1.0, h), marks(pat, p, hf, seed)); }`;
+
+/**
+ * For a chip that has to work out every layer of a coat, also those that are hidden: between which heights they lie, as shares of the length of the fur. What is further down is hardly
+ * ever seen, and further up a hair in two hundred still has a tip. So nearly a third of the layers is not needed.
+ */
+const SKIN = 0.2, TIPS = 0.9;
+const LAYERED = (n: number, skin = SKIN) => Math.round(n * (TIPS - skin) + 1e-6);
+/** Where the layers lie. */
+const LOWEST = /* glsl */ `
+#ifdef FRUGAL
+uniform float uSkin;
+#define TIPS ${TIPS}
+#else
+#define uSkin 0.0
+#define TIPS 1.0
+#endif
+`;
+const SHELL_VS = '#define SHELLS\n' + PART + LOWEST + /* glsl */ `
 uniform float uShells;
 out vec3 vLoc, vN, vRoot, vTip, vSecond, vAmb, vBounce; out float vH; flat out int vF; flat out vec4 vFur; flat out vec4 vHalf; flat out vec4 vMisc; out float vDist; out float vSunk;
 void main() {
-  int s = gl_VertexID / 384, v = gl_VertexID - s * 384, f; vec3 n, p = boxVert(v, n, f); float h = 1.0 - float(s) / uShells, bare = hairless(), len = aFur.x * mix(1.0, mix(0.55, 0.92, bare), smoothstep(0.14, 0.28, aFur.x)) * mix(1.0, mix(0.72, 1.0, bare), aFur.z); // long coats and fleeces are mostly drawn by the guard hairs as long as there are any; outermost shell first, so hidden ones fail the depth test early
+  int s = gl_VertexID / 384, v = gl_VertexID - s * 384, f; vec3 n, p = boxVert(v, n, f); float h = TIPS - float(s) / uShells * (TIPS - uSkin), bare = hairless(), len = aFur.x * mix(1.0, mix(0.55, 0.92, bare), smoothstep(0.14, 0.28, aFur.x)) * mix(1.0, mix(0.72, 1.0, bare), aFur.z); // long coats and fleeces are mostly drawn by the guard hairs as long as there are any; outermost shell first, so hidden ones fail the depth test early
   float lie = length(aComb.xyz), rise = len * (h - 0.42 * h * h * min(lie, 1.0)); vSunk = max(aFur.x * CAST - rise, 0.0); vec3 w = toWorld(p + n * rise), dir = turn(aComb.xyz); vec3 W = windAt(w.xz + uOrigin.xz);
   w += (dir - turn(n) * dot(dir, turn(n)) * 0.7 + vec3(0.0, -0.22, 0.0) + vec3(W.x, 0.0, W.y) * 0.22 * (0.6 + 0.4 * sin(uTime * 3.1 + p.z * 9.0 + p.x * 5.0)) * (1.0 - simulated())) * len * h * h * 0.8;
   vec3 sway = swing(f, onFace(v), h * len / max(aFur.x, 1e-3)); w += sway;
-  vLoc = p; vN = FACE(normalize(turn(n) + sway * 0.4 / max(len * h, 0.01))); vH = h; vF = f; vFur = aFur; vHalf = vec4(aHalf.xyz, PARTNO); vRoot = aRoot.rgb; vTip = aTip.rgb; vSecond = aSecond.rgb; vAmb = aAmb.xyz; vBounce = aBounce.rgb; vMisc = vec4(PATTERN, aTip.a, aAmb.w, aBounce.a); vDist = distance(w, EYE); gl_Position = project(w);
+  vLoc = p; vN = FACE(normalize(turn(n) + sway * 0.4 / max(len * h, 0.01))); vH = h; vF = f; vFur = aFur; vHalf = vec4(aHalf.xyz, PARTNO); vRoot = aRoot.rgb; vTip = aTip.rgb; vSecond = aSecond.rgb; vAmb = aAmb.xyz; vBounce = aBounce.rgb; vMisc = vec4(PATTERN, aTip.a, aAmb.w, aBounce.a); vDist = distance(w, EYE);
+#ifdef BODY // what hides something must never come out of what it hides
+  w += normalize(w - EYE) * (0.01 + 0.002 * vDist);
+#endif
+  gl_Position = project(w);
 }`;
+/** Draws nothing at all. But what lies behind it is not seen either, and then nobody has to work it out. */
+const BODY_FS = 'out vec4 o; void main() { o = vec4(0.0); }';
 
 const FUR_OUT = /* glsl */ `
 #ifdef VIEW
@@ -161,7 +193,7 @@ void put(vec3 c, vec3 n, float ao, vec3 amb, vec3 bounce, float hurt, float roug
 #endif
 }`;
 
-const SHELL_FS = SURFACE + COAT + FUR_OUT + /* glsl */ `
+const SHELL_FS = SURFACE + COAT + FUR_OUT + LOWEST + /* glsl */ `
 in vec3 vLoc, vN, vRoot, vTip, vSecond, vAmb, vBounce; in float vH; flat in int vF; flat in vec4 vFur; flat in vec4 vHalf; flat in vec4 vMisc; in float vDist; in float vSunk; uniform float uPix;
 void main() {
   vec2 uv = vec2(dot(vLoc, TNG[vF]), dot(vLoc, BTG[vF])) + float(vF) * 3.7; float dens = vFur.y / exp2(max(0.0, ceil(log2(max(vFur.y * vDist * uPix * 1.05, 1e-3))))); vec2 g = uv * dens; float wool = vFur.z;
@@ -173,9 +205,9 @@ void main() {
   if (wool > 0.0) { float a = vnoise(g * 0.33 + vH * 2.5) * 6.283 * 1.5; g += vec2(cos(a), sin(a)) * wool * vH * 1.9; }
   vec2 c = floor(g); vec4 r = hash4(hashU(uvec3(ivec2(c) + 4096, uint(vF) + 1u))); float lump = mix(1.0, 0.45 + 0.62 * vnoise(uv * 15.0) + 0.18 * ch.z, wool), L = mix(0.52, 1.0, r.z) * lump * mix(1.0, 0.72 + 0.4 * ch.w, vFur.w), d = length(g - c - 0.5 - (r.xy - 0.5) * 0.45);
 #ifdef LEAN // and a point that a strand only touches gets only some of its samples from it
-  if (vH > 0.001) { float thick = mix(0.66, 0.10, vH / L); gThere = vH > L ? 0.0 : sat(0.5 + (thick - d) * wide) * min(1.0, 2.0 * thick * wide); if (gThere < 0.12) discard; }
+  if (vH > uSkin + 0.001) { float thick = mix(0.66, 0.10, vH / L); gThere = vH > L ? 0.0 : sat(0.5 + (thick - d) * wide) * min(1.0, 2.0 * thick * wide); if (gThere < 0.12) discard; }
 #else
-  if (vH > 0.001 && (vH > L || d > mix(0.66, 0.10, vH / L))) discard;
+  if (vH > uSkin + 0.001 && (vH > L || d > mix(0.66, 0.10, vH / L))) discard;
 #endif
   vec3 col = coat(vRoot, vTip, vSecond, int(vMisc.x + 0.5), vLoc, vHalf.xyz, vH, vMisc.y) * (0.76 + 0.48 * r.w); vec3 n = normalize(vN); vec3 t = normalize(cross(n, vec3(0.31, 0.2, 0.93))), b = cross(n, t);
 #ifdef LEAN
@@ -328,12 +360,12 @@ class Parts {
 
 /** Which of the eight points along each edge of a face are enough for the eye: an edge is cut off instead of rounded. */
 const PLAIN = { box: [0, 3, 4, 7], near: [0, 2, 3, 4, 5, 7], shell: [0, 2, 5, 7] }, ROUND = [0, 1, 2, 3, 4, 5, 6, 7];
-/** Index buffer of rounded boxes, repeated once per shell. */
-function boxGeometry(shells: number, points = ROUND): THREE.InstancedBufferGeometry {
+/** Index buffer of rounded boxes, repeated once per shell, beginning with the one of that number. */
+function boxGeometry(shells: number, points = ROUND, first = 0): THREE.InstancedBufferGeometry {
   const one: number[] = [];
   for (let f = 0; f < 6; f++) for (let j = 1; j < points.length; j++) for (let i = 1; i < points.length; i++) { const row = f * 64 + points[j - 1]! * 8, next = f * 64 + points[j]! * 8, l = points[i - 1]!, r = points[i]!; one.push(row + l, row + r, next + r, row + l, next + r, next + l); }
   const idx = new Uint32Array(one.length * shells);
-  for (let s = 0; s < shells; s++) for (let k = 0; k < one.length; k++) idx[s * one.length + k] = s * 384 + one[k]!;
+  for (let s = 0; s < shells; s++) for (let k = 0; k < one.length; k++) idx[s * one.length + k] = (first + s) * 384 + one[k]!;
   const g = new THREE.InstancedBufferGeometry();
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
@@ -384,12 +416,15 @@ export class FurRenderer implements Layer {
   /** Set only while submitting a marked character's parts. */
   glowing = false;
   readonly outlines = new THREE.Scene();
+  /** What lies below the coats, for a chip that is glad of everything it need not work out: drawn before all else, it is not seen and hides what is behind it. Empty for the others. */
+  readonly bodies = new THREE.Scene();
   private readonly marked: Parts;
   readonly mask = target(1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
   readonly edge = new Pass('spectral outline', OUTLINE, { uMask: { value: this.mask.texture } }, { transparent: true });
   private readonly shadowScene = new THREE.Scene();
   readonly shadows = [this.shadowScene];
-  private readonly lods: { n: number; parts: Parts }[];
+  /** `plain`: coats with neither wool nor pattern on their own, where that saves time. */
+  private readonly lods: { n: number; parts: Parts; plain: Parts | null }[];
   private readonly hairs: { n: number; parts: Parts }[];
   private readonly fine: { n: number; parts: Parts }[];
   private readonly coils: { n: number; parts: Parts }[];
@@ -415,20 +450,27 @@ export class FurRenderer implements Layer {
   /** Where only some of the materials are at hand (see swatches.ts): the layer of each one in their textures. */
   layers: readonly number[] | null = null;
 
-  /** For portraits (see studio.ts) `studio` brings a camera and a wind of its own. For a headset, which draws everybody twice, boxes and hairs are made of fewer pieces. */
-  constructor(detail: number, coats: Coats | null, movers: Movers, studio: (Uniforms & { uPix: { value: number } }) | null = null, worn = false) {
+  /** For portraits (see studio.ts) `studio` brings a camera and a wind of its own. For a headset, which draws everybody twice, boxes and hairs are made of fewer pieces. `frugal`: and its chip is a weak one, see leanfur.ts. */
+  constructor(detail: number, coats: Coats | null, movers: Movers, studio: (Uniforms & { uPix: { value: number } }) | null = null, worn = false, frugal = false) {
     this.coats = coats;
     this.movers = movers;
     this.pix = studio?.uPix ?? G.uPix;
     const own = studio ?? {}, defines = studio ? { STUDIO: 1 } : {}, paint = (name: string, vs: string, fs: string, u: Uniforms, o: Partial<THREE.ShaderMaterialParameters> = {}) => { const m = shader(studio ? `${name}, portrait` : name, vs, fs, { ...u, ...own }, o); m.defines = { ...defines }; return m; };
     this.lodMul = worn ? 0.45 : Math.min(1.3, 0.45 + 0.55 * detail);
     this.casts = worn ? 60 : Infinity;
-    const end = { value: HAIR_END * this.lodMul };
-    this.gbuffer.matrixWorldAutoUpdate = this.shadowScene.matrixWorldAutoUpdate = false;
+    const end = { value: HAIR_END * this.lodMul }, spare = <M extends THREE.Material>(m: M) => { if (frugal) m.defines!.FRUGAL = 1; return m; };
+    this.gbuffer.matrixWorldAutoUpdate = this.shadowScene.matrixWorldAutoUpdate = this.bodies.matrixWorldAutoUpdate = false;
     const box = worn ? PLAIN.box : ROUND;
     this.lods = SHELL_LOD.map(({ from, shells }) => {
-      const n = Math.max(worn ? 2 : 4, Math.round(shells * this.lodMul) - (worn && from > 30 ? 1 : 0));
-      return { n, parts: new Parts().mesh(boxGeometry(n + 1, worn ? (from ? PLAIN.shell : PLAIN.near) : ROUND), paint('fur shells', SHELL_VS, SHELL_FS, { uShells: { value: n }, uHairEnd: end }), this.gbuffer) };
+      const n = Math.max(worn ? 2 : 4, Math.round(shells * this.lodMul) - (worn && from > 30 ? 1 : 0)), points = worn ? (from ? PLAIN.shell : PLAIN.near) : ROUND;
+      const skin = n > 2 ? SKIN : 0, layers = frugal ? LAYERED(n, skin) : n, u = { uShells: { value: layers }, uHairEnd: end, ...(frugal ? { uSkin: { value: skin } } : {}) };
+      const made = (kind: Record<string, number> = {}) => {
+        const coat = spare(paint('fur shells', SHELL_VS, SHELL_FS, u)), parts = new Parts().mesh(boxGeometry(layers + 1, points), coat, this.gbuffer);
+        Object.assign(coat.defines!, kind);
+        if (frugal) { const body = spare(paint('bodies', SHELL_VS, BODY_FS, u, { colorWrite: false })); body.defines!.BODY = 1; parts.mesh(boxGeometry(1, points, layers), body, this.bodies); }
+        return parts;
+      };
+      return { n, parts: made(), plain: frugal ? made({ PLAIN: 1 }) : null };
     });
     const some = worn ? 0.08 : Math.min(1, detail);
     const batches = (name: string, bends: number, most: number) => {
@@ -444,7 +486,8 @@ export class FurRenderer implements Layer {
     const view = (m: THREE.RawShaderMaterial) => { m.defines = { VIEW: 1 }; return m; }, vp = { uViewProjScale: VIEW_PROJ, uHairEnd: { value: 99 } };
     this.held = new Parts(); this.heldHairs = new Parts(); this.heldLawn = new Parts();
     if (!studio) { // nobody holds anything in a portrait
-      this.held.mesh(boxGeometry(31), view(shader('held fur', SHELL_VS, SHELL_FS, { uShells: { value: 30 }, ...vp })), this.gbuffer);
+      const layers = frugal ? LAYERED(30) : 30;
+      this.held.mesh(boxGeometry(layers + 1), spare(view(shader('held fur', SHELL_VS, SHELL_FS, { uShells: { value: layers }, ...(frugal ? { uSkin: { value: SKIN } } : {}), ...vp }))), this.gbuffer);
       const cuff = view(shader('held hairs', HAIR_VS, HAIR_FS, { ...vp }, { side: THREE.DoubleSide }));
       cuff.defines!.BENDS = 10;
       this.heldHairs.mesh(hairGeometry(1400, 10), cuff, this.gbuffer);
@@ -455,7 +498,7 @@ export class FurRenderer implements Layer {
     const sm = shader('creature shadow', SOLID_VS, 'void main() {}', { uInflate: { value: CAST }, uShadowVP: SHADOW_VP }, { colorWrite: false, side: THREE.DoubleSide });
     sm.defines = { SHADOW: 1 };
     this.casters = new Parts().mesh(boxGeometry(1, box), sm, this.shadowScene);
-    this.all = [...this.lods, ...this.hairs, ...this.fine, ...this.coils].map((l) => l.parts).concat(this.solids, this.casters, this.held, this.heldHairs, this.heldLawn);
+    this.all = [...this.lods, ...this.hairs, ...this.fine, ...this.coils].map((l) => l.parts).concat(this.lods.flatMap((l) => l.plain ?? []), this.solids, this.casters, this.held, this.heldHairs, this.heldLawn);
   }
 
   /** Only a frame with a marked body in view needs a mask. */
@@ -472,7 +515,7 @@ export class FurRenderer implements Layer {
     this.edge.render(r, to);
   }
 
-  dispose() { this.edge.mat.dispose(); this.mask.dispose(); scrap([this.gbuffer, this.shadowScene, this.outlines]); }
+  dispose() { this.edge.mat.dispose(); this.mask.dispose(); scrap([this.gbuffer, this.shadowScene, this.outlines, this.bodies]); }
 
   /** m: part to world transform. The box may be scaled uniformly through the matrix. The seed has to stay the same from frame to frame, the simulation recognises a coat by it. Hidden parts cast a shadow and are seen in mirrors, but not by the camera; slight ones cast none. `part` is its number, see movers.ts. */
   add(m: THREE.Matrix4, s: Skin, l: PartLight, seed: number, hurt = 0, glow = 1, scale = 1, hidden = false, slight = false, part = 0, who?: object) {
@@ -498,7 +541,7 @@ export class FurRenderer implements Layer {
     const deep = (s.fur * scale * Math.min(1, this.lodMul)) / (Math.max(dist - r, 0.3) * this.pix.value);
     let k = 0;
     while (k < SHELL_LOD.length - 1 && (dist > SHELL_LOD[k + 1]!.from * this.lodMul * this.plenty || this.lods[k + 1]!.n >= deep)) k++;
-    const shells = this.lods[k]!.parts;
+    const lod = this.lods[k]!, shells = (s.wool || s.pattern ? null : lod.plain) ?? lod.parts;
     this.write(mirror ? shells.glass : shells, e, s, l, coat);
     const wanted = s.fur < 0.012 ? 0 : hairsWanted(s, dist, HAIR_END * this.lodMul);
     if (wanted < 1) return;

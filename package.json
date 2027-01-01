@@ -22,7 +22,8 @@
     "wasm": "cd native && cargo build --release --target wasm32-unknown-unknown --target-dir ../.cache/native && cp ../.cache/native/wasm32-unknown-unknown/release/nedo_fur.wasm ../src/render/coat.wasm && cd voice && cargo build --release --target wasm32-unknown-unknown --target-dir ../../.cache/native && cp ../../.cache/native/wasm32-unknown-unknown/release/tussock_voice.wasm ../../src/voicechat/opus.wasm",
     "textures": "python3 tools/build_textures.py && node tools/encode.mjs",
     "shot": "node tools/shot.mjs",
-    "bench": "node tools/bench.mjs"
+    "bench": "node tools/bench.mjs",
+    "bench:vr": "node --disable-warning=ExperimentalWarning tools/bench-vr.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

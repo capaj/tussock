@@ -7,8 +7,9 @@ import { Marks } from '../src/headset/marks.ts';
 import { Panel } from '../src/headset/panel.ts';
 import { Atmosphere } from '../src/render/atmosphere.ts';
 import { BoxRenderer } from '../src/render/boxes.ts';
-import { Engine, PRESETS, type FrameInfo, type Quality } from '../src/render/engine.ts';
+import { Engine, PRESETS, WIRED, WORN, type FrameInfo, type Quality } from '../src/render/engine.ts';
 import { Eyes } from '../src/render/eyes.ts';
+import { MARKS } from '../src/render/fur.ts';
 import { G } from '../src/render/globals.ts';
 import { Multiview } from '../src/render/multiview.ts';
 import { Shadows } from '../src/render/shadows.ts';
@@ -72,22 +73,29 @@ function game(quality: Quality, renderer?: THREE.WebGLRenderer) {
   return engine;
 }
 
+const looks = (s: THREE.Scene) => (s.children as THREE.Mesh[]).map((o) => o.material as RawShaderMaterial);
+/** What shows in a headset instead of everything that there is in the world. */
+function twins(engine: Engine): RawShaderMaterial[] {
+  const eyes = new Eyes(engine) as unknown as { scenes: () => THREE.Scene[]; twin: (m: THREE.Material) => RawShaderMaterial };
+  return eyes.scenes().flatMap(looks).map((m) => eyes.twin(m));
+}
+
 describe('what the shaders ask of a graphics card', () => {
   /** What is only drawn in a headset. */
   const worn: RawShaderMaterial[] = [];
   beforeAll(() => {
-    const engine = game(PRESETS.ultra);
+    const engine = game(PRESETS.ultra), weak = game(WORN);
     // these are only made when somebody needs them
     new Studio(engine.renderer);
     BoxRenderer.icons(engine.renderer, [], 8, 1);
-    const from = made.length, eyes = new Eyes(engine) as unknown as { scenes: () => THREE.Scene[]; twin: (m: THREE.Material) => unknown };
-    for (const m of eyes.scenes().flatMap((s) => (s.children as THREE.Mesh[]).map((o) => o.material as THREE.Material))) eyes.twin(m);
+    const from = made.length;
+    for (const e of [engine, weak]) twins(e);
     new Panel(8, 8, 1); new Marks();
     const stereo = new Multiview();
     for (const m of made.slice(from)) {
       if (m.name !== 'light around the head' && m.name !== 'colours for the eyes') stereo.material(m);
     }
-    stereo.material(engine.fur.edge.mat);
+    for (const m of [engine.fur.edge.mat, ...looks(weak.fur.bodies)]) stereo.material(m);
     vi.stubGlobal('XRWebGLLayer', class { framebufferWidth = 8; framebufferHeight = 8; getViewport() { return { x: 0, y: 0, width: 8, height: 8 }; } });
     const display = new Display(engine.renderer, { updateRenderState() {} } as unknown as XRSession);
     display.begin([{ projectionMatrix: new Float32Array(16).fill(1) } as unknown as XRView], 1); display.end();
@@ -176,7 +184,7 @@ describe('what the shaders ask of a graphics card', () => {
       const blades = worn.filter((m) => m.name === 'grass' + suffix);
       const plants = worn.filter((m) => m.name === 'plants' + suffix && m.defines.GRASS);
       expect(blades.length).toBeGreaterThan(0);
-      expect(plants).toHaveLength(2); // tall and dry grass
+      expect(plants).toHaveLength(4); // tall and dry grass, for a strong chip and for a weak one
       for (const m of [...blades, ...plants]) {
         expect(m.defines).toMatchObject({ GRASS: 1, LEAN: 1 });
         expect(m.fragmentShader).toContain('p = vGrassRest;');
@@ -222,6 +230,53 @@ describe('what the shaders ask of a graphics card', () => {
     expect(taa).toContain('vec3 sane(vec3 c)');
     expect(taa).toContain('bool trans = near2 < near1;');
     expect(taa).toContain('vec2 huv1 = placed(P1, part1);');
+  });
+});
+
+// The chip of a headset works out every hidden layer of a coat. Up close that took nearly half of its time, until the layers got a shader of their own there.
+describe('coats of fur', () => {
+  const lean = (all: RawShaderMaterial[]) => all.filter((m) => m.defines?.FRUGAL).map((m) => m.name);
+
+  it.each(Object.entries({ ...PRESETS, WIRED }))('are not made any simpler for a good graphics card: %s', (_, quality) => {
+    const engine = game(quality);
+    expect(lean([...looks(engine.fur.gbuffer), ...twins(engine)])).toEqual([]);
+    expect(engine.fur.bodies.children).toEqual([]);
+  });
+
+  it('are lit at their corners on a headset without a computer', () => {
+    const engine = game(WORN), { gbuffer, bodies } = engine.fur, flat = looks(gbuffer), worn = twins(engine), layers = worn.filter((m) => m.defines.FRUGAL);
+    expect(new Set(lean(worn))).toEqual(new Set(['fur shells for two eyes', 'held fur for two eyes']));
+    for (const m of layers) {
+      expect(m.alphaToCoverage).toBe(true);
+      expect(m.fragmentShader).toContain('in mediump vec4 vAll'); // that chip is twice as quick with half the digits
+      // neither sky nor lamps are looked up point by point
+      expect(textures(m.fragmentShader).sort()).toEqual(['uBlue', 'uEyeGrade', 'uNoise', 'uShadow']);
+    }
+    // below each coat in the world lies something that hides what is behind it, in the same place and with as many layers above it
+    const coats = (gbuffer.children as THREE.Mesh[]).filter((o) => (o.material as THREE.Material).name === 'fur shells'), lowest = bodies.children as THREE.Mesh[], count = (o: THREE.Mesh) => o.geometry.index!.count, first = (o: THREE.Mesh) => Math.floor(o.geometry.index!.getX(0) / 384);
+    expect(lowest.map((o) => (o.material as RawShaderMaterial).uniforms.uShells)).toEqual(coats.map((o) => (o.material as RawShaderMaterial).uniforms.uShells));
+    coats.forEach((o, i) => { const layer = (o.material as RawShaderMaterial).uniforms.uShells!.value as number; expect([count(o) / count(lowest[i]!), first(lowest[i]!)]).toEqual([layer + 1, layer]); });
+    expect(looks(bodies).every((m) => !m.colorWrite && m.depthWrite && m.depthTest)).toBe(true);
+    // those without wool and pattern have a shader to themselves
+    expect(flat.filter((m) => m.defines.PLAIN).length).toBe(coats.length / 2);
+  });
+
+  it('go with the quality they were made for', () => {
+    const engine = game(PRESETS.low), gone = new Set<THREE.Material>();
+    engine.setQuality(WORN);
+    const old = [...looks(engine.fur.gbuffer), ...looks(engine.fur.bodies)];
+    expect(lean(old).length).toBeGreaterThan(0);
+    for (const m of old) m.addEventListener('dispose', () => gone.add(m));
+    engine.setQuality(WIRED);
+    expect(old.filter((m) => !gone.has(m)).map((m) => m.name)).toEqual([]);
+    expect(engine.fur.bodies.children).toEqual([]);
+  });
+
+  // only the cells next to a point are searched for a speckle, and of those only the ones behind an edge that is close
+  it('show every speckle whole', () => {
+    const [, low, high] = /near = ivec3\(lessThan\(a, vec3\(([\d.]+)\)\)\) \+ ivec3\(greaterThan\(a, vec3\(([\d.]+)\)\)\)/.exec(MARKS)!.map(Number), [, size, more, from, spread] = /smoothstep\(0\.0, [\d.]+, ([\d.]+) \+ ([\d.]+) \* w\.w - length\(id \+ o \+ ([\d.]+) \+ w\.xyz \* ([\d.]+) - g\)\)/.exec(MARKS)!.map(Number), widest = size! + more!;
+    expect(from! + spread! + widest - 1).toBeLessThan(low!); // from the left
+    expect(from! - widest).toBeGreaterThan(high! - 1); // from the right
   });
 });
 

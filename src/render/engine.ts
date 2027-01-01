@@ -72,6 +72,8 @@ export interface Quality {
   thrift: boolean;
   /** For a headset, whose chip is that of a phone and has to draw everything twice: whatever is small is made of less and ends sooner. */
   worn?: boolean;
+  /** And if nothing else draws than that chip, or one as weak: coats of fur are lit at their corners, see leanfur.ts. */
+  frugal?: boolean;
 }
 
 export const PRESETS: Record<'lowest' | 'low' | 'medium' | 'high' | 'ultra', Quality> = {
@@ -86,9 +88,9 @@ export const PRESETS: Record<'lowest' | 'low' | 'medium' | 'high' | 'ultra', Qua
  * What a headset can do that has the chip of a phone and 14 milliseconds for two pictures, see eyes.ts. It counts triangles rather than points: about a million and a bit in all
  * of a picture.
  */
-export const WORN: Quality = { ...PRESETS.lowest, shadowSize: 1024, near: 44, far: 480, detail: 0.1, mirrors: [0, 0.5, 1], worn: true };
+export const WORN: Quality = { ...PRESETS.lowest, shadowSize: 1024, near: 44, far: 480, detail: 0.1, mirrors: [0, 0.5, 1], worn: true, frugal: true };
 /** The same with a graphics card of a big computer behind it. */
-export const WIRED: Quality = { ...WORN, shadowSize: 2048, near: 96, far: 1000, detail: 0.3 };
+export const WIRED: Quality = { ...WORN, shadowSize: 2048, near: 96, far: 1000, detail: 0.3, frugal: false };
 
 /** For pictures that are not shaken. */
 const CALM = [0, 0] as const;
@@ -183,7 +185,7 @@ export class Engine {
   }
 
   /** Creatures and their coats, as this quality wants them. */
-  private coated() { return new FurRenderer(this.quality.detail, this.coats, this.post.movers, null, this.quality.worn); }
+  private coated() { return new FurRenderer(this.quality.detail, this.coats, this.post.movers, null, this.quality.worn, this.quality.frugal); }
 
   /** Everything that may ever come into the picture of the window, and into which picture it is drawn first. Whatever is missing here holds up everybody who sees it for the first time. */
   get repertoire() {
@@ -233,7 +235,7 @@ export class Engine {
     const old = this.quality;
     this.quality = { ...q };
     if (!this.view) return;
-    if (old.detail !== q.detail || old.worn !== q.worn) {
+    if (old.detail !== q.detail || old.worn !== q.worn || old.frugal !== q.frugal) {
       const { scenes } = this.vegetation, was = this.fur;
       this.vegetation.build(q.detail, q.thrift, q.worn);
       this.fur = this.coated();
