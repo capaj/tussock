@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mat } from '../data/materials.ts';
 import type { BoxRenderer } from '../render/boxes.ts';
 import type { FurRenderer, PartLight, Skin } from '../render/fur.ts';
-import { itemModel, tone } from '../render/models.ts';
+import { tone } from '../render/models.ts';
+import { modelOf } from '../render/props.ts';
 import type { Wings } from '../render/wings.ts';
 import { clamp } from '../core/math.ts';
 import * as B from '../world/blocks.ts';
@@ -20,6 +21,7 @@ import { FOLK_BODIES, FOLK_LOOKS } from './bodies/folk.ts';
 import { GIANT_BODIES } from './bodies/giants.ts';
 import { GOLEM_BODIES, GOLEM_LOOKS } from './bodies/golems.ts';
 import { MOST, place, poseBones } from './bones.ts';
+import { giveWay } from './clothes.ts';
 import { wear, type Worn } from './collar.ts';
 import { BLACK, BRASS, Builder, bare, both, breath, coat, eye, forged, girth, saddle, tan, trot, type Band, type Body, type Motion, type Piece, type V3 } from './flesh.ts';
 
@@ -255,10 +257,10 @@ export const usedBones = (...on: readonly (readonly { bone: number }[])[]): read
 /** Poses a creature and submits its boxes. `who` it is and how tall lets the picture stay sharp while it moves. */
 export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Matrix4, light: PartLight, scale: number, hurt: number, glow: number, dye: (i: number) => [number, number, number] | null, who: object, tall: number, hidden = false) {
   poseBones(body.bones, root, pool, (set) => body.pose(m, set));
-  const no = fur.movers.of(who, pool, (body.used ??= usedBones(body.pieces, body.plumes ?? [])), tall), shut = m.shut || (m.time * 0.27) % 1 < 0.035;
+  const no = fur.movers.of(who, pool, (body.used ??= usedBones(body.pieces, body.plumes ?? [])), tall), shut = m.shut || (m.time * 0.27) % 1 < 0.035, { shape } = body;
   body.pieces.forEach((p, i) => {
     const { tag } = p;
-    if ((tag === 'saddle' && !m.saddled) || (tag === 'tame' && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'flask' && !m.mad && !(m.strike > 0 && m.strike < 0.55)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut)) return;
+    if ((tag === 'saddle' && !m.saddled) || (tag === 'tame' && !m.tame) || (tag === 'mad' && !m.mad) || (tag === 'gleam' && !m.mad && !m.gleam) || (tag === 'nock' && !(m.strike > 0 && m.strike < 0.86)) || (tag === 'flask' && !m.mad && !(m.strike > 0 && m.strike < 0.55)) || (tag === 'crop' && m.sheared) || (tag === 'last' && m.dye >= 0) || (tag === 'held' && !m.held) || (tag === 'calm' && m.mad) || (tag === 'rug' && m.dye < 0) || (tag === 'packs' && !m.packed) || (tag === 'lid' && !shut) || (tag === 'hat' && m.graze > 0.5) || (shape && (shape.folded ? tag === 'gown' || tag === 'hem' : tag === 'lap' && !shape.tight))) return;
     const at = place(p, pool);
     let skin = p.skin;
     if (tag === 'rug') { let of = RUGS.get(p); if (!of) RUGS.set(p, (of = [])); skin = of[m.dye] ??= woven(p.skin, dye(m.dye) ?? [0.6, 0.6, 0.6]); }
@@ -266,6 +268,7 @@ export function drawBody(fur: FurRenderer, body: Body, m: Motion, root: THREE.Ma
       const key = (m.sheared ? 100 : 0) + m.dye + 1, cache = (COATS[key] ??= {});
       skin = cache[i + p.bone * 64] ??= makeCoat(p.skin, m.sheared, m.dye >= 0 ? dye(m.dye) : null);
     }
+    if (tag === 'hem' && shape) skin = giveWay(p, shape.open, shape.wide);
     fur.add(at, skin, light, (m.seed + i * 0.137) % 1, hurt, glow, scale, hidden, false, no[p.bone], who);
   });
 }
@@ -288,13 +291,29 @@ export function plumage(wings: Wings, fur: FurRenderer, body: Body, m: Motion, l
   }
 }
 const thing = new THREE.Matrix4(), shift = new THREE.Matrix4();
-/** Draws what a creature holds. `who` lets the picture stay sharp while it moves. */
-export function handOver(boxes: BoxRenderer, body: Body, m: Motion, root: THREE.Matrix4, key: string, light: PartLight, who: object) {
-  const { grip } = body, model = itemModel(key), size = grip ? grip.size * (model.pose === 'block' ? 0.8 : 1) : 0;
-  if (!grip) return;
+/** Draws what a creature holds, and whatever else people have around them while they are at work. `who` lets the picture stay sharp while it moves: one object for each of these things. */
+export function handOver(boxes: BoxRenderer, body: Body, m: Motion, root: THREE.Matrix4, light: PartLight, who: object[]) {
+  const { grip, shape } = body, key = m.held ? m.thing : null;
+  if (!shape && !(grip && key)) return;
   poseBones(body.bones, root, pool, (set) => body.pose(m, set));
-  thing.makeTranslation(...grip.at).premultiply(pool[grip.bone]!).multiply(shift.makeScale(size, size, size)).multiply(shift.makeTranslation(-0.5, -0.5, -0.5));
-  boxes.add(thing, model.boxes, light, { part: boxes.movers.one(who, thing, 0.4) });
+  if (shape) for (let i = 0; i < shape.many; i++) {
+    const t = shape.things[i]!;
+    thing.multiplyMatrices(pool[t.bone]!, t.at);
+    boxes.add(thing, modelOf(t.key).boxes, light, t.moves ? { part: boxes.movers.one((who[i] ??= {}), thing, 0.4) } : undefined);
+  } else if (grip && key) {
+    const model = modelOf(key), size = grip.size * (model.pose === 'block' ? 0.8 : 1);
+    thing.makeTranslation(...grip.at).premultiply(pool[grip.bone]!).multiply(shift.makeScale(size, size, size)).multiply(shift.makeTranslation(-0.5, -0.5, -0.5));
+    boxes.add(thing, model.boxes, light, { part: boxes.movers.one((who[0] ??= {}), thing, 0.4) });
+  }
+}
+/** A line or a string somebody has in their hands, from one place in the world to another. */
+export interface Strung { a: THREE.Vector3; b: THREE.Vector3; loose: number; thick: boolean }
+/** Finds out where those are of the one whose things were handed over last. False when there are none. */
+export function strung(body: Body, root: THREE.Matrix4, out: Strung[]): boolean {
+  const all = body.shape?.cords ?? [];
+  out.length = Math.min(out.length, all.length);
+  all.forEach((c, i) => { const s = (out[i] ??= { a: new THREE.Vector3(), b: new THREE.Vector3(), loose: 1, thick: false }); s.a.set(...c.from).applyMatrix4(root); s.b.set(...c.to).applyMatrix4(root); s.loose = c.loose; s.thick = c.thick; });
+  return all.length > 0;
 }
 /** Where a rope around the neck of the creature that was drawn last is. */
 export const knotOf = (kind: BodyKey, body: Body, out: THREE.Vector3): THREE.Vector3 => { const k = body.knot ?? COLLAR[kind]; return k ? out.set(...k.at).applyMatrix4(pool[k.bone]!) : out.setFromMatrixPosition(pool[1]!); };

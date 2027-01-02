@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { BODIES, LOOKS, collar, drawBody, entityLight, handOver, plumage, plump, swayOf, type Body, type BodyKey, type Motion } from './entity/body.ts';
+import { BODIES, LOOKS, collar, drawBody, entityLight, handOver, plumage, plump, swayOf, strung, type Body, type BodyKey, type Motion, type Strung } from './entity/body.ts';
 import { calm, critter, CRITTERS, drawCritter, type CritterKey } from './entity/birds.ts';
+import { ACTS, FAR, type Act } from './entity/acts.ts';
 import { Worn, tie } from './entity/collar.ts';
 import { SPECIES } from './entity/species.ts';
 import { still, Wanderer } from './entity/wanderer.ts';
@@ -15,11 +16,14 @@ import { WorkerPool } from './world/pool.ts';
 import { World } from './world/world.ts';
 import { NETHER, realmOf } from './world/realms.ts';
 import { Airs } from './render/airs.ts';
+import { HEMP, LINE } from './render/cords.ts';
 
 /**
  * Inspection view for the tools in /tools: puts the camera anywhere without starting a game.
  * Parameters: q seed x y|h z yaw pitch time lineup dist gap turn hold swing draw eat crack icons rain storm
  * and for what has wings: open beat flap flaps legs; for what carries somebody: rider
+ * and for people: with (an item in their hands) act since (seconds) goes (since runs) into perch (the height of the seat, in metres), see entity/acts.ts,
+ * far (how far away it is, in metres) level (how high the water there is) and for the way from one thing to the next: was left past
  */
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -32,6 +36,7 @@ await engine.load(() => {});
 const pool = new WorkerPool(Math.max(2, Math.min(12, navigator.hardwareConcurrency - 4)));
 const world = new World(Number(q.get('seed') ?? 7), pool);
 engine.attach(world);
+const actNamed = (k: string): Act => ACTS.find((a) => a === k) ?? 'none';
 const num = (k: string, d: number) => Number(q.get(k) ?? d);
 engine.cam.pos.set(num('x', 0), num('y', 120), num('z', 0));
 let above = q.has('y') ? -1 : num('h', 1.62);
@@ -40,15 +45,15 @@ engine.cam.pitch = num('pitch', 0);
 engine.cam.fov = num('fov', 72);
 engine.sky.setTime(num('time', 0.4));
 if (q.has('rain')) engine.downpour.heaven = { closed: num('rain', 1), black: num('storm', 0) };
-const shown: object[] = [], carried: object[] = [], worn: Worn[] = [], riders: Wanderer[] = [], seat = new THREE.Vector3();
+const shown: object[] = [], carried: object[][] = [], strings: Strung[][] = [], worn: Worn[] = [], riders: Wanderer[] = [], seat = new THREE.Vector3();
 if (q.has('lineup')) {
   const each = (now: number, f: (k: BodyKey, body: Body, m: Motion, root: THREE.Matrix4, light: PartLight, i: number) => void) => {
     const keys = (q.get('lineup') || Object.keys(BODIES).join()).split(',') as BodyKey[], dist = num('dist', 4), gap = num('gap', 1.6), c = engine.cam, L = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
     const wide = keys.map((k) => SPECIES[k].w + gap - 1), whole = wide.reduce((a, w) => a + w, 0);
     keys.forEach((k, i) => {
-      const num = (key: string, d: number) => { const all = q.get(key)?.split(','); return all ? Number(all[i % all.length]) : d; }, is = (key: string) => num(key, 0) > 0; // a list gives each creature its own value
+      const num = (key: string, d: number) => { const all = q.get(key)?.split(','); return all ? Number(all[i % all.length]) : d; }, is = (key: string) => num(key, 0) > 0, key = (k: string) => { const all = q.get(k)?.split(','); return all?.[i % all.length] ?? ''; }; // a list gives each creature its own value
       const s = wide.slice(0, i).reduce((a, w) => a + w, wide[i]! / 2) - whole / 2, x = c.pos.x - Math.sin(c.yaw) * dist + Math.cos(c.yaw) * s, z = c.pos.z - Math.cos(c.yaw) * dist - Math.sin(c.yaw) * s, y = world.topSolid(Math.floor(x), Math.floor(z), false) + 1, full = plump(k, num('swell', 0));
-      const m: Motion = { stride: num('stride', 0) + (q.has('walk') ? now * 1.5 : 0), gait: num('gait', 0), veer: num('veer', 0), side: num('side', 0), aloft: num('aloft', 0), rise: num('rise', 0), bliss: num('bliss', 0), time: q.has('now') ? num('now', 0) : now, headYaw: num('look', 0.2), headPitch: num('nod', 0.05), graze: num('graze', 0), strike: num('strike', 0), air: num('air', 0), swell: num('swell', 0), tilt: num('tilt', 0), ...(SPECIES[k].winged ? { wings: { open: num('open', 0), beat: num('beat', 0) + (q.has('flaps') ? now * num('flaps', 1.4) : 0), flap: num('flap', 0), hold: num('legs', 0) } } : {}), ire: num('ire', 0), sit: num('sit', 0), held: is('held') || q.has('with'), packed: is('packed'), sheared: is('sheared'), dye: num('dye', -1), seed: 0.3 + i * 0.1, saddled: is('saddled'), tame: is('tame'), gleam: is('gleam'), collar: num('collar', 0), mad: is('mad'), beg: num('beg', 0), fade: num('fade', 0), mood: num('mood', 1), shut: is('shut') };
+      const m: Motion = { stride: num('stride', 0) + (q.has('walk') ? now * 1.5 : 0), gait: num('gait', 0), veer: num('veer', 0), side: num('side', 0), aloft: num('aloft', 0), rise: num('rise', 0), bliss: num('bliss', 0), time: (q.has('now') ? num('now', 0) : now) + (q.has('act') ? 30 + i * 10 : 0), headYaw: num('look', 0.2), headPitch: num('nod', 0.05), graze: num('graze', 0), strike: num('strike', 0), air: num('air', 0), swell: q.has('far') ? num('far', 0) / FAR : num('swell', 0), level: num('level', 0), tilt: num('tilt', 0), ...(SPECIES[k].winged ? { wings: { open: num('open', 0), beat: num('beat', 0) + (q.has('flaps') ? now * num('flaps', 1.4) : 0), flap: num('flap', 0), hold: num('legs', 0) } } : {}), ire: num('ire', 0), sit: num('sit', 0), seat: num('perch', 0), act: actNamed(key('act')), into: num('into', 1), since: num('since', 0) + (q.has('goes') ? now : 0), ...(q.has('was') ? { deeds: [[key('was'), num('left', 1), num('past', 0)], [key('act'), num('into', 1), num('since', 0) + (q.has('goes') ? now : 0)]].map(([a, into, since]) => ({ it: actNamed(a as string), into: into as number, since: since as number, thing: key('with') || null, sits: num('sit', 0) > 0.5, far: num('far', 0), level: num('level', 0) })) } : {}), thing: key('with') || null, held: is('held') || !!key('with'), packed: is('packed'), sheared: is('sheared'), dye: num('dye', -1), seed: 0.3 + i * 0.1, saddled: is('saddled'), tame: is('tame'), gleam: is('gleam'), collar: num('collar', 0), mad: is('mad'), beg: num('beg', 0), fade: num('fade', 0), mood: num('mood', 1), shut: is('shut') };
       f(k, LOOKS[k]?.[num('coat', i) % LOOKS[k]!.length] ?? BODIES[k], m, new THREE.Matrix4().makeRotationY(c.yaw + num('turn', 0.6)).setPosition(x, y + num('off', 0) + (1 - full) * SPECIES[k].h * 0.5, z).scale(new THREE.Vector3().setScalar((SPECIES[k].scale ?? 1) * full)), entityLight(world.lightAt(Math.floor(x), y, Math.floor(z)), L), i);
     });
   };
@@ -60,7 +65,8 @@ if (q.has('lineup')) {
     who.draw(engine.fur, [null, null, null, null], light, 0, false);
   }));
   engine.cords.collect.push((f) => worn.forEach((w, i) => tie(engine.cords, f, w, i)));
-  engine.boxes.collect.push((f) => { const all = q.get('with')?.split(','); if (all) each(f.now, (_k, body, m, root, light, i) => handOver(engine.boxes, body, m, root, all[i % all.length]!, light, (carried[i] ??= {}))); });
+  engine.boxes.collect.push((f) => each(f.now, (_k, body, m, root, light, i) => { handOver(engine.boxes, body, m, root, light, (carried[i] ??= [])); strung(body, root, (strings[i] ??= [])); }));
+  engine.cords.collect.push(() => strings.forEach((l, i) => l.forEach((s, j) => engine.cords.rope(-(i * 4 + j + 2), s.a, s.b, s.a.distanceTo(s.b) * s.loose, s.thick ? HEMP : LINE))));
 }
 if (q.has('small')) {
   const keys = (q.get('small') || Object.keys(CRITTERS).join()).split(',') as CritterKey[], dist = num('dist', 1.2), gap = num('gap', 0.5);

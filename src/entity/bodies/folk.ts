@@ -1,8 +1,11 @@
 import { JOBS, RUSTIC, type Job } from '../../game/trades.ts';
 import type { Skin } from '../../render/fur.ts';
-import { BLACK, BRASS, bare, both, breath, coat, felt, forged, tan, type Body, type V3 } from '../flesh.ts';
+import { BLACK, BRASS, bare, both, coat, felt, forged, tan, type Body, type Piece, type V3 } from '../flesh.ts';
 import { CLOTHS, EYES, SKINS, TINTS, TWEEDS } from '../look.ts';
-import { cloth, glow, kin, knit, lash, look, made, walk } from './kin.ts';
+import { angles, bent, times, turn, vec, within } from './limbs.ts';
+import { cloth, glow, kin, knit, made } from './kin.ts';
+import { pose } from './people.ts';
+import { GOWN, shape } from './stance.ts';
 
 const by = <T extends { name: string }>(list: readonly T[], name: string): T => list.find((q) => q.name === name) ?? list[0]!;
 const top = (name: string) => by(CLOTHS, name).rgb, tweed = (name: string) => by(TWEEDS, name).rgb;
@@ -25,13 +28,13 @@ export const SORTS = PEOPLE.length - 2;
 
 /** Somebody from one of the homesteads, broad in the shoulders and round in the face. `ill`: under the spell of the moon. `poor`: in clothes that have been worn for years, with patches on them, and without boots. */
 export function settler(n: number, ill = false, poor = false, job: Job | null = n < SORTS ? JOBS[n % RUSTIC]! : 'pedlar'): Body {
-  const who = PEOPLE[n % PEOPLE.length]!, robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] }), { b, body, head, jaw } = k;
-  const skirt = robed ? b.bone(body, 0, 0.02, 0) : -1, plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [], load = job === 'pedlar' ? b.bone(body, 0, 0.100, -0.170) : -1, dangles = load < 0 ? [] : [b.bone(load, -0.330, 0.960, 0.300), b.bone(load, 0.262, 0.330, -0.180), b.bone(load, -0.262, 0.400, -0.160)];
+  const who = PEOPLE[n % PEOPLE.length]!, robed = job === 'scribe' || job === 'healer' || job === 'pedlar', k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02], ankle: 0.300 }), { b, body, head, jaw } = k;
+  const skirt = robed ? b.bone(body, 0, 0.02, 0) : -1, fly = robed ? b.bone(skirt, 0, 0.04, 0.162) : -1, plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [], load = job === 'pedlar' ? b.bone(body, 0, 0.100, -0.170) : -1, dangles = load < 0 ? [] : [b.bone(load, -0.330, 0.960, 0.300), b.bone(load, 0.262, 0.330, -0.180), b.bone(load, -0.262, 0.400, -0.160)];
   const sk = SKINS[who.skin]!, pale: V3 = ill ? [sk[0] * 0.35 + 0.115, sk[1] * 0.45 + 0.150, sk[2] * 0.40 + 0.115] : [...sk], dim = ill ? 0.55 : 1, hair = by(TINTS, who.hair), eyes = by(EYES, who.eyes).rgb;
   const S = (h: V3, m = 1, o: Partial<Skin> = {}): Skin => bare(h, [pale[0] * m, pale[1] * m, pale[2] * m], { rough: 0.55, round: Math.min(...h) * 0.5, ...o }), worn = (c: readonly [number, number, number]) => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, k = 0.55, g = l * 0.7 + 0.045; return [c[0] + (g * 1.12 - c[0]) * k, c[1] + (g * 0.96 - c[1]) * k, c[2] + (g * 0.74 - c[2]) * k] as const; }, dyed = (c: readonly [number, number, number], m: number): V3 => { const [x, y, z] = poor ? worn(c) : c; return [x * m * dim, y * m * dim, z * m * dim]; };
   const wool = (h: V3, m = 1, o: Partial<Skin> = {}) => knit(h, ...dyed(top(who.tunic), m), o), trim = (h: V3, m = 1, o: Partial<Skin> = {}) => cloth(h, ...dyed(top(who.trim), m), o), pants = (h: V3, m = 1) => cloth(h, ...dyed(tweed(who.legs), m)), H = (h: V3, l: number, o: Partial<Skin> = {}) => coat(h, l, [...hair.root] as V3, [...hair.tip] as V3, { density: 230, clump: 0.7, comb: [0, -0.8, 0], ...o });
   // trunk: a jumper over a shirt, a belt, and what the work asks for
-  b.put(body, 0, 0.060, 0, pants([0.205, 0.085, 0.130])).put(body, 0, 0.330, 0, wool([0.232, 0.225, 0.148], 1, { cut: [0.05, 0.02, 0] })).put(body, 0, 0.535, 0, wool([0.196, 0.040, 0.124], 0.95)).put(body, 0, 0.115, 0, wool([0.238, 0.030, 0.154], 0.62)).put(body, 0, 0.572, 0.012, trim([0.100, 0.034, 0.096]));
+  b.put(body, 0, 0.060, 0, robed ? wool([0.205, 0.085, 0.130], 0.95) : pants([0.205, 0.085, 0.130])).put(body, 0, 0.330, 0, wool([0.232, 0.225, 0.148], 1, { cut: [0.05, 0.02, 0] })).put(body, 0, 0.535, 0, wool([0.196, 0.040, 0.124], 0.95)).put(body, 0, 0.115, 0, wool([0.238, 0.030, 0.154], 0.62)).put(body, 0, 0.572, 0.012, trim([0.100, 0.034, 0.096]));
   b.put(body, 0, 0.160, 0, tan([0.242, 0.022, 0.158], 0.7)).put(body, 0.012, 0.160, 0.160, forged([0.028, 0.026, 0.008], BRASS));
   // head: broad cheeks, a round nose, thick brows and a mouth that can open
   b.put(head, 0, 0.205, 0, S([0.196, 0.172, 0.186], 1, { round: 0.06 })).put(head, 0, 0.172, 0.200, S([0.040, 0.044, 0.046], 1.04)).add(both((s) => ({ bone: head, at: [s * 0.120, 0.138, 0.172], skin: S([0.052, 0.040, 0.024], ill ? 0.92 : 1.05) }))).add(both((s) => ({ bone: head, at: [s * 0.206, 0.190, -0.012], skin: S([0.020, 0.046, 0.034], 0.94) })));
@@ -47,14 +50,19 @@ export function settler(n: number, ill = false, poor = false, job: Job | null = 
   for (const [a, f] of k.arms) b.put(a, 0, -0.110, 0, wool([0.084, 0.150, 0.092], 0.97)).put(f, 0, -0.080, 0, wool([0.076, 0.105, 0.084], 0.92)).put(f, 0, -0.180, 0, trim([0.080, 0.022, 0.088])).put(f, 0, -0.248, 0.004, S([0.060, 0.056, 0.064], 0.98)).put(f, 0, -0.236, 0.066, S([0.022, 0.032, 0.020], 0.94));
   for (const [l, q] of k.legs) b.put(l, 0, -0.185, 0, pants([0.096, 0.200, 0.104])).put(q, 0, -0.090, 0, pants([0.090, 0.110, 0.098], 0.94));
   // boots, or bare feet with rags around the shins
-  for (const [, q] of k.legs) if (poor) b.put(q, 0, -0.205, 0, cloth([0.086, 0.060, 0.096], 0.30, 0.25, 0.18), [0, 0, 0.06]).put(q, 0, -0.262, 0, S([0.066, 0.060, 0.074], 0.86)).put(q, 0, -0.346, 0.034, S([0.080, 0.032, 0.124], 0.80)); else b.put(q, 0, -0.235, 0, tan([0.098, 0.090, 0.108], 0.55)).put(q, 0, -0.340, 0.034, tan([0.100, 0.038, 0.140], 0.42)).put(q, 0, -0.150, 0, tan([0.104, 0.020, 0.114], 0.85));
+  k.legs.forEach(([, q], i) => { const f = k.feet[i]!; if (poor) b.put(q, 0, -0.205, 0, cloth([0.086, 0.060, 0.096], 0.30, 0.25, 0.18), [0, 0, 0.06]).put(q, 0, -0.262, 0, S([0.066, 0.060, 0.074], 0.86)).put(f, 0, -0.046, 0.034, S([0.080, 0.032, 0.124], 0.80)); else b.put(q, 0, -0.235, 0, tan([0.098, 0.090, 0.108], 0.55)).put(f, 0, -0.040, 0.034, tan([0.100, 0.038, 0.140], 0.42)).put(q, 0, -0.150, 0, tan([0.104, 0.020, 0.114], 0.85)); });
   if (poor) { // patches from whatever was left over, sewn on a little askew
     const patch = (c: string, w: number, h: number) => cloth([w, h, 0.006], ...top(c)), [l, r] = [k.legs[0]!, k.legs[1]!], [c, d, e] = [['Ochre', 'Slate', 'Cream'], ['Rowanberry', 'Cream', 'Moss'], ['Lake', 'Ochre', 'Bark']][n % 3] as [string, string, string];
     b.put(l[1], 0.004, -0.030, 0.100, patch(c, 0.058, 0.056), [0, 0, 0.14]).put(r[0], -0.012, -0.250, 0.104, patch(d, 0.050, 0.062), [0, 0, -0.12]).put(k.arms[0]![1], 0, -0.020, -0.086, patch(e, 0.050, 0.050), [0, 0, 0.1]).put(k.arms[1]![0], 0, -0.150, 0.094, patch(c, 0.046, 0.054), [0, 0, -0.16]);
     b.put(body, 0.140, 0.260, robed || job === 'hunter' || job === 'weaver' || job === 'fisher' ? 0.176 : 0.180, patch(d, 0.054, 0.060), [0, 0, 0.13]).put(body, -0.110, 0.300, -0.172, patch(e, 0.076, 0.070), [0, 0, -0.09]).put(body, 0.090, 0.180, -0.172, patch(c, 0.050, 0.056), [0, 0, 0.16]);
-    if (skirt >= 0) b.put(skirt, -0.140, -0.300, 0.198, patch(c, 0.062, 0.070), [-0.05, 0, 0.12]).put(skirt, 0.150, -0.420, 0.206, patch(e, 0.054, 0.060), [-0.05, 0, -0.14]);
+    if (robed) b.put(fly, -0.140, -0.340, 0.036, patch(c, 0.062, 0.070), [-0.05, 0, 0.12], 'gown').put(fly, 0.150, -0.460, 0.044, patch(e, 0.054, 0.060), [-0.05, 0, -0.14], 'gown');
   }
-  if (robed) b.put(skirt, 0, -0.250, 0, wool([0.250, 0.290, 0.180], 0.95, { cut: [0.16, 0.10, 2.5] })).put(skirt, 0, -0.525, 0, trim([0.288, 0.026, 0.198])).put(skirt, 0, -0.250, 0.186, trim([0.060, 0.280, 0.010]), [-0.05, 0, 0]);
+  if (robed) { // one box that opens as far as the legs need it to. Whoever sits down has it on the thighs instead
+    const [x0, x1] = GOWN.wide, [z0, z1] = GOWN.deep, high = (GOWN.up + GOWN.down) / 2;
+    b.put(skirt, 0, GOWN.up - 0.02 - high, 0, wool([(x0 + x1) / 2, high, (z0 + z1) / 2], 0.95, { cut: [(x1 - x0) / (x0 + x1), (z1 - z0) / (z0 + z1), 2.5] }), undefined, 'hem').put(skirt, 0, -0.525, 0, trim([0.288, 0.026, 0.198]), undefined, 'hem').put(fly, 0, -0.290, 0.024, trim([0.060, 0.280, 0.010]), [-0.05, 0, 0], 'gown');
+    for (const [l, q] of k.legs) b.put(l, 0, -0.195, 0, wool([0.114, 0.215, 0.120], 0.95), undefined, 'lap').put(q, 0, -0.085, 0, wool([0.108, 0.125, 0.114], 0.90), undefined, 'lap').put(q, 0, -0.205, 0, trim([0.113, 0.020, 0.119]), undefined, 'lap');
+  }
+  const before = b.pieces.length;
   const hat = head, on = 0.384;
   switch (job) {
     case 'farmer': { // straw against the sun, and dungarees
@@ -107,7 +115,7 @@ export function settler(n: number, ill = false, poor = false, job: Job | null = 
     const [lamp, pan, kettle] = dangles as [number, number, number], ash = (h: V3, m = 1) => made('birch_planks', h, 0.46 * m, 0.32 * m, 0.17 * m), rug = (h: V3, c: readonly [number, number, number], m = 1) => knit(h, c[0] * m, c[1] * m, c[2] * m), ends = (y: number, z: number, h: number) => both((s) => ({ bone: load, at: [s * 0.330, y, z] as V3, skin: rug([0.006, h * 0.66, h * 0.66], top('Cream')) }));
     b.put(hat, 0, on, 0, felt([0.318, 0.013, 0.300], ...dyed(top('Bark'), 1.0)), [0.07, 0, 0.05]).put(hat, 0, on + 0.066, -0.008, felt([0.176, 0.066, 0.168], ...dyed(top('Bark'), 1.15)), [0, 0, 0.03]).put(hat, 0, on + 0.026, -0.006, cloth([0.184, 0.018, 0.176], ...dyed(top('Rowanberry'), 0.9))).add([-2, -1, 0, 1, 2].map((i) => ({ bone: hat, at: [i * 0.066, on + 0.020 - Math.abs(i) * 0.002, 0.176 - Math.abs(i) * 0.003] as V3, tilt: [0, 0, 0.785 * (i % 2)] as V3, skin: forged([0.019, 0.019, 0.004], [2.0, 2.05, 2.2]) })));
     for (const [x, y, z, w, h, c, t] of [[0.120, 0.250, 0.150, 0.060, 0.070, 'Rowanberry', 0.1], [-0.130, 0.400, 0.150, 0.054, 0.050, 'Cream', -0.08], [-0.070, 0.225, 0.152, 0.044, 0.048, 'Moss', 0.05]] as const) b.put(body, x, y, z, cloth([w, h, 0.005], ...dyed(top(c), 0.9)), [0, 0, t]);
-    for (const [x, y, z, w, h, c, t] of [[-0.140, -0.300, 0.196, 0.066, 0.060, 'Ochre', 0.1], [0.150, -0.420, 0.206, 0.060, 0.072, 'Lake', -0.1], [0.140, -0.160, 0.186, 0.050, 0.046, 'Rose', 0.06]] as const) b.put(skirt, x, y, z, cloth([w, h, 0.006], ...dyed(top(c), 0.9)), [-0.09, 0, t]);
+    for (const [x, y, z, w, h, c, t] of [[-0.140, -0.300, 0.196, 0.066, 0.060, 'Ochre', 0.1], [0.150, -0.420, 0.206, 0.060, 0.072, 'Lake', -0.1], [0.140, -0.160, 0.186, 0.050, 0.046, 'Rose', 0.06]] as const) b.put(fly, x, y - 0.04, z - 0.162, cloth([w, h, 0.006], ...dyed(top(c), 0.9)), [-0.09, 0, t], 'gown');
     b.put(body, 0, 0.560, 0.010, knit([0.140, 0.046, 0.130], ...dyed(top('Rowanberry'), 0.85))).put(body, 0.090, 0.420, 0.164, knit([0.040, 0.120, 0.010], ...dyed(top('Rowanberry'), 0.8)), [0, 0, 0.1]).add(both((s) => ({ bone: body, at: [s * 0.158, 0.370, 0.156], skin: tan([0.024, 0.215, 0.008], 0.8) }))).add(both((s) => ({ bone: body, at: [s * 0.158, 0.578, -0.010], skin: tan([0.024, 0.008, 0.166], 0.8) })));
     // the frame, a chest at the bottom, rolled rugs on top of it
     b.add(both((s) => ({ bone: load, at: [s * 0.180, 0.420, -0.030], skin: ash([0.018, 0.480, 0.020]) }))).add([0.020, 0.360, 0.700].map((y) => ({ bone: load, at: [0, y, -0.030] as V3, skin: ash([0.200, 0.016, 0.014], 0.9) }))).put(load, 0, -0.050, -0.150, ash([0.200, 0.016, 0.130], 0.85));
@@ -118,43 +126,24 @@ export function settler(n: number, ill = false, poor = false, job: Job | null = 
     b.put(load, -0.196, 0.900, -0.020, ash([0.014, 0.200, 0.014])).put(load, -0.250, 1.080, 0.110, ash([0.014, 0.014, 0.210]), [0, -0.42, 0]).put(lamp, 0, -0.036, 0, forged([0.004, 0.040, 0.004], BRASS)).put(lamp, 0, -0.092, 0, forged([0.046, 0.014, 0.046], BRASS)).put(lamp, 0, -0.158, 0, glow([0.034, 0.052, 0.034], [1.0, 0.62, 0.22], 3.2), undefined, 'glow').add([[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z]) => ({ bone: lamp, at: [x! * 0.038, -0.158, z! * 0.038] as V3, skin: forged([0.006, 0.056, 0.006], BRASS) }))).put(lamp, 0, -0.218, 0, forged([0.048, 0.010, 0.048], BRASS));
     b.put(pan, 0, -0.040, 0, forged([0.010, 0.080, 0.016], [0.62, 0.61, 0.64])).put(pan, 0.004, -0.180, 0, forged([0.014, 0.080, 0.080], [0.62, 0.61, 0.64])).put(pan, 0.004, -0.180, 0, forged([0.016, 0.056, 0.106], [0.62, 0.61, 0.64])).put(kettle, 0, -0.020, 0, forged([0.006, 0.030, 0.006], [0.62, 0.61, 0.64])).put(kettle, -0.010, -0.120, 0, forged([0.056, 0.060, 0.064], [2.3, 0.92, 0.46])).put(kettle, -0.010, -0.052, 0, forged([0.040, 0.012, 0.046], [2.3, 0.92, 0.46])).put(kettle, -0.010, -0.100, 0.082, forged([0.012, 0.014, 0.034], [2.3, 0.92, 0.46]), [-0.6, 0, 0]);
   }
-  return { ...b, knot: { bone: head, at: [0, 0, 0] }, grip: { bone: k.arms[1]![1], at: [0, -0.300, 0.070], size: 0.34 }, pose: (m, set) => {
-    const [s, , busy] = walk(m, k, set, { rate: 3.75, swing: ill ? 0.5 : 0.58, bend: 0.85, arms: ill ? 0.3 : 0.7 }), v = lash(m.strike), t = m.time;
-    plaits.forEach((p, i) => set(p, -0.06 * busy + 0.05 * Math.sin(t * 1.7 + i), 0, (i ? -1 : 1) * (0.05 + Math.abs(s) * 0.10 * busy)));
-    if (robed) set(skirt, -0.05 * busy - 0.3 * m.sit, 0, s * 0.05 * busy);
-    if (load >= 0) { // under such a burden people lean forward, and everything on it swings along
-      set(k.body, 0.12 + 0.05 * busy, s * 0.06 * busy, s * 0.03 * busy, 0, breath(m) - (k.hip - 0.12) * m.sit);
+  b.pieces.slice(before).filter((p) => p.bone === head).forEach(unhat);
+  const look = shape(robed), hang = turn(), tip = turn(), at = vec();
+  return { ...b, knot: { bone: head, at: [0, 0, 0] }, shape: look, pose: (m, set) => {
+    const t = m.time, busy = Math.min(1, m.gait * 4) * (1 - m.sit), s = Math.sin(m.stride);
+    pose(k, m, set, look, ill ? 'ill' : load >= 0 ? 'laden' : null);
+    plaits.forEach((p, i) => set(p, -0.06 * busy + 0.05 * Math.sin(t * 1.7 + i) - 0.5 * look.trunk, 0, (i ? -1 : 1) * (0.05 + Math.abs(s) * 0.10 * busy)));
+    if (robed) { // it hangs straight down whatever the trunk does, swings along with the legs, and its front gives way to the knees
+      angles(within(hang, look.chest, times(hang, look.hips, bent(tip, -Math.atan(look.sway), 0, 0))), at);
+      set(skirt, at[0]!, at[1]!, at[2]! + s * 0.03 * busy); set(fly, 0.062 - Math.atan(0.062 + look.open * 0.93), 0, 0);
+    }
+    if (load >= 0) { // everything on such a load swings along
       set(load, -0.04 + 0.03 * Math.abs(s) * busy, 0, s * 0.05 * busy);
-      dangles.forEach((q, i) => set(q, -0.08 + 0.10 * Math.sin(t * 1.9 + i * 2) + 0.30 * s * busy * (i % 2 ? -1 : 1), 0, 0.06 * Math.sin(t * 1.4 + i) + 0.22 * s * busy));
+      dangles.forEach((q, i) => set(q, -0.08 + 0.10 * Math.sin(t * 1.9 + i * 2) + 0.30 * s * busy * (i % 2 ? -1 : 1) - look.trunk, 0, 0.06 * Math.sin(t * 1.4 + i) + 0.22 * s * busy));
     }
-    if (m.graze > 0.01) { // in bed, on the back, with the feet where it got in
-      const z = m.graze, deep = Math.sin(t * 1.15 + m.seed * 6);
-      set(k.root, -1.5708 * z, 0, 0, 0, 0.165 * z, -0.16 * z); set(k.body, -0.02 * z, 0, 0, 0, 0, 0.012 * deep * z); set(head, 0.16 * z, 0.35 * Math.sin(m.seed * 40) * z, 0);
-      k.arms.forEach(([a, f], i) => { const d = i ? -1 : 1; set(a, -0.42 * z + 0.02 * deep, d * -0.35 * z, d * 0.05); set(f, -1.15 * z, 0, d * -0.35 * z); });
-      k.legs.forEach(([l, q], i) => { set(l, -0.06 * i * z, 0, (i ? -1 : 1) * 0.04); set(q, 0.10 * i * z, 0, 0); });
-      return;
-    }
-    if (ill) { // like all of the walking dead, with a tilt of the head towards the moon
-      const up = 0.25 + 0.75 * m.ire, sway = Math.sin(t * 1.2 + m.seed * 7);
-      set(k.body, 0.08, s * 0.08 * busy, 0.05 + s * 0.04 * busy, 0, breath(m) - (k.hip - 0.12) * m.sit);
-      look(m, k, set, 0.20 + sway * 0.05, -0.10);
-      set(jaw, 0.10 + 0.08 * sway + 0.3 * Math.max(0, v), 0, 0);
-      k.arms.forEach(([a, f], i) => { const d = i ? -1 : 1; set(a, -1.30 * up + 0.10 * sway * d - 0.75 * Math.max(0, v) - 0.5 * Math.min(0, v), d * -0.08, d * 0.05); set(f, -0.25 - 0.12 * d * sway, 0, 0); });
-      return;
-    }
-    // talks with its hands while somebody trades with it, and wipes its forehead now and then
-    const talk = m.beg * (1 - busy), chat = Math.sin(t * 7.3 + m.seed * 9) * Math.max(0, Math.sin(t * 1.3 + m.seed * 4)), wipe = Math.max(0, Math.sin(t * 0.23 + m.seed * 40)) ** 24 * (1 - busy) * (1 - m.beg) * (1 - m.sit);
-    look(m, k, set, m.beg * 0.08 * Math.sin(t * 1.1 + m.seed * 5), 0.03 * chat * talk - (load < 0 ? 0 : 0.10) + 0.34 * m.sit * (0.85 + 0.15 * Math.sin(t * 1.1)));
-    set(jaw, 0.02 + 0.22 * Math.max(0, chat) * talk + 0.35 * m.ire * Math.max(0, Math.sin(t * 9)), 0, 0);
-    // at work: up with the tool, down with it, and the back goes along
-    const lift = Math.max(0, v), blow = Math.max(0, -v) * 2;
-    if (v && load < 0) set(k.body, 0.05 * busy - 0.07 * lift + 0.26 * blow, 0.16 * lift - 0.10 * blow, 0, 0, breath(m) - 0.03 * blow - (k.hip - 0.12) * m.sit);
-    if (talk > 0.02 || wipe > 0.02 || m.ire > 0.02 || m.held || v) k.arms.forEach(([a, f], i) => {
-      const d = i ? -1 : 1, g = talk * (0.55 + 0.35 * Math.sin(t * 2.2 + i * 2.4)), w = i && !m.held ? wipe : 0, h = m.held && i ? 1 : 0, up = i ? lift : 0, dn = i ? blow : 0;
-      set(a, -d * s * 0.42 * busy * (1 - m.ire) - 0.55 * g - 2.05 * w - 2.5 * m.ire - 0.75 * h - 1.10 * up + 0.30 * dn, 0, d * (0.08 + 0.25 * m.ire) - w * 0.35 * d); set(f, -0.18 - 0.95 * g - 1.25 * w + 0.6 * m.ire * Math.sin(t * 11 + i) * 0.4 - 0.75 * h - 0.45 * up + 0.55 * dn, 0, -d * 0.35 * g);
-    });
   } };
 }
+/** What somebody has on the head comes off in bed, except for glasses and whatever else is in front of the face. */
+export const unhat = (p: Piece) => { if ((!p.tag || p.tag === 'glow') && !(p.at[2] > 0.19 && p.at[1] < 0.25)) p.tag = 'hat'; };
 /** One that the moon has touched. */
 export const sick = (n: number): Body => settler(n, true);
 /** Those who are well off, and after them the same without. */

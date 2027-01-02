@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CLIPS, type Scene } from '../src/entity/bodies/clips.ts';
 import { FOLK_LOOKS, dressed } from '../src/entity/bodies/folk.ts';
 import type { Mob } from '../src/entity/mobs.ts';
 import { JOBLESS, Settler, tradeOf } from '../src/entity/wits/folk.ts';
@@ -82,8 +83,11 @@ describe('a butcher', () => {
     expect(used[0]).toBe(3);
     g.clock = 6100; g.heard.length = 0;
     let chops = 0;
-    for (let i = 0; i < 20000 && (chops <= 100 || used === (mind(m) as unknown as { used: number[] }).used); i++) g.live(1, () => { if (m.strike > 0 && m.held === 'iron_blade' && m.near({ x: 3.5, y: Y, z: 1.5 }) < 1.6) chops++; }); // when they go to work is a matter of luck
-    expect([chops > 100, g.heard.includes('dig wood')]).toEqual([true, true]);
+    for (let i = 0; i < 20000 && (chops <= 100 || used === (mind(m) as unknown as { used: number[] }).used); i++) g.live(1, () => { if (m.act === 'cleave' && m.held === 'iron_blade' && m.near({ x: 3.5, y: Y, z: 1.5 }) < 1.6) chops++; }); // when they go to work is a matter of luck
+    expect(chops > 100).toBe(true);
+    const heard: string[] = [], silent = new Proxy({}, { get: () => () => {} }) as Scene['fx'], audio = new Proxy({}, { get: (_t, k) => (name: string) => { heard.push(`${String(k)} ${name}`); } }) as Scene['audio'];
+    for (const [, play] of CLIPS.cleave!.cues!) play({ fx: silent, audio, held: 'iron_blade', n: 0, seed: 0.3, far: 1, level: 0, at: (x, y, z) => [x, y, z], hand: () => [0, 1, 0], voxel: () => 0, ahead: [0, 1] });
+    expect(heard).toContain('dig wood'); // every screen plays that for itself
     expect((mind(m) as unknown as { used: number[] }).used.some(Boolean)).toBe(false);
     expect(touched).toEqual([]);
   });

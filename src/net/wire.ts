@@ -1,4 +1,5 @@
 import { angleDelta, clamp } from '../core/math.ts';
+import { ACTS, actNo, actOf, type Act as Doing } from '../entity/acts.ts';
 import { Act, type Plan } from '../entity/flight.ts';
 import { SPECIES, type Deed, type MobKey } from '../entity/mobs.ts';
 import { RIDES, type RideKind } from '../entity/rides.ts';
@@ -19,7 +20,7 @@ export const MOST_PEOPLE = 32;
 
 const KEYS = [...ITEMS.keys()], NUMBER = new Map(KEYS.map((k, i) => [k, i])), KINDS = Object.keys(SPECIES) as MobKey[], NONE = 0xffff;
 /** Changes whenever the two sides would no longer understand each other. */
-export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['32', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
+export const DIALECT = (() => { let h = 0x811c9dc5; for (const c of ['33', ...KEYS, ...B.BLOCKS.map((b) => b?.key ?? ''), ...KINDS, ...RIDES, ...WILDS, ...ACTS].join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); })();
 
 // ------------------------------------------------------------------ messages
 
@@ -248,10 +249,12 @@ export interface MobState {
   life: number; gift: [number, number];
   /** Number of the person it has its eye on, 0 = nobody, and what it holds. */
   aim: number; held: string | null;
+  /** What somebody does, and how many metres above their feet they sit: hundredths of them travel. */
+  act: Doing; high: number;
 }
 export const ABSENT = 255;
 const MARKS = ['dead', 'hurt', 'sheared', 'keen', 'aloft', 'burning', 'saddled', 'sits', 'begs', 'mad', 'laden', 'packed', 'petted', 'naps', 'waits', 'poor'] as const;
-export const MOB = 46;
+export const MOB = 48;
 export function putMob(p: Pen, s: MobState) {
   p.need(MOB);
   p.u32(s.id);
@@ -265,12 +268,12 @@ export function putMob(p: Pen, s: MobState) {
   p.part(s.gait); p.part(s.graze); p.part(s.strike); p.part(s.swell);
   // All sixteen marks are in use. Dye colours fit below the high bit.
   p.u16(s.grow); p.u8(s.dye | (s.glowing ? 128 : 0)); p.u8(Math.floor(s.seed * 255)); p.u8(Math.min(255, s.gone));
-  p.u8((s.coat & 15) | (s.collar << 4)); p.u8(s.rider); p.u8(s.owner); p.part(s.life); p.u8(s.gift[0]); p.u8(s.gift[1]); p.u8(s.aim); p.item(s.held);
+  p.u8((s.coat & 15) | (s.collar << 4)); p.u8(s.rider); p.u8(s.owner); p.part(s.life); p.u8(s.gift[0]); p.u8(s.gift[1]); p.u8(s.aim); p.item(s.held); p.u8(actNo(s.act)); p.u8(Math.round(s.high * 100));
 }
 export function getMob(e: Eye): MobState {
-  const id = e.u32(), kind = KINDS[e.u8()] ?? 'drumlin', f = e.u16(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), headYaw = e.i8() / 100, headPitch = e.i8() / 100, stride = e.f32(), gait = e.part(), graze = e.part(), strike = e.part(), swell = e.part(), grow = e.u16(), dye = e.u8(), seed = e.u8() / 255, gone = e.u8(), hue = e.u8(), rider = e.u8(), owner = e.u8(), life = e.part(), gift: [number, number] = [e.u8(), e.u8()], aim = e.u8(), held = e.item();
+  const id = e.u32(), kind = KINDS[e.u8()] ?? 'drumlin', f = e.u16(), [x, y, z] = e.place(), vy = e.i8() / 40, yaw = e.angle(), headYaw = e.i8() / 100, headPitch = e.i8() / 100, stride = e.f32(), gait = e.part(), graze = e.part(), strike = e.part(), swell = e.part(), grow = e.u16(), dye = e.u8(), seed = e.u8() / 255, gone = e.u8(), hue = e.u8(), rider = e.u8(), owner = e.u8(), life = e.part(), gift: [number, number] = [e.u8(), e.u8()], aim = e.u8(), held = e.item(), act = actOf(e.u8()), high = e.u8() / 100;
   const on = Object.fromEntries(MARKS.map((k, i) => [k, (f & (1 << i)) !== 0])) as Record<(typeof MARKS)[number], boolean>;
-  return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye: dye & 127, ...(dye & 128 && { glowing: true }), seed, gone, coat: hue & 15, collar: hue >> 4, rider, owner, life, gift, aim, held, ...on };
+  return { id, kind, x, y, z, vy, yaw, headYaw, headPitch, stride, gait, graze, strike, swell, grow, dye: dye & 127, ...(dye & 128 && { glowing: true }), seed, gone, coat: hue & 15, collar: hue >> 4, rider, owner, life, gift, aim, held, act, high, ...on };
 }
 
 export interface DropState { id: number; x: number; y: number; z: number; key: string; n: number; wear: number; age: number; seed: number; ready: boolean; /** 1 when there are enchantments on it, 2 when it only has a name of its own. */ lore: number; /** Who is pocketing it, 0 = nobody. */ by: number }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ASTRIDE, EDGE, FAR, type Act } from '../src/entity/acts.ts';
+import type { Motion } from '../src/entity/body.ts';
 import { pack, stranger } from '../src/entity/look.ts';
 import type { Mob } from '../src/entity/mobs.ts';
 import { STEED, Steed } from '../src/entity/rides.ts';
@@ -25,7 +27,7 @@ function onlooker() {
 /** What the server says about a creature. */
 const told = (m: Mob, o: Partial<MobState> = {}): MobState => {
   const b = m.body;
-  return { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: 0, headPitch: 0, stride: m.stride, gait: m.gait, graze: 0, strike: 0, swell: 0, grow: 0, dye: 255, seed: m.seed, gone: 0, dead: false, hurt: false, sheared: false, keen: false, aloft: !b.onGround, burning: false, saddled: m.saddled, sits: false, begs: false, mad: false, laden: false, packed: false, petted: false, naps: false, waits: false, poor: false, coat: 0, collar: 0, rider: 0, owner: FERN, life: 1, gift: m.gift, aim: 0, held: null, ...o };
+  return { id: m.id, kind: m.kind, x: b.x, y: b.y, z: b.z, vy: b.vy, yaw: m.yaw, headYaw: 0, headPitch: 0, stride: m.stride, gait: m.gait, graze: 0, strike: 0, swell: 0, grow: 0, dye: 255, seed: m.seed, gone: 0, dead: false, hurt: false, sheared: false, keen: false, aloft: !b.onGround, burning: false, saddled: m.saddled, sits: false, begs: false, mad: false, laden: false, packed: false, petted: false, naps: false, waits: false, poor: false, coat: 0, collar: 0, rider: 0, owner: FERN, life: 1, gift: m.gift, aim: 0, held: null, act: 'none', high: 0, ...o };
 };
 const person = (x: number, y: number, z: number, o: Partial<PersonState> = {}): PersonState => ({ id: FERN, x, y, z, vy: 0, yaw: 0, pitch: 0, walked: 0, pace: 0, eye: 1.62, swing: 0, draw: -1, eat: -1, health: 20, item: null, aside: null, gear: [null, null, null, null], sneaking: false, flying: false, grounded: true, climbing: false, swimming: false, dead: false, asleep: false, hurt: false, sprinting: false, burning: false, runed: false, runedLeft: false, swingsLeft: false, usesLeft: false, pets: false, sits: false, gliding: false, boosting: false, prone: false, surging: false, ride: 0, turn: 0, push: 0, side: 0, raft: 0, rx: 0, rz: 0, ...o });
 /** How high it is drawn at a moment between two ticks. */
@@ -92,6 +94,39 @@ describe('whoever looks on', () => {
     expect([wide[15]! < 0.02, wide[90]! > 0.95, wide.at(-1)! < 0.05]).toEqual([true, true, true]);
     expect([tilt[90]! < -0.25, Math.max(...tilt) > 0.1, Math.abs(tilt.at(-1)!) < 0.02]).toEqual([true, true, true]);
     expect(m.body.y).toBe(Y);
+  });
+  it('sees what people do just as it is: when it begins, what it was before, how far away it is and how high they sit', () => {
+    const w = new Workshop(10, B.TURF), m = w.mobs.add('settler', 0.5, Y, 0.5), { g, hear, tick } = onlooker(), seen = new Set<string>();
+    w.person(0.5, Y, 9.5);
+    /** What they do from which tick on: act, things in their hands, how high the seat is, and how far away it is. */
+    const day: [from: number, act: Act, held: string | null, high: number | null, far: number][] = [[0, 'none', null, null, 0], [10, 'cast', 'rod', null, 5], [30, 'fish', 'rod', null, 5], [70, 'reel', 'rod', null, 2], [74, 'boast', null, null, 0], [90, 'none', null, null, 0], [100, 'read', 'book', 0.47, 0], [140, 'none', null, null, 0], [150, 'fish', 'rod', EDGE, 3.5]];
+    let off = 0;
+    for (let i = 0; i < 200; i++) {
+      const [, act, held, high, far] = day.findLast(([from]) => from <= i)!;
+      Object.assign(m, { act, held, sits: high !== null, high: high ?? 0, swell: far / FAR });
+      m.ask();
+      g.tick = w.tick = i; // both count the same ticks, so that both look at the water at the same time
+      hear({ mobs: [told(m, { act, held, sits: m.sits, high: m.high, swell: m.swell })] });
+      tick();
+      const a = m.motion(1, 5), b = g.mobs.list[0]!.motion(1, 5);
+      seen.add(`${b.deeds?.at(-2)?.it ?? 'none'} to ${b.act}`);
+      const what = (q: Motion) => [q.act, q.thing, q.held, q.deeds?.map((p) => [p.it, p.thing, p.sits]) ?? [], q.grips?.map((p) => p.it) ?? []], much = (q: Motion) => [q.into!, q.since!, q.sit, q.seat!, ...[...(q.deeds ?? []), ...(q.grips ?? [])].flatMap((p) => [p.into, p.since]), ...(q.deeds ?? []).flatMap((p) => [p.far * 0.5, p.level])];
+      expect(what(b), `tick ${i}`).toEqual(what(a));
+      much(a).forEach((v, j) => { off = Math.max(off, Math.abs(v - much(b)[j]!)); });
+      expect(Math.abs(b.swell - m.swell)).toBeLessThan(0.01);
+    }
+    expect(off).toBeLessThan(0.01);
+    expect([...seen]).toEqual(expect.arrayContaining(['none to cast', 'cast to fish', 'fish to reel', 'reel to boast', 'boast to none', 'none to read', 'read to none', 'none to fish']));
+  });
+  it('sees a mounted rider sit astride instead of crouching on the ground', () => {
+    const w = new Workshop(10, B.TURF), ox = w.mobs.add('war_ox', 0.5, Y, 0.5), rider = w.mobs.add('bandit', 0.5, Y, 0.5), { g, hear, tick } = onlooker();
+    rider.climb(ox);
+    for (let i = 0; i < 20; i++) {
+      rider.ask();
+      hear({ mobs: [told(rider, { sits: rider.sits || !!rider.on, high: rider.on ? ASTRIDE : rider.high })] });
+      tick();
+    }
+    expect(g.mobs.list[0]!.motion(1, 5).seat).toBe(ASTRIDE);
   });
   it('sees nobody and nothing take their last step twice when a report is late', () => {
     const w = new Workshop(10), m = w.mobs.add('drumlin', 0.5, Y, 0.5), { g, link, hear, tick } = onlooker(), ways: Record<string, number[]> = { creature: [], person: [], thing: [], grain: [], stone: [], arrow: [] };

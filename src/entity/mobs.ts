@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { angleDelta, clamp, type Rng } from '../core/math.ts';
+import { TAU, angleDelta, clamp, type Rng } from '../core/math.ts';
 import { clean, type Slot, type Stack } from '../game/inventory.ts';
 import { Mover, clear, fluidLevel, free, travel, unearth } from '../game/physics.ts';
 import type { Fx, Harm, Noises, Person, Stage, Steer } from '../game/stage.ts';
@@ -7,7 +7,10 @@ import { ITEMS, SCOOPED, holds, smelted } from '../game/items.ts';
 import { SWARM } from '../game/hives.ts';
 import { Bee } from './bee.ts';
 import { keepOff } from './berth.ts';
+import { ASTRIDE, EDGE, FAR, type Act } from './acts.ts';
+import { CLIPS, type Beat, type Scene } from './bodies/clips.ts';
 import { SORTS, dressed } from './bodies/folk.ts';
+import { during, frame, strideOf } from './bodies/people.ts';
 import { EFFECT, type Dose, type EffectKey } from '../game/potions.ts';
 import type { FrameInfo } from '../render/engine.ts';
 import type { BoxRenderer } from '../render/boxes.ts';
@@ -18,8 +21,10 @@ import { Biome, habitat } from '../world/gen/biomes.ts';
 import { realmOf } from '../world/realms.ts';
 import { chunkKey, type Chunk } from '../world/world.ts';
 import { Doors } from './doors.ts';
-import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plumage, plump, type Body, type BodyKey, type Motion } from './body.ts';
+import { Haunts } from './haunts.ts';
+import { BLACK_WOLF, BODIES, HORSE_COATS, LOOKS, collar, drawBody, lightOn, handOver, knotOf, plumage, plump, strung, type Body, type BodyKey, type Motion, type Strung } from './body.ts';
 import { Worn } from './collar.ts';
+import { Deeds, Grips, latest } from './fade.ts';
 import { bare } from './flesh.ts';
 import { Comers, FAUNA, HERDS, HOMELY, LATER, LATEST, NEWEST } from './comers.ts';
 import { adapt, beats, cadence, PACE, print, rhythm } from './gait.ts';
@@ -116,6 +121,7 @@ export class Mob {
   readonly seed: number;
   yaw = 0; yawPrev = 0;
   headYaw = 0; headPitch = 0;
+  private headYawPrev = 0; private headPitchPrev = 0;
   hp: number;
   hurtTime = 0;
   dead = false;
@@ -197,7 +203,7 @@ export class Mob {
   readonly seat: Steed = new Steed(this);
   /** Asks for what somebody holds. */
   begs = false;
-  private beg = 0;
+  private beg = 0; private begPrev = 0;
   /** Ticks until a coat is dry, and until it has been shaken out. */
   private soaked = 0;
   private shaking = 0;
@@ -241,16 +247,29 @@ export class Mob {
   held: string | null = null;
   /** Goes straight this way for a tick instead of along its path. */
   lean: [number, number] | null = null;
+  /** People: what they are doing, and how many metres above their feet they sit when they do, see acts.ts. */
+  act: Act = 'none';
+  high = 0;
+  /** What is to be seen of that on this screen, what is to be seen of what they have in their hands, and how high they sit or sat. */
+  private readonly doings = new Deeds();
+  private readonly grips = new Grips();
+  private sunk = 0;
+  /** How far they had got with it when it was last seen or heard. */
+  cued = 0;
   /** Whoever carries it on the shoulder. */
   borne: Person | null = null;
   /** The creature it sits on, and the one that sits on it. */
   on: Mob | null = null;
   bears: Mob | null = null;
   /** 0..1: how angry it looks, how much it sits; radians its nose points down on its way through air or water. On every screen for itself. */
-  private ire = 0;
-  private seated = 0;
+  private ire = 0; private irePrev = 0;
+  private seated = 0; private seatedPrev = 0;
+  /** People: 0..1 how long they have been standing around. */
+  private idle = 0; private idlePrev = 0;
   /** Ticks for which it goes on enjoying a hand on its head, whose that is, and until when it has purred; 0..1: how much that shows, on every screen for itself. */
   fondled = 0;
+  /** For so many ticks it keeps still because somebody from the village has a hand on it. */
+  tended = 0;
   private friend: Person | null = null;
   private hum = 0;
   /** Ticks for which it stands still and waits for what its human is about to say. */
@@ -261,8 +280,14 @@ export class Mob {
   readonly wings: Pinions | null;
   /** Where a rope around its neck was drawn last. */
   readonly knot = new THREE.Vector3();
-  /** Its collar in the last picture. */
+  /** Its collar in the last picture, and what stands for each of the things it has in its hands or around it. */
   readonly worn = new Worn();
+  readonly things: object[] = [];
+  /** Lines and strings that belong to what it does, and when they were in the picture last. */
+  readonly strings: Strung[] = [];
+  strung = -1;
+  /** Is there something of what it does to be seen? */
+  get busy() { return this.doings.some; }
   knotted = -1;
 
   constructor(game: Stage, kind: MobKey, x: number, y: number, z: number, young = false, seed = game.rng.next()) {
@@ -315,6 +340,8 @@ export class Mob {
   get room(): number { const { loads } = this.spec; return loads === 'strong' ? 3 * clamp(this.gift[0], 1, 5) : loads ?? 0; }
   /** How large it is drawn, and how long its steps are. */
   get big() { return this.size * (this.spec.scale ?? 1); }
+  /** Somebody who walks upright and does what people do. */
+  get person() { return STEPS.has(this.kind); }
   get size() { const k = this.spec.small ?? 0.55; return (this.grow > 0 ? k + (1 - k) * Math.pow(Math.max(0, 1 - this.grow / GROW_UP), 2) : 1) * (this.spec.sizes?.[this.coat] ?? 1); }
   /** Takes up as much room as suits its age and its coat. */
   fit() { const k = (this.grow ? this.spec.small ?? 0.55 : 1) * (this.spec.sizes?.[this.coat] ?? 1); this.body.w = this.spec.w * k; this.body.h = this.spec.h * k; }
@@ -423,8 +450,12 @@ export class Mob {
     this.sagPrev = this.sag; this.sag = Math.abs(this.sag) < 0.01 ? 0 : this.sag * 0.62;
     this.yawPrev = this.yaw; this.strikePrev = this.strike; this.grazePrev = this.graze; this.swellPrev = this.swell; this.stridePrev = this.stride; this.gaitPrev = this.gait;
     this.veerPrev = this.veer; this.sidePrev = this.side; this.aloftPrev = this.aloft; this.fallsPrev = this.falls; this.tiltPrev = this.tilt;
+    this.headYawPrev = this.headYaw; this.headPitchPrev = this.headPitch;
     this.wings?.settle();
+    this.meant();
   }
+  /** How it feels and how it sat a tick ago. */
+  private meant() { this.begPrev = this.beg; this.irePrev = this.ire; this.seatedPrev = this.seated; this.idlePrev = this.idle; }
   /** On the back of another creature it goes where that goes, and only its hands and eyes are its own. */
   private carried(on: Mob) {
     const b = this.body, o = on.body;
@@ -460,9 +491,9 @@ export class Mob {
     this.veer += (clamp(angleDelta(this.yawPrev, this.yaw) * 20, -9, 9) - this.veer) * 0.3;
     if (this.on || this.borne) { this.gait *= 0.8; return false; }
     if (this.frozen) return false;
-    this.stride += moved / this.big;
+    this.stride += (moved / this.big) * (this.person ? TAU / strideOf(this.gait) : 1);
     this.gait += (Math.min(1, (moved * 20) / Math.max(this.spec.run * 0.85, 0.1)) - this.gait) * 0.3;
-    return moved > 0.02 && b.onGround && Math.floor(this.stride * 0.8) !== Math.floor(this.stridePrev * 0.8) && b.w > 0.7;
+    return moved > 0.02 && b.onGround && Math.floor(this.stride * 0.8) !== Math.floor(this.stridePrev * 0.8) && b.w > 0.7; // those who count in steps are heard in the picture
   }
   /** In the air or under water its nose points where it goes. */
   lift(flat: number) {
@@ -522,14 +553,28 @@ export class Mob {
     this.swell = Math.min(1, this.shaking / 8, (26 - this.shaking) / 5);
   }
   /** The head tilts, for a bone or out of curiosity, on every screen for itself. */
-  ask() { this.beg += ((this.begs ? 1 : 0) - this.beg) * 0.2; this.bliss += ((this.fondled > 0 ? 1 : 0) - this.bliss) * 0.22; this.doze += ((this.naps && this.sits ? 1 : 0) - this.doze) * 0.09; if (this.wit) { this.ire += ((this.mad ? 1 : 0) - this.ire) * 0.16; this.seated += ((this.sits || this.on ? 1 : 0) - this.seated) * 0.25; } }
+  ask() { this.meant(); this.beg += ((this.begs ? 1 : 0) - this.beg) * 0.2; this.bliss += ((this.fondled > 0 ? 1 : 0) - this.bliss) * 0.22; this.doze += ((this.naps && this.sits ? 1 : 0) - this.doze) * 0.09; if (this.wit) { this.ire += ((this.mad ? 1 : 0) - this.ire) * 0.16; const sits = this.sits || this.on ? 1 : 0; if (this.person) { this.seated = clamp(sits, this.seated - 0.1, this.seated + 0.1); this.idle = clamp(this.gait < 0.06 ? 1 : 0, this.idle - 0.12, this.idle + 0.08); } else this.seated += (sits - this.seated) * 0.25; this.turn(); } }
+  /** Goes over from one thing to the next. */
+  private turn() {
+    const { doings, act } = this, far = this.swell * FAR, fresh = doings.turn(act, this.held, !!(this.sits || this.on), far);
+    if (this.sits) this.sunk = this.high;
+    this.grips.turn(this.held);
+    if (fresh) this.cued = 0;
+    if (WATERY.has(act) && (fresh || (this.game.tick + this.id) % 20 === 0)) { const at = this.surface(act === 'draw' ? 2 : act === 'rinse' ? 0.8 : Math.max(0.8, far)); if (at !== null) doings.level = at; }
+  }
+  /** How high the water is so many metres ahead, seen from the feet. */
+  private surface(ahead: number): number | null {
+    const { get } = this.game, { x, y, z } = this.body, X = Math.floor(x + Math.sin(this.yaw) * ahead), Z = Math.floor(z + Math.cos(this.yaw) * ahead);
+    for (let Y = Math.floor(y + 0.6); Y > y - 7; Y--) { const v = get(X, Y, Z); if (B.WET[v & 255]) return Y + fluidLevel(get, X, Y, Z, v) - y; }
+    return null;
+  }
 
   /** Goes wherever it wants to. */
   private roam() {
     const g = this.game, b = this.body;
     let speed = 0;
     if (this.fondled && !this.gentle) this.fondled = 0;
-    if (g.world.loaded(Math.floor(b.x), Math.floor(b.z))) speed = this.fondled ? this.nestle() : this.ears && this.ears-- && b.onGround && !this.foe && !this.fear && !this.rider ? this.hark() : this.nap?.sent && this.nap.drawn && !this.foe && !this.fear && !this.rider ? this.nap.approach() : this.wit && !this.rider ? this.wit.live() : this.bears ? this.haul(this.bears) : this.spec.hostile ? this.hunt() : this.rider ? this.balk(this.rider) : this.live();
+    if (g.world.loaded(Math.floor(b.x), Math.floor(b.z))) speed = this.tended && this.calm ? this.abide() : this.fondled ? this.nestle() : this.ears && this.ears-- && b.onGround && !this.foe && !this.fear && !this.rider ? this.hark() : this.nap?.sent && this.nap.drawn && !this.foe && !this.fear && !this.rider ? this.nap.approach() : this.wit && !this.rider ? this.wit.live() : this.bears ? this.haul(this.bears) : this.spec.hostile ? this.hunt() : this.rider ? this.balk(this.rider) : this.live();
     if (this.spec.equine && this.strike > 0) speed = 0; // on its hind legs it goes nowhere
     this.follow(speed);
   }
@@ -561,6 +606,10 @@ export class Mob {
   }
   /** What a hand means to it that holds nothing it wants. */
   word(_who: Person): Deed | null { return this.gentle ? 'pet' : null; }
+  /** Has nothing on its mind that matters more than somebody who looks after it. */
+  get calm() { return !this.dead && !this.foe && !this.anger && !this.fear && !this.rider && !this.on && !this.love; }
+  /** Lets somebody do whatever they have come for. */
+  private abide(): number { this.tended--; if (this.fondled) this.fondled--; this.halt(); return 0; }
   /** Comes up to the hand that strokes it and holds still. */
   private nestle(): number {
     const { friend: who, body: b } = this, d = who ? this.near(who.body) : 99;
@@ -626,7 +675,7 @@ export class Mob {
     if (hop && b.onGround && !broad) b.vy = Math.max(b.vy, 0.42);
     speed *= this.haste;
     travel(this.ways, b, { wx, wz, speed: (0.1 * speed) / 4.317, air: 0.02 * Math.min(1.2, speed / 4.317), jump: (hop && !broad) || (this.swims && !s.sinks), sneak: false, step: broad || 0.6, drift: this.has('drift') > 0 || this.kind === 'hen' });
-    if (broad && stood && b.onGround && Math.abs(b.y - y0) > 0.2) this.sag -= b.y - y0;
+    if ((broad || this.person) && stood && b.onGround && Math.abs(b.y - y0) > 0.2) this.sag -= b.y - y0;
     if (this.kind === 'hen' && b.vy < -0.15) b.vy = -0.15 - 0.02 * Math.sin(g.tick * 0.9); // beats its wings for all they are worth
     if (this.wings && b.fallen > 1.2 && b.vy < -0.2) b.vy += (-0.2 - b.vy) * 0.3; // glides down
   }
@@ -1233,8 +1282,8 @@ export class Mob {
   }
 
   motion(alpha: number, now: number): Motion {
-    const mix = (a: number, c: number) => a + (c - a) * alpha, b = this.body;
-    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), ...(this.wings ? { wings: this.wings.at(alpha) } : {}), time: now + this.seed * 100, headYaw: this.headYaw, headPitch: this.headPitch, graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: this.ire, sit: this.seated, held: !!this.held, gleam: this.prowls, beg: this.beg, bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), nap: this.doze, fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.doze > 0.7 || this.bliss > 0.55 || (DOZES.has(this.kind) && Math.max(this.graze, this.seated) > 0.6) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
+    const mix = (a: number, c: number) => a + (c - a) * alpha, b = this.body, { sunk } = this, deeds = this.doings.at(this.dead ? 1 : alpha), top = deeds?.[deeds.length - 1], act = top?.it ?? 'none', into = latest(deeds);
+    return { stride: mix(this.stridePrev, this.stride), gait: mix(this.gaitPrev, this.gait), falls: this.spec.equine ? this.falls.map((f, i) => mix(this.fallsPrev[i]!, f)) : undefined, veer: mix(this.veerPrev, this.veer), side: mix(this.sidePrev, this.side), aloft: mix(this.aloftPrev, this.aloft), rise: this.rise, tilt: mix(this.tiltPrev, this.tilt), ...(this.wings ? { wings: this.wings.at(alpha) } : {}), time: now + this.seed * 100, headYaw: mix(this.headYawPrev, this.headYaw), headPitch: mix(this.headPitchPrev, this.headPitch), graze: mix(this.grazePrev, this.graze), strike: this.strike > 0 || this.strikePrev > 0 ? mix(this.strikePrev, this.strike) : 0, air: b.onGround || b.wet > 0.2 ? 0 : b.vy, swell: top ? top.far / FAR : mix(this.swellPrev, this.swell), sheared: this.sheared, dye: this.kind !== 'drumlin' ? this.dye - 1 : this.dye > 0 ? this.dye : -1, packed: !!this.packs, seed: this.seed, saddled: this.saddled, tame: this.owner !== null, collar: this.collar, mad: (this.kind === 'wolf' || this.spec.equine || !!this.wit) && this.mad, ire: mix(this.irePrev, this.ire), sit: mix(this.seatedPrev, this.seated), idle: mix(this.idlePrev, this.idle), seat: this.on ? ASTRIDE : sunk >= EDGE ? sunk : sunk / this.big, held: !!this.held, thing: this.held, act, into, since: top?.since ?? 0, level: top?.level ?? 0, deeds, grips: this.grips.at(this.dead ? 1 : alpha), gleam: this.prowls, beg: mix(this.begPrev, this.beg), bliss: this.bliss, mood: clamp(this.hp / this.full, 0, 1), nap: this.doze, fade: this.dead && this.spec.dying ? Math.min(1, (this.gone - 1 + alpha) / this.spec.dying) : 0, shut: this.dead || this.doze > 0.7 || this.bliss > 0.55 || (DOZES.has(this.kind) && (this.graze > 0.6 || (this.seated > 0.6 && !sunk && !top) || (into > 0.5 && SHUT.has(act)))) || (this.kind === 'dragon' && this.graze * this.seated > 0.6) };
   }
   save(): MobSave {
     const b = this.body, tied = this.game.tethers.tied(this);
@@ -1261,8 +1310,12 @@ export class Mob {
   }
 }
 
-/** Those that lie down or sit down only to sleep. */
-const DOZES = new Set<string>(['settler', 'pedlar', 'citizen']);
+/** Those that lie down or sit down on the ground only to sleep, unless they have something to do there, and what else they close their eyes for. */
+const DOZES = new Set<string>(['settler', 'pedlar', 'citizen']), SHUT = new Set<Act>(['doze', 'swoon', 'pray', 'count']);
+/** What has to do with the water in front of them. */
+const WATERY = new Set<Act>(['cast', 'fish', 'reel', 'skim', 'rinse', 'draw']);
+/** People: their stride is counted in radians, a round of it for two steps. */
+const STEPS = new Set<string>(['settler', 'pedlar', 'citizen', 'moonstruck']);
 /** Those that bite off what grows there; and the ground on which most herds are at home. */
 const MOWS = new Set<string>(['drumlin', 'shagbrow']), PASTURE = new Set<number>([B.TURF, B.LITTER, B.SNOWTURF, B.REDSAND, B.MOSS]);
 /** What somebody looks like. Settlers wear what goes with their trade, whatever their face is. */
@@ -1271,6 +1324,7 @@ function figureOf(m: Mob): Body {
   const kind = m.kind as BodyKey, looks = LOOKS[kind];
   return looks?.[m.guise % looks.length] ?? BODIES[kind];
 }
+const WAS: Beat = { m: null!, t: 0, since: 0, u: 0, n: 0, seed: 0, sit: 0, busy: 0, far: 0, level: 0 }, IS: Beat = { ...WAS };
 const root = new THREE.Matrix4(), rot = new THREE.Matrix4(), place = new THREE.Matrix4(), vast = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), light: PartLight = { sky: 1, warm: 0, cool: 0, r: 0, g: 0, b: 0 };
 const dyeColor = (i: number): [number, number, number] | null => { const d = B.DYES[i]; return d ? [d[2], d[3], d[4]] : null; };
 
@@ -1289,11 +1343,12 @@ export class Mobs {
   protected readonly game: Stage;
   readonly comers: Comers;
   readonly doors: Doors;
+  readonly haunts: Haunts;
   readonly raids: Raids;
   readonly giants: Giants;
   /** Where the shoulder of somebody is in the picture, which way they stand, and whether only mirrors and shadows show it. */
   carrier: ((who: Person) => { at: THREE.Vector3; yaw: number; hidden: boolean }) | null = null;
-  constructor(game: Stage) { this.game = game; this.comers = new Comers(game, this); this.doors = new Doors(game); this.raids = new Raids(game, this); this.giants = new Giants(game, this); }
+  constructor(game: Stage) { this.game = game; this.comers = new Comers(game, this); this.doors = new Doors(game); this.haunts = new Haunts(game); this.raids = new Raids(game, this); this.giants = new Giants(game, this); }
 
   add(kind: MobKey, x: number, y: number, z: number, young = false, coat = this.colour(kind, x, z), seed?: number): Mob { const m = new Mob(this.game, kind, x, y, z, young, seed); if (kind === 'drumlin') { const r = this.game.rng.next(); m.dye = r < 0.8 ? 0 : r < 0.88 ? 7 : r < 0.95 ? 1 : 2; } m.coat = coat; if (m.spec.sizes) { m.fit(); m.hp = m.full; } this.list.push(m); return m; }
   /** Wolves are pale where there is snow, and many of those that come at night are black. */
@@ -1418,10 +1473,9 @@ export class Mobs {
     for (const m of this.list) {
       if (Math.floor(m.body.x) >> 5 !== c.cx || Math.floor(m.body.z) >> 5 !== c.cz) { stay.push(m); continue; }
       if (m.spec.boss && (m.dead || !m.wit?.stays)) { stay.push(m); continue; } // these come and go in their own way
-      if (m.dead || !this.kept(m)) continue;
       if (m.rider) { stay.push(m); continue; }
-      const l = this.asleep.get(k);
-      if (l) l.push(m.save()); else this.asleep.set(k, [m.save()]);
+      if (!m.dead && this.kept(m)) { const l = this.asleep.get(k); if (l) l.push(m.save()); else this.asleep.set(k, [m.save()]); }
+      this.haunts.drop(m);
     }
     this.list = stay;
   }
@@ -1432,7 +1486,7 @@ export class Mobs {
     return who;
   }
   /** They leave this place all at once, for another one. */
-  remove(l: readonly Mob[]) { const gone = new Set(l); this.list = this.list.filter((m) => !gone.has(m)); }
+  remove(l: readonly Mob[]) { const gone = new Set(l); for (const m of gone) this.haunts.drop(m); this.list = this.list.filter((m) => !gone.has(m)); }
   /** Somebody comes to a place that may not be there yet. */
   lay(s: MobSave) {
     const X = Math.floor(s.x), Z = Math.floor(s.z), k = chunkKey(X >> 5, Z >> 5), l = this.asleep.get(k);
@@ -1448,13 +1502,14 @@ export class Mobs {
     return m;
   }
 
-  /** Puts into their hands whatever they hold: a thing like any other. */
+  /** Puts into their hands whatever they hold: a thing like any other. And around them whatever else they work with. */
   carry(f: FrameInfo, boxes: BoxRenderer, alpha: number) {
     for (const m of this.list) {
-      const body = m.held && !m.dead ? figureOf(m) : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
-      if (!body?.grip || Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 48) continue;
+      const body = (m.held || m.busy) && !m.dead ? figureOf(m) : undefined, b = m.body, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha, z = b.pz + (b.z - b.pz) * alpha;
+      if (!body || Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z) > 48) continue;
       root.makeRotationY(m.yawPrev + angleDelta(m.yawPrev, m.yaw) * alpha).setPosition(x, y + m.sagPrev + (m.sag - m.sagPrev) * alpha, z).scale(vast.setScalar(m.big));
-      handOver(boxes, body, m.motion(alpha, f.now), root, m.held!, lightOn(this.game.world, x, y + b.h * 0.6, z, light), m.knot);
+      handOver(boxes, body, m.motion(alpha, f.now), root, lightOn(this.game.world, x, y + b.h * 0.6, z, light), m.things);
+      if (strung(body, root, m.strings)) m.strung = f.now;
     }
   }
   /** `fx` and `audio` show and play what everybody's computer works out for itself from the picture. In a game of several it is not passed on, or everybody would get it once from each of the others. */
@@ -1477,7 +1532,9 @@ export class Mobs {
       if (k * full !== 1) root.scale(vast.setScalar(k * full));
       if (m.spec.equine) this.clop(m, motion, x, y, z, yaw, d, fx, audio);
       if (m.wings) this.whoosh(m, m.wings, motion.wings!, x, y, z, d, audio);
-      if (!there) { m.knotted = -1; continue; } // but its steps and wings are heard
+      if (m.person) this.footfall(m, motion, x, y, z, d, audio);
+      const works = !!motion.act && motion.act !== 'none' && !m.dead;
+      if (!there) { m.knotted = -1; if (works) this.cue(m, body, motion, root, d, fx, audio, true); continue; } // but its steps, its wings and its work are heard
       const hurt = m.spec.boss ? (m.dead ? 0.16 + 0.16 * Math.sin(f.now * 11) : m.hurtTime > 0 ? 0.4 : 0) : m.hurtTime > 0 || m.dead ? 0.85 : 0;
       fur.glowing = m.outlined || !!m.has('glowing');
       drawBody(fur, body, motion, root, lightOn(world, x, h, z, light), k * full, hurt, 1, dyeColor, m, b.h, !!on?.hidden);
@@ -1486,6 +1543,7 @@ export class Mobs {
       fur.glowing = false;
       knotOf(m.kind, body, m.knot);
       m.knotted = f.now;
+      if (works) this.cue(m, body, motion, root, d, fx, audio);
       if (m.aim && m.spec.swims && !m.dead) this.beam(m, m.aim, fur, alpha, f.now);
     }
   }
@@ -1500,6 +1558,28 @@ export class Mobs {
     for (let i = 0; i < n; i++) { const at = (i / n + now * 0.55) % 1, a = at * far * 2.6 - now * (5 + 9 * k) + (i % 2) * Math.PI, r = (0.05 + 0.06 * k) * Math.sin(Math.min(1, at * 6) * Math.PI / 2); put(Math.cos(a) * r, Math.sin(a) * r, at, [0.013, 0.013, 0.05 + 0.05 * k], i % 2 ? hot : cold, 3 + 5 * k, i / n); }
   }
 
+  /** Feet are heard at the moment they come down in the picture, if somebody is close enough. */
+  private footfall(m: Mob, mo: Motion, x: number, y: number, z: number, d: number, audio: Noises) {
+    const from = m.drawn, g = this.game;
+    m.drawn = mo.stride;
+    if (d > 14 || m.dead || mo.sit > 0.5 || mo.aloft > 0.5 || mo.gait < 0.1 || !(mo.stride > from) || mo.stride - from > 2 || Math.floor(from / Math.PI) === Math.floor(mo.stride / Math.PI)) return;
+    const under = g.get(Math.floor(x), Math.floor(y - 0.2), Math.floor(z));
+    if (under & 255) audio.step(B.BLOCKS[under & 255]!.sound, x, y, z, 0.05 + 0.10 * mo.gait);
+  }
+  /** What people do is heard, and throws chips about, at the moment it happens in the picture. */
+  private cue(m: Mob, body: Body, all: Motion, feet: THREE.Matrix4, d: number, fx: Fx, audio: Noises, unseen = false) {
+    const last = all.deeds?.at(-1), mo = last ? during(all, last) : all, clip = CLIPS[mo.act!], from = m.cued, to = (m.cued = mo.since!);
+    if (!clip?.cues || d > 40 || (clip.round && mo.into! < 0.5) || !(to > from) || to - from > 0.5) return;
+    const a = frame(WAS, mo, clip, 0, from, mo.time - (to - from)), b = frame(IS, mo, clip, 0, to), { get } = this.game, sin = Math.sin(m.yaw), cos = Math.cos(m.yaw);
+    for (const [at, play] of clip.cues) {
+      const when = typeof at === 'number' ? at : at(b);
+      if (clip.round ? !(a.n + a.u < b.n + when && b.u >= when) : !(a.since < when && b.since >= when)) continue;
+      if (unseen) { body.pose(mo, () => {}); unseen = false; } // nobody has worked out yet where the hands are
+      const place = (side: number, up: number, ahead: number): [number, number, number] => { vast.set(side, up, ahead).applyMatrix4(feet); return [vast.x, vast.y, vast.z]; };
+      const scene: Scene = { fx, audio, held: mo.thing ?? null, n: b.n, seed: m.seed, far: b.far, level: b.level, ahead: [sin, cos], at: place, hand: (i) => { const s = body.shape!, f = s.fists[i]!, c = s.chest; return place(s.at[0]! + c[0]! * f[0]! + c[3]! * f[1]! + c[6]! * f[2]!, s.at[1]! + c[1]! * f[0]! + c[4]! * f[1]! + c[7]! * f[2]!, s.at[2]! + c[2]! * f[0]! + c[5]! * f[1]! + c[8]! * f[2]!); }, voxel: (side, up, ahead) => get(...(place(side, up, ahead).map(Math.floor) as [number, number, number])) };
+      play(scene);
+    }
+  }
   /** Large wings are heard on their way down. */
   private whoosh(m: Mob, w: Pinions, { open, beat, flap }: Spread, x: number, y: number, z: number, d: number, audio: Noises) {
     const from = w.heard - 0.3, to = beat - 0.3, loud = open * flap;

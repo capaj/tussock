@@ -32,11 +32,11 @@ const zero = [0, 0, 0] as const;
 /** The base surface of a creature in a headset. Same corner normals and diagonals as
  * boxVert and PLAIN in fur.ts. Extra subdivisions on flat fur panels don't change the skin. */
 type Shape = Pick<Skin, 'half' | 'round' | 'cut'> & { fur?: number };
-const skins = new WeakMap<Shape, Vector3[]>();
+const skins = new WeakMap<Shape, { of: string; mesh: Vector3[] }>(); // one skin serves every hem in turn, see giveWay
 function surface(s: Shape) {
-  let mesh = skins.get(s);
-  if (mesh) return mesh;
-  mesh = [];
+  const of = `${s.half}|${s.cut}`, was = skins.get(s);
+  if (was?.of === of) return was.mesh;
+  const mesh: Vector3[] = [];
   const h = new Vector3(...s.half).subScalar(s.round).max(new Vector3());
   for (let f = 0; f < 6; f++) {
     const n = new Vector3(...DIRS[f]!), u = new Vector3(...TAN[f]!), v = new Vector3(...BIT[f]!);
@@ -50,7 +50,7 @@ function surface(s: Shape) {
       if (i && j && (s.round || (i === 2 && j === 2))) mesh.push(points[k - 5]!, points[k - 4]!, p, points[k - 1]!);
     }
   }
-  skins.set(s, mesh);
+  skins.set(s, { of, mesh });
   return mesh;
 }
 

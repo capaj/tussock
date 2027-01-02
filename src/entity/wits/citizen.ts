@@ -11,7 +11,28 @@ import * as B from '../../world/blocks.ts';
 import * as F from '../../world/furniture.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { isMob, type Spot } from '../wit.ts';
-import { Merchant } from './folk.ts';
+import { Merchant, type Pastime } from './folk.ts';
+
+/** What goes on at their post as long as nobody wants anything from them, and for how many ticks out of how many. */
+const PASTIMES: Record<CitizenRole, readonly Pastime[]> = {
+  police: [['peer', null], ['think', null], ['point', null]],
+  burger_chef: [['hawk', 'hamburger'], ['think', null]],
+  ikea: [['point', null], ['think', null]],
+  pizza_chef: [['hawk', 'pizza_slice'], ['think', null]],
+  banker: [['write', 'book'], ['think', null]],
+  toy_clerk: [['juggle', null], ['cheer', null]],
+  teacher: [['read', 'book'], ['point', null], ['think', null]],
+  gym_coach: [['stretch', null], ['clap', null], ['cheer', null]],
+  pirate: [['peer', null], ['laugh', null]],
+  rancher: [['feed', 'wheat'], ['stretch', null]],
+  barista: [['drink', 'honey'], ['think', null]],
+  gamer: [['dance', null], ['cheer', null]],
+  lifeguard: [['peer', null], ['stretch', null]],
+  knight: [['peer', null], ['stretch', null]],
+  mystic: [['swirl', 'flicker_pearl'], ['read', 'book']],
+  neighbor: [['eat', 'bread'], ['stretch', null], ['think', null]],
+};
+const WARDS: readonly Pastime[] = [['peer', null], ['think', null]], EVERY = 640, LONG = 280;
 
 /**
  * Lively Helix's Town NPCs: Police Officers, McDonald's Chefs, IKEA Salesmen, Pizza Chefs,
@@ -27,6 +48,9 @@ export class Citizen extends Merchant {
   private left = this.g.rng.int(60, 220);
   private pal: Mob | null = null;
   private cookTimer = this.g.rng.int(40, 140);
+  /** For how many more ticks they stir what is on this stove. */
+  private stirs = 0;
+  private stove: Spot | null = null;
   /** Active cheesy school monologue playback state (for School Teachers & School Wardens). */
   private speech: { lines: readonly string[]; step: number; wait: number; who: Person } | null = null;
   private speechCooldown = 0;
@@ -124,6 +148,7 @@ export class Citizen extends Merchant {
 
   override live(): number {
     const { m, g } = this, b = m.body;
+    this.anew(this.prop);
     if (!this.home) this.home = [Math.floor(b.x), Math.floor(b.y + 0.1), Math.floor(b.z)];
     this.restock();
     this.tickMonologue();
@@ -136,7 +161,9 @@ export class Citizen extends Merchant {
       if (fight >= 0) return fight;
     }
 
-    // Notice & warmly face nearby players who walk up to browse or chat
+    // Notice & warmly greet nearby players who walk up to browse or chat
+    const hail = this.greet(true);
+    if (hail >= 0) return hail;
     const nearPlayer = g.people.find((p) => !p.dead && this.dist(p) < 4.2 && this.sees(p));
     if (nearPlayer && !m.walking) {
       m.face(nearPlayer.body.x, nearPlayer.body.z, 0.18);
@@ -183,17 +210,17 @@ export class Citizen extends Merchant {
       return m.spec.walk * 1.1;
     }
     m.halt();
-    if (this.cook && --this.cookTimer <= 0) {
+    if (this.stirs > 0 && this.stove) {
+      const [x, y, z] = this.stove;
+      m.face(x + 0.5, z + 0.5, 0.35);
+      m.act = 'stir';
+      if (--this.stirs % 24 === 0) g.fx.smoke(x + 0.5, y + 1.05, z + 0.5, 3, 0.85);
+    } else if (this.cook && --this.cookTimer <= 0) {
       this.cookTimer = g.rng.int(90, 200);
-      // Look for nearby stove to sizzle & flip a burger or pizza!
-      const stove = this.findNearbyStove();
-      if (stove) {
-        m.face(stove[0] + 0.5, stove[2] + 0.5, 0.35);
-        m.watch(stove[0] + 0.5, stove[1] + 0.9, stove[2] + 0.5);
-        if (!m.strike && !m.cooldown) { m.begin(18); m.cooldown = 36; }
-        g.fx.smoke(stove[0] + 0.5, stove[1] + 1.05, stove[2] + 0.5, 3, 0.85);
-      }
-    }
+      // Look for a nearby stove to mix & stir a sauce or some dough at!
+      this.stove = this.findNearbyStove();
+      if (this.stove) this.stirs = g.rng.int(60, 120);
+    } else this.pass(this.warden ? WARDS : PASTIMES[this.role], EVERY, LONG);
     return 0;
   }
 
@@ -274,6 +301,7 @@ export class Citizen extends Merchant {
     const turn = Math.floor(g.tick / 60) % 2 === (m.id < q.id ? 0 : 1);
     if (turn && !m.begs && g.rng.chance(0.45)) m.say('idle');
     m.begs = turn;
+    if (!turn) m.act = 'listen';
     return 0;
   }
 

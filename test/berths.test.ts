@@ -1,28 +1,25 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SITS, SLEEPS, berthOf, clash, type Berth } from '../src/entity/berth.ts';
-import { BODIES, LOOKS, type Body, type BodyKey } from '../src/entity/body.ts';
+import { BODIES, LOOKS, drawBody, type Body, type BodyKey } from '../src/entity/body.ts';
 import { STILL, type Motion } from '../src/entity/flesh.ts';
 import type { Mob } from '../src/entity/mobs.ts';
 import type { MobKey } from '../src/entity/species.ts';
 import type { Pedlar, Settler } from '../src/entity/wits/folk.ts';
 import * as B from '../src/world/blocks.ts';
 import { ID } from '../src/world/furniture.ts';
+import type { FurRenderer, PartLight, Skin } from '../src/render/fur.ts';
 import { Workshop } from './workshop.ts';
 
 const Y = 11;
 
 /** One of the boxes that a body is made of: its middle, where its edges point, and half of how long they are. */
 interface Box { c: THREE.Vector3; to: THREE.Vector3[]; half: number[] }
-/** All that is there of a body in this pose. */
+/** All that is to be seen of a body in this pose: hats come off in bed, and a robe lies on the thighs of whoever sits. */
 function boxes(body: Body, m: Partial<Motion>, root = new THREE.Matrix4()): Box[] {
-  const turns = body.bones.map(() => [0, 0, 0, 0, 0, 0]), at: THREE.Matrix4[] = [], bent = (x: number, y: number, z: number) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-  body.pose({ ...STILL, ...m }, (b, rx, ry, rz, dx = 0, dy = 0, dz = 0) => { turns[b] = [rx, ry, rz, dx, dy, dz]; });
-  body.bones.forEach(({ parent, at: [x, y, z] }, i) => { const [rx, ry, rz, dx, dy, dz] = turns[i]! as [number, number, number, number, number, number]; at[i] = (parent < 0 ? root : at[parent]!).clone().multiply(bent(rx, ry, rz).setPosition(x + dx, y + dy, z + dz)); });
-  return body.pieces.filter((p) => !p.tag || p.tag === 'eye').map((p) => {
-    const e = at[p.bone]!.clone().multiply(bent(...(p.tilt ?? [0, 0, 0])).setPosition(...p.at)).elements, to = [0, 4, 8].map((k) => new THREE.Vector3(e[k], e[k + 1], e[k + 2]));
-    return { c: new THREE.Vector3(e[12], e[13], e[14]), half: p.skin.half.map((h, i) => h * to[i]!.length()), to: to.map((v) => v.normalize()) };
-  });
+  const out: Box[] = [], add = ({ elements: e }: THREE.Matrix4, { half }: Skin) => { const to = [0, 4, 8].map((k) => new THREE.Vector3(e[k], e[k + 1], e[k + 2])); out.push({ c: new THREE.Vector3(e[12], e[13], e[14]), half: half.map((h, i) => h * to[i]!.length()), to: to.map((v) => v.normalize()) }); };
+  drawBody({ movers: { of: () => [] }, add } as unknown as FurRenderer, body, { ...STILL, ...m }, root, {} as PartLight, 1, 0, 0, () => null, {}, 2);
+  return out;
 }
 const corners = ({ c, to, half }: Box) => [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => c.clone().addScaledVector(to[0]!, x * half[0]!).addScaledVector(to[1]!, y * half[1]!).addScaledVector(to[2]!, z * half[2]!))));
 /** How deep two boxes are inside each other. */
@@ -63,7 +60,7 @@ describe('the room somebody takes up', () => {
   it('is as large as their body when they sit or sleep, whoever they are', () => {
     for (const [table, asleep] of [[SITS, false], [SLEEPS, true]] as const) for (const [kind, [front, back, side]] of Object.entries(table) as [MobKey & BodyKey, readonly [number, number, number]][]) {
       const reach = [0, 0, 0], far = (i: number, v: number) => { reach[i] = Math.max(reach[i]!, v); };
-      for (const body of LOOKS[kind] ?? [BODIES[kind]]) for (const seed of [0.1, 0.4, 0.6, 0.9]) for (const time of [0, 1.1, 2.3]) {
+      for (const body of LOOKS[kind] ?? [BODIES[kind]]) for (const seed of [0.02, 0.1, 0.22, 0.32, 0.37, 0.4, 0.5, 0.6, 0.65, 0.7, 0.85, 0.9]) for (const time of [0, 1.1, 2.3]) {
         const how = kind === 'wolf' || (asleep && kind === 'settler') ? { graze: 1 } : {}; // these two do it with that
         for (const p of boxes(body, { ...how, sit: 1, nap: asleep ? 1 : 0, tame: true, seed, time })) for (const v of corners(p)) { far(0, v.z); far(1, -v.z); far(2, Math.abs(v.x)); }
       }
@@ -121,6 +118,33 @@ describe('settlers without a bed', () => {
     open.person(3.5, Y, 40.5);
     night(open, 800);
     expect([lost.every((m) => m.sits), clips(lost)]).toEqual([true, 0]);
+  });
+  it('doze on a chair if there is one in the house, and sit down on the ground only when all of them are taken', () => {
+    const g = house(6, 6), all = crowd(g, 3, [4, Y, 3]), seats: [number, number][] = [[1, 1], [6, 2]];
+    for (const [x, z] of seats) g.put(x, Y, z, ID.armchair!, 0);
+    g.put(-2, Y, 3, ID.bench!, 0); // that is out in the cold
+    night(g, 1700);
+    const up = all.filter((m) => mind(m).perch), down = all.filter((m) => !mind(m).perch);
+    expect([up.length, down.length, all.every((m) => m.sits)]).toEqual([2, 1, true]);
+    expect(new Set(up.map((m) => `${Math.floor(m.body.x)},${Math.floor(m.body.z)}`))).toEqual(new Set(seats.map((s) => s.join())));
+    expect([up.map((m) => [m.act, mind(m).hushed, m.high > 0.4]), down[0]!.act]).toEqual([[['doze', true, true], ['doze', true, true]], 'none']);
+    g.live(1500); // and there they stay
+    expect(up.map((m) => [m.act, m.sits])).toEqual([['doze', true], ['doze', true]]);
+    g.clock = 1000; g.live(60);
+    expect(all.map((m) => [m.sits, m.act === 'doze', mind(m).perch, mind(m).claim])).toEqual(all.map(() => [false, false, null, null]));
+  });
+  it('get up from the chair when it is taken away, and when somebody brings a bed they are glad of it the next night', () => {
+    const g = house(5, 5), [m] = crowd(g, 1, [3, Y, 3]) as [Mob];
+    g.put(1, Y, 1, ID.chair!, 0);
+    night(g, 600);
+    expect([m.act, m.sits, !!mind(m).perch]).toEqual(['doze', true, true]);
+    g.put(1, Y, 1, 0);
+    g.live(300);
+    expect([m.act, m.sits, mind(m).perch]).toEqual(['none', true, null]); // on the floor
+    g.put(5, Y, 2, B.BED, 2); g.put(5, Y, 1, B.BED, 6); g.put(1, Y, 1, ID.chair!, 0);
+    g.clock = 1000; g.live(300);
+    night(g, 700);
+    expect([mind(m).lying, mind(m).perch]).toEqual([true, null]);
   });
   it('do not sit down where somebody sits already, whoever that is', () => {
     const g = house(3, 1), dog = g.mobs.add('wolf', 1.5, Y, 1.5), [m] = crowd(g, 1, [2, Y, 1]) as [Mob];

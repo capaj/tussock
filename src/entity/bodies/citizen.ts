@@ -1,8 +1,11 @@
 import { CITIZEN_ROLES, type CitizenRole } from '../../game/citizen_trades.ts';
 import type { Skin } from '../../render/fur.ts';
-import { BLACK, BRASS, bare, both, breath, coat, felt, forged, tan, type Body, type V3 } from '../flesh.ts';
+import { BLACK, BRASS, bare, both, coat, felt, forged, tan, type Body, type V3 } from '../flesh.ts';
 import { CLOTHS, EYES, SKINS, TINTS } from '../look.ts';
-import { cloth, glow, kin, knit, lash, look, walk } from './kin.ts';
+import { unhat } from './folk.ts';
+import { cloth, glow, kin, knit } from './kin.ts';
+import { pose } from './people.ts';
+import { shape } from './stance.ts';
 
 const by = <T extends { name: string }>(list: readonly T[], name: string): T => list.find((q) => q.name === name) ?? list[0]!;
 const top = (name: string) => by(CLOTHS, name).rgb;
@@ -64,7 +67,7 @@ export function buildCitizen(n: number, schoolWarden = false): Body {
   const who: Style = schoolWarden
     ? { skin: 1, hair: 'Dark brown', eyes: 'Grey', tunic: [0.16, 0.17, 0.22], trim: [0.92, 0.64, 0.10], legs: [0.10, 0.11, 0.14], beard: 0.10 }
     : STYLES[idx]!;
-  const k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02] });
+  const k = kin({ hip: 0.76, neck: 1.34, shoulder: [0.275, 0.475], arm: [0.26, 0.27], leg: [0.38, 0.38], stance: 0.110, jaw: [0, 0.045, 0.02], ankle: 0.300 });
   const { b, body, head, jaw } = k;
   const plaits = who.plait ? [1, -1].map((s) => b.bone(head, s * 0.196, 0.140, -0.040)) : [];
   const sk = SKINS[who.skin]!;
@@ -124,13 +127,14 @@ export function buildCitizen(n: number, schoolWarden = false): Body {
       .put(f, 0, -0.248, 0.004, S([0.060, 0.056, 0.064], 0.98))
       .put(f, 0, -0.236, 0.066, S([0.022, 0.032, 0.020], 0.94));
   }
-  for (const [l, q] of k.legs) {
+  k.legs.forEach(([l, q], i) => {
     b.put(l, 0, -0.185, 0, pants([0.096, 0.200, 0.104]))
       .put(q, 0, -0.090, 0, pants([0.090, 0.110, 0.098], 0.94))
       .put(q, 0, -0.235, 0, tan([0.098, 0.090, 0.108], 0.35))
-      .put(q, 0, -0.340, 0.034, tan([0.100, 0.038, 0.140], 0.28))
+      .put(k.feet[i]!, 0, -0.040, 0.034, tan([0.100, 0.038, 0.140], 0.28))
       .put(q, 0, -0.150, 0, tan([0.104, 0.020, 0.114], 0.45));
-  }
+  });
+  const worn = b.pieces.length;
 
   // Bespoke role hats, uniforms, badges & accessories!
   const on = 0.384;
@@ -277,41 +281,17 @@ export function buildCitizen(n: number, schoolWarden = false): Body {
       break;
   }
 
+  for (const p of b.pieces.slice(worn)) if (p.bone === head) unhat(p);
+
+  const figure = shape();
   return {
     ...b,
     knot: { bone: head, at: [0, 0, 0] },
-    grip: { bone: k.arms[1]![1], at: [0, -0.300, 0.070], size: 0.34 },
+    shape: figure,
     pose: (m, set) => {
-      const [s, , busy] = walk(m, k, set, { rate: 3.75, swing: 0.58, bend: 0.85, arms: 0.7 });
-      const v = lash(m.strike), t = m.time;
-      plaits.forEach((p, i) => set(p, -0.06 * busy + 0.05 * Math.sin(t * 1.7 + i), 0, (i ? -1 : 1) * (0.05 + Math.abs(s) * 0.10 * busy)));
-      if (m.graze > 0.01) {
-        const z = m.graze, deep = Math.sin(t * 1.15 + m.seed * 6);
-        set(k.root, -1.5708 * z, 0, 0, 0, 0.165 * z, -0.16 * z);
-        set(k.body, -0.02 * z, 0, 0, 0, 0, 0.012 * deep * z);
-        set(head, 0.16 * z, 0.35 * Math.sin(m.seed * 40) * z, 0);
-        k.arms.forEach(([a, f], i) => { const d = i ? -1 : 1; set(a, -0.42 * z + 0.02 * deep, d * -0.35 * z, d * 0.05); set(f, -1.15 * z, 0, d * -0.35 * z); });
-        k.legs.forEach(([l, q], i) => { set(l, -0.06 * i * z, 0, (i ? -1 : 1) * 0.04); set(q, 0.10 * i * z, 0, 0); });
-        return;
-      }
-      const talk = m.beg * (1 - busy);
-      const chat = Math.sin(t * 7.3 + m.seed * 9) * Math.max(0, Math.sin(t * 1.3 + m.seed * 4));
-      const wave = Math.max(0, Math.sin(t * 0.25 + m.seed * 37)) ** 24 * (1 - busy) * (1 - m.beg) * (1 - m.sit);
-      look(m, k, set, m.beg * 0.08 * Math.sin(t * 1.1 + m.seed * 5), 0.03 * chat * talk + 0.34 * m.sit * (0.85 + 0.15 * Math.sin(t * 1.1)));
-      set(jaw, 0.02 + 0.22 * Math.max(0, chat) * talk + 0.35 * m.ire * Math.max(0, Math.sin(t * 9)), 0, 0);
-      const lift = Math.max(0, v), blow = Math.max(0, -v) * 2;
-      if (v) set(k.body, 0.05 * busy - 0.07 * lift + 0.26 * blow, 0.16 * lift - 0.10 * blow, 0, 0, breath(m) - 0.03 * blow - (k.hip - 0.12) * m.sit);
-      if (talk > 0.02 || wave > 0.02 || m.ire > 0.02 || m.held || v) {
-        k.arms.forEach(([a, f], i) => {
-          const d = i ? -1 : 1;
-          const g = talk * (0.55 + 0.35 * Math.sin(t * 2.2 + i * 2.4));
-          const w = i && !m.held ? wave : 0;
-          const h = m.held && i ? 1 : 0;
-          const up = i ? lift : 0, dn = i ? blow : 0;
-          set(a, -d * s * 0.42 * busy * (1 - m.ire) - 0.55 * g - 2.05 * w - 2.5 * m.ire - 0.75 * h - 1.10 * up + 0.30 * dn, 0, d * (0.08 + 0.25 * m.ire) - w * 0.35 * d);
-          set(f, -0.18 - 0.95 * g - 1.25 * w + 0.6 * m.ire * Math.sin(t * 11 + i) * 0.4 - 0.75 * h - 0.45 * up + 0.55 * dn, 0, -d * 0.35 * g);
-        });
-      }
+      pose(k, m, set, figure);
+      const busy = Math.min(1, m.gait * 4) * (1 - m.sit);
+      plaits.forEach((p, i) => set(p, -0.06 * busy + 0.05 * Math.sin(m.time * 1.7 + i) - 0.5 * figure.trunk, 0, (i ? -1 : 1) * (0.05 + Math.abs(Math.sin(m.stride)) * 0.10 * busy)));
     },
   };
 }

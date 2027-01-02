@@ -1,16 +1,25 @@
 import { angleDelta, clamp } from '../../core/math.ts';
-import { seatAt } from '../../game/furnish.ts';
+import { seatAt, upFrom } from '../../game/furnish.ts';
 import type { Stack } from '../../game/inventory.ts';
+import { free } from '../../game/physics.ts';
 import { FACING, pos, unX, unY, unZ } from '../../game/places.ts';
 import { REACH } from '../../game/posts.ts';
 import type { Person, Stage } from '../../game/stage.ts';
-import { JOBS, RANKS, RUSTIC, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
+import { COIN, JOBS, RANKS, RUSTIC, STEPS, TITLE, entry, trades, type Job } from '../../game/trades.ts';
 import * as B from '../../world/blocks.ts';
 import type { Ruin } from '../../world/gen/ruins.ts';
 import { homesteadAt } from '../../world/gen/structures.ts';
 import { VILLAGES, villageIn, type Village } from '../../world/gen/villages.ts';
+import { FAR, type Act } from '../acts.ts';
 import { SITS, berthAt, berthOf, clash, clearOf, takenAround, type Berth } from '../berth.ts';
+import { SEAT } from '../bodies/people.ts';
+import { HIPS } from '../bodies/stance.ts';
+import { soft } from '../bodies/timing.ts';
 import { handy, isDoor } from '../doors.ts';
+import { Doer, LOADS, type Actor, type Errand, type Occasion, type Party, type Perch, type Steps } from '../errands.ts';
+import { ERRANDS } from '../errands/all.ts';
+import { TRADES } from '../errands/trades.ts';
+import type { Place } from '../haunts.ts';
 import type { Deed, Mob } from '../mobs.ts';
 import { standable } from '../path.ts';
 import type { MobKey } from '../species.ts';
@@ -26,10 +35,14 @@ export const ally = (q: Mob) => gang(q) || q.kind === 'witch';
 const dread = (q: Mob) => (q.dead || !q.spec.hostile ? 0 : gang(q) ? 14 : q.spec.undead ? 9 : q.kind === 'spider' || q.kind === 'cave_spider' ? 7 : 0);
 /** Ticks for which somebody who was struck wants nothing to do with whoever did it. */
 const SULKS = 4800;
+/** Ticks until they greet the same person again. */
+const HAILS = 3600;
 
 const SIDES4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 /** A place on the floor to sit: the cell, and where exactly in it and which way. */
 export interface Seat { cell: Spot; at: Berth }
+/** Something to pass the time with, and what they have in their hands for it, null = nothing. */
+export type Pastime = readonly [act: Act, thing: string | null];
 /** From how many metres on it makes no difference any more how far away the others sit, and how long it takes before somebody who found no place looks for one again. */
 const AMPLE = 2.6, AGAIN = 60;
 
@@ -118,11 +131,47 @@ export abstract class Merchant extends Wit {
     if (!p) return -1;
     if (--this.chat <= 0 || p.dead || !g.people.includes(p) || this.dist(p) > 8) { this.partner = null; this.chat = 0; m.begs = false; return -1; }
     m.halt();
-    m.sits = false;
-    m.face(p.body.x, p.body.z, 0.25);
+    if (!this.perch) { m.sits = false; m.face(p.body.x, p.body.z, 0.25); } // whoever sits on a chair stays there
     m.watch(p.body.x, p.eyeY, p.body.z);
     m.begs = true;
     return 0;
+  }
+
+  /** When they have greeted whom last, to whom they wave at the moment, and for how many more ticks. */
+  private readonly hailed = new WeakMap<Person, number>();
+  private hails: Person | null = null;
+  private waves = 0;
+  /** Lifts a hand when somebody comes by whom they have not seen for a while. Returns -1 when nobody does, or they have their hands full, unless `full` says that this is no excuse. */
+  protected greet(full = false): number {
+    const { m, g } = this;
+    if (!this.waves) {
+      if (!this.beat || (m.held && !full) || m.sits || m.act !== 'none') return -1;
+      const p = g.people.find((q) => !q.dead && m.aim !== q && this.dist(q) < 5.5 && g.tick - (this.hailed.get(q) ?? -Infinity) > HAILS && this.sees(q));
+      if (!p) return -1;
+      this.hailed.set(p, g.tick);
+      this.hails = p; this.waves = 34;
+      m.say('idle');
+    }
+    const p = this.hails!;
+    if (--this.waves <= 0 || p.dead) { this.waves = 0; this.hails = null; return -1; }
+    m.halt();
+    m.face(p.body.x, p.body.z, 0.2); m.watch(p.body.x, p.eyeY, p.body.z);
+    m.begs = false; m.act = 'wave';
+    return 0;
+  }
+
+  /** Do they pass the time with something? */
+  private passes = false;
+  /** What they do is said anew in every tick, and as long as nobody says anything they do nothing and have in their hands what they always have. */
+  protected anew(own: string | null = null) { const { m } = this; m.act = 'none'; if (this.passes && !this.shows) m.held = own; this.passes = false; }
+  /** Once in so many ticks they do one of these things for a while, each of them at another time and in another order. False in between. */
+  protected pass(list: readonly Pastime[], every: number, long: number): boolean {
+    const { m, g } = this, t = g.tick + m.id * 331;
+    if (t % every >= long) return false;
+    const [act, thing] = list[(Math.floor(t / every) + m.id * 5) % list.length]!;
+    m.halt();
+    m.begs = false; m.act = act; m.held = thing;
+    return (this.passes = true);
   }
 
   // ------------------------------------------------------------ sitting down
@@ -186,10 +235,50 @@ export abstract class Merchant extends Wit {
     const k = Math.min(1, 0.06 / (d || 1));
     b.vx = dx * k; b.vz = dz * k;
     m.yaw += clamp(turn, -0.25, 0.25);
-    if (d < 0.05 && level && b.onGround && Math.abs(turn) < 0.1) { b.vx = b.vz = 0; this.shuffled = 0; m.sits = true; return true; }
+    if (d < 0.05 && level && b.onGround && Math.abs(turn) < 0.1) { b.vx = b.vz = 0; this.shuffled = 0; m.sits = true; m.high = 0; return true; }
     if (++this.shuffled > 80) { this.shuffled = 0; return null; }
     return false;
   }
+
+  /** The chair, the edge or the spot on which they sit, apart from the one they have chosen for the night. */
+  perch: Perch | null = null;
+  /** They have come back from wherever they were put away. */
+  private wakes = false;
+  /** Is it still there, and theirs? */
+  private holds(p: Perch): boolean {
+    const { g } = this, { cell, from, high } = p;
+    if (!cell) return B.SOLID[g.get(Math.floor(from[0]), Math.floor(from[1] - 0.05), Math.floor(from[2])) & 255] === 1;
+    const s = seatAt(g.get, ...cell), [x, y, z] = cell;
+    return !!s && Math.abs(s.y - y - high) < 0.01 && Math.hypot(s.x - p.x, s.z - p.z) < 0.01 && (s.turn === null || Math.abs(angleDelta(s.turn, p.yaw)) < 0.01) && !g.people.some(({ body: b, dead }) => !dead && Math.floor(b.x) === x && Math.floor(b.z) === z && Math.abs(b.y - y) < 1.2);
+  }
+  /** Slides onto the seat and off again. Meanwhile they go on with whatever they do there. */
+  override move(): boolean {
+    const { m, g } = this, b = m.body;
+    if (this.wakes) { this.wakes = false; const s = seatAt(g.get, Math.floor(b.x), Math.floor(b.y + 0.01), Math.floor(b.z)); if (s) b.put(...upFrom(g.get, s, m.yaw + Math.PI)); }
+    const p = this.perch;
+    if (!p) return false;
+    b.px = b.x; b.py = b.y; b.pz = b.z;
+    b.vx = b.vy = b.vz = 0;
+    b.fallen = b.landed = 0;
+    b.onGround = true;
+    if (!p.leaves) { this.live(); m.halt(); m.lean = null; }
+    if (this.perch !== p) return !!this.perch;
+    if (m.fear || (this.beat && !this.holds(p))) p.leaves = true;
+    if (p.leaves && p.cell && !free(g.get, ...p.from, b.w, b.h)) { const s = seatAt(g.get, ...p.cell); if (s) p.from = upFrom(g.get, s, m.yaw + Math.PI); } // somebody has put something there meanwhile
+    p.on = clamp(p.on + (p.leaves ? -1 : 1) * (m.fear ? 0.34 : 0.09), 0, 1);
+    const k = soft(p.on);
+    b.x = p.from[0] + (p.x - p.from[0]) * k; b.y = p.from[1] + (p.y - p.from[1]) * k; b.z = p.from[2] + (p.z - p.from[2]) * k;
+    if (!p.leaves) m.yaw += clamp(angleDelta(m.yaw, p.yaw), -0.3, 0.3);
+    m.high = p.high;
+    m.sits = p.on > (p.leaves ? 0.75 : 0.25);
+    if (p.leaves && p.on <= 0) this.perch = null;
+    return true;
+  }
+  /** Drops whatever they are about. */
+  stop() {}
+  override fell() { this.stop(); this.m.act = 'none'; }
+  /** Is on their feet again at once. */
+  protected tumble() { const { perch: p, m } = this; if (!p) return; this.perch = null; m.sits = false; m.high = 0; m.body.put(...p.from); }
 
   // ------------------------------------------------------------ trouble
 
@@ -218,7 +307,7 @@ export abstract class Merchant extends Wit {
     if (this.beat) {
       const q = this.menace();
       if (q) {
-        if (!m.fear) { m.say('alert'); m.sits = m.begs = false; m.held = null; this.partner = null; }
+        if (!m.fear) { m.say('alert'); m.sits = m.begs = false; m.held = null; m.act = 'none'; this.partner = null; }
         if (!m.fear || !m.walking) m.scare(q.body.x, q.body.z, 60); else m.fear = Math.max(m.fear, 60);
         m.anger = Math.max(m.anger, 40);
       }
@@ -241,7 +330,10 @@ export abstract class Merchant extends Wit {
     if (this.faint) return 0;
     if (harm < m.hp) return harm;
     m.appease();
+    this.stop();
+    this.tumble();
     this.partner = null;
+    m.act = 'none';
     if (by.spec.undead && m.kind === 'settler') { // rises again as one of the dead, but not for good
       const k = g.mobs.become(m, 'moonstruck');
       k.foe = null; k.anger = 0; k.hp = k.full;
@@ -266,6 +358,8 @@ export abstract class Merchant extends Wit {
     if (!this.faint) return -1;
     m.halt();
     m.sits = true;
+    m.high = 0;
+    m.act = 'swoon';
     if (--this.faint === 0) { m.sits = false; m.hp = Math.max(m.hp, m.full / 2); }
     return 0;
   }
@@ -275,6 +369,7 @@ export abstract class Merchant extends Wit {
     m.anger = Math.max(m.anger, 80);
     m.sits = m.begs = false;
     m.held = null;
+    m.act = 'none';
     this.partner = null;
     if (!isMob(by) && !by.creative) { m.aim = by; this.sulks = SULKS; by.hear(`The ${(this.roleTitle ?? TITLE[this.job]).toLowerCase()} will not talk to you for a while`); }
     for (const q of g.mobs.list) {
@@ -290,6 +385,7 @@ export abstract class Merchant extends Wit {
     this.used = Array.from({ length: 10 }, (_, i) => Math.max(0, s[`u${i}`] ?? 0));
     this.m.held = null;
     this.m.sits = false;
+    this.wakes = true;
     this.tally();
   }
 }
@@ -297,18 +393,18 @@ export abstract class Merchant extends Wit {
 // ------------------------------------------------------------------ those who live here
 
 /** Where somebody works and what with. */
-interface Work { at: ReadonlySet<number>; tool: string; /** Ticks one stroke takes and those between two of them; 0 = keeps still. */ swing: number; wait: number; /** How far from home. */ reach: number; /** Only under the open sky. */ open?: boolean }
+interface Work { at: ReadonlySet<number>; tool: string; /** How far from home. */ reach: number; /** Only under the open sky. */ open?: boolean }
 const among = (...ids: number[]): ReadonlySet<number> => new Set(ids);
 const WORKS: Record<(typeof JOBS)[number], Work> = {
-  farmer: { at: among(B.WHEAT, B.COMPOSTER), tool: 'iron_hoe', swing: 24, wait: 40, reach: 14 },
-  fisher: { at: among(B.WATER), tool: 'rod', swing: 0, wait: 0, reach: 24 },
-  smith: { at: among(B.ANVIL, B.FORGE, B.WHETSTONE, B.KILN), tool: 'iron_blade', swing: 18, wait: 26, reach: 12 },
-  scribe: { at: among(B.BOOKSHELF, B.RUNE_TABLE, B.WORKBENCH), tool: 'book', swing: 0, wait: 0, reach: 12 },
-  weaver: { at: among(B.WOOL, B.WORKBENCH, B.CRATE), tool: 'twine', swing: 18, wait: 24, reach: 12 },
-  mason: { at: among(B.RUBBLE, B.MOSSY_RUBBLE, B.BRICK, B.PLASTER, B.ASHLAR), tool: 'fired_brick', swing: 20, wait: 34, reach: 10, open: true },
-  healer: { at: among(B.STILL, B.FLOWER, B.FERN, B.MUSHROOM, B.BERRYBUSH), tool: 'vial', swing: 22, wait: 50, reach: 14 },
-  hunter: { at: among(B.WORKBENCH, B.FENCE), tool: 'bow', swing: 0, wait: 0, reach: 14 },
-  butcher: { at: among(B.SMOKER, B.CAMPFIRE), tool: 'iron_blade', swing: 18, wait: 34, reach: 12 },
+  farmer: { at: among(B.WHEAT, B.COMPOSTER), tool: 'iron_hoe', reach: 14 },
+  fisher: { at: among(B.WATER), tool: 'rod', reach: 24 },
+  smith: { at: among(B.ANVIL, B.FORGE, B.WHETSTONE, B.KILN), tool: 'iron_blade', reach: 12 },
+  scribe: { at: among(B.BOOKSHELF, B.RUNE_TABLE, B.WORKBENCH), tool: 'book', reach: 12 },
+  weaver: { at: among(B.WOOL, B.WORKBENCH, B.CRATE), tool: 'twine', reach: 12 },
+  mason: { at: among(B.RUBBLE, B.MOSSY_RUBBLE, B.BRICK, B.PLASTER, B.ASHLAR), tool: 'fired_brick', reach: 10, open: true },
+  healer: { at: among(B.STILL, B.FLOWER, B.FERN, B.MUSHROOM, B.BERRYBUSH), tool: 'vial', reach: 14 },
+  hunter: { at: among(B.WORKBENCH, B.FENCE), tool: 'bow', reach: 14 },
+  butcher: { at: among(B.SMOKER, B.CAMPFIRE), tool: 'iron_blade', reach: 12 },
 };
 const middle = ([x, y, z]: Spot): Spot => [x + 0.5, y, z + 0.5];
 const cellOf = (k: number): Spot => [unX(k), unY(k), unZ(k)];
@@ -327,22 +423,29 @@ const MEET = [9000, 11000] as const;
 const COMMUTE = 90, CALLS = 64;
 /** For so many ticks after they came into being those who have always lived in a village take up their trade without walking to it. */
 const NATIVE = 1200;
+/** Ticks after which an errand is over, whatever happens. */
+const LASTS = 3600, NIGHT = 16000;
+/** Ticks until somebody without a bed looks for a chair again. */
+const CHAIRS = 300;
 /** Ticks for which a scribe does not tell the same person twice where the next village is. */
 const TOLD = 6000;
 /** Ticks after which it was no use to go on trying to get to a block. */
 const GIVES_UP = 1600, LETS_BE = 1200;
 
 /** Has a home, a trade and somebody to talk to. By day they work, stroll and visit each other, at night they sleep. */
-export class Settler extends Merchant {
+export class Settler extends Merchant implements Actor {
   home: Spot | null = null;
   /** The foot of the bed they have chosen for tonight, whether they lie in it, and how often they have looked for one. */
   bed: Spot | null = null;
   lying = false;
+  private tuck: Tuck | null = null;
   private sought = 0;
+  /** When it makes sense to look for a free chair in the house, if there is no bed for them. */
+  private chairs = 0;
   /** How often they have stood in front of a door that somebody else was just going through, and for how many more ticks they let the others go first. */
   private jams = 0;
   private yields = 0;
-  private plan: 'stroll' | 'work' | 'visit' | 'meet' = 'stroll';
+  private plan: 'stroll' | 'work' | 'errand' | 'visit' | 'meet' | 'night' = 'stroll';
   private left = this.g.rng.int(20, 200);
   private site: { at: Spot; on: Spot } | null = null;
   private pal: Mob | null = null;
@@ -366,7 +469,7 @@ export class Settler extends Merchant {
   /** Whoever learns a trade anew has other things to offer. */
   override get wares() { const { m } = this; return this.jobless ? [] : m.dye ? trades(this.job, ((Math.floor(m.seed * 255 + 1e-6) + (m.collar >> 2) * 64) % 255) / 255, true) : super.wares; }
   override get busy() { return super.busy || this.lying || this.hides > 0; }
-  override get hushed() { return this.lying || this.m.sits; }
+  override get hushed() { return this.lying || (this.m.sits && !this.perch) || this.plan === 'night'; }
   /** Time to be at home. Not all of them have the same idea of when that is. */
   private get late() { const { clock } = this.g, lag = this.m.seed * 700; return clock > 12400 + lag || clock < lag / 2; }
 
@@ -403,16 +506,94 @@ export class Settler extends Merchant {
 
   override live(): number {
     const { m } = this;
+    m.act = 'none'; m.swell = 0; // whoever does something says so further down, tick after tick
     this.home ??= this.settle();
     this.restock();
     if (this.native) this.native--;
-    if (this.beat) this.calling();
-    for (const v of [this.recover(), this.courtesy(), this.panic(), this.shelter(), this.attend()]) if (v >= 0) return v;
-    if (m.love) return m.live(); // has eyes for somebody
-    if (this.late) return this.evening();
-    if (this.seat || this.bed || m.sits) { this.seat = this.bed = null; this.sought = this.jams = this.yields = 0; m.sits = false; this.left = 0; }
+    if (this.beat) { this.calling(); this.g.mobs.haunts.look(this.home); }
+    for (const v of [this.recover(), this.courtesy(), this.panic(), this.shelter(), this.attend()]) if (v >= 0) { if (m.fear || this.hides || this.faint) this.stop(); else if (this.errand && LOADS.has(this.doer.now)) m.act = this.doer.now; return v; }
+    if (m.love) { this.stop(); return m.live(); } // has eyes for somebody
+    if (this.late) { if (this.plan !== 'night') this.stop(); return this.evening(); }
+    if (this.plan === 'night') this.stop();
+    if (this.seat || this.bed || this.sought || (m.sits && !this.perch)) { this.seat = this.bed = null; this.sought = this.jams = this.yields = this.chairs = 0; m.sits = false; this.left = 0; }
     if (this.follows()) return m.spec.walk * 1.8;
+    const hail = this.errand || this.jobless && this.post !== null || this.plan === 'visit' ? -1 : this.greet();
+    if (hail >= 0) return hail;
     return m.grow ? this.play() : this.day();
+  }
+
+  // ------------------------------------------------------------ errands
+
+  readonly doer = new Doer(this);
+  /** What they are about, see errands.ts: how it goes on, which one it is, and those who do it with them. */
+  private errand: Steps | null = null;
+  private what: Errand | null = null;
+  private party: Party | null = null;
+  private runs = false;
+  /** An errand has taken them far from home, so they walk back there instead of settling in the wild at dusk. */
+  private roams = false;
+  /** Until when they have had enough of some things. */
+  private readonly rests = new Map<string, number>();
+  heads(cell: Spot, near?: number) { return this.reach(cell, near); }
+  /** Would do something else if somebody asked them to. */
+  get idles() { return !this.busy && this.plan !== 'visit' && (!this.errand || this.plan === 'work') && !this.late && !this.m.love; }
+  /** The name of what they are about, or null. */
+  get doing(): string | null { return this.what?.name ?? (this.errand ? this.plan : null); }
+  start(steps: Steps, party: Party | null = null) {
+    const { m } = this;
+    this.stop();
+    this.errand = steps; this.party = party; this.plan = 'errand'; this.roams = true; this.left = LASTS; this.tried = 0;
+    m.held = null; m.begs = false;
+    m.halt();
+  }
+  /** Sets out to do that, whether they feel like it or not. */
+  begin(e: Errand) { this.start(e.run(this.doer)); this.what = e; }
+  /** One tick more of it. */
+  private proceed(): number {
+    const { m, doer: d, errand } = this;
+    if (!errand || --this.left < 0 || this.party?.over || d.joined?.over) { this.stop(); return 0; }
+    this.runs = true;
+    const { done, value } = errand.next();
+    this.runs = false;
+    if (done) { this.stop(); return 0; }
+    m.act = d.now; m.held = d.thing; m.swell = d.far / FAR; m.begs = d.talks;
+    return value;
+  }
+  /** Drops it all: nothing in their hands, on their feet, and what they had to themselves is there for everybody again. */
+  override stop() {
+    const { m, errand, doer: d, party, what } = this;
+    if (!errand) return;
+    if (this.runs) { this.left = 0; return; } // not in the middle of a step
+    this.errand = this.party = this.what = null;
+    errand.return();
+    if (party) party.over = true;
+    if (d.joined) { d.joined.over = true; d.joined = null; }
+    if (what) this.rests.set(what.name, this.g.tick + (what.rest ?? 2400));
+    d.drop(); d.let();
+    m.act = 'none'; m.held = null; m.swell = 0; m.begs = false;
+    if (this.perch) this.perch.leaves = true;
+    this.site = null; this.plan = 'stroll'; this.left = this.g.rng.int(10, 60);
+  }
+  /** Is a band after this place right now? */
+  private get raided(): boolean { const a = this.g.mobs.raids.raid; return !!a && !!this.home && Math.hypot(a.home[0] - this.home[0], a.home[2] - this.home[2]) < 80; }
+  /** What they feel like now, if anything. */
+  private choose(on: Occasion): Errand | null {
+    if (this.raided) return null;
+    const { g, doer: d, rests } = this, bad = d.bad, all = ERRANDS[on], odds = all.map((e) => ((rests.get(e.name) ?? 0) > g.tick || (bad && !e.wet) ? 0 : Math.max(0, e.urge(d))));
+    let k = g.rng.next() * odds.reduce((a, b) => a + b, 0);
+    return k > 0 ? all.find((_, i) => (k -= odds[i]!) < 0) ?? null : null;
+  }
+  /** Goes to work and does there whatever there is to do. */
+  private *labour({ at, on }: { at: Spot; on: Spot }, ticks: number): Steps {
+    const { g, doer: d } = this;
+    d.take(WORKS[this.job].tool);
+    if (!(yield* d.go(at))) return;
+    for (const end = g.tick + ticks; g.tick < end && this.serves(on);) {
+      if (this.post !== null && this.period !== this.half && pos(...on) === this.post) this.stock();
+      const was = g.tick;
+      yield* TRADES[this.job](d, on, g.get(...on));
+      if (g.tick === was) yield 0;
+    }
   }
 
   /** For how many more ticks they let somebody else through a door first, and which way they step back. */
@@ -512,7 +693,7 @@ export class Settler extends Merchant {
   // ------------------------------------------------------------ the bell
 
   /** A bell was rung: everybody runs home and stays there for a while. */
-  hide(ticks: number) { const { m } = this; if (this.lying || this.faint) return; const runs = this.hides > 0; this.hides = Math.max(this.hides, ticks); if (runs) return; this.partner = null; m.sits = m.begs = false; m.held = null; m.halt(); }
+  hide(ticks: number) { const { m } = this; if (this.lying || this.faint) return; const runs = this.hides > 0; this.hides = Math.max(this.hides, ticks); if (runs) return; this.stop(); this.partner = null; m.sits = m.begs = false; m.held = null; m.halt(); }
   /** Runs home. Returns -1 when there is no need to. */
   private shelter(): number {
     const { m, g } = this;
@@ -566,6 +747,7 @@ export class Settler extends Merchant {
   private follows(): boolean {
     const { m, g } = this, p = g.people.find((q) => !q.dead && (q.holding === 'bread' || q.aside === 'bread') && this.dist(q) < 9);
     if (!p) return false;
+    this.stop(); this.roams = false;
     m.held = null;
     m.begs = this.dist(p) < 4;
     m.watch(p.body.x, p.eyeY, p.body.z);
@@ -576,50 +758,27 @@ export class Settler extends Merchant {
   }
   private day(): number {
     const { m, g } = this, r = g.rng;
-    if (this.jobless && this.post !== null) return this.apply(this.post);
-    if (this.beat) { const now = this.meets; if (now !== this.met) { this.met = now; this.left = 0; } }
+    if (this.jobless && this.post !== null) { this.stop(); return this.apply(this.post); }
+    if (this.beat) { const now = this.meets; if (now !== this.met) { this.met = now; this.stop(); this.left = 0; } }
+    if (this.errand) { if (this.raided) this.stop(); else return this.proceed(); }
     if (--this.left <= 0) {
       m.held = null; m.begs = false; m.halt();
       const roll = r.next(), bell = this.met ? this.square() : null, away = !!bell && m.near({ x: bell[0], y: bell[1], z: bell[2] }) > 9;
-      this.site = !bell && !this.jobless && roll < 0.55 ? this.workplace() : null;
-      this.pal = this.site || roll > 0.85 || away ? null : this.company();
-      this.plan = this.site ? 'work' : this.pal ? 'visit' : bell ? 'meet' : 'stroll';
-      this.left = bell ? r.int(200, 500) + (away ? 400 : 0) : r.int(300, 700) * (this.site ? 2 : 1);
+      const site = !bell && !this.jobless && roll < 0.46 ? this.workplace() : null, what = site || away || roll > (bell ? 0.55 : 0.84) ? null : bell ? this.choose('bell') : (g.clock > MEET[1] ? this.choose('dusk') : null) ?? this.choose('day');
+      if (site) { const ticks = r.int(500, 1300); this.start(this.labour(site, ticks)); this.site = site; this.plan = 'work'; this.left = ticks + 1200; return this.proceed(); }
+      if (what) { this.begin(what); return this.proceed(); }
+      this.pal = roll > 0.95 || away ? null : this.company();
+      this.plan = this.pal ? 'visit' : bell ? 'meet' : 'stroll';
+      this.left = bell ? r.int(200, 500) + (away ? 400 : 0) : r.int(200, 500);
       this.tried = 0;
       this.place = null;
       if (this.pal && bell) this.court(this.pal);
     }
     if (this.plan === 'meet') return this.meet();
-    if (this.plan === 'work') return this.work();
     if (this.plan === 'visit') return this.visit();
     m.begs = false;
     if (!m.walking && this.home && m.near({ x: this.home[0], y: this.home[1], z: this.home[2] }) > 16) { if ((g.tick + m.id) % 10 === 0) m.go(...this.home, 700); return m.spec.walk * 1.2; }
     return this.idle(9, 0.01);
-  }
-  private work(): number {
-    const { m, g } = this, { site } = this, w = WORKS[this.job];
-    if (!site || !this.serves(site.on)) { this.left = 0; return 0; }
-    m.held = w.tool;
-    const there = this.reach(site.at), [x, y, z] = middle(site.on);
-    if (there === null) this.left = 0;
-    if (!there) return m.spec.walk * 1.25;
-    if (this.post !== null && this.period !== this.half && pos(...site.on) === this.post) this.stock();
-    m.face(x, z, 0.2);
-    m.watch(x, y + (this.job === 'fisher' ? -0.2 : 0.4), z);
-    if (w.swing && !m.strike && !m.cooldown) { m.begin(w.swing); m.cooldown = w.wait + g.rng.int(0, 30); }
-    return 0;
-  }
-  /** What is seen and heard of their work. It changes nothing about whatever they work on. */
-  override land() {
-    const { m, g } = this, b = m.body, x = b.x + Math.sin(m.yaw) * 0.7, z = b.z + Math.cos(m.yaw) * 0.7;
-    switch (this.job) {
-      case 'farmer': g.audio.dig('dirt', x, b.y, z); g.fx.dust(x, b.y + 0.05, z, B.DIRT, 3); break;
-      case 'smith': g.audio.play('clank', x, b.y + 0.9, z, 0.35); g.fx.sparkle(x, b.y + 0.9, z, 3, [2.0, 0.9, 0.25]); break;
-      case 'weaver': g.audio.dig('cloth', x, b.y + 0.9, z); break;
-      case 'mason': g.audio.place('stone', x, b.y + 0.9, z); g.fx.dust(x, b.y + 0.8, z, B.PLASTER, 2); break;
-      case 'healer': g.audio.dig('grass', x, b.y + 0.2, z); g.fx.sparkle(x, b.y + 0.7, z, 2, [0.6, 1.5, 0.4]); break;
-      case 'butcher': g.audio.dig('wood', x, b.y + 0.9, z); break;
-    }
   }
   /** Is that something they work with? */
   private serves(on: Spot) { return WORKS[this.job].at.has(this.g.get(...on) & 255) || (this.post !== null && pos(...on) === this.post); }
@@ -628,6 +787,7 @@ export class Settler extends Merchant {
     const { m, g } = this, r = g.rng, w = WORKS[this.job], post = this.post === null ? null : cellOf(this.post), [hx, hy, hz] = post ?? this.home!, found: { at: Spot; on: Spot }[] = [];
     if (post && (this.period !== this.half || r.chance(this.job === 'farmer' ? 0.25 : 0.6))) { const at = this.besides(this.post!); if (at) return { at, on: post }; }
     if (this.site && this.serves(this.site.on) && r.chance(0.7)) return this.site;
+    if (this.job === 'fisher') { const p = this.doer.find('shore', COMMUTE, { from: [hx, hy, hz] }); if (p?.at) return { at: p.at, on: p.on }; }
     for (let dy = -3; dy <= 3; dy++) for (let dz = -w.reach; dz <= w.reach; dz++) for (let dx = -w.reach; dx <= w.reach; dx++) {
       const x = hx + dx, y = hy + dy, z = hz + dz;
       if (!w.at.has(g.get(x, y, z) & 255)) continue;
@@ -641,7 +801,7 @@ export class Settler extends Merchant {
     return found.length ? r.pick(found) : null;
   }
   /** Somebody who has a moment. */
-  private company(): Mob | null { const { m, g } = this, free = g.mobs.list.filter((q) => q !== m && !q.dead && !q.grow && q.wit instanceof Settler && !q.wit.busy && q.wit.plan !== 'visit' && m.near(q.body) < 20); return free.length ? g.rng.pick(free) : null; }
+  private company(): Mob | null { const { m, g } = this, free = g.mobs.list.filter((q) => q !== m && !q.dead && !q.grow && q.wit instanceof Settler && q.wit.idles && m.near(q.body) < 20); return free.length ? g.rng.pick(free) : null; }
   /** Two of them stand together and talk, one after the other. */
   private visit(): number {
     const { m, g, pal: q } = this, w = q?.wit;
@@ -654,15 +814,18 @@ export class Settler extends Merchant {
     m.halt();
     m.face(f.x, f.z, 0.2);
     m.watch(f.x, f.y + f.h * 0.9, f.z);
-    if (w.pal !== m || w.plan !== 'visit') { w.plan = 'visit'; w.pal = m; w.left = this.left; q.halt(); q.sits = false; q.held = null; }
+    if (w.pal !== m || w.plan !== 'visit') { w.stop(); w.plan = 'visit'; w.pal = m; w.left = this.left; q.halt(); q.held = null; }
     const turn = Math.floor(g.tick / 60) % 2 === (m.id < q.id ? 0 : 1);
     if (turn && !m.begs && g.rng.chance(0.6)) m.say('idle');
     m.begs = turn;
+    if (!turn) m.act = 'listen';
     return 0;
   }
   /** Children run after each other, and hop when they feel like it. */
   private play(): number {
     const { m, g } = this, r = g.rng, b = m.body, [x, y, z] = this.home!;
+    if (this.errand) { if (this.raided) this.stop(); else return this.proceed(); }
+    if (this.left <= 1) { const what = r.chance(0.7) ? this.choose('child') : null; if (what) { this.begin(what); return this.proceed(); } }
     if (--this.left <= 0) { this.plan = this.plan === 'work' || r.chance(0.3) ? 'stroll' : 'work'; this.left = this.plan === 'work' ? r.int(200, 500) : r.int(60, 200); }
     if (this.plan === 'stroll') return this.idle(6, 0.02);
     if (!m.walking) {
@@ -677,7 +840,10 @@ export class Settler extends Merchant {
 
   private evening(): number {
     const { m, g } = this;
-    if (!this.seat && !this.bed && m.near({ x: this.home![0], y: this.home![1], z: this.home![2] }) > (m.dye ? COMMUTE : 40)) this.home = this.settle(); // this is where they live from now on
+    if (this.errand) { if (this.raided) this.stop(); else return this.proceed(); }
+    const far = m.near({ x: this.home![0], y: this.home![1], z: this.home![2] });
+    if (far < 12) this.roams = false;
+    if (!this.seat && !this.bed && !this.roams && far > (m.dye ? COMMUTE : 40)) this.home = this.settle(); // this is where they live from now on
     m.held = null;
     m.begs = false;
     if (this.yields > 0) { this.yields--; return 0; }
@@ -692,6 +858,11 @@ export class Settler extends Merchant {
       const at = this.beside(this.bed), there = at && this.reach(at);
       if (there) this.lie(); else if (there === null && !this.yield()) this.bed = null;
       return m.spec.walk * 1.4;
+    }
+    if (this.sought >= 3 && g.tick >= this.chairs) { // there is no bed for them, but maybe a chair: then nobody has to sleep on the floor
+      this.chairs = g.tick + CHAIRS;
+      const p = this.armchair();
+      if (p) { this.seat = null; m.sits = false; this.start(this.nap(p)); this.plan = 'night'; this.left = NIGHT; return 0; }
     }
     const seat = this.look(() => this.corner());
     if (!seat) { // not enough room for all of them: whoever comes last stays on their feet
@@ -716,6 +887,18 @@ export class Settler extends Merchant {
     this.tried = 0;
     m.halt();
     return true;
+  }
+  /** A chair in the house on which nobody sits. */
+  private armchair(): Place | null {
+    const inside = new Set(this.room().map((c) => pos(...c)));
+    return this.doer.find('seat', 10, { among: 3, fit: (p) => { const [x, y, z] = p.on; return this.indoors(x, y, z) && SIDES4.some(([dx, dz]) => inside.has(pos(x + dx, y, z + dz))) && this.doer.vacant(p); } });
+  }
+  /** Nods off on it until it gets light. */
+  private *nap(p: Place): Steps {
+    const d = this.doer;
+    if (!(yield* d.sit(p, 1.4))) return;
+    d.now = 'doze';
+    while (this.perch && !this.perch.leaves) yield 0;
   }
   /** A bed near home that nobody has taken. */
   private resting(): Spot | null {
@@ -773,31 +956,37 @@ export class Settler extends Merchant {
     this.own = pos(x, y, z);
     m.halt();
     m.sits = false;
-    [b.x, b.y, b.z, m.yaw] = lies([x, y, z], v);
     m.look = 0;
+    this.tuck = tuckedIn([x, y, z], v, [b.x, b.y, b.z], m.yaw, m.big);
   }
   private rise() {
-    const { m } = this, b = m.body, to = this.bed && this.beside(this.bed);
-    this.lying = false;
-    this.bed = null;
-    if (to) { b.x = to[0] + 0.5; b.y = to[1]; b.z = to[2] + 0.5; }
+    const { m, bed, tuck } = this, to = bed && this.beside(bed), v = bed ? this.g.get(...bed) : 0;
+    if (!tuck || !bed || !to || (v & 255) !== B.BED) { this.out(); return; }
+    if (tuck.on === 1) { const t = tuckedIn(bed, v, [to[0] + 0.5, to[1], to[2] + 0.5], 0, m.big); this.tuck = { ...t, turn: t.out, on: 1 }; } // maybe there is something where they got in
+    this.tuck!.leaves = true;
   }
+  /** Is on their feet again. */
+  private out() { const { m } = this; this.lying = false; this.tuck = this.bed = null; m.sits = false; m.high = 0; }
   /** Whoever lies in bed stays there until it is time, or until something happens. */
   override move(): boolean {
     const { m, g } = this, b = m.body;
-    if (!this.lying) return false;
+    if (!this.lying) return super.move();
     b.px = b.x; b.py = b.y; b.pz = b.z;
     b.vx = b.vy = b.vz = 0;
     b.fallen = b.landed = 0;
     b.onGround = true;
-    if (this.beat && (!this.late || m.fear || this.faint || !this.bed || (g.get(...this.bed) & 255) !== B.BED || this.wanted(this.bed))) { this.rise(); return false; }
+    if (this.beat && !this.tuck?.leaves && (!this.late || m.fear || this.faint || !this.bed || (g.get(...this.bed) & 255) !== B.BED || this.wanted(this.bed))) this.rise();
+    const t = this.tuck;
+    if (!t) return false;
+    t.on = clamp(t.on + ((t.leaves ? -1.2 : 1) * (m.fear || this.faint ? 3 : 1)) / 34, 0, 1);
+    if (t.leaves && t.on <= 0) { this.out(); return false; }
+    tucks(m, t);
     return true;
   }
   override pulse() {
     super.pulse();
     const { m } = this;
-    m.graze += ((this.lying ? 1 : 0) - m.graze) * 0.16;
-    if (m.graze < 0.01 && !this.lying) m.graze = 0;
+    if (m.graze && !this.lying) m.graze = m.graze < 0.01 ? 0 : m.graze * 0.84; // the bed is gone from under them
   }
   protected override refuge(): Spot | null { if (!this.home) return null; return this.look(() => this.corner())?.cell ?? this.home; }
   /** Their children look like themselves, not like one of the two. */
@@ -825,6 +1014,34 @@ export class Settler extends Merchant {
 const CROWDED = 8;
 /** Where the feet of somebody are who lies in the bed with its foot there, and which way they point. */
 const lies = ([x, y, z]: Spot, v: number): [x: number, y: number, z: number, yaw: number] => { const [dx, dz] = FACING[(v >> 8) & 3]!; return [x + 0.5 - dx * 0.4, y + 0.5625, z + 0.5 - dz * 0.4, Math.atan2(-dx, -dz)]; };
+/**
+ * Somebody on the way into a bed, in it, or on the way out again: where they stand in front of it and which way they look there, where their hips are when they sit
+ * on its edge with their back to it and which way that is, where the hips are once they lie, and where the feet point; 0..1 how far they have got, and whether they
+ * are getting up. First they turn around and sit down on the edge, then they swing the legs in and lie back at the same time.
+ */
+interface Tuck { from: Spot; turn: number; edge: Spot; out: number; hips: Spot; yaw: number; on: number; leaves: boolean }
+/** How high a mattress is, and when they sit on it. */
+const MATTRESS = 0.5625, SITTING = 0.45;
+/** Where the hips are, seen from the feet of somebody who sits on the edge of a bed (0) and who lies in it (1): how high, and how far ahead. See Stance.settle. */
+function reclined(w: number, big: number): [up: number, ahead: number] {
+  const a = w * Math.PI * 0.5, y = MATTRESS / big + SEAT + (HIPS - MATTRESS / big - SEAT) * w, z = 0.06 * (1 - w);
+  return [(y * Math.cos(a) + z * Math.sin(a) + 0.165 * w) * big, (z * Math.cos(a) - y * Math.sin(a) - 0.16 * w) * big];
+}
+function tuckedIn(bed: Spot, v: number, from: Spot, turn: number, big: number): Tuck {
+  const [x, y, z, yaw] = lies(bed, v), [dx, dz] = FACING[(v >> 8) & 3]!, cx = bed[0] + 0.5, cz = bed[2] + 0.5, ox = from[0] - cx, oz = from[2] - cz, end = Math.abs(ox * dx + oz * dz) > Math.abs(ox * dz - oz * dx), [up, ahead] = reclined(1, big);
+  const [ux, uz] = end ? [-dx, -dz] : Math.sign(ox * dz - oz * dx) > 0 ? [dz, -dx] : [-dz, dx], along = end ? 0 : 0.3; // over the end of the bed, or over the side, a bit closer to the pillow
+  return { from, turn, edge: [cx + ux * 0.28 + dx * along, bed[1] + MATTRESS + SEAT * big, cz + uz * 0.28 + dz * along], out: Math.atan2(ux, uz), hips: [x + Math.sin(yaw) * ahead, y + up, z + Math.cos(yaw) * ahead], yaw, on: 0, leaves: false };
+}
+/** That far into the bed they are. */
+function tucks(m: Mob, t: Tuck) {
+  const b = m.body, k = soft(t.on / SITTING), lie = clamp((t.on - SITTING) / (1 - SITTING), 0, 1), w = soft(lie), yaw = t.out + angleDelta(t.out, t.yaw) * soft((lie - 0.3) / 0.7), [up, ahead] = reclined(w, m.big), at = (i: 0 | 1 | 2) => t.edge[i] + (t.hips[i] - t.edge[i]) * w;
+  const x = at(0) - Math.sin(yaw) * ahead, y = at(1) - up, z = at(2) - Math.cos(yaw) * ahead;
+  b.x = t.from[0] + (x - t.from[0]) * k; b.y = t.from[1] + (y - t.from[1]) * k; b.z = t.from[2] + (z - t.from[2]) * k;
+  m.yaw = t.turn + angleDelta(t.turn, yaw) * soft((t.on / SITTING) * 1.5);
+  m.graze = lie;
+  m.sits = t.on > SITTING * 0.3 && lie < 0.97;
+  m.high = MATTRESS;
+}
 const same = (a: Spot, b: Spot) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 // ------------------------------------------------------------------ one who comes and goes
@@ -833,17 +1050,22 @@ const same = (a: Spot, b: Spot) => a[0] === b[0] && a[1] === b[1] && a[2] === b[
 const STAYS = 40 * 60 * 20, STRAYS = 16, LLAMA = 'pack_llama' as MobKey;
 /** How often they set out for the bell without getting anywhere before they stay where they are. */
 const VAIN = 12;
+/** What pedlars do in between while they wait for customers. */
+const WAITS: readonly Pastime[] = [['peer', null], ['stretch', null], ['think', null]];
 /** Comes by with two llamas and a load of odds and ends, and moves on after a while. */
 export class Pedlar extends Merchant {
   private left = STAYS;
   /** The bell in whose square they offer their goods, if there is one, and whether they are on their way there. */
   bell: number | null = null;
   private returns = false;
+  /** They hold up one thing after the other and call out what it is, and do something else in between. */
+  private readonly offers: readonly Pastime[] = this.wares.filter((t) => t.get.key !== COIN).flatMap((t, i): Pastime[] => [['hawk', t.get.key], WAITS[i % WAITS.length]!]);
   get job() { return 'pedlar' as const; }
   override get rank() { return 0; }
   override get hushed() { return this.m.sits; }
   override live(): number {
     const { m, g } = this, b = m.body;
+    this.anew();
     if (g.tick % 40 === m.id % 40) this.lead();
     if (this.left > 0) this.left--;
     for (const v of [this.recover(), this.panic(), this.attend()]) if (v >= 0) return v;
@@ -856,6 +1078,13 @@ export class Pedlar extends Merchant {
     this.seat = null;
     m.sits = false;
     if (this.bell !== null) { const back = this.toMarket(this.bell); if (back >= 0) return back; }
+    const hail = this.greet();
+    if (hail >= 0) return hail;
+    if (!m.walking && this.pass(this.offers, 560, 120)) {
+      const p = g.nearest(b);
+      if (m.act === 'hawk' && this.dist(p) < 14) { m.face(p.body.x, p.body.z, 0.12); m.watch(p.body.x, p.eyeY, p.body.z); }
+      return 0;
+    }
     return m.walking || g.distance(b.x, b.z) > 5 ? this.idle(10, 0.006) : this.idle(3, 0.002);
   }
   /** Goes to the square, and back there when they have strayed too far. Returns -1 as long as they are close to it. */

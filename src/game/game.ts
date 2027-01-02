@@ -853,7 +853,7 @@ export class Game extends Stage {
     return true;
   }
   /** Does somebody else sit there? */
-  taken([x, y, z]: Cell): boolean { for (const q of this.link?.peers.all.values() ?? []) if (q.now.sits && !q.dead && Math.floor(q.body.x) === x && Math.floor(q.body.z) === z && Math.abs(q.body.y - y) < 0.5) return true; return false; }
+  taken([x, y, z]: Cell): boolean { for (const q of this.link?.peers.all.values() ?? []) if (q.now.sits && !q.dead && Math.floor(q.body.x) === x && Math.floor(q.body.z) === z && Math.abs(q.body.y - y) < 0.5) return true; return this.mobs.list.some((m) => m.sits && m.high > 0 && !m.dead && Math.floor(m.body.x) === x && Math.floor(m.body.z) === z && Math.abs(m.body.y - y) < 0.5); }
   /** The player is somewhere else from one moment to the next, but only by a step: the picture follows them there. */
   glide(x: number, y: number, z: number) { this.slip.set(x, y, z); }
   /** Writes on a sign. */

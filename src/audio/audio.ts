@@ -157,9 +157,9 @@ export class Sound {
   }
   step(kind: SoundKind, x: number, y: number, z: number, vol: number) { this.material('step', kind, x, y, z, vol); }
   hoof(kind: SoundKind, x: number, y: number, z: number, vol: number) { this.material('hoof', kind, x, y, z, vol); }
-  dig(kind: SoundKind, x: number, y: number, z: number) { this.material('dig', kind, x, y, z, 0.42, 0.9); }
+  dig(kind: SoundKind, x: number, y: number, z: number, vol = 0.42) { this.material('dig', kind, x, y, z, vol, 0.9); }
   shatter(kind: SoundKind, x: number, y: number, z: number) { this.material('break', kind, x, y, z, 0.85); }
-  place(kind: SoundKind, x: number, y: number, z: number) { this.material('put', kind, x, y, z, 0.7, 0.92); }
+  place(kind: SoundKind, x: number, y: number, z: number, vol = 0.7) { this.material('put', kind, x, y, z, vol, 0.92); }
   voice(who: string, what: Mouth, x: number, y: number, z: number, pitch = 1) {
     if (!this.ready) return;
     const high = clamp(pitch, 0.6, 1.7) * this.vary(), far = VAST[who]?.[what === 'howl' || what === 'alert' || what === 'death' ? 0 : 1] ?? (what === 'howl' ? 20 : what === 'alert' ? (who === 'cock' ? 18 : 7) : who === 'cock' || who === 'hen' || who === 'chick' ? 3 : 4);

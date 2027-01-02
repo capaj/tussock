@@ -1,7 +1,11 @@
+import type { Matrix4 } from 'three';
 import { mat, tone } from '../data/materials.ts';
 import type { Skin } from '../render/fur.ts';
 import type { Card } from '../render/wings.ts';
 import { lerp } from '../core/math.ts';
+import type { Act } from './acts.ts';
+import type { Shape } from './bodies/stance.ts';
+import type { Deed, Phase } from './fade.ts';
 import type { Spread } from './pinions.ts';
 
 /** What bodies are made of: bones, boxes with fur on them, and the ways to move them. */
@@ -10,8 +14,8 @@ export type V3 = [number, number, number];
 
 export interface Bone { parent: number; at: V3 }
 export interface Piece { bone: number; at: V3; tilt?: V3; skin: Skin; tag?: Tag }
-/** `coat` takes on the colour of a dye; the others only show on animals that are saddled, tame or angry, or out hunting at night, and on people who blink. A `hem` gives way to the legs. An arrow is on the string (`nock`) while a bow is drawn, a `crop` is there until it is shorn off, the `last` of two of them until the dye says otherwise, and what is `held` as long as there is something to hold. A `rug` has the colour of the dye and is not there without one, `packs` hang on both sides of a beast of burden. A `web` is stretched between two ribs of a wing. A `flask` is in a hand while its owner is angry, or about to throw it. */
-export type Tag = 'coat' | 'eye' | 'glow' | 'saddle' | 'tame' | 'mad' | 'gleam' | 'lid' | 'hem' | 'nock' | 'crop' | 'last' | 'held' | 'calm' | 'rug' | 'packs' | 'web' | 'flask';
+/** `coat` takes on the colour of a dye; the others only show on animals that are saddled, tame or angry, or out hunting at night, and on people who blink. A `hem` gives way to the legs. An arrow is on the string (`nock`) while a bow is drawn, a `crop` is there until it is shorn off, the `last` of two of them until the dye says otherwise, and what is `held` as long as there is something to hold. A `rug` has the colour of the dye and is not there without one, `packs` hang on both sides of a beast of burden. A `web` is stretched between two ribs of a wing. A `flask` is in a hand while its owner is angry, or about to throw it. A `hat` is taken off in bed. A `gown` hangs down from the hips, and `lap` is what shows of it instead while its owner sits, or where a knee stretches it. */
+export type Tag = 'coat' | 'eye' | 'glow' | 'saddle' | 'tame' | 'mad' | 'gleam' | 'lid' | 'hem' | 'nock' | 'crop' | 'last' | 'held' | 'calm' | 'rug' | 'packs' | 'web' | 'flask' | 'hat' | 'gown' | 'lap';
 
 /** Everything the animation needs to know about a creature in this frame. */
 export interface Motion {
@@ -52,8 +56,23 @@ export interface Motion {
   /** 0..1 how angry it looks, and how much it sits. */
   ire: number;
   sit: number;
+  /** People only: 0..1 how much they have got used to standing around. */
+  idle?: number;
+  /** How many metres above its feet it sits: 0 is on the ground. See acts.ts for the rest. */
+  seat?: number;
   /** Has something in its hands. */
   held: boolean;
+  /** People only: what that is, what they are doing, how much of that is to be seen yet (0..1), and for how many seconds they have been at it. */
+  thing?: string | null;
+  act?: Act;
+  into?: number;
+  since?: number;
+  /** All of that in case they have only just changed over to it: what they did before still shows beneath. The oldest comes first, and what they do now last. */
+  deeds?: readonly Deed[];
+  /** What they have had in their hands of late, the oldest first, while their arms still make way for it. Left out when it has been `thing` for a while. */
+  grips?: readonly Phase<string | null>[];
+  /** How high the water in front of them is, seen from their feet, in metres. Only known while they have to do with it. */
+  level?: number;
   /** Carries crates. */
   packed?: boolean;
   /** Its eyes shine in the dark. */
@@ -105,7 +124,11 @@ export interface Body {
   knot?: { bone: number; at: V3 };
   /** Where the thing is that it holds, and how large. */
   grip?: { bone: number; at: V3; size: number };
+  /** People: what came out of the last pose, and with it where everything is that they hold or work with. */
+  shape?: Shape;
 }
+/** A thing that goes along with a bone: where it is there and how large, and whether it has to be told apart from the ground because it moves. */
+export interface Thing { key: string; bone: number; at: Matrix4; moves: boolean }
 /** Turns a bone (x, y, z in the order YXZ) and shifts it. */
 export type Set = (bone: number, rx: number, ry: number, rz: number, dx?: number, dy?: number, dz?: number) => void;
 

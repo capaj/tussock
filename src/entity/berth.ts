@@ -12,8 +12,8 @@ export interface Berth { readonly x: number; readonly y: number; readonly z: num
 
 type Reach = readonly [front: number, back: number, side: number];
 /** How far those reach that sit down on the ground when they are grown up, measured on their bodies, and how far when they sleep. */
-export const SITS: Partial<Record<MobKey, Reach>> = { settler: [0.60, 0.27, 0.42], pedlar: [0.60, 0.47, 0.42], citizen: [0.60, 0.22, 0.42], wolf: [0.47, 0.70, 0.17], cat: [0.23, 0.32, 0.30], ocelot: [0.28, 0.39, 0.37], panda: [0.61, 0.53, 0.52], camel: [1.48, 0.79, 0.37] };
-export const SLEEPS: Partial<Record<MobKey, Reach>> = { settler: [0.02, 2.08, 0.45], wolf: [0.72, 0.55, 0.32], cat: [0.41, 0.28, 0.30], ocelot: [0.54, 0.34, 0.37] };
+export const SITS: Partial<Record<MobKey, Reach>> = { settler: [0.72, 0.23, 0.44], pedlar: [0.72, 0.47, 0.44], citizen: [0.75, 0.20, 0.44], wolf: [0.47, 0.70, 0.17], cat: [0.23, 0.32, 0.30], ocelot: [0.28, 0.39, 0.37], panda: [0.61, 0.53, 0.52], camel: [1.48, 0.79, 0.37] };
+export const SLEEPS: Partial<Record<MobKey, Reach>> = { settler: [0.02, 1.96, 0.47], wolf: [0.72, 0.55, 0.32], cat: [0.41, 0.28, 0.30], ocelot: [0.54, 0.34, 0.37] };
 /** Somebody on a chair, with their knees and shins in front of it, and somebody on their feet. */
 const SEATED: Reach = [0.86, 0.36, 0.42], STANDS = 0.36;
 /** Metres that stay free between two of them. */

@@ -71,7 +71,7 @@ export class EchoMobs extends Mobs {
       const mine = steered && c.rider === me; // under way on this computer
       if (!mine) c.settle();
       if (c.coat !== s.coat || !s.grow !== !c.grow) { c.coat = s.coat; c.grow = s.grow; c.fit(); }
-      c.grow = s.grow; c.aim = s.aim ? who(s.aim) : null; c.held = s.held; c.borne = s.laden && s.kind === 'parrot' ? c.aim : null;
+      c.grow = s.grow; c.aim = s.aim ? who(s.aim) : null; c.held = s.held; c.act = s.act; c.high = s.high; c.borne = s.laden && s.kind === 'parrot' ? c.aim : null;
       c.saddled = s.saddled; c.sits = s.sits; c.naps = s.naps; c.waits = s.waits; c.begs = s.begs; c.fondled = s.petted ? 1 : 0; c.anger = s.mad ? 1 : 0; c.laden = s.laden; c.poor = s.poor; if (s.packed !== !!c.packs) c.packs = s.packed ? [] : null; c.collar = s.collar; c.gift = s.gift;
       c.owner = s.owner === 0 ? null : s.owner === ABSENT ? '\n' : (nameOf(s.owner) ?? '\n').toLowerCase(); // no name has a line break in it
       c.hp = s.life * c.full;
@@ -86,7 +86,7 @@ export class EchoMobs extends Mobs {
       if (late && near && c.guided) { b.stay(); continue; } // the player has just got off here, and the server has yet to hear of it
       const up = s.y - b.y;
       if (fresh || Math.hypot(s.x - b.x, up, s.z - b.z) > 4) { b.put(s.x, s.y, s.z); c.yaw = c.yawPrev = c.trod = s.yaw; c.stride = s.stride; c.sag = c.sagPrev = 0; } else {
-        if (c.rider && !s.aloft && b.onGround && Math.abs(up) > 0.2 && Math.abs(up) < 1.2) c.sag -= up; // climbs a step without a jolt
+        if ((c.rider || c.person) && !s.aloft && b.onGround && Math.abs(up) > 0.2 && Math.abs(up) < 1.2) c.sag -= up; // climbs a step without a jolt
         b.stay(); b.x = s.x; b.y = s.y; b.z = s.z;
       }
       b.vy = s.vy; b.onGround = !s.aloft;

@@ -2,32 +2,48 @@ import { clamp, lerp } from '../../core/math.ts';
 import { mat } from '../../data/materials.ts';
 import type { Skin } from '../../render/fur.ts';
 import { tone } from '../../render/models.ts';
+import { ASTRIDE } from '../acts.ts';
 import { Builder, bare, breath, type Motion, type Set, type V3 } from '../flesh.ts';
+import { angles, limb, turn, vec } from './limbs.ts';
 
-/** Those that go on two legs: bones with elbows and knees, and how they walk, sit and lash out. */
-export interface Kin { b: Builder; root: number; body: number; head: number; jaw: number; arms: [number, number][]; legs: [number, number][]; hip: number }
+/** Those that go on two legs: bones with elbows and knees, and how they walk, sit and lash out. The left arm and the left leg come first. */
+export interface Kin {
+  b: Builder; root: number; body: number; head: number; jaw: number; arms: [number, number][]; legs: [number, number][]; hip: number;
+  /** How long the upper and the lower part of an arm and of a leg is, and how far from the middle they begin. */
+  arm: [number, number]; leg: [number, number]; shoulder: [number, number]; stance: number;
+  /** Those that have ankles: the bones of their feet. */
+  feet: number[];
+}
 
-/** `hip`, `neck`: how high these are; `shoulder`: how far out and how high above the hip; `arm`, `leg`: how long the upper and the lower part is. */
-export function kin(o: { hip: number; neck: number; shoulder: [number, number]; arm: [number, number]; leg: [number, number]; stance?: number; jaw?: V3 }): Kin {
-  const b = new Builder(), root = b.bone(-1, 0, 0, 0), body = b.bone(root, 0, o.hip, 0), head = b.bone(body, 0, o.neck - o.hip, 0), jaw = b.bone(head, ...(o.jaw ?? [0, 0.06, 0.04]));
+/** `hip`, `neck`: how high these are; `shoulder`: how far out and how high above the hip; `arm`, `leg`: how long the upper and the lower part is; `ankle`: how far below the knee there is one more joint. */
+export function kin(o: { hip: number; neck: number; shoulder: [number, number]; arm: [number, number]; leg: [number, number]; stance?: number; jaw?: V3; ankle?: number }): Kin {
+  const b = new Builder(), root = b.bone(-1, 0, 0, 0), body = b.bone(root, 0, o.hip, 0), head = b.bone(body, 0, o.neck - o.hip, 0), jaw = b.bone(head, ...(o.jaw ?? [0, 0.06, 0.04])), stance = o.stance ?? 0.11;
   const arms = [1, -1].map((s) => { const a = b.bone(body, s * o.shoulder[0], o.shoulder[1], 0); return [a, b.bone(a, 0, -o.arm[0], 0)] as [number, number]; });
-  const legs = [1, -1].map((s) => { const l = b.bone(root, s * (o.stance ?? 0.11), o.hip, 0); return [l, b.bone(l, 0, -o.leg[0], 0)] as [number, number]; });
-  return { b, root, body, head, jaw, arms, legs, hip: o.hip };
+  const legs = [1, -1].map((s) => { const l = b.bone(root, s * stance, o.hip, 0); return [l, b.bone(l, 0, -o.leg[0], 0)] as [number, number]; });
+  return { b, root, body, head, jaw, arms, legs, hip: o.hip, arm: o.arm, leg: o.ankle === undefined ? o.leg : [o.leg[0], o.ankle], shoulder: o.shoulder, stance, feet: o.ankle === undefined ? [] : legs.map(([, q]) => b.bone(q, 0, -o.ankle!, 0)) };
 }
 
 export interface Gait { /** Radians of the walk per metre. */ rate?: number; swing?: number; bend?: number; /** How much the arms swing. */ arms?: number; bob?: number; lean?: number }
 /** Legs, trunk and swinging arms. Poses for the arms and the head come on top. Returns how far the walk has got: sine, cosine and how much of it there is. */
 export function walk(m: Motion, k: Kin, set: Set, { rate = 3.4, swing = 0.62, bend = 0.95, arms = 0.75, bob = 0.045, lean = 0.05 }: Gait = {}): [number, number, number] {
   const p = m.stride * rate, busy = Math.min(1, m.gait * 4), s = Math.sin(p), c = Math.cos(p), a = busy * swing, sit = m.sit, up = 1 - sit, air = clamp(m.aloft, 0, 1) * up;
+  const rides = m.seat === ASTRIDE, low = (k.hip - LOW) * sit;
   k.legs.forEach(([l, q], i) => {
-    const d = i ? -1 : 1, stand = 1 - air;
-    set(l, (d * s * a * stand - air * (i ? 0.55 : 0.1)) * up - 1.42 * sit, 0, d * (0.02 + 0.30 * sit));
-    set(q, (busy * bend * Math.max(0, -d * c) * stand + air * (i ? 0.8 : 0.35)) * up + 1.30 * sit, 0, 0);
+    const d = i ? -1 : 1, stand = 1 - air, thigh = (d * s * a * stand - air * (i ? 0.55 : 0.1)) * up, knee = (busy * bend * Math.max(0, -d * c) * stand + air * (i ? 0.8 : 0.35)) * up;
+    if (sit < 0.005) { set(l, thigh, 0, d * 0.02); set(q, knee, 0, 0); return; }
+    if (rides) { set(l, thigh - 1.00 * sit, 0, d * (0.02 + 0.50 * sit), 0, -low); set(q, knee + 0.95 * sit, 0, 0); return; }
+    // on the ground with the knees drawn up. On the way there the hips go down and the soles stay where they are
+    const [l1, l2] = k.leg, x = d * (k.stance * 0.25 + 0.02) * sit, y = lerp(-l1 * Math.cos(thigh) - l2 * Math.cos(thigh + knee), low - k.hip + 0.085 * (l1 + l2), sit), z = lerp(-l1 * Math.sin(thigh) - l2 * Math.sin(thigh + knee), 0.60 * (l1 + l2), sit);
+    const bent = limb(hips, l1, l2, 1, x, y, z, d * 0.15, 1, 1);
+    angles(hips, at);
+    set(l, at[0]!, at[1]!, at[2]!, 0, -low); set(q, bent, 0, 0);
   });
-  set(k.body, lean * busy * up, s * 0.07 * busy * up, 0, 0, (Math.abs(c) * bob * busy - bob * 0.5 * busy) * up + breath(m) - (k.hip - 0.12) * sit);
-  k.arms.forEach(([l, q], i) => { const d = i ? -1 : 1; set(l, -d * s * a * arms * up - 0.35 * sit, 0, d * 0.07); set(q, -0.18 - 0.25 * busy * Math.max(0, d * s) - 0.3 * sit, 0, 0); });
+  set(k.body, lean * busy * up, s * 0.07 * busy * up, 0, 0, (Math.abs(c) * bob * busy - bob * 0.5 * busy) * up + breath(m) - low);
+  k.arms.forEach(([l, q], i) => { const d = i ? -1 : 1; set(l, -d * s * a * arms * up - 0.85 * sit, 0, d * 0.07); set(q, -0.18 - 0.25 * busy * Math.max(0, d * s) - 0.3 * sit, 0, 0); });
   return [s, c, busy];
 }
+/** How high the hips of somebody are who sits on the ground or on a back. */
+const LOW = 0.12, hips = turn(), at = vec();
 /** The head turns to whoever it looks at. */
 export const look = (m: Motion, k: Kin, set: Set, tilt = 0, bow = 0) => { set(k.head, m.headPitch * 0.9 + bow, m.headYaw, tilt); };
 /** A blow with both arms or one: up, then down in front. 0 = no blow. */
