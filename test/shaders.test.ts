@@ -84,12 +84,14 @@ describe('what the shaders ask of a graphics card', () => {
   /** What is only drawn in a headset. */
   const worn: RawShaderMaterial[] = [];
   beforeAll(() => {
-    const engine = game(PRESETS.ultra), weak = game(WORN);
+    const engine = game(PRESETS.ultra), weak = game(WORN, heard({ capabilities: { maxVaryings: 30 } }));
     // these are only made when somebody needs them
     new Studio(engine.renderer);
     BoxRenderer.icons(engine.renderer, [], 8, 1);
     const from = made.length;
     for (const e of [engine, weak]) twins(e);
+    const eyes = new Eyes(weak);
+    for (const m of weak.view.materials) eyes['wardrobe'](m);
     new Panel(8, 8, 1); new Marks();
     const stereo = new Multiview();
     for (const m of made.slice(from)) {
@@ -179,6 +181,49 @@ describe('what the shaders ask of a graphics card', () => {
     expect(made.find((m) => m.name === 'terrain')!.fragmentShader).toContain('oAlbedo = vec4(sqrt(');
   });
 
+  it('reserves the split terrain and vertex-lit blades for frugal VR and warms all weather variants', () => {
+    for (const [quality, limit] of [[WORN, 30], [WORN, 15], [WIRED, 30], [PRESETS.low, 30]] as const) {
+      const e = game(quality, heard({ capabilities: { maxVaryings: limit } })), eyes = new Eyes(e);
+      const grass = twins(e).filter((m) => m.name === 'grass for two eyes');
+      expect(grass.length).toBeGreaterThan(0);
+      for (const m of grass) expect(m.vertexShader.includes('lightBlade();')).toBe(quality === WORN);
+      const terrain = e.view.materials[0]!, variants = eyes['wardrobe'](terrain);
+      if (quality !== WORN || limit < 19) { expect(variants).toHaveLength(1); continue; }
+      const [fair, wet, dive, rest] = variants;
+      expect(rest!.vertexShader).toContain('if (!odd(w.xyz))');
+      expect(rest!.fragmentShader).toContain('whole();');
+      for (const m of [fair, wet, dive]) expect(m!.vertexShader).toContain('if (odd(w.xyz))');
+      const ground = G.uGround.value.clone(), submerged = G.uSubmerged.value;
+      try {
+        G.uSubmerged.value = 0;
+        G.uGround.value.set(0, 0, 0, 92);
+        expect(eyes['twin'](terrain)).toBe(fair);
+        G.uGround.value.y = 1;
+        expect(eyes['twin'](terrain)).toBe(wet);
+        G.uSubmerged.value = 1;
+        expect(eyes['twin'](terrain)).toBe(dive);
+      } finally { G.uGround.value.copy(ground); G.uSubmerged.value = submerged; }
+    }
+  });
+
+  it('draws special blocks once per tile and restores the original material on leaving VR', () => {
+    const e = game(WORN, heard({ capabilities: { maxVaryings: 30 } })), eyes = new Eyes(e), scene = e.view.solidScene;
+    const tile = scene.children[0] as THREE.Mesh, original = tile.material;
+    tile.visible = true;
+    eyes['take'](scene);
+    const stage = eyes['stage'], other = stage.children[1] as THREE.Mesh<THREE.BufferGeometry, RawShaderMaterial>;
+    expect(stage.children).toHaveLength(2);
+    expect(other.geometry).toBe(tile.geometry);
+    expect(other.matrixWorld).toBe(tile.matrixWorld);
+    expect(other.material.defines.REST).toBe(1);
+    expect(other.material.uniforms.uAt).toBe((tile.material as RawShaderMaterial).uniforms.uAt);
+    stage.children.length = 0;
+    eyes['take'](scene);
+    expect(stage.children[1]).toBe(other);
+    eyes.undress();
+    expect(tile.material).toBe(original);
+  });
+
   it('anchors grass shadows before the wind bends the blade in both headset paths', () => {
     for (const suffix of [' for two eyes', ' for two eyes multiview']) {
       const blades = worn.filter((m) => m.name === 'grass' + suffix);
@@ -187,8 +232,9 @@ describe('what the shaders ask of a graphics card', () => {
       expect(plants).toHaveLength(4); // tall and dry grass, for a strong chip and for a weak one
       for (const m of [...blades, ...plants]) {
         expect(m.defines).toMatchObject({ GRASS: 1, LEAN: 1 });
-        expect(m.fragmentShader).toContain('p = vGrassRest;');
-        expect(m.fragmentShader).toContain('textureLod(uShadow,');
+        const lighting = m.vertexShader.includes('lightBlade();') ? m.vertexShader : m.fragmentShader;
+        expect(lighting).toContain('p = vGrassRest;');
+        expect(lighting).toContain('textureLod(uShadow,');
       }
       for (const m of blades) {
         expect(m.vertexShader).toContain('vGrassRest = P +');

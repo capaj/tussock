@@ -71,9 +71,8 @@ void main() {
   gl_Position = uViewProj * w;
 }`;
 
-/** Frame of a face direction and helpers to read materials. Shared with item and particle shaders. */
-export const SURFACE = /* glsl */ `
-uniform sampler2DArray uMatA, uMatN, uPics;
+/** What the layers of the materials are, and the frame of a face direction. */
+export const LAND = /* glsl */ `
 uniform vec4 uLayer[${MATERIALS.length}]; // 1/tile, crop per block, parallax, metal
 uniform uvec4 uPalette[${Math.ceil(PALETTE.length / 2)}]; // see data/palette.ts: two colours in each, as numbers of half the size
 vec4 tone(int i) { uvec4 p = uPalette[i >> 1]; uvec2 q = (i & 1) == 0 ? p.xy : p.zw; return vec4(unpackHalf2x16(q.x), unpackHalf2x16(q.y)); }
@@ -112,6 +111,8 @@ vec3 turfTint(float clim, float patchy) {
 }
 float turfPatch(vec2 p) { return vnoise(p * 0.055) * 0.45 + vnoise(p * 0.21 + 3.1) * 0.33 + vnoise(p * 0.9) * 0.22; }
 `;
+/** The same together with the pictures of the materials. Shared with item and particle shaders. */
+export const SURFACE = '\nuniform sampler2DArray uMatA, uMatN, uPics;' + LAND;
 
 /** What people did to a surface, and things that shine: crystal, flames, molten rock. For fragment shaders, after SURFACE. */
 export const SHINE = /* glsl */ `

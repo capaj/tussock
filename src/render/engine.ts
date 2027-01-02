@@ -72,7 +72,7 @@ export interface Quality {
   thrift: boolean;
   /** For a headset, whose chip is that of a phone and has to draw everything twice: whatever is small is made of less and ends sooner. */
   worn?: boolean;
-  /** And if nothing else draws than that chip, or one as weak: coats of fur are lit at their corners, see leanfur.ts. */
+  /** Standalone or low-end VR: cheaper lighting for fur, terrain and grass. */
   frugal?: boolean;
 }
 

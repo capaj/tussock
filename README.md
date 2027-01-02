@@ -685,6 +685,8 @@ The game itself runs at a fixed 20 steps per second (`src/game`, `src/world`, `s
 
 ### In a headset
 
+On standalone Quest and low-end PCs in VR, the renderer lights grass blades at their vertices and interpolates the light along each blade. Ordinary terrain uses a smaller shader for clear weather, wet or snowy ground, or underwater views (`src/render/leanground.ts`). A second pass draws special surfaces such as lava, lamps and the block being mined. Devices with fewer than 19 varying vectors keep the full terrain shader.
+
 Everything for headsets (`src/headset`) is only loaded where there is one. A chip like that of a Quest draws in tiles and pays dearly for every picture it has to put away and look up again. So the renderer that computers use, with its many passes over the whole screen, is of no use there. Instead, a program rewrites its shaders at the start: every surface lights itself at the moment it is drawn, with the same sky, sun, shadows and lamps, straight into the picture of the headset (`src/render/eyes.ts`). For computers nothing changes by that. The game chooses what is in view for both eyes at once.
 
 Up close, fur used to cost a Quest more than anything else. A big graphics card soon finds out which layers of a coat nobody will see, but the chip of a headset works out every one of them, ten or more for a single point. So there the light is worked out only at the corners of the layers, what lies below a coat is drawn first and hides what is behind it, and layers that hardly ever show are left out (`src/render/leanfur.ts`). With four animals two to four metres away, a picture takes a Quest 3 36 ms instead of 53. Computers keep the whole coat, also those with a headset on a cable.

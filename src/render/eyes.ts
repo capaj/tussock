@@ -8,12 +8,13 @@ import { BRDF, COMMON, DIVE, HEAD, WEATHERED } from './glsl.ts';
 import { MARKS } from './fur.ts';
 import { G, LAMPS } from './globals.ts';
 import { COAT_FS, COAT_IN, COAT_LIGHT, COAT_LIT, COAT_METER } from './leanfur.ts';
+import { AWAY, GROUND_FS, GROUND_IN, GROUND_LIGHT, GROUND_METER, ODDITY } from './leanground.ts';
 import { Multiview } from './multiview.ts';
 import { AGX } from './post.ts';
 import { Rehearsal, acts } from './rehearsal.ts';
 import { CLOUD_SHADOW } from './shadows.ts';
 import { sight, type Sight } from './sight.ts';
-import { SURFACE } from './terrain.ts';
+import { LAND, SURFACE } from './terrain.ts';
 import { LEAN_WATER } from './water.ts';
 
 /** The picture for one eye, and where it begins in the common one, from the lower left corner. */
@@ -101,6 +102,33 @@ void main() {
 const THIN = HEAD + COMMON + MARKS + COAT_IN + shownBy(COAT_METER, 'mediump ') + COAT_FS;
 const thinly = (vs: string) => { const s = swap(swap(vs, COMMON, COMMON + SKY_LOOKUP + BRDF + CLOUD_SHADOW + DIVE + WEATHERED + LIGHTS + 'uniform vec3 uEyeF, uEyeR, uEyeU;\n'), 'void main() {', COAT_LIGHT + 'void main() {'); return s.slice(0, s.lastIndexOf('}')) + COAT_LIT + '}'; };
 
+/** The same for the land, see leanground.ts. */
+const GROUND = HEAD + COMMON + DIVE + WEATHERED + LIGHTS + LAND + GROUND_IN + shownBy(GROUND_METER, 'mediump ') + GROUND_FS, MAIN = 'void main() {', PLACED = 'gl_Position = uViewProj * w;';
+const plainly = (vs: string) => { const s = swap(swap(swap(vs, COMMON, COMMON + SKY_LOOKUP + BRDF + CLOUD_SHADOW + DIVE + WEATHERED + LIGHTS + 'uniform vec3 uEyeF, uEyeR, uEyeU;\n' + LAND), MAIN, ODDITY + GROUND_LIGHT + MAIN), PLACED, `${PLACED} if (odd(w.xyz)) ${AWAY}`); return s.slice(0, s.lastIndexOf('}')) + 'lighten(w.xyz); }'; };
+/** Of the shader that knows everything about it, one that draws only what the lean one leaves out. */
+const leftover = (vs: string) => swap(swap(swap(vs, COMMON, COMMON + LAND), MAIN, ODDITY + MAIN), PLACED, `${PLACED} if (!odd(w.xyz)) ${AWAY}`);
+/**
+ * A weak chip pays for everything that a shader can do, whether it does or not. So the land has several of them there: for fair weather, for rain and snow, for whoever looks at it from
+ * below the water, and for what is left over.
+ */
+type Outfit = 'FAIR' | 'WET' | 'DIVE' | 'REST';
+const OUTFITS: readonly Outfit[] = ['FAIR', 'WET', 'DIVE', 'REST'];
+
+/** A blade is only a few pixels wide. Light its vertices with the same foliage rules,
+ * including the shadow at the resting root, then grade the interpolated light. */
+const BLADE_LIGHT = SKY_LOOKUP + BRDF + swap(SHADE, 'in vec3 vGrassRest;', '') + DIVE + WEATHERED + LIGHTS + WEATHERING + /* glsl */ `
+uniform vec3 uEyeF, uEyeR, uEyeU;
+out vec4 vLit;
+void lightBlade() {
+  vec3 P = uEyeF * gl_Position.w + uEyeR * gl_Position.x + uEyeU * gl_Position.y;
+  float dist = max(length(P), 1e-5); vec3 dir = P / dist, V = -dir, N = vN;
+  vec4 A = vec4(sat(vCol.rgb), sat(vAmb.x * vCol.a)); float rough = 0.55; int cls = C_FOLIAGE;
+  vec4 o;
+` + shade({ forward: true, ao: '1.0', contact: '', first: 'indirect(N, vAmb.x, vBounce, vAmb.y, vAmb.z) * vCol.rgb * vCol.a', clouds: 'rough > 0.45 ? skyLight(vec3(R.x, max(R.y, 0.02), R.z)) : ', sparks: '', shown: 'vec4(col, 1.0)', air: '{ vec3 tr = airTransmittance(P + uCam, dir, dist); col = col * tr + airLight(dir) * (1.0 - tr); }' }) + `
+  vLit = vec4(col, 1.0);
+}`;
+const BLADE_FS = HEAD + COMMON + SHOWN + `in vec4 vLit; out vec4 o; void main() { o = vec4(shown(vLit.rgb), 1.0); }`;
+
 const TARGETS = 'layout(location = 0) out vec4 oAlbedo; layout(location = 1) out vec4 oNormal; layout(location = 2) out vec3 oLight; layout(location = 3) out float oPart;';
 const PACK = /vec4 packNR\(vec3 n, float rough, int cls\) \{[^]*?\n\}/;
 const DEPTH_THERE = 'texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r';
@@ -121,6 +149,8 @@ const cracked = (fs: string) => swap(fs, 'void main() {\n  surface();', 'void wh
   vec3 l = uCam + vWay - uAt.xyz, n = gN; if (any(lessThan(l, vec3(-0.012))) || any(greaterThan(l, vec3(1.012)))) return;
   ` + swap(CRACKED, 'o = vec4(vec3(1.0 - 0.9 * line + rim * 0.22), 1.0);', 'o.rgb *= 1.0 - 0.9 * line + rim * 0.22;');
 const BLOCKS: ReadonlySet<string> = new Set(['terrain', 'loose boxes']);
+/** The land, near and far. */
+const GROUNDS: ReadonlySet<string> = new Set(['terrain', 'distant terrain']);
 /** What does not always cover the whole of a point, see gThere. */
 const SOFT: ReadonlySet<string> = new Set(['creature boxes', 'fur shells', 'held fur']);
 
@@ -210,7 +240,7 @@ export class Eyes {
   readonly shut = { value: 0 };
   /** What both eyes see together. */
   readonly both = sight();
-  private readonly twins = new Map<THREE.Material, THREE.RawShaderMaterial>();
+  private readonly twins = new Map<THREE.Material, Map<Outfit | undefined, THREE.RawShaderMaterial>>();
   private readonly plain = new Map<THREE.Material, THREE.Material>();
   private readonly camera = new THREE.Camera();
   /** All that is drawn in a picture. */
@@ -250,14 +280,21 @@ export class Eyes {
   // ------------------------------------------------------------ twins
 
   /** The material that shows in the headset what another one shows in the window. */
-  private twin(m: THREE.RawShaderMaterial): THREE.RawShaderMaterial {
-    const old = this.twins.get(m);
+  private twin(m: THREE.RawShaderMaterial, outfit = this.outfit(m)): THREE.RawShaderMaterial {
+    let all = this.twins.get(m);
+    if (!all) { this.twins.set(m, (all = new Map())); m.addEventListener('dispose', () => { for (const t of this.twins.get(m)?.values() ?? []) { this.plain.delete(t); t.dispose(); } this.twins.delete(m); }); }
+    const old = all.get(outfit);
     if (old) return old;
     const { name } = m;
     let vs = m.vertexShader, fs = m.fragmentShader, more = this.own;
     const o: Partial<THREE.ShaderMaterialParameters> = {};
     if (m.defines?.FRUGAL) { vs = thinly(inHand(vs)); fs = THIN; more = this.light; o.alphaToCoverage = true; }
-    else if (fs.includes(TARGETS)) { vs = haze(swap(inHand(vs), COMMON, COMMON + SKY_LOOKUP + 'uniform vec3 uEyeF, uEyeR, uEyeU; out vec3 vWay, vThrough, vHaze;\n')); fs = lit(name === 'creature boxes' ? jelly(fs) : fs); more = this.light; if (SOFT.has(name)) o.alphaToCoverage = true; if (BLOCKS.has(name)) { fs = cracked(fs); more = { ...this.light, uAt: this.crackAt }; } }
+    else if (name === 'grass' && this.engine.quality.frugal) {
+      vs = swap(swap(vs, MAIN, BLADE_LIGHT + MAIN), 'gl_Position = project(p);', 'gl_Position = project(p); lightBlade();');
+      fs = BLADE_FS; more = this.light;
+    }
+    else if (outfit && outfit !== 'REST') { vs = plainly(vs); fs = GROUND; more = { ...this.light, uAt: this.crackAt }; }
+    else if (fs.includes(TARGETS)) { vs = haze(swap(inHand(vs), COMMON, COMMON + SKY_LOOKUP + 'uniform vec3 uEyeF, uEyeR, uEyeU; out vec3 vWay, vThrough, vHaze;\n')); fs = lit(name === 'creature boxes' ? jelly(fs) : fs); more = this.light; if (SOFT.has(name)) o.alphaToCoverage = true; if (outfit) vs = leftover(vs); if (BLOCKS.has(name)) fs = cracked(fs); if (outfit || BLOCKS.has(name)) more = { ...this.light, uAt: this.crackAt }; }
     else if (name === 'water') { fs = alike(HEAD + COMMON + SURFACE + SKY_LOOKUP + SKY_VIEW + BRDF + SHADE + DIVE + WEATHERED) + SHOWN + LEAN_WATER; more = this.light; }
     else if (name === 'sprites') { fs = swap(over(fs, ''), 'o = vec4(c * a + add, a); }', 'o = vec4(shown(c) * a + glowing(add), a); }'); fs = swap(fs, 'out vec4 o; uniform sampler2D uSceneDepth;', 'out vec4 o; vec3 shown(vec3 c); vec3 glowing(vec3 c); uniform sampler2D uSceneDepth;'); vs = swap(vs, 'vZ = gl_Position.w;', NEARER); }
     else if (name === 'fireworks') fs = over(fs, 'o.rgb = glowing(o.rgb);');
@@ -274,10 +311,32 @@ export class Eyes {
     t.defines = { ...m.defines };
     delete t.defines.PARALLAX; // twice, and at this size, it costs more than it gives
     t.defines.LEAN = 1;
-    this.twins.set(m, t);
+    if (outfit) t.defines[outfit] = 1;
+    all.set(outfit, t);
     this.plain.set(t, m);
-    m.addEventListener('dispose', () => { this.twins.delete(m); this.plain.delete(t); t.dispose(); });
     return t;
+  }
+  /** Which of its shaders something needs at this moment, if it has several. */
+  private outfit(m: THREE.Material): Outfit | undefined {
+    // Wet distant terrain needs 19 varying vectors. Some WebGL2 devices only offer 15.
+    if (!this.engine.quality.frugal || !GROUNDS.has(m.name) || this.engine.renderer.capabilities.maxVaryings < 19) return undefined;
+    const { x: wet, y: white } = G.uGround.value;
+    return G.uSubmerged.value > 0.5 ? 'DIVE' : wet + white > 0.004 ? 'WET' : 'FAIR';
+  }
+  /** All that it will ever need. */
+  private wardrobe(m: THREE.RawShaderMaterial): THREE.RawShaderMaterial[] { return this.outfit(m) ? OUTFITS.map((k) => this.twin(m, k)) : [this.twin(m)]; }
+  /** Share the tile's buffers, draw range and floating origin with its second pass. */
+  private readonly leftovers = new WeakMap<THREE.Mesh, THREE.Mesh>();
+  private leftover(o: THREE.Mesh, m: THREE.RawShaderMaterial): THREE.Mesh {
+    let other = this.leftovers.get(o);
+    if (!other) {
+      other = new THREE.Mesh(o.geometry, this.twin(m, 'REST'));
+      other.matrixWorld = o.matrixWorld;
+      other.frustumCulled = other.matrixAutoUpdate = other.matrixWorldAutoUpdate = false;
+      this.leftovers.set(o, other);
+    }
+    other.renderOrder = o.renderOrder + 1e5; // batch the second pass to avoid switching shaders for every tile
+    return other;
   }
   /** Every scene of the world, in the order in which they are drawn. */
   private scenes(): THREE.Scene[] {
@@ -289,7 +348,11 @@ export class Eyes {
     const all = this.stage.children as THREE.Mesh[], from = all.length;
     for (const o of scene.children as THREE.Mesh[]) {
       if (!o.visible) continue;
-      if (!own && !this.plain.has(o.material as THREE.Material)) o.material = this.twin(o.material as THREE.RawShaderMaterial);
+      if (!own) {
+        const m = (this.plain.get(o.material as THREE.Material) ?? o.material) as THREE.RawShaderMaterial, outfit = this.outfit(m), t = this.twin(m, outfit);
+        if (o.material !== t) o.material = t;
+        if (outfit) all.push(this.leftover(o, m));
+      }
       all.push(o);
     }
     // the nearest first, so that whatever it hides need not be lit
@@ -313,7 +376,7 @@ export class Eyes {
   async ready(step: (share: number) => void = () => {}, multiview = false): Promise<void> {
     const like = new THREE.WebGLRenderTarget(8, 8, { samples: 4, type: THREE.UnsignedByteType }), into = () => like;
     // nothing in the window changes meanwhile: the things of the world keep their materials until somebody puts the headset on
-    const r = this.engine.renderer, what = [...acts(this.scenes(), into, (m) => (this.plain.has(m) ? m : this.twin(m as THREE.RawShaderMaterial))), ...acts([this.engine.fur.bodies, this.dome, this.veil, ...this.last], into)];
+    const r = this.engine.renderer, what = [...acts(this.scenes(), into, (m) => this.plain.get(m) ?? m).flatMap(({ mesh, look }) => this.wardrobe(look as THREE.RawShaderMaterial).map((t) => ({ mesh, look: t, into }))), ...acts([this.engine.fur.bodies, this.dome, this.veil, ...this.last], into)];
     // Rehearsal draws into ordinary textures. Multiview programs may only draw into a multiview framebuffer.
     if (multiview) try {
       const looks = [...what.map((a) => a.look), this.engine.fur.edge.mat];
@@ -434,5 +497,5 @@ export class Eyes {
     T.end();
   }
 
-  dispose() { this.undress(); for (const t of this.twins.values()) t.dispose(); this.stereo.dispose(); this.twins.clear(); this.plain.clear(); for (const m of [...this.meter, this.grade]) m.dispose(); }
+  dispose() { this.undress(); for (const all of this.twins.values()) for (const t of all.values()) t.dispose(); this.stereo.dispose(); this.twins.clear(); this.plain.clear(); for (const m of [...this.meter, this.grade]) m.dispose(); }
 }

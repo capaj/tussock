@@ -143,10 +143,11 @@ const vec3 SEA_VIEW = vec3(0.27, 0.058, 0.046), SEA_DOWN = vec3(0.17, 0.034, 0.0
 // where the sunlight that reaches a point came through the surface
 vec2 seaEntry(vec3 w) { vec2 h = uLightDir.xz / 1.333; return w.xz + h / sqrt(max(1.0 - dot(h, h), 0.05)) * max(uWaterTop - w.y, 0.0); }
 // light gathered by the waves overhead; the tilt keeps steep walls from showing bare stripes
-float ripples(vec3 w) {
-  float d = max(uWaterTop - w.y, 0.0); vec2 p = (seaEntry(w) + vec2(0.62, 0.41) * d) * 0.155;
+vec2 waves(vec3 w) { return (seaEntry(w) + vec2(0.62, 0.41) * max(uWaterTop - w.y, 0.0)) * 0.155; }
+float gathered(vec2 p, float d) {
   float a = texture(uWave, p + uTime * vec2(0.021, 0.013)).b, b = texture(uWave, p * 1.37 - uTime * vec2(0.017, 0.022)).b, c = texture(uWave, p * 2.9 + uTime * vec2(0.03, -0.02)).b;
   return pow(sat(1.0 - abs(a - b) * 4.6), mix(6.5, 3.0, sat(d / 16.0))) * (0.6 + 0.9 * c) * 2.3 * exp(-d * 0.05); }
+float ripples(vec3 w) { return gathered(waves(w), max(uWaterTop - w.y, 0.0)); }
 // beams between the waves
 float shafts(vec3 w) { vec2 p = seaEntry(w) * 0.05; float a = texture(uWave, p + uTime * vec2(0.0042, 0.0028)).b, b = texture(uWave, p * 1.83 - uTime * vec2(0.0035, 0.005)).b; return 0.10 + 2.6 * smoothstep(0.50, 0.78, a * 0.55 + b * 0.45); }
 // colour of open water in a direction
